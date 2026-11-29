@@ -3250,9 +3250,10 @@ public partial class MainWindow : Window
             var saved = CollectedCaptureStore.ReadRestored(
                 packageRoot, completedGameRoot, completedSessionId);
             UpdateResultTexts(saved);
-            OptimizationInstallGuidance.Text = saved.Mo2Source is null
-                ? "  CET + REDscript - one clean ZIP with optimization files.   Use Vortex for easy file management"
-                : "  CET + REDscript - install the main ZIP as a separate MO2 mod. A DIRECT ZIP is included only for optimized physical owners.";
+            if (!HasPublishedOptimizationZip())
+                OptimizationInstallGuidance.Text = saved.Mo2Source is null
+                    ? "  CET + REDscript - one clean ZIP with optimization files.   Use Vortex for easy file management"
+                    : "  CET + REDscript - one clean ZIP with optimization files.   Install as a separate MO2 mod.";
             RefreshHotscenesOption();
             if (analyzedSessionId != saved.SessionId && !analysisRunning)
                 SetResultsConsoleStatus("Capture verified. Click ANALYZE to find optimizations.");
@@ -3525,16 +3526,21 @@ public partial class MainWindow : Window
             if (generatedPassZipPath is not null)
                 summary += Environment.NewLine + "in GCO folder /" +
                     Path.GetRelativePath(packageRoot, generatedPassZipPath).Replace('\\', '/');
-            if (pass.DirectZipPath is not null)
+            if (mixed)
             {
-                if (mixed)
-                    summary += Environment.NewLine + "MO2: install the main ZIP as a separate mod.";
+                summary += Environment.NewLine + "MO2: install the main ZIP as a separate mod.";
                 summary += Environment.NewLine + "DIRECT: " +
                     Path.GetFileName(pass.DirectZipPath) +
                     " — BACK UP first, then extract to the game folder, not MO2.";
-                OptimizationInstallGuidance.Text = mixed
-                    ? "  Install the main ZIP in MO2. Back up originals and extract the DIRECT ZIP into the game folder."
-                    : "  Back up originals and extract the DIRECT ZIP into the game folder, not MO2.";
+                OptimizationInstallGuidance.Text =
+                    "  Install the main ZIP in MO2. Back up originals and extract the DIRECT ZIP into the game folder.";
+            }
+            else if (pass.DirectZipPath is not null)
+            {
+                // A physical-only pass is still a single ZIP: replace the
+                // normal destination hint, without extra mixed-pass text.
+                OptimizationInstallGuidance.Text =
+                    "  CET + REDscript - one clean ZIP with optimization files.   Install in the game folder.";
             }
             if (pass.CetSkipped > 0 || pass.RedscriptSkipped.Length > 0)
             {
