@@ -2,8 +2,11 @@
 
 **Authority:** GCO is the single cross-repository plan owner. Latest explicit user direction controls the assignment. Component CURRENT-TASK files route here and describe only their own contribution. Do not treat old work logs or research as new assignments.
 
-## Active — conditional mixed MO2 output routing
-Owner confirms the previous CET analysis refusal did not reproduce; keep local diagnostic permanently. Implement only generated-output deployment: physical installed owners included in the pass go to a conditional DIRECT archive, MO2 owners stay in the existing archive. No unrelated physical mod triggers a second archive. Existing frameworks follow their source origin; new frameworks default MO2. Both archives are one atomic generation with per-file rollback hashes; preserve Direct mode and one existing workflow, no automatic installation or new windows. Existing effective source split within one emitted owner cannot be silently migrated; report the specific ambiguity. Native alignment/Blackboard work remains paused.
+## Active — native Project A compatibility repair
+Owner resumes native work after MO2 integration; prioritize the two demonstrated runtime failures, not additional optimizations. On CET native branch, repair fixed-layout pose output publication for the proven CET 1.37.1 caller shape, and resolve the actual registered Blackboard strong-handle descriptor without inventing types. Preserve existing shared producer, exact read order, demand, lifecycle, fallback, Scheduler and ABI. Validate one native build, then replace only G-Engine.dll with the existing overlay and manifest unchanged; inspect successful lane outcomes and acquisition counts before measured performance claims. No production pin promotion or dormancy expansion. If Blackboard remains unavailable, report the actual registry limitation; mutable PSM batching remains retired.
+
+## MO2 checkpoint — implementation complete, runtime verification outstanding
+Mixed output routing and UI guidance are implemented on main (#1156 GREEN; single-ZIP wording follow-up not separately rebuilt). Additional instructions only when both archives exist. No new MO2 implementation requested. Mixed installation runtime generation remains unverified. Preserve all existing deployment, source and recovery contracts.
 
 ## Parked: Project A — demand-driven CET 0-Engine
 Complete the original six stages in CET, using the existing canonical Scheduler and native producer. Produce shared equivalent state on actual consumer demand; preserve gameplay, callbacks, freshness, ordering, internal dependencies and synchronous access. No duplicate schedulers or native service. Preserve current production pins until intentionally validated and approved for adoption.
