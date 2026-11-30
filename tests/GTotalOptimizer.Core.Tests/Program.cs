@@ -452,6 +452,95 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
     finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
 }
 
+// Native-only replacement: verify the package and actual owner archive,
+// leave source-transform accounting at zero, preserve the complete pair,
+// reject tampering and stale installed bytes, omit unrelated support files.
+{
+    string scratch = Path.Combine(Path.GetTempPath(), "gco-native-replacement-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        string game = Path.Combine(scratch, "game");
+        string package = Path.Combine(scratch, "package");
+        const string dll = "red4ext/plugins/G-NativeRuntime/G-Engine.dll";
+        const string data = "red4ext/plugins/G-NativeRuntime/G-Native.locations";
+        const string bundled = "components/cet-resolver/app/runtime/native/G-Engine.dll";
+        string Put(string root, string rel, string content)
+        {
+            string path = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content);
+            return path;
+        }
+        string installed = Put(game, dll, "old-native");
+        string liveData = Put(game, data, "owner-locations");
+        string bundle = Put(package, bundled, "new-native");
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            File.ReadAllBytes(bundle))).ToLowerInvariant();
+        Put(package, "components/manifest.json", System.Text.Json.JsonSerializer.Serialize(new {
+            analysisTools = new[] { new { id = "cet-resolver", nativeSha256 = hash,
+                files = new[] { new { path = bundled, sha256 = hash } } } }
+        }));
+        var type = typeof(CombinedPassAvailability).Assembly.GetType(
+            "GTotalOptimizer.Core.NativeRuntimeReplacement", true)!;
+        var flags = System.Reflection.BindingFlags.Static |
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        object? Inspect() => type.GetMethod("Inspect", flags)!.Invoke(null, [package, game]);
+        void Reject(Action action, string reason)
+        {
+            try { action(); }
+            catch (System.Reflection.TargetInvocationException e) when (e.InnerException is InvalidDataException)
+            { return; }
+            throw new InvalidDataException(reason);
+        }
+        var update = Inspect() ?? throw new InvalidDataException("NATIVE_ONLY_UPDATE_NOT_DETECTED");
+        string ownerZip = Path.Combine(scratch, "owner.zip");
+        void WriteOwnerZip(string payload)
+        {
+            if (File.Exists(ownerZip)) File.Delete(ownerZip);
+            using var zip = System.IO.Compression.ZipFile.Open(ownerZip,
+                System.IO.Compression.ZipArchiveMode.Create);
+            foreach (var entry in new[] { (dll, payload), (data, "owner-locations"),
+                ("bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/init.lua", "calibration"),
+                ("bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine/init.lua", "support") })
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(entry.Item1).Open());
+                writer.Write(entry.Item2);
+            }
+        }
+        void VerifyOwner() => type.GetMethod("VerifyOwnerArchive", flags)!.Invoke(update, [ownerZip]);
+        WriteOwnerZip("bad-native");
+        Reject(VerifyOwner, "NATIVE_ONLY_WRONG_OWNER_DLL_ACCEPTED");
+        WriteOwnerZip("new-native");
+        VerifyOwner();
+        string overlay = Path.Combine(scratch, "overlay");
+        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var copy = typeof(CombinedOptimizationPassService).GetMethod("CopyOwnerZip", flags)!;
+        int copied = (int)copy.Invoke(null, [ownerZip, overlay, owners, true])!;
+        if (copied != 2 || owners.Count != 2 || !owners.ContainsKey(dll) || !owners.ContainsKey(data) ||
+            Directory.Exists(Path.Combine(overlay, "bin")))
+            throw new InvalidDataException("NATIVE_ONLY_PASS_CONTAINS_UNRELATED_FILES");
+        File.WriteAllText(liveData, "changed-location-data");
+        Reject(() => type.GetMethod("VerifyCurrent", flags)!.Invoke(update, [game]),
+            "NATIVE_ONLY_CHANGED_INSTALLED_PAIR_ACCEPTED");
+        File.WriteAllText(liveData, "owner-locations");
+        File.WriteAllText(installed, "new-native");
+        if (Inspect() is not null)
+            throw new InvalidDataException("NATIVE_ONLY_REPEAT_MUST_BE_NO_OP");
+        File.WriteAllText(installed, "old-native");
+        File.Delete(liveData);
+        if (Inspect() is not null)
+            throw new InvalidDataException("NATIVE_ONLY_PARTIAL_PAIR_IS_NOT_UPDATE");
+        Put(game, data, "owner-locations");
+        File.WriteAllText(bundle, "tampered-native");
+        Reject(() => { _ = Inspect(); }, "NATIVE_ONLY_UNVERIFIED_BUNDLE_ACCEPTED");
+        File.WriteAllText(bundle, "new-native");
+        Put(game, "red4ext/plugins/G-CET-StaticLocations/GCETStaticLocations.dll", "legacy");
+        Reject(() => { _ = Inspect(); }, "NATIVE_ONLY_CONFLICTING_RUNTIME_ACCEPTED");
+        Console.WriteLine("PASS native-only replacement, actual owner pair, no source edits, repeat no-op, drift and package refusal");
+    }
+    finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
+}
+
 // Only source-changing transforms count as new optimization work.
 // Source-owner G-GC calibration is valid capture data but cannot authorize
 // a second combined pass or regenerate a support-only optimization ZIP.
@@ -478,7 +567,8 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
         Count("""{"transforms":[{"type":"PERSONAL_HOTSCENES_ENGLISH_ONLY"}]}""") != 1 ||
         new CombinedPassAvailability(0, 0, []).HasNewOptimizations ||
         !new CombinedPassAvailability(1, 0, []).HasNewOptimizations ||
-        !new CombinedPassAvailability(0, 1, []).HasNewOptimizations)
+        !new CombinedPassAvailability(0, 1, []).HasNewOptimizations ||
+        !(new CombinedPassAvailability(0, 0, []) { NativeRuntimeReplacementAvailable = true }).HasNewOptimizations)
         throw new InvalidDataException("GCO_GENERATE_MUST_REFUSE_SUPPORT_ONLY_SECOND_PASS");
 
     var countRed = typeof(CombinedPassAvailability).GetMethod(

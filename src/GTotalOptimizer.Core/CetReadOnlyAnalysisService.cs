@@ -32,6 +32,7 @@ public sealed record CetPassOutcome(string ZipPath, int FileCount, int Transform
     // The CET owner's transform count includes per-capture G-GC calibration.
     // Only actual work (including a proven obsolete runtime upgrade) qualifies.
     public int OptimizationTransformCount { get; init; }
+    internal NativeRuntimeReplacement? NativeReplacement { get; init; }
     public CetSkipDetail[] SkipDetails { get; init; } = [];
     public int HotscenesEnglishOnlyEdits { get; init; }
     // Distinct physically changed CET mod roots. Excludes support-only G-GC.
@@ -177,10 +178,15 @@ public sealed class CetReadOnlyAnalysisService
             // The source owner already recomposes the current installed tree
             // during generation. Never publish if that tree drifted mid-pass.
             CetPassOutcome? generatedPass = null;
+            // A verified installed native identity difference is independent
+            // of source-transform counts. Only the owner's real staged pair
+            // can authorize a replacement in the combined pass.
+            var nativeReplacement = generatePass && stagedOutput is not null
+                ? NativeRuntimeReplacement.Inspect(packageRoot, effectiveGame) : null;
             // A completed CET installation may have zero remaining work.
             // Combined GCO generation can still publish REDscript changes
             // without asking CET to synthesize an empty optimization ZIP.
-            if (generatePass && stagedOutput is not null &&
+            if (generatePass && stagedOutput is not null && nativeReplacement is null &&
                 Nonnegative(cli, "MaterialRemainingCount") == 0 &&
                 Nonnegative(cli, "GenericResolvedCount") == 0 &&
                 Nonnegative(cli, "SemanticReadyRuleCount") == 0 &&
@@ -208,6 +214,8 @@ public sealed class CetReadOnlyAnalysisService
                 if (expectedFiles == 0 || !File.Exists(temporaryZip))
                     throw new InvalidDataException("CET owner produced no optimization ZIP.");
                 VerifyCetOverlay(temporaryZip, expectedFiles);
+                nativeReplacement?.VerifyOwnerArchive(temporaryZip);
+                nativeReplacement?.VerifyCurrent(effectiveGame);
                 if (!SameInventory(originalSources,
                         FingerprintLiveSource(source, cancellationToken)))
                     throw new InvalidDataException(
@@ -248,6 +256,7 @@ public sealed class CetReadOnlyAnalysisService
                 {
                     OptimizationTransformCount =
                         ReadOwnerOptimizationTransforms(pass, temporaryZip),
+                    NativeReplacement = nativeReplacement,
                     SkipDetails = ReadOwnerSkipDetails(pass, temporaryZip),
                     HotscenesEnglishOnlyEdits = ReadOwnerEnglishOnlyEdits(
                         pass, temporaryZip, hotscenesEnglishOnly),

@@ -18,6 +18,7 @@ public sealed record CombinedPassOutcome(
     int CetTransforms, int RedscriptEdits)
 {
     public string? DirectZipPath { get; init; }
+    public bool NativeRuntimeReplacementIncluded { get; init; }
     public int AppliedRedscriptRules { get; init; }
     // Source-owned applied outputs may span several files per rule. Count
     // distinct rule IDs, not completed-file rows or refused operations.
@@ -36,7 +37,9 @@ public sealed record CombinedPassAvailability(
     int CetOptimizationTransforms, int RedscriptEdits,
     RedscriptGenerationPlan.SkippedRule[] RedscriptSkipped)
 {
-    public bool HasNewOptimizations => CetOptimizationTransforms > 0 || RedscriptEdits > 0;
+    public bool NativeRuntimeReplacementAvailable { get; init; }
+    public bool HasNewOptimizations => CetOptimizationTransforms > 0 || RedscriptEdits > 0 ||
+        NativeRuntimeReplacementAvailable;
     public int RedscriptOptimizationCount { get; init; }
     // One physical source mod is counted once, regardless of files/edits.
     public string[] CetOptimizedModNames { get; init; } = [];
@@ -167,6 +170,7 @@ public sealed class CombinedOptimizationPassService
             return new(cetResult.OptimizationTransformCount,
                 red.AppliedEdits, red.Skipped)
             {
+                NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null,
                 RedscriptOptimizationCount = CombinedPassAvailability
                     .CountCompletedRedscriptOptimizations(red.Completed),
                 CetOptimizedModNames = cetResult.OptimizedModNames,
@@ -304,16 +308,19 @@ public sealed class CombinedOptimizationPassService
             // installed G-GC runtime upgrade counts as source-changing work.
             // Do not publish a ZIP when neither owner has real new work.
             var applicable = new CombinedPassAvailability(
-                cetResult.OptimizationTransformCount, red.AppliedEdits, red.Skipped);
+                cetResult.OptimizationTransformCount, red.AppliedEdits, red.Skipped)
+            { NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null };
             if (!applicable.HasNewOptimizations)
                 throw new NoNewOptimizationsException();
 
             string overlay = Path.Combine(temp, "game-overlay");
             Directory.CreateDirectory(overlay);
             var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            bool nativeOnly = applicable.NativeRuntimeReplacementAvailable &&
+                applicable.CetOptimizationTransforms == 0 && applicable.RedscriptEdits == 0;
             int cetFiles = cetResult.FileCount == 0 ? 0 :
-                CopyOwnerZip(cetZip, overlay, owners);
-            int redFiles = CopyScriptPreview(Path.Combine(
+                CopyOwnerZip(cetZip, overlay, owners, nativeOnly);
+            int redFiles = nativeOnly ? 0 : CopyScriptPreview(Path.Combine(
                 planOutput, "effective-preview", "r6", "scripts"),
                 overlay, owners);
 
@@ -322,7 +329,8 @@ public sealed class CombinedOptimizationPassService
             // If the player already has a framework file (including a compatible
             // customization), package those exact installed bytes, not an older
             // historical version. Generated source takes precedence.
-            _ = CopyCompleteFramework(effectiveGame, overlay, frameworkOwner, owners);
+            if (!nativeOnly)
+                _ = CopyCompleteFramework(effectiveGame, overlay, frameworkOwner, owners);
 
             // Official SCC compilation belongs to CI; no compiler binaries
             // or profiler payloads are shipped in the optimized game ZIP.
@@ -409,6 +417,12 @@ public sealed class CombinedOptimizationPassService
                         captureSession = sessionId,
                         redscriptSourceStackSha256 = red.SourceStackSha256,
                         cetFiles, redscriptFiles = redFiles,
+                        nativeRuntimeReplacement = cetResult.NativeReplacement is { } replacement ? new {
+                            path = replacement.DllPath,
+                            previousSha256 = replacement.InstalledDllSha256,
+                            bundledSha256 = replacement.BundledDllSha256,
+                            versionOrderingVerified = false
+                        } : null,
                         redscriptEdits = red.AppliedEdits,
                         redscriptAppliedRules = red.Completed.Select(rule => new {
                             order = rule.Order, id = rule.Id,
@@ -477,6 +491,7 @@ public sealed class CombinedOptimizationPassService
                     throw new InvalidDataException("GCO_IDENTICAL_FRAMEWORK_CHANGED_BEFORE_PUBLICATION");
                 if (Directory.Exists(finalFolder) || File.Exists(finalFolder))
                     throw new IOException("An optimization pass already has this timestamp.");
+                cetResult.NativeReplacement?.VerifyCurrent(effectiveGame);
                 mo2Source?.VerifyCurrent(token);
                 Directory.Move(stagedFolder, finalFolder);
                 progress?.Report(new(6, 6, "GENERATE / ZIP PUBLISHED"));
@@ -484,6 +499,7 @@ public sealed class CombinedOptimizationPassService
                     cetResult.OptimizationTransformCount, red.AppliedEdits)
                 {
                     DirectZipPath = directFinal,
+                    NativeRuntimeReplacementIncluded = applicable.NativeRuntimeReplacementAvailable,
                     AppliedRedscriptRules = red.Completed
                         .Select(item => item.Id).Distinct(StringComparer.Ordinal).Count(),
                     GenericRedscriptRules = red.Completed
@@ -632,7 +648,7 @@ public sealed class CombinedOptimizationPassService
         CombinedPassOutputInspector.AllowedRuntimePath(path);
 
     private static int CopyOwnerZip(string archivePath, string overlay,
-        Dictionary<string, string> owners)
+        Dictionary<string, string> owners, bool nativeOnly = false)
     {
         using var archive = ZipFile.OpenRead(archivePath);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -642,6 +658,9 @@ public sealed class CombinedOptimizationPassService
             string rel = entry.FullName;
             if (!SafeGamePath(rel) || !seen.Add(rel) || entry.Length == 0)
                 throw new InvalidDataException("GCO_CET_OWNER_ZIP_NOT_GAME_RELATIVE");
+            // Native-only pass: do not republish fixed Lua/REDscript or
+            // capture-calibrated G-GC files solely to deliver the DLL.
+            if (nativeOnly && !CombinedPassOutputInspector.IsNativeRuntimePath(rel)) continue;
             string to = Path.Combine(overlay, rel.Replace('/', Path.DirectorySeparatorChar));
             if (!Inside(to, overlay) || File.Exists(to))
                 throw new InvalidDataException("GCO_CET_PASS_COLLISION");

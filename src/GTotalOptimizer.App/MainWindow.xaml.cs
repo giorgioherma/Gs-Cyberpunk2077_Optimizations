@@ -221,6 +221,11 @@ public partial class MainWindow : Window
         analyzedAvailability?.HasNewOptimizations == true ||
         HasPendingHotscenesOptIn();
 
+    private string ReadyOptimizationStatus() =>
+        analyzedAvailability?.NativeRuntimeReplacementAvailable == true
+            ? "BUNDLED NATIVE RUNTIME DIFFERS. GENERATE includes the verified native pair. Keep a newer standalone DLL if already testing one."
+            : "CET + REDscript analysis ready. GENERATE creates one ZIP containing all optimizations.";
+
     private string NoNewOptimizationStatus()
     {
         int refused = analyzedAvailability?.RedscriptSkipped.Length ?? 0;
@@ -290,7 +295,8 @@ public partial class MainWindow : Window
             " | Semantic rules: " + cet.SemanticCandidates + Environment.NewLine +
             "Already optimized: " + cet.AlreadySatisfied +
             " | Other issues: " + cet.MaterialRemaining + Environment.NewLine +
-            "Mods with optimizations: " + cetChangedMods;
+            "Mods with optimizations: " + cetChangedMods +
+            (preview.NativeRuntimeReplacementAvailable ? " | Native runtime: bundled DLL differs" : "");
 
         int alreadyComplete = red.Rules.Where(rule => rule.Order is not null)
             .Sum(rule => rule.AlreadyComplete ?? 0);
@@ -319,7 +325,7 @@ public partial class MainWindow : Window
             !HasPublishedOptimizationZip() && ready;
         if (!analysisRunning && !generationRunning && !HasPublishedOptimizationZip())
             SetResultsConsoleStatus(ready
-                ? "CET + REDscript analysis ready. GENERATE creates one ZIP containing all optimizations."
+                ? ReadyOptimizationStatus()
                 : NoNewOptimizationStatus());
     }
 
@@ -3422,7 +3428,7 @@ public partial class MainWindow : Window
             SetResultsConsoleStatus(!redscriptPlanReady
                 ? "REDscript plan unavailable. GENERATE remains disabled; the source and capture are unchanged."
                 : HasNewOptimizationAvailable()
-                    ? "CET + REDscript analysis ready. GENERATE creates one ZIP containing all optimizations."
+                    ? ReadyOptimizationStatus()
                     : NoNewOptimizationStatus());
         }
         catch (OperationCanceledException) { /* Closing/reopening cancels only this derived analysis. */ }
@@ -3521,6 +3527,8 @@ public partial class MainWindow : Window
                 !string.Equals(pass.ZipPath, pass.DirectZipPath, StringComparison.OrdinalIgnoreCase);
             string summary = (mixed ? "ZIPs generated. CET: " : "ZIP generated. CET: ") + pass.CetTransforms +
                 " transforms | REDscript: " + pass.RedscriptEdits + " edits.";
+            if (pass.NativeRuntimeReplacementIncluded)
+                summary += " | Verified native runtime replacement included.";
             // Publish access only after the combined owner returns a real ZIP.
             generatedPassZipPath = File.Exists(pass.ZipPath) ? pass.ZipPath : null;
             if (generatedPassZipPath is not null)
