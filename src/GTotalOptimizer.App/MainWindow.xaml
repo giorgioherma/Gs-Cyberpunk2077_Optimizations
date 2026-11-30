@@ -2,14 +2,23 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:fx="clr-namespace:GTotalOptimizer.App.Visuals"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="G's Cyberpunk 2077 Optimizer"
         Icon="pack://application:,,,/Icons/GOT_LAG.ico"
         Width="1280" Height="760" MinWidth="1080" MinHeight="640"
-        WindowStartupLocation="CenterScreen"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
+        AllowsTransparency="False"
         Background="#000000" Foreground="#F1F5F6"
         FontFamily="./Fonts/Rajdhani/#Rajdhani" FontSize="14"
         Loaded="Window_Loaded" Activated="Window_Activated" StateChanged="Window_StateChanged"
         SizeChanged="Window_SizeChanged" Closing="Window_Closing" Closed="Window_Closed">
+    <!-- Keep the HWND and native caption/resize hit tests; only replace
+         the painted chrome. No transparent/layered window or DragMove hack. -->
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="38" ResizeBorderThickness="6"
+                            GlassFrameThickness="0" CornerRadius="0"
+                            UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -531,11 +540,141 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Compact chrome uses the installer's existing palette and face.
+             Native system commands preserve the established close/tray path. -->
+        <Style x:Key="GcoCaptionButton" TargetType="Button">
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource Cyan}"/>
+            <Setter Property="BorderBrush" Value="#42616A"/>
+            <Setter Property="BorderThickness" Value="1,0,0,0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              IsHitTestVisible="False"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ButtonMetalHot}"/>
+                    <Setter Property="Foreground" Value="{StaticResource Yellow}"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ButtonMetalHot}"/>
+                    <Setter Property="Foreground" Value="{StaticResource Yellow}"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ButtonMetalPressed}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="GcoCaptionCloseButton" TargetType="Button" BasedOn="{StaticResource GcoCaptionButton}">
+            <Setter Property="Foreground" Value="{StaticResource Yellow}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#FFF000"/>
+                    <Setter Property="Foreground" Value="#061014"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="Background" Value="#FFF000"/>
+                    <Setter Property="Foreground" Value="#061014"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#BEA300"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
         </ResourceDictionary>
     </Window.Resources>
     <!-- Compact default window: 1280x760 DIPs. At 1080x640 the right
          content scrolls rather than clipping; native profilers are unaffected. -->
-    <Grid x:Name="RootLayout" Background="#000000" ClipToBounds="True">
+    <Grid x:Name="WindowShell" Background="#000000" ClipToBounds="True">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid x:Name="GcoCaptionBar" Grid.Row="0" Background="#000000"
+              Height="44" SnapsToDevicePixels="True">
+            <fx:ChamferOutline x:Name="GcoCaptionFrame" Margin="1,1,1,0"
+                               Fill="{StaticResource ButtonMetalDark}" Stroke="#42616A"
+                               StrokeThickness="1" CornerCut="10" TopRightOnly="True"
+                               IsHitTestVisible="False"/>
+            <Grid Margin="12,6,12,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Image x:Name="GcoCaptionIcon" Grid.Column="0" Width="32" Height="32"
+                       Source="{Binding Icon, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                       Stretch="Uniform" VerticalAlignment="Center" IsHitTestVisible="False"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock Grid.Column="1" Margin="12,0,12,0"
+                           Text="{Binding Title, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                           FontFamily="{StaticResource Oxanium}" FontSize="15"
+                           FontWeight="SemiBold" Foreground="#F1F5F6"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           IsHitTestVisible="False"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Data="M0,7 L6,1 M7,7 L13,1 M14,7 L20,1" Stroke="#42616A"
+                          StrokeThickness="1.5" Width="21" Height="8" Margin="0,0,12,0"
+                          VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <Button x:Name="GcoMinimizeButton" Style="{StaticResource GcoCaptionButton}"
+                            AutomationProperties.Name="Minimize" Click="CaptionMinimize_Click">
+                        <Path Data="M 0,7 H 14" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.6" Width="16" Height="14" Stretch="None"
+                              VerticalAlignment="Center"/>
+                    </Button>
+                    <Button x:Name="GcoMaximizeButton" Click="CaptionMaximize_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource GcoCaptionButton}">
+                                <Setter Property="AutomationProperties.Name" Value="Maximize"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="Maximized">
+                                        <Setter Property="AutomationProperties.Name" Value="Restore"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Path Width="16" Height="16" Stretch="None"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.5">
+                            <Path.Style>
+                                <Style TargetType="Path">
+                                    <Setter Property="Data" Value="M 1,1 H 14 V 14 H 1 Z"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="Maximized">
+                                            <Setter Property="Data" Value="M 5,1 H 14 V 10 H 11 M 1,5 H 10 V 14 H 1 Z"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Path.Style>
+                        </Path>
+                    </Button>
+                    <Button x:Name="GcoCloseButton" Style="{StaticResource GcoCaptionCloseButton}"
+                            AutomationProperties.Name="Close" Click="CaptionClose_Click">
+                        <Path Data="M 1,1 L 14,14 M 14,1 L 1,14"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.6" Width="16" Height="16" Stretch="None"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <Rectangle Height="1" VerticalAlignment="Bottom" Margin="1,0,1,0"
+                       Fill="{StaticResource NeonTop}" IsHitTestVisible="False"/>
+        </Grid>
+    <Grid x:Name="RootLayout" Grid.Row="1" Background="#000000" ClipToBounds="True">
         <Grid.RowDefinitions>
             <RowDefinition Height="68"/>
             <RowDefinition Height="*"/>
@@ -1282,5 +1421,6 @@
         </Grid>
 
 
+    </Grid>
     </Grid>
 </Window>

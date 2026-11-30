@@ -1,1 +1,1 @@
-checkpoint=experimental-cet-2728-native-130-net10-20261130
+checkpoint=experimental-cet-2731-native-130-custom-caption-net10-20261130

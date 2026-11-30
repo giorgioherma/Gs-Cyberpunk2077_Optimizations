@@ -133,3 +133,8 @@ CET #2725 GREEN 6/6 and native #130 GREEN 2/2, full-stack composed source and re
 ## Current integration checkpoint — Resolver #2728
 
 Owner requested latest green Resolver in experimental GCO alongside independent mini fixes. #2728 GREEN 6/6, native #130 and existing instrumentation retained, shared .NET 10. Run one full experimental checkpoint. Missing-worker recovery and leading private disjunction included; composed source still six scalar lane registrations, so CallList actual admission is not established. Verify actual installed dependencies and generated output. No new native filtering or mixed-phase bypass included. See LATEST-WORK for provenance.
+
+
+## Current checkpoint — CET #2731 and owner UI mini fixes
+
+Integrate verified CET #2731 (6/6 green) library lifecycle admission/restoration with native #130 unchanged, experimental pins only. Owner requests custom dark 44-DIP caption with existing icon/palette, plus prior MO2 selector, checkbox and ZIP filename updates. One combined full GCO checkpoint; preserve two pages, close/restore/tray flow, shared .NET 10 and REDscript. Verify real Windows WPF layout and generated package, then owner checks NC Delights loads and titlebar interaction. See LATEST-WORK for exact provenance and scope.

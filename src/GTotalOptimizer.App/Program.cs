@@ -380,6 +380,24 @@ internal static class Program
                             "GCO artwork missing/undecodable: " + image.Name);
                 }
 
+                // The new native caption is outside RootLayout, so existing
+                // page geometry is not reparented or repainted on state changes.
+                var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(window);
+                if (window.WindowStyle != System.Windows.WindowStyle.None ||
+                    window.AllowsTransparency || chrome is null ||
+                    chrome.CaptionHeight != 38 || chrome.ResizeBorderThickness.Top != 6 ||
+                    chrome.GlassFrameThickness != new System.Windows.Thickness(0) ||
+                    window.GcoCaptionBar.ActualHeight != 44 ||
+                    window.GcoCaptionIcon.ActualWidth != 32 || window.GcoCaptionIcon.Source is null ||
+                    !window.GcoCaptionFrame.TopRightOnly || window.GcoCaptionFrame.CornerCut != 10 ||
+                    !ReferenceEquals(window.RootLayout.Parent, window.WindowShell))
+                    throw new InvalidOperationException("GCO custom caption geometry/icon/native chrome invalid");
+                foreach (var caption in new[] { window.GcoMinimizeButton, window.GcoMaximizeButton, window.GcoCloseButton })
+                    if (!System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(caption) ||
+                        caption.ActualWidth != 44 || caption.ActualHeight != 32 ||
+                        string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(caption)))
+                        throw new InvalidOperationException("Caption button hit-test/layout/accessibility invalid: " + caption.Name);
+
                 // Verify core affordances exist in the real visual tree.
                 // Their enabled state is gated by verified profiler sessions.
                 var controls = new System.Windows.FrameworkElement[]
@@ -1042,6 +1060,22 @@ internal static class Program
                 shown.Show();
                 DrainDispatcher();
                 DrainDispatcher();
+                // Exercise the real system-command handlers on the shown
+                // HWND; do not substitute a separate custom resize mechanism.
+                shown.GcoMaximizeButton.RaiseEvent(new System.Windows.RoutedEventArgs(
+                    System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                DrainDispatcher();
+                DrainDispatcher();
+                if (shown.WindowState != System.Windows.WindowState.Maximized ||
+                    System.Windows.Automation.AutomationProperties.GetName(shown.GcoMaximizeButton) != "Restore")
+                    throw new InvalidOperationException("Custom caption maximize command failed");
+                shown.GcoMaximizeButton.RaiseEvent(new System.Windows.RoutedEventArgs(
+                    System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                DrainDispatcher();
+                DrainDispatcher();
+                if (shown.WindowState != System.Windows.WindowState.Normal ||
+                    System.Windows.Automation.AutomationProperties.GetName(shown.GcoMaximizeButton) != "Maximize")
+                    throw new InvalidOperationException("Custom caption restore command failed");
                 // Verify identical SVG-bound hover at Normal, Maximized and
                 // every restored Normal without modifying the shared UI tree.
                 foreach (var button in new[] { shown.InstallButton, shown.LaunchButton, shown.CollectButton })

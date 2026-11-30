@@ -1365,6 +1365,20 @@ public partial class MainWindow : Window
         // Repeating owner CLIs and package hashing on Alt-Tab was redundant.
     }
 
+    private void CaptionMinimize_Click(object sender, RoutedEventArgs e) =>
+        SystemCommands.MinimizeWindow(this);
+
+    private void CaptionMaximize_Click(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == System.Windows.WindowState.Maximized)
+            SystemCommands.RestoreWindow(this);
+        else
+            SystemCommands.MaximizeWindow(this);
+    }
+
+    private void CaptionClose_Click(object sender, RoutedEventArgs e) =>
+        SystemCommands.CloseWindow(this);
+
     private void Window_StateChanged(object sender, EventArgs e)
     {
         ApplyMaximizedCaptureLayout();
