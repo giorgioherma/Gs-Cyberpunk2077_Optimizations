@@ -142,13 +142,18 @@ public partial class MainWindow : Window
     private static bool HasNative(CollectedCaptureIndex? capture) =>
         capture?.Cet is not null || capture?.Redscript is not null;
 
-    private void SetHotscenesOptionVisible(bool installed)
+    internal void SetHotscenesOptionVisible(bool installed, bool showUnavailable = false)
     {
         if (!installed)
             HotscenesEnglishOnlyCheckBox.IsChecked = false;
-        var visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+        var visibility = installed || showUnavailable ? Visibility.Visible : Visibility.Collapsed;
         HotscenesEnglishOnlyCheckBox.Visibility = visibility;
         HotscenesEnglishOnlyDescription.Visibility = visibility;
+        HotscenesEnglishOnlyCheckBox.IsEnabled = installed && !generationRunning &&
+            !HasPublishedOptimizationZip();
+        HotscenesEnglishOnlyDescription.Text = !installed && showUnavailable
+            ? "Hotscenes not found in the verified MO2 profile."
+            : "Check only if you use English. Removes Hotscenes localization from the generated ZIP to make room for optimizations.";
     }
 
     private void RefreshHotscenesOption()
@@ -160,7 +165,8 @@ public partial class MainWindow : Window
             (completedMo2Source is null
                 ? GameInspector.HasInstalledHotscenes(completedGameRoot)
                 : CurrentMo2HotscenesPath() is not null);
-        SetHotscenesOptionVisible(installed);
+        SetHotscenesOptionVisible(installed, showUnavailable: captureAndRestoreVerified &&
+            ResultsPage.Visibility == Visibility.Visible && completedMo2Source is not null);
     }
 
     private string? CurrentMo2HotscenesPath()
@@ -3145,7 +3151,6 @@ public partial class MainWindow : Window
             : !inspection.IsValidGame || inspection.GameRoot is null))) return;
         if (captureAndRestoreVerified)
         {
-            RefreshCompletedWorkspace();
             if (portraitStage is PortraitStage.Black or PortraitStage.Installed or
                 PortraitStage.Capturing or PortraitStage.Collecting)
                 SetPortraitStage(PortraitStage.Results);
@@ -3155,6 +3160,7 @@ public partial class MainWindow : Window
             BackToCaptureButton.Visibility = Visibility.Visible;
             ClearWorkProgress();
             SetActiveTab(true);
+            RefreshCompletedWorkspace();
             return;
         }
         var mo2Selection = mo2Mode ? mo2SelectedSource : null;
@@ -3611,7 +3617,7 @@ public partial class MainWindow : Window
                 bool generated = HasPublishedOptimizationZip();
                 if (!generated) SetPortraitStage(PortraitStage.Analyzing);
                 RefreshDoneAvailability();
-                HotscenesEnglishOnlyCheckBox.IsEnabled = !generated;
+                RefreshHotscenesOption();
                 OpenFolderButton.IsEnabled = generated && generatedPassZipPath is not null &&
                     File.Exists(generatedPassZipPath);
                 GenerateButton.Content = generated ? "GENERATED" :
@@ -3743,7 +3749,6 @@ public partial class MainWindow : Window
         GeneratedPassNotice.Visibility = Visibility.Collapsed;
         OpenFolderButton.IsEnabled = false;
         SetHotscenesOptionVisible(false);
-        HotscenesEnglishOnlyCheckBox.IsEnabled = true;
         CetReportText.Text = "Capture verified. Click ANALYZE for optimization candidates.";
         RedReportText.Text = "Capture verified. Click ANALYZE for optimization candidates.";
         AnalyzeButton.Content = "ANALYZE";

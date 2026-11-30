@@ -334,6 +334,103 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Match the existing path field; keep native ComboBox selection,
+             keyboard navigation, popup dismissal and scrolling. -->
+        <Style x:Key="Mo2SelectorInput" TargetType="ComboBox">
+            <Setter Property="Background" Value="#11191A"/>
+            <Setter Property="Foreground" Value="#F2F5F5"/>
+            <Setter Property="BorderBrush" Value="#42616A"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Padding" Value="9,0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="MaxDropDownHeight" Value="240"/>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Foreground" Value="#F2F5F5"/>
+                        <Setter Property="Background" Value="#11191A"/>
+                        <Setter Property="Padding" Value="9,4"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="ItemFace" Background="{TemplateBinding Background}"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="ItemFace" Property="Background" Value="#263E43"/>
+                                        </Trigger>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="ItemFace" Property="Background" Value="#35565D"/>
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Foreground" Value="#788A8F"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid Background="Transparent" SnapsToDevicePixels="True">
+                            <fx:ChamferOutline x:Name="SelectorFrame"
+                                               Fill="{TemplateBinding Background}"
+                                               Stroke="{TemplateBinding BorderBrush}"
+                                               StrokeThickness="1" CornerCut="8"
+                                               TopRightOnly="True" IsHitTestVisible="False"/>
+                            <ToggleButton Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent">
+                                            <Path HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                  Margin="0,0,9,0" Data="M 0,0 L 4,4 L 8,0"
+                                                  Stroke="#00E2F2" StrokeThickness="1.3"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter Margin="9,0,24,0" IsHitTestVisible="False"
+                                              HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                              RecognizesAccessKey="True"/>
+                            <Popup x:Name="PART_Popup" Placement="Bottom"
+                                   AllowsTransparency="True" Focusable="False"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                                <Border Background="#11191A" BorderBrush="#42616A" BorderThickness="1"
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="SelectorFrame" Property="Stroke" Value="#FFF000"/>
+                            </Trigger>
+                            <Trigger Property="IsDropDownOpen" Value="True">
+                                <Setter TargetName="SelectorFrame" Property="Stroke" Value="#00E2F2"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="SelectorFrame" Property="Fill" Value="#10191B"/>
+                                <Setter Property="Foreground" Value="#788A8F"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="SmallStatus" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource Rajdhani}"/>
             <Setter Property="FontSize" Value="12"/>
@@ -773,9 +870,9 @@
                                             <ColumnDefinition Width="112"/>
                                         </Grid.ColumnDefinitions>
                                         <ComboBox x:Name="Mo2InstanceBox" ToolTip="MO2 instance"
-                                                  SelectionChanged="Mo2Selection_Changed" Margin="0,0,6,0"/>
+                                                  SelectionChanged="Mo2Selection_Changed" Margin="0,0,6,0" Style="{StaticResource Mo2SelectorInput}"/>
                                         <ComboBox x:Name="Mo2ProfileBox" Grid.Column="1" ToolTip="Selected launch profile"
-                                                  SelectionChanged="Mo2Selection_Changed" Margin="0,0,6,0"/>
+                                                  SelectionChanged="Mo2Selection_Changed" Margin="0,0,6,0" Style="{StaticResource Mo2SelectorInput}"/>
                                         <Button x:Name="Mo2BridgeButton" Grid.Column="2" Content="VERIFY"
                                                 Style="{StaticResource MinorButton}" Click="Mo2Bridge_Click"/>
                                     </Grid>
@@ -1046,8 +1143,8 @@
                                              Margin="0"
                                              VerticalScrollBarVisibility="Auto"/>
                                     </StackPanel>
-                                    <!-- Only visible when installed Hotscenes is found.
-                                         English-only remains an explicit, unchecked player choice. -->
+                                    <!-- MO2 shows the option even when unavailable, with the
+                                         existing explicit default-off choice enabled only for a verified owner. -->
                                     <Grid Margin="1,7,0,0">
                                          <Grid.ColumnDefinitions>
                                              <ColumnDefinition Width="Auto"/>

@@ -1130,6 +1130,34 @@ internal static class Program
                     sourceShell.CollectButton.IsEnabled || sourceShell.ContinueButton.IsEnabled ||
                     Mo2FeatureGate.Enabled)
                     throw new InvalidOperationException("MO2 test source mode exposed Direct or unverified profiler actions.");
+                // Both actual selectors use the same path palette and
+                // chamfer, with the native Popup part retained.
+                foreach (var selector in new[] { sourceShell.Mo2InstanceBox, sourceShell.Mo2ProfileBox })
+                {
+                    selector.ApplyTemplate();
+                    if (selector.Template.FindName("SelectorFrame", selector) is not
+                            GTotalOptimizer.App.Visuals.ChamferOutline frame ||
+                        !frame.TopRightOnly || frame.CornerCut != 8 ||
+                        !Equals(selector.Background, sourceShell.Mo2PathBox.Background) &&
+                        selector.Background.ToString() != sourceShell.Mo2PathBox.Background.ToString() ||
+                        selector.Template.FindName("PART_Popup", selector) is not System.Windows.Controls.Primitives.Popup)
+                        throw new InvalidOperationException("MO2 selector did not retain the path field palette/chamfer or native dropdown.");
+                }
+                sourceShell.SetHotscenesOptionVisible(false, showUnavailable: true);
+                if (sourceShell.HotscenesEnglishOnlyCheckBox.Visibility != System.Windows.Visibility.Visible ||
+                    sourceShell.HotscenesEnglishOnlyCheckBox.IsEnabled ||
+                    sourceShell.HotscenesEnglishOnlyCheckBox.IsChecked != false)
+                    throw new InvalidOperationException("Unavailable MO2 Hotscenes choice must be visible, disabled and unchecked.");
+                sourceShell.SetHotscenesOptionVisible(true, showUnavailable: true);
+                if (!sourceShell.HotscenesEnglishOnlyCheckBox.IsEnabled ||
+                    sourceShell.HotscenesEnglishOnlyCheckBox.IsChecked != false)
+                    throw new InvalidOperationException("Verified MO2 Hotscenes choice must be enabled and unchecked.");
+                sourceShell.HotscenesEnglishOnlyCheckBox.IsChecked = true;
+                sourceShell.SetHotscenesOptionVisible(false, showUnavailable: true);
+                if (sourceShell.HotscenesEnglishOnlyCheckBox.IsChecked != false ||
+                    sourceShell.HotscenesEnglishOnlyCheckBox.IsEnabled)
+                    throw new InvalidOperationException("Removed MO2 Hotscenes owner retained an opt-in.");
+                sourceShell.SetHotscenesOptionVisible(false);
                 sourceShell.DirectSourceButton.RaiseEvent(new System.Windows.RoutedEventArgs(
                     System.Windows.Controls.Button.ClickEvent));
                 DrainDispatcher();
