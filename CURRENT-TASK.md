@@ -128,3 +128,8 @@ CET commits ba112c45 and 47d755ea (dev/resolver-profiler-handoff) connect existi
 ## Current assignment — experimental GCO milestone integration
 
 CET #2725 GREEN 6/6 and native #130 GREEN 2/2, full-stack composed source and repeat contracts passed. Owner has explicitly authorized combining latest verified work in GCO main. Experimental-only pins updated, existing native profiler hash preserved, GCO readiness fix included. Keep one shared bundled .NET 10 runtime (retarget existing owner managed sources to net10.0-windows in disposable CI checkout). One full experimental GCO checkpoint. Production pins and REDscript pipeline unchanged. After verified package, generate with current live source and existing valid capture, then test gameplay and actual runtime/performance against optimized Lua baseline. No new optimization research or generic/semantic rule expansion unless supported by evidence. See LATEST-WORK for exact provenance.
+
+
+## Current integration checkpoint — Resolver #2728
+
+Owner requested latest green Resolver in experimental GCO alongside independent mini fixes. #2728 GREEN 6/6, native #130 and existing instrumentation retained, shared .NET 10. Run one full experimental checkpoint. Missing-worker recovery and leading private disjunction included; composed source still six scalar lane registrations, so CallList actual admission is not established. Verify actual installed dependencies and generated output. No new native filtering or mixed-phase bypass included. See LATEST-WORK for provenance.
