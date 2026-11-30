@@ -1276,6 +1276,6 @@ jobs:
         with:
           # GitHub's downloaded ZIP inherits this artifact name. No nested ZIPs.
           # Run/attempt distinguishes rebuilt archives without bumping GCO.
-          name: Gs-Cyberpunk2077_Optimizer${{ env.GCO_CET_MODE == 'experimental' && '-EXPERIMENTAL-CET' || '' }}-v${{ steps.verify_package.outputs.version }}-run${{ github.run_number }}-a${{ github.run_attempt }}
+          name: Gs-Cyberpunk2077_Optimizer-v${{ steps.verify_package.outputs.version }}-run${{ github.run_number }}-a${{ github.run_attempt }}
           path: unified/publish/release/
           if-no-files-found: error
