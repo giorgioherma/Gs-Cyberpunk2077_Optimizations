@@ -2,6 +2,10 @@
 
 > **Detailed owner-decision history, not an agent task queue.** [CURRENT-TASK](../../CURRENT-TASK.md) is the only active assignment; [approved architecture](../ARCHITECTURE.md) consolidates the latest workflow and ownership. Preserve specific approved technical and visual requirements where applicable; dated branch restrictions, superseded designs, CI states and historical milestones below do not override current instructions. The original decision ledger is preserved byte-for-byte in [history](../history/2026-11-26-documentation-reset/CURRENT-DECISIONS.legacy.md).
 
+## 2026-11-30 — Project B native mirrors existing Lua; preserve measured #119
+
+Owner explicitly directed reuse of the existing implementation rather than new development architecture, and rejected separate profiler-side optimization execution. Lua decides, existing Scheduler communicates, native executes, profiler measures. Keep the current reduced-stack configuration for fundamental validation; extend existing Lua dormancy decisions generically with actual identity, wake/lifecycle and fallback proof. Do not introduce new per-mod native semantics or duplicate Scheduler. [Measured #119 milestone and technical continuation](https://github.com/giorgioherma/G-CET_Runtime_Profiler/blob/dev/native-fixed-cache-player-state/docs/PROJECT-B-ONAction-MILESTONE-2026-11-30.md) records the first live sole-Before OnAction success. Both original CET and existing profiler are unchanged. No version/release/pin promotion or full GCO build authorized by documentation. Current scope is in CURRENT-TASK.
+
 ## 2026-11-23 — MO2 integration architecture approved for isolated development
 
 The owner approved a new GCO `MO2_integration` branch from `main` for planning/full staged implementation. **This supersedes older "MO2 deferred" product-scope decisions for work on that branch only**; shipped Direct mode remains unchanged and MO2 stays feature-gated until proven. Detailed [architecture](../integration/MO2-INTEGRATION-DESIGN.md) and [progression plan](../integration/MO2-INTEGRATION-PROGRESS.md) are authoritative.
