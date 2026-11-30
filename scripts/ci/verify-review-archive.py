@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Read-only review of the exact portable GCO archive. Never execute/extract it."""
+import argparse
+import hashlib
+import json
+import stat
+import zipfile
+from pathlib import Path, PurePosixPath
+
+def sha_stream(stream):
+    h = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        h.update(chunk)
+    return h.hexdigest()
+
+def verify(archive, candidate, out):
+    out.mkdir(parents=True, exist_ok=True)
+    with archive.open("rb") as f:
+        digest = sha_stream(f)
+    expected = candidate["package"]["artifacts"][0]["sha256"]
+    if digest != expected:
+        raise ValueError(f"Exact archive SHA256 mismatch: {digest} != {expected}")
+    root = candidate["packageRoot"]
+    rows, seen, errors = {}, set(), []
+    with zipfile.ZipFile(archive) as z:
+        for i in z.infolist():
+            name = i.filename
+            p = PurePosixPath(name)
+            folded = name.rstrip("/").casefold()
+            if (not name or "\\" in name or ":" in name or p.is_absolute()
+                    or any(v in ("", ".", "..") for v in name.rstrip("/").split("/"))
+                    or folded in seen or stat.S_ISLNK(i.external_attr >> 16)
+                    or i.flag_bits & 1):
+                raise ValueError(f"Unsafe, encrypted or duplicate ZIP path: {name}")
+            seen.add(folded)
+            if i.is_dir():
+                continue
+            if name != "START-HERE.txt" and not name.startswith(root):
+                errors.append(f"Unexpected top-level file: {name}")
+            with z.open(i) as f:
+                magic = f.read(8)
+            with z.open(i) as f:
+                h = sha_stream(f)
+            pe = magic.startswith(b"MZ")
+            nested = (p.suffix.lower() in {".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz"}
+                      or magic.startswith((b"PK\x03\x04", b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07")))
+            rows[name] = dict(path=name, bytes=i.file_size, sha256=h, pe=pe, nestedArchive=nested)
+            if nested:
+                errors.append(f"Nested archive requires review: {name}")
+        def check_hash(relative, wanted):
+            actual = rows.get(root + relative, {}).get("sha256")
+            if actual != str(wanted).lower():
+                errors.append(f"Payload hash mismatch or missing: {relative}")
+        def read_json(relative):
+            return json.loads(z.read(root + relative).decode("utf-8-sig"))
+        build = read_json("BUILD-INFO.json")
+        for key, wanted in {
+            "version": candidate["version"], "sourceCommit": candidate["package"]["sourceCommit"],
+            "githubRunId": str(candidate["package"]["runId"]), "githubRunAttempt": str(candidate["runAttempt"])
+        }.items():
+            if str(build.get(key)) != wanted:
+                errors.append(f"BUILD-INFO mismatch: {key}")
+        for path, digest in candidate["payloadSha256"].items():
+            check_hash(path, digest)
+        manifest = read_json("components/manifest.json")
+        for row in manifest["components"] + manifest["analysisTools"]:
+            check_hash(row["executable"], row["sha256"])
+            for f in row.get("files", []):
+                check_hash(f["path"], f["sha256"])
+        for row in manifest["payloads"]:
+            check_hash(row["path"], row["sha256"])
+        prov = read_json("components/COMPONENT-PROVENANCE.json")
+        cet, native_profiler, engine, grsp, framework = candidate["producers"]
+        for obj, key, expected_value in [
+            (prov["cet"], "sourceSha", cet["sourceCommit"]),
+            (prov["cet"], "runId", cet["runId"]),
+            (prov["cetResolver"], "sourceSha", cet["sourceCommit"]),
+            (prov["cetResolver"], "nativeSourceSha", engine["sourceCommit"]),
+            (prov["cetResolver"], "nativeOwnerRunId", engine["runId"]),
+            (prov["grsp"], "sourceSha", grsp["sourceCommit"]),
+            (prov["grsp"], "nativeOwnerRunId", grsp["runId"]),
+            (prov["presentMon"], "executableSha256", candidate["releaseInputs"]["presentMon"]["sha256"]),
+        ]:
+            if str(obj.get(key)) != str(expected_value):
+                errors.append(f"Component provenance mismatch: {key}")
+        if sum(PurePosixPath(p).name.lower() == "coreclr.dll" for p in rows) != 1:
+            errors.append("Expected exactly one bundled coreclr.dll")
+        for rel in ("Gs-Cyberpunk2077_Optimizer.exe", "app/G-Total-Optimizer.App.exe"):
+            if not rows.get(root + rel, {}).get("pe"):
+                errors.append(f"Missing expected PE: {rel}")
+    files = sorted(rows.values(), key=lambda row: row["path"])
+    report = {
+        "scope": "Exact archive byte identity, inventory and packaged manifest consistency only; not malware analysis or runtime safety approval.",
+        "archiveSha256": expected, "sourceCommit": candidate["package"]["sourceCommit"],
+        "runId": candidate["package"]["runId"], "artifactId": candidate["package"]["artifacts"][0]["id"],
+        "files": len(files), "peFiles": sum(f["pe"] for f in files),
+        "nestedArchives": [f["path"] for f in files if f["nestedArchive"]],
+        "licenseNoticePaths": [f["path"] for f in files if any(s in PurePosixPath(f["path"]).name.lower() for s in ("license", "notice", "ofl"))],
+        "buildInfo": build, "componentProvenance": prov, "issues": errors,
+    }
+    (out / "archive-inventory.json").write_text(json.dumps(files, indent=2) + "\n", encoding="utf-8")
+    (out / "SHA256SUMS.txt").write_text("".join(f'{f["sha256"]}  {f["path"]}\n' for f in files), encoding="utf-8")
+    (out / "pe-inventory.json").write_text(json.dumps([f for f in files if f["pe"]], indent=2) + "\n", encoding="utf-8")
+    (out / "review-result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if errors:
+        raise ValueError("\n".join(errors))
+    print(f"PASS exact archive and owner manifest checks: {len(files)} files, {report['peFiles']} PE files")
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", required=True, type=Path)
+    parser.add_argument("--candidate", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+    verify(args.archive, json.loads(args.candidate.read_text(encoding="utf-8")), args.out)
+
+if __name__ == "__main__":
+    main()

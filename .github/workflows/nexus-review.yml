@@ -1,0 +1,65 @@
+name: GCO | Moderator archive review
+run-name: GCO archive review | ${{ github.ref_name }}
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/review/candidate.json'
+      - 'scripts/ci/verify-review-archive.py'
+      - '.github/workflows/nexus-review.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify producer runs, immutable archive identities and download candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p review-output
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          c = json.loads(Path("docs/review/candidate.json").read_text())
+          records = []
+          def api(path):
+              return json.loads(subprocess.check_output(["gh", "api", path]))
+          for p in [c["package"], *c["producers"]]:
+              repo, run = p["repository"], p["runId"]
+              r = api(f"repos/{repo}/actions/runs/{run}")
+              assert r["status"] == "completed" and r["conclusion"] == "success", p
+              assert r["head_sha"] == p["sourceCommit"] and r["path"] == p["workflow"], p
+              if p is c["package"]:
+                  assert r["run_attempt"] == c["runAttempt"], "candidate attempt changed"
+              assets = api(f"repos/{repo}/actions/runs/{run}/artifacts?per_page=100")["artifacts"]
+              for a in p["artifacts"]:
+                  m = [x for x in assets if x["id"] == a["id"]]
+                  assert len(m) == 1 and m[0]["name"] == a["name"] and m[0]["digest"] == "sha256:" + a["sha256"], a
+                  assert not m[0]["expired"], f"Expired artifact: {a['id']}"
+                  records.append({"repository": repo, "runId": run, "sourceCommit": r["head_sha"], "workflow": r["path"], "artifact": a, "expiresAt": m[0]["expires_at"]})
+          Path("review-output/verified-producers.json").write_text(json.dumps(records, indent=2) + "\n")
+          PY
+          artifact_id=$(python3 -c 'import json; print(json.load(open("docs/review/candidate.json"))["package"]["artifacts"][0]["id"])')
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/$artifact_id/zip" \
+            -o "$RUNNER_TEMP/candidate.zip"
+      - name: Verify exact downloaded archive without executing it
+        run: python3 scripts/ci/verify-review-archive.py --archive "$RUNNER_TEMP/candidate.zip" --candidate docs/review/candidate.json --out review-output
+      - name: Upload review evidence only (no app binaries or private sources)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GCO-moderator-review-evidence-run${{ github.run_number }}
+          path: review-output/
+          if-no-files-found: warn
