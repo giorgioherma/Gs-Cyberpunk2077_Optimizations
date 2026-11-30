@@ -292,6 +292,7 @@ public partial class MainWindow : Window
             " | Source files: " + cet.LiveLuaSourceFiles +
             " | Callback families: " + cet.MeasuredCallbackFamilies +
             " | Generic candidates: " + cet.GenericCandidates +
+            (cet.SourceGenericReadyFiles > 0 ? " | Source-ready files: " + cet.SourceGenericReadyFiles : "") +
             " | Semantic rules: " + cet.SemanticCandidates + Environment.NewLine +
             "Already optimized: " + cet.AlreadySatisfied +
             " | Other issues: " + cet.MaterialRemaining + Environment.NewLine +

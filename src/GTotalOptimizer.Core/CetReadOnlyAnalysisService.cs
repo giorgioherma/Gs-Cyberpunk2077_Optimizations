@@ -21,6 +21,8 @@ public sealed record CetAnalysisOutcome(
 {
     // Lua source files in the verified current physical CET tree, not capture CSVs.
     public int LiveLuaSourceFiles { get; init; }
+    // Distinct source-ready files are not measured callback candidates.
+    public int SourceGenericReadyFiles { get; init; }
 }
 
 public sealed record CetSkipDetail(
@@ -187,9 +189,7 @@ public sealed class CetReadOnlyAnalysisService
             // Combined GCO generation can still publish REDscript changes
             // without asking CET to synthesize an empty optimization ZIP.
             if (generatePass && stagedOutput is not null && nativeReplacement is null &&
-                Nonnegative(cli, "MaterialRemainingCount") == 0 &&
-                Nonnegative(cli, "GenericResolvedCount") == 0 &&
-                Nonnegative(cli, "SemanticReadyRuleCount") == 0 &&
+                !HasOwnerRemainingWork(cli) &&
                 (!hotscenesEnglishOnly || !File.Exists(Path.Combine(
                     source, "hotscenes", "init.lua"))))
             {
@@ -284,6 +284,7 @@ public sealed class CetReadOnlyAnalysisService
                 "CURRENT_SOURCE_READ_ONLY; CAPTURE_SOURCE_IDENTITY_UNVERIFIED",
                 blacklisted)
             {
+                SourceGenericReadyFiles = ReadSourceGenericReadyFiles(cli),
                 LiveLuaSourceFiles = originalSources.Keys.Count(path =>
                     path.EndsWith(".lua", StringComparison.OrdinalIgnoreCase))
             };
@@ -695,6 +696,22 @@ public sealed class CetReadOnlyAnalysisService
             string.IsNullOrWhiteSpace(value.GetString()))
             throw new InvalidDataException("CET analysis contract lacks " + key + ".");
         return value.GetString()!;
+    }
+
+    // Previous verified production owner packages do not expose this
+    // optional metric. If present, it must be a valid nonnegative count.
+    // Never fold a file count into a measured callback count.
+    internal static int ReadSourceGenericReadyFiles(JsonElement cli) =>
+        cli.TryGetProperty("SourceGenericReadyFileCount", out _)
+            ? Nonnegative(cli, "SourceGenericReadyFileCount") : 0;
+
+    internal static bool HasOwnerRemainingWork(JsonElement cli)
+    {
+        int material = Nonnegative(cli, "MaterialRemainingCount");
+        int generic = Nonnegative(cli, "GenericResolvedCount");
+        int semantic = Nonnegative(cli, "SemanticReadyRuleCount");
+        int source = ReadSourceGenericReadyFiles(cli);
+        return material > 0 || generic > 0 || semantic > 0 || source > 0;
     }
 
     private static int Nonnegative(JsonElement element, string key)

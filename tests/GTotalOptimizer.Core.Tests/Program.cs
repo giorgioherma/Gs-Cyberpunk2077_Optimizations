@@ -306,6 +306,33 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
             "CET_HOTSCENES_ENG_ONLY_MUST_BE_EXPLICIT_GENERATION_OPT_IN");
 }
 
+// Source-only readiness must invoke the same real owner generator even
+// when the previous capture had no matching callbacks. Old pinned owner
+// payloads without this optional metric remain compatible.
+{
+    bool Ready(string json)
+    {
+        using var doc=System.Text.Json.JsonDocument.Parse(json);
+        return CetReadOnlyAnalysisService.HasOwnerRemainingWork(doc.RootElement);
+    }
+    const string old="""{"MaterialRemainingCount":0,"GenericResolvedCount":0,"SemanticReadyRuleCount":0}""";
+    const string zero="""{"MaterialRemainingCount":0,"GenericResolvedCount":0,"SemanticReadyRuleCount":0,"SourceGenericReadyFileCount":0}""";
+    const string source="""{"MaterialRemainingCount":0,"GenericResolvedCount":0,"SemanticReadyRuleCount":0,"SourceGenericReadyFileCount":2}""";
+    if(Ready(old)||Ready(zero)||!Ready(source)||
+        !Ready(old.Replace("\"GenericResolvedCount\":0","\"GenericResolvedCount\":1"))||
+        !Ready(old.Replace("\"MaterialRemainingCount\":0","\"MaterialRemainingCount\":1"))||
+        !Ready(old.Replace("\"SemanticReadyRuleCount\":0","\"SemanticReadyRuleCount\":1")))
+        throw new InvalidDataException("CET_SOURCE_ONLY_READY_MUST_NOT_SKIP_GENERATION");
+    foreach(var invalid in new[]{"-1","null","\"2\""})
+    {
+        bool refused=false;
+        try { Ready(zero.Replace("\"SourceGenericReadyFileCount\":0","\"SourceGenericReadyFileCount\":"+invalid)); }
+        catch(InvalidDataException) { refused=true; }
+        if(!refused)throw new InvalidDataException("CET_SOURCE_ONLY_INVALID_COUNT_ACCEPTED");
+    }
+    Console.WriteLine("PASS CET source-only readiness, older owner compatibility and completed-source refusal");
+}
+
 // The owner failure must retain the actual cause, not just an exit code.
 {
     var extract = typeof(CetReadOnlyAnalysisService).GetMethod(
