@@ -61,12 +61,17 @@ These are payload hashes, not the outer archive digest. The audit inventory incl
 - Source visibility is not itself a license. Verify redistribution and attribution rights for the exact shipped CET/RED4ext/native upstream components, NuGet/Rust libraries, PresentMon, Microsoft runtime, fonts, artwork and any other bundled assets; collect notices and author permissions. Public source access does not automatically grant modification or distribution rights. Preserve source/history, no hiding failures or relabeling binaries.
 - Nexus [File Submission Guidelines](https://help.nexusmods.com/article/28-file-submission-guidelines), [file scan statuses](https://help.nexusmods.com/article/117-file-scan-statuses), [AV false positives](https://help.nexusmods.com/article/128-anti-virus-false-positives), [AI policy changes effective January 2, 2027](https://help.nexusmods.com/article/180-ai-policy-changes-2026). Disclose AI involvement accurately; the owner must establish the correct classification, not assert a limited-assistance tag without evidence. Do not upload nested/password-protected archives or request exemptions from scanning. Explain potential AV triggers (native instrumentation, ASI replacement, launch/process monitoring, local ETW, recovery). Moderators decide acceptance.
 
+## Additional review evidence
+
+- [Licensing and redistribution inventory](LICENSING.md) — verified upstream terms, supplemental full notice copies, remaining dependency and 0-Engine rights checks. No change to #1165 archive.
+- [Runtime security evidence](RUNTIME-SECURITY.md) — targeted pinned-source behavior review and evidence checklist. Zenbox result pending owner upload; not a scan or safety certification.
+
 ## 5. Submission checklist (owner sign-off required)
 
 - [ ] Obtain exact #1165 ZIP; verify its SHA-256 or audit a separately repacked ZIP; retain a durable copy.
 - [x] Archive audit #1 GREEN for exact #1165, 585 files / 499 PEs / zero nested archives / zero issues; review evidence available separately. Owner should preserve the downloaded ZIPs locally.
 - [ ] License/permissions and credits review completed for all distributed code/art; no third-party mod originals or private capture data in submission. Audit found six identifiable license/notice files (Rajdhani and Oxanium OFL, GRSP third-party notice, PresentMon license, .NET LICENSE and ThirdPartyNotices); dedicated CET/upstream and SharpVectors notices are not separately identifiable by filename in this candidate. Confirm actual license content, upstream dependency obligations, authored asset rights and applicable permissions before release; do not infer missing rights or compliance from filenames alone.
-- [ ] Local Windows scanner and clean-machine process/network/file-operation trace; record actual scanner results and any detections. No AV exclusion instructions.
+- [ ] Owner-provided Zenbox result matched to exact uploaded archive SHA-256, plus complementary Windows scanner/process/network/file-operation evidence for game-dependent paths not exercised by the sandbox. Record actual results and detections; no AV exclusion instructions.
 - [ ] Controlled Direct/MO2 capture, restore/recovery and generation on supported game stack; post-fix Hotscenes and representative gameplay verification; document unresolved cases.
 - [ ] Owner approves public claims, AI disclosure and exact Nexus archive; submit through Nexus only after sign-off. No upload is performed by this repository review.
 
