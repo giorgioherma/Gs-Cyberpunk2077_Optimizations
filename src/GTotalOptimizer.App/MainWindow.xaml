@@ -1269,7 +1269,9 @@
                             <TextBlock x:Name="ResultsRestoreStatusText" Foreground="{StaticResource Yellow}"
                                        TextWrapping="Wrap" FontSize="14" FontWeight="Bold"
                                        Margin="0,7,0,0" Text="Restoration status pending."/>
-                            <Grid Margin="0,18,0,0">
+                            <!-- Match the Capture panel's visual baseline at the
+                                 lower skyline fade; keep heading and footer fixed. -->
+                            <Grid x:Name="CetOptimizationPanel" Margin="0,58,0,0">
                                 <fx:ChamferOutline Fill="#081012" Stroke="{StaticResource NeonStroke}"
                                                    SpatialStroke="True"
                                                    StrokeThickness="2.0" CornerCut="14"

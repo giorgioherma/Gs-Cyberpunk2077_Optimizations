@@ -793,6 +793,18 @@ internal static class Program
                     throw new InvalidOperationException(
                         "Analyze page hides the existing skyline, covers V, or clips the shifted content.");
 
+                // The first Analyze panel begins in the lower skyline fade,
+                // rather than masking the skyline behind the heading. Compare
+                // actual arranged geometry in the shared coordinate space.
+                double skylineTop = window.SkylineHost.TranslatePoint(
+                    new System.Windows.Point(0, 0), root).Y;
+                double cetPanelTop = window.CetOptimizationPanel.TranslatePoint(
+                    new System.Windows.Point(0, 0), root).Y;
+                if (cetPanelTop < skylineTop + window.SkylineHost.ActualHeight * 0.70 ||
+                    cetPanelTop > skylineTop + window.SkylineHost.ActualHeight + 10)
+                    throw new InvalidOperationException(
+                        $"Analyze CET panel does not align with lower skyline: panel={cetPanelTop:F1}, skyline={skylineTop:F1}, height={window.SkylineHost.ActualHeight:F1}");
+
                 // Hotscenes English-only removes the language system from
                 // generated Lua, so it must always be an explicit default-OFF
                 // user choice inside the CET (not REDscript) summary.

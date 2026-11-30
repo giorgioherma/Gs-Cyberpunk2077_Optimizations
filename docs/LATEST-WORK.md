@@ -127,3 +127,8 @@ Owner requested fully integrated, slightly larger custom caption using existing 
 ## Caption final size/color adjustment
 
 #1163 (46456407550) GREEN; owner visual review requests the smaller original icon, without enlargement, and cyan title text. Use the existing GOT_LAG_24px.png as the sole caption bitmap at 24x24 DIP with DownOnly stretch; bind title foreground to existing Cyan resource. Keep the 38-DIP beveled bar, controls, HWND behavior, native ICO, layout and all component pins unchanged. Update packaged smoke to verify native bitmap size, layout, stretch and title brush. New build and owner visual review pending.
+
+
+## Analyze page skyline alignment
+
+Owner approved the caption (#1164 GREEN) and requested that both Analyze optimization panels begin lower, like the Capture page, to reveal the skyline. Increase only the first CET panel top margin from 18 to 58 DIP (+40); the REDscript panel, existing actions and notice follow naturally within the same scrollable stack. Heading, restoration status, console, shared skyline, Capture layout, caption and component pins remain unchanged. The visual target is the lower visible skyline/fade (not the fully black end of its 174-DIP slot), estimated from the owner's page-1 screenshot. Added an arranged-geometry check alongside existing default-size no-scroll and footer contracts. One full checkpoint; visual confirmation pending. CI display title and ZIP name omit the former experimental label; internal exact component selection remains unchanged.
