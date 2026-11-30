@@ -2,6 +2,10 @@
 
 This page is a concise index for maintainers and external reviewers. It describes **what was tested**, not an endorsement by Nexus Mods or a guarantee that the game cannot crash.
 
+## Current moderator review candidate
+
+[Exact GCO v1.2.7 #1165 review and provenance](review/NEXUS-REVIEW.md) records the source-to-binary chain, actual audit #1 (GREEN, 585 files/499 PEs, zero nested archives), component-specific reviewer documentation, and remaining license, runtime and submission checks. This supersedes older release examples for the integrated candidate only. No private source or game files are required to run the archive audit.
+
 ## What the checks actually verify
 
 | Checkpoint | Scope | Evidence |

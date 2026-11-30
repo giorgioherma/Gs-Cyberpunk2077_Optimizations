@@ -9,6 +9,14 @@
 - The archive digest is the GitHub artifact ZIP digest, not a hash of a re-zipped directory or an unspecified v1.2.7 build. Do not upload a different file under this evidence. If Nexus receives a differently packaged ZIP, calculate that actual file's SHA-256 and audit it separately. The app includes `BUILD-INFO.json`, `components/manifest.json`, and `components/COMPONENT-PROVENANCE.json`.
 - [Machine-readable candidate and producer pins](candidate.json) · [Read-only archive audit workflow](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/workflows/nexus-review.yml) · [Verifier](../../scripts/ci/verify-review-archive.py). Review workflow checks producer run identity, archive digests and every file in the exact ZIP; emits SHA-256 inventory, PE inventory and provenance consistency report. It does not execute the software, sign files, perform AV scanning, fetch private fixtures or build new payloads. Its result must be checked separately.
 
+### Independent archive audit — completed
+
+[Moderator archive audit #1 — GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46513320980), audit source `c79c7affa0bed527c2280b01163d59bad26b460e`. The actual downloaded #1165 archive matched the expected SHA-256, with all producer run/source/artifact identities and the packaged owner manifest verified. **585 files, 499 PE-format files, zero nested archives, zero reported issues.** The PE count includes ordinary managed .NET DLLs and the one bundled Microsoft runtime; it is not a count of custom native programs.
+
+[Download review evidence](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46513320980/artifacts/15423558541) — evidence ZIP ID 15423558541, SHA-256 `e542214235fb286d02ed66c801a49eb5692d85870fcaae5e5b9bd2ae45018e9d`. Contents: full file/hash inventory, PE inventory, per-file SHA256SUMS, actual build/component provenance and verified producer records. The review ZIP is separate from the product ZIP. Preserve both before artifact expiration. Audit is read-only and **does not certify malware safety or redistribution rights**.
+
+Component reviewer entry points: [CET](https://github.com/giorgioherma/G-CET_Runtime_Profiler/blob/dev/resolver-profiler-handoff/docs/NEXUS-REVIEW.md) · [GRSP](https://github.com/giorgioherma/GRSP-G-REDscript-Profiler/blob/dev/resolver-profiler-handoff/docs/NEXUS-REVIEW.md) · [G-REDruntime](https://github.com/giorgioherma/G-REDruntime_Framework/blob/main/docs/NEXUS-REVIEW.md). These are documentation-only additions after the pinned binary builds.
+
 ## 2. Source-to-binary chain
 
 | Component and purpose | Exact source / verified build |
@@ -56,8 +64,8 @@ These are payload hashes, not the outer archive digest. The audit inventory incl
 ## 5. Submission checklist (owner sign-off required)
 
 - [ ] Obtain exact #1165 ZIP; verify its SHA-256 or audit a separately repacked ZIP; retain a durable copy.
-- [ ] Archive audit workflow GREEN for the exact candidate; inspect PE inventory and issues; preserve review output beside (not inside) upload archive.
-- [ ] License/permissions and credits review completed for all distributed code/art; no third-party mod originals or private capture data in submission.
+- [x] Archive audit #1 GREEN for exact #1165, 585 files / 499 PEs / zero nested archives / zero issues; review evidence available separately. Owner should preserve the downloaded ZIPs locally.
+- [ ] License/permissions and credits review completed for all distributed code/art; no third-party mod originals or private capture data in submission. Audit found six identifiable license/notice files (Rajdhani and Oxanium OFL, GRSP third-party notice, PresentMon license, .NET LICENSE and ThirdPartyNotices); dedicated CET/upstream and SharpVectors notices are not separately identifiable by filename in this candidate. Confirm actual license content, upstream dependency obligations, authored asset rights and applicable permissions before release; do not infer missing rights or compliance from filenames alone.
 - [ ] Local Windows scanner and clean-machine process/network/file-operation trace; record actual scanner results and any detections. No AV exclusion instructions.
 - [ ] Controlled Direct/MO2 capture, restore/recovery and generation on supported game stack; post-fix Hotscenes and representative gameplay verification; document unresolved cases.
 - [ ] Owner approves public claims, AI disclosure and exact Nexus archive; submit through Nexus only after sign-off. No upload is performed by this repository review.
