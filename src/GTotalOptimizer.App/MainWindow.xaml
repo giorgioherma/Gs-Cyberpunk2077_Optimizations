@@ -15,7 +15,7 @@
     <!-- Keep the HWND and native caption/resize hit tests; only replace
          the painted chrome. No transparent/layered window or DragMove hack. -->
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="38" ResizeBorderThickness="6"
+        <shell:WindowChrome CaptionHeight="32" ResizeBorderThickness="6"
                             GlassFrameThickness="0" CornerRadius="0"
                             UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
@@ -544,11 +544,11 @@
              Native system commands preserve the established close/tray path. -->
         <Style x:Key="GcoCaptionButton" TargetType="Button">
             <Setter Property="Width" Value="44"/>
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Background" Value="{StaticResource ButtonMetalDark}"/>
             <Setter Property="Foreground" Value="{StaticResource Cyan}"/>
             <Setter Property="BorderBrush" Value="#42616A"/>
-            <Setter Property="BorderThickness" Value="1,0,0,0"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -556,13 +556,16 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                SnapsToDevicePixels="True">
+                        <Grid Background="Transparent" SnapsToDevicePixels="True">
+                            <fx:ChamferOutline Margin="1,0,1,0"
+                                               Fill="{TemplateBinding Background}"
+                                               Stroke="{TemplateBinding BorderBrush}"
+                                               StrokeThickness="1" CornerCut="5"
+                                               TopRightOnly="True" MetallicFinish="True" Lit="False"
+                                               IsHitTestVisible="False"/>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
                                               IsHitTestVisible="False"/>
-                        </Border>
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -584,11 +587,11 @@
             <Setter Property="Foreground" Value="{StaticResource Yellow}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#FFF000"/>
+                    <Setter Property="Background" Value="{StaticResource GoldenMetalHot}"/>
                     <Setter Property="Foreground" Value="#061014"/>
                 </Trigger>
                 <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter Property="Background" Value="#FFF000"/>
+                    <Setter Property="Background" Value="{StaticResource GoldenMetalHot}"/>
                     <Setter Property="Foreground" Value="#061014"/>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
@@ -602,23 +605,23 @@
          content scrolls rather than clipping; native profilers are unaffected. -->
     <Grid x:Name="WindowShell" Background="#000000" ClipToBounds="True">
         <Grid.RowDefinitions>
-            <RowDefinition Height="44"/>
+            <RowDefinition Height="38"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid x:Name="GcoCaptionBar" Grid.Row="0" Background="#000000"
-              Height="44" SnapsToDevicePixels="True">
+              Height="38" SnapsToDevicePixels="True">
             <fx:ChamferOutline x:Name="GcoCaptionFrame" Margin="1,1,1,0"
-                               Fill="{StaticResource ButtonMetalDark}" Stroke="#42616A"
+                               Fill="{StaticResource ButtonMetal}" Stroke="#42616A"
                                StrokeThickness="1" CornerCut="10" TopRightOnly="True"
-                               IsHitTestVisible="False"/>
-            <Grid Margin="12,6,12,4">
+                               MetallicFinish="True" IsHitTestVisible="False"/>
+            <Grid Margin="12,4,12,2">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Image x:Name="GcoCaptionIcon" Grid.Column="0" Width="32" Height="32"
-                       Source="{Binding Icon, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                       Source="pack://application:,,,/Icons/GOT_LAG_64px.png"
                        Stretch="Uniform" VerticalAlignment="Center" IsHitTestVisible="False"
                        RenderOptions.BitmapScalingMode="HighQuality"/>
                 <TextBlock Grid.Column="1" Margin="12,0,12,0"

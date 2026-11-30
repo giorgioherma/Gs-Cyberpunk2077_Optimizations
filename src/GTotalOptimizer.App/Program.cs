@@ -385,16 +385,19 @@ internal static class Program
                 var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(window);
                 if (window.WindowStyle != System.Windows.WindowStyle.None ||
                     window.AllowsTransparency || chrome is null ||
-                    chrome.CaptionHeight != 38 || chrome.ResizeBorderThickness.Top != 6 ||
+                    chrome.CaptionHeight != 32 || chrome.ResizeBorderThickness.Top != 6 ||
                     chrome.GlassFrameThickness != new System.Windows.Thickness(0) ||
-                    window.GcoCaptionBar.ActualHeight != 44 ||
-                    window.GcoCaptionIcon.ActualWidth != 32 || window.GcoCaptionIcon.Source is null ||
+                    window.GcoCaptionBar.ActualHeight != 38 ||
+                    window.GcoCaptionIcon.ActualWidth != 32 || window.GcoCaptionIcon.ActualHeight != 32 ||
+                    window.GcoCaptionIcon.Source is not System.Windows.Media.Imaging.BitmapSource captionBitmap ||
+                    captionBitmap.PixelWidth != 64 || captionBitmap.PixelHeight != 64 ||
                     !window.GcoCaptionFrame.TopRightOnly || window.GcoCaptionFrame.CornerCut != 10 ||
+                    !window.GcoCaptionFrame.MetallicFinish ||
                     !ReferenceEquals(window.RootLayout.Parent, window.WindowShell))
                     throw new InvalidOperationException("GCO custom caption geometry/icon/native chrome invalid");
                 foreach (var caption in new[] { window.GcoMinimizeButton, window.GcoMaximizeButton, window.GcoCloseButton })
                     if (!System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(caption) ||
-                        caption.ActualWidth != 44 || caption.ActualHeight != 32 ||
+                        caption.ActualWidth != 44 || caption.ActualHeight != 26 ||
                         string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(caption)))
                         throw new InvalidOperationException("Caption button hit-test/layout/accessibility invalid: " + caption.Name);
 
