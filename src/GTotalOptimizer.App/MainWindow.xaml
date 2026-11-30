@@ -620,14 +620,14 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Image x:Name="GcoCaptionIcon" Grid.Column="0" Width="32" Height="32"
-                       Source="pack://application:,,,/Icons/GOT_LAG_64px.png"
-                       Stretch="Uniform" VerticalAlignment="Center" IsHitTestVisible="False"
+                <Image x:Name="GcoCaptionIcon" Grid.Column="0" Width="24" Height="24"
+                       Source="pack://application:,,,/Icons/GOT_LAG_24px.png"
+                       Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center" IsHitTestVisible="False"
                        RenderOptions.BitmapScalingMode="HighQuality"/>
-                <TextBlock Grid.Column="1" Margin="12,0,12,0"
+                <TextBlock x:Name="GcoCaptionTitle" Grid.Column="1" Margin="12,0,12,0"
                            Text="{Binding Title, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                            FontFamily="{StaticResource Oxanium}" FontSize="15"
-                           FontWeight="SemiBold" Foreground="#F1F5F6"
+                           FontWeight="SemiBold" Foreground="{StaticResource Cyan}"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            IsHitTestVisible="False"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">

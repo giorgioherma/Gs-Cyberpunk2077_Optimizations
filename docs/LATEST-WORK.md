@@ -122,3 +122,8 @@ Owner requested fully integrated, slightly larger custom caption using existing 
 ## Caption refinement after owner visual review
 
 #1162 (46453714052) GREEN, bundle passed; owner screenshot confirms the custom bar renders, but original ICO-based image appears to use the small brush icon enlarged, and bar reads too flat. Owner approved thinner, deeper bar and proper existing icon. Reduce 44 to 38 DIP, caption hit-test height 38 to 32 DIP with unchanged 6-DIP resize border; retain 32-DIP displayed icon using existing owner GOT_LAG_64px.png embedded resource, not a rescaled small ICO frame. Native executable/taskbar ICO unchanged. Reuse ButtonMetal and ChamferOutline.MetallicFinish for the bar, subtle dark beveled 44x26 controls with existing golden hover material. No new artwork, runtime code or layout changes outside chrome; six more DIPs returned to main content. WPF smoke asserts actual decoded 64x64 icon, 38-DIP strip, metallic geometry, control hit tests and existing system-command/maximize restore contracts. New package/visual validation pending; same CET #2731, native #130, REDscript and shared .NET 10. One checkpoint.
+
+
+## Caption final size/color adjustment
+
+#1163 (46456407550) GREEN; owner visual review requests the smaller original icon, without enlargement, and cyan title text. Use the existing GOT_LAG_24px.png as the sole caption bitmap at 24x24 DIP with DownOnly stretch; bind title foreground to existing Cyan resource. Keep the 38-DIP beveled bar, controls, HWND behavior, native ICO, layout and all component pins unchanged. Update packaged smoke to verify native bitmap size, layout, stretch and title brush. New build and owner visual review pending.

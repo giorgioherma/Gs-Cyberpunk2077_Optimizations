@@ -388,9 +388,11 @@ internal static class Program
                     chrome.CaptionHeight != 32 || chrome.ResizeBorderThickness.Top != 6 ||
                     chrome.GlassFrameThickness != new System.Windows.Thickness(0) ||
                     window.GcoCaptionBar.ActualHeight != 38 ||
-                    window.GcoCaptionIcon.ActualWidth != 32 || window.GcoCaptionIcon.ActualHeight != 32 ||
+                    window.GcoCaptionIcon.ActualWidth != 24 || window.GcoCaptionIcon.ActualHeight != 24 ||
+                    window.GcoCaptionIcon.StretchDirection != System.Windows.Controls.StretchDirection.DownOnly ||
                     window.GcoCaptionIcon.Source is not System.Windows.Media.Imaging.BitmapSource captionBitmap ||
-                    captionBitmap.PixelWidth != 64 || captionBitmap.PixelHeight != 64 ||
+                    captionBitmap.PixelWidth != 24 || captionBitmap.PixelHeight != 24 ||
+                    !Equals(window.GcoCaptionTitle.Foreground, window.FindResource("Cyan")) ||
                     !window.GcoCaptionFrame.TopRightOnly || window.GcoCaptionFrame.CornerCut != 10 ||
                     !window.GcoCaptionFrame.MetallicFinish ||
                     !ReferenceEquals(window.RootLayout.Parent, window.WindowShell))

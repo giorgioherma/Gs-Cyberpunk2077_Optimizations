@@ -20,10 +20,9 @@
     <!-- Win32 EXE icon covers Explorer; WPF pack resource covers the
          titlebar, taskbar, and owned dialogs without runtime file paths. -->
     <Resource Include="../../assets/icons/GOT_LAG_final/GOT_LAG_Hybrid_16-24_brush_32plus_V.ico" Link="Icons/GOT_LAG.ico" />
-    <!-- The caption deliberately uses the owner's existing larger V artwork,
-         not the small ICO frame WPF selects for the native window icon.
-         64px supports a 32-DIP caption image through 200% DPI. -->
-    <Resource Include="../../assets/icons/GOT_LAG_final/GOT_LAG_64px.png" Link="Icons/GOT_LAG_64px.png" />
+    <!-- Use the owner's dedicated small caption artwork at its authored
+         size, not an enlarged ICO frame or the larger V artwork. -->
+    <Resource Include="../../assets/icons/GOT_LAG_final/GOT_LAG_24px.png" Link="Icons/GOT_LAG_24px.png" />
     <!-- OFL-licensed typefaces from the owner's assets, embedded by WPF.
          Only the weights used in the UI are embedded (no runtime installation). -->
     <Resource Include="../../assets/ui/fonts/Rajdhani/Rajdhani-Regular.ttf" Link="Fonts/Rajdhani/Rajdhani-Regular.ttf" />
