@@ -6,10 +6,9 @@ $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$false
 $PackageRoot=(Resolve-Path -LiteralPath $PackageRoot).Path
 $OwnerArtifactRoot=(Resolve-Path -LiteralPath $OwnerArtifactRoot).Path
-$mode=if ($env:GCO_CET_MODE) { $env:GCO_CET_MODE } else { 'production' }
 $pins=Import-PowerShellDataFile (Join-Path $PSScriptRoot '../../integrations/three-profiler-test/Cet-PackagePins.psd1')
-$pin=$pins[$mode]
-if (!$pin) { throw 'Unknown CET package mode' }
+$pin=$pins.Current
+if (!$pin) { throw 'Missing current CET package pins' }
 $manifest=Get-Content -LiteralPath (Join-Path $PackageRoot 'components/manifest.json') -Raw | ConvertFrom-Json
 $tools=@($manifest.analysisTools)
 if ($tools.Count -ne 1 -or $tools[0].id -ne 'cet-resolver' -or
@@ -22,12 +21,11 @@ if ($tools.Count -ne 1 -or $tools[0].id -ne 'cet-resolver' -or
 }
 $tool=$tools[0]
 if ($tool.nativeSha256 -ne $pin.NativeSha256) { throw 'Resolver native hash differs from selected pin' }
-if ($mode -eq 'experimental' -and ($tool.experimentalNative -ne $true -or
-    $tool.nativeSourceCommit -ne $pin.NativeSourceCommit -or
+if ($tool.nativeSourceCommit -ne $pin.NativeSourceCommit -or
     $tool.nativeOwnerCiRun -ne $pin.NativeRunId -or
     $tool.nativeOwnerArtifactId -ne $pin.NativeArtifactId -or
-    $tool.ownerNativeSha256 -ne $pin.OwnerNativeSha256)) {
-    throw 'Experimental native owner provenance missing or incorrect'
+    $tool.ownerNativeSha256 -ne $pin.OwnerNativeSha256) {
+    throw 'Native owner provenance missing or incorrect'
 }
 $rootPrefix=$PackageRoot.TrimEnd('\') + '\'
 $files=@($tool.files)
@@ -77,20 +75,18 @@ $ownerRoot=$refs[0].DirectoryName
 if ((Get-FileHash (Join-Path $ownerRoot 'runtime/native/GCETStaticLocations.dll') -Algorithm SHA256).Hash -ne $pin.OwnerNativeSha256) {
     throw 'Original reference native owner hash mismatch'
 }
-if ($mode -eq 'experimental') {
-    $originalRoot=$ownerRoot
-    $ownerRoot=Join-Path $env:RUNNER_TEMP 'GTriple/ResolverExperimental'
-    $ownerExe=Join-Path $ownerRoot 'G-CET-Resolver.exe'
-    foreach ($asset in @('G-CET-Resolver.exe','G-CET-Resolver.dll','G.CETProfiler.Core.dll')) {
-        if ((Get-FileHash (Join-Path $ownerRoot $asset)).Hash -ne
-            (Get-FileHash (Join-Path $originalRoot $asset)).Hash) {
-            throw "Experimental reference changed owner managed executable: $asset"
-        }
-    }
-    if ((Get-FileHash (Join-Path $ownerRoot $nativeAsset)).Hash -ne $pin.NativeSha256) {
-        throw 'Experimental reference native hash mismatch'
-    }
-}
+  $originalRoot=$ownerRoot
+  $ownerRoot=Join-Path $env:RUNNER_TEMP 'GTriple/ResolverNative'
+  $ownerExe=Join-Path $ownerRoot 'G-CET-Resolver.exe'
+  foreach ($asset in @('G-CET-Resolver.exe','G-CET-Resolver.dll','G.CETProfiler.Core.dll')) {
+      if ((Get-FileHash (Join-Path $ownerRoot $asset)).Hash -ne
+          (Get-FileHash (Join-Path $originalRoot $asset)).Hash) {
+          throw "Native reference changed owner managed executable: $asset"
+      }
+  }
+  if ((Get-FileHash (Join-Path $ownerRoot $nativeAsset)).Hash -ne $pin.NativeSha256) {
+      throw 'Native reference native hash mismatch'
+  }
 foreach ($asset in @(
     'knowledge/semantic-library.json',
     'runtime/0-Engine/fixed-init.lua.gz.b64',
@@ -188,65 +184,63 @@ end)
         (Get-FileHash (Join-Path $owner 'init.lua') -Algorithm SHA256).Hash -ne $sourceHash) {
         throw 'Resolver changed source evidence or current installed-mod fixture.'
     }
-    if ($mode -eq 'experimental') {
-        # Exercise capability-aware generation through the ACTUAL shipped
-        # .NET10 Resolver, not merely the owner artifact or copied DLL.
-        # Keep the measured fixture unchanged; this unmeasured mod also
-        # proves source-first generic adoption.
-        $poseDir=Join-Path $mods 'FixtureExactPose'
-        New-Item -ItemType Directory -Force $poseDir | Out-Null
-        $posePath=Join-Path $poseDir 'init.lua'
-        [IO.File]::WriteAllText($posePath,@'
+      # Exercise capability-aware generation through the ACTUAL shipped
+      # .NET10 Resolver, not merely the owner artifact or copied DLL.
+      # Keep the measured fixture unchanged; this unmeasured mod also
+      # proves source-first generic adoption.
+      $poseDir=Join-Path $mods 'FixtureExactPose'
+      New-Item -ItemType Directory -Force $poseDir | Out-Null
+      $posePath=Join-Path $poseDir 'init.lua'
+      [IO.File]::WriteAllText($posePath,@'
 local function readPose()
-    local player = Game.GetPlayer()
-    local pos = player:GetWorldPosition()
-    local angles = player:GetWorldOrientation():ToEulerAngles()
-    return pos, angles
+  local player = Game.GetPlayer()
+  local pos = player:GetWorldPosition()
+  local angles = player:GetWorldOrientation():ToEulerAngles()
+  return pos, angles
 end
 return readPose
 '@,[Text.UTF8Encoding]::new($false))
-        $poseHash=(Get-FileHash -LiteralPath $posePath).Hash
-        $zip=Join-Path $scratch 'experimental-pass.zip'
-        $result=(& $exe --capture $captures.gco --mods $mods --generate-pass --pass-output $zip --json | ConvertFrom-Json)
-        if ($LASTEXITCODE -ne 0 -or !$result.ok -or !$result.pass) { throw 'Packaged experimental CET generation failed' }
-        $generated=Get-Content -LiteralPath $result.pass.ManifestPath -Raw | ConvertFrom-Json
-        $pairs=@($generated.transforms | Where-Object { $_.type -eq 'NATIVE_EXACT_POSITION_EULER' -and $_.file -eq 'FixtureExactPose/init.lua' })
-        if ($pairs.Count -ne 1 -or [int]$pairs[0].exactPairs -ne 1 -or !$pairs[0].sourceProof) {
-            throw 'Packaged experimental CET Resolver did not adopt exact pose source'
-        }
-        $overlay=Join-Path $scratch 'overlay'
-        Expand-Archive -LiteralPath $zip -DestinationPath $overlay
-        $emitted=Join-Path $overlay $pin.NativeGamePath
-        if ((Get-FileHash -LiteralPath $emitted).Hash -ne $pin.NativeSha256 -or
-            !(Test-Path -LiteralPath (Join-Path $overlay $pin.NativeManifestPath) -PathType Leaf)) { throw 'Generated overlay used wrong native service or companion manifest' }
-        if ($pin.NativeFileName -eq 'G-Engine.dll' -and
-            (Test-Path (Join-Path $overlay 'red4ext/plugins/G-CET-StaticLocations'))) {
-            throw 'Canonical pass emitted legacy runtime paths'
-        }
-        $generatedPose=Get-Content -Raw -LiteralPath (Join-Path $overlay 'bin/x64/plugins/cyber_engine_tweaks/mods/FixtureExactPose/init.lua')
-        if (!$generatedPose.Contains('Game.GCETReadPlayerPositionEulerV1') -or
-            !$generatedPose.Contains('__gcetReadExactPositionEuler(player, false)') -or
-            (Get-FileHash -LiteralPath $posePath).Hash -ne $poseHash) {
-            throw 'Packaged experimental pose output or source preservation failed'
-        }
-        if ($pin.NativeFileName -eq 'G-Engine.dll') {
-            $legacy=Join-Path $game 'red4ext/plugins/G-CET-StaticLocations/GCETStaticLocations.dll'
-            New-Item -ItemType Directory -Force (Split-Path $legacy -Parent) | Out-Null
-            [IO.File]::WriteAllText($legacy,'legacy owner marker')
-            $legacyHash=(Get-FileHash -LiteralPath $legacy).Hash
-            $blockedZip=Join-Path $scratch 'must-not-generate.zip'
-            try {
-                $blocked=@(& $exe --capture $captures.gco --mods $mods --generate-pass --pass-output $blockedZip --json 2>&1)
-                if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath $blockedZip) -or
-                    ($blocked -join ' ') -notmatch 'Conflicting native runtime is enabled' -or
-                    (Get-FileHash -LiteralPath $legacy).Hash -ne $legacyHash) {
-                    throw 'Packaged Resolver must refuse legacy/renamed coexistence without mutating installed source'
-                }
-            } finally { Remove-Item -LiteralPath $legacy -Force }
-            Write-Host 'PASS packaged canonical Resolver refuses an enabled legacy native owner without modifying it'
-        }
-        Write-Host 'PASS actual packaged .NET10 experimental Resolver emits verified native DLL and ordered pose on untouched new owner'
-    }
+      $poseHash=(Get-FileHash -LiteralPath $posePath).Hash
+      $zip=Join-Path $scratch 'native-pass.zip'
+      $result=(& $exe --capture $captures.gco --mods $mods --generate-pass --pass-output $zip --json | ConvertFrom-Json)
+      if ($LASTEXITCODE -ne 0 -or !$result.ok -or !$result.pass) { throw 'Packaged CET generation failed' }
+      $generated=Get-Content -LiteralPath $result.pass.ManifestPath -Raw | ConvertFrom-Json
+      $pairs=@($generated.transforms | Where-Object { $_.type -eq 'NATIVE_EXACT_POSITION_EULER' -and $_.file -eq 'FixtureExactPose/init.lua' })
+      if ($pairs.Count -ne 1 -or [int]$pairs[0].exactPairs -ne 1 -or !$pairs[0].sourceProof) {
+          throw 'Packaged CET Resolver did not adopt exact pose source'
+      }
+      $overlay=Join-Path $scratch 'overlay'
+      Expand-Archive -LiteralPath $zip -DestinationPath $overlay
+      $emitted=Join-Path $overlay $pin.NativeGamePath
+      if ((Get-FileHash -LiteralPath $emitted).Hash -ne $pin.NativeSha256 -or
+          !(Test-Path -LiteralPath (Join-Path $overlay $pin.NativeManifestPath) -PathType Leaf)) { throw 'Generated overlay used wrong native service or companion manifest' }
+      if ($pin.NativeFileName -eq 'G-Engine.dll' -and
+          (Test-Path (Join-Path $overlay 'red4ext/plugins/G-CET-StaticLocations'))) {
+          throw 'Canonical pass emitted legacy runtime paths'
+      }
+      $generatedPose=Get-Content -Raw -LiteralPath (Join-Path $overlay 'bin/x64/plugins/cyber_engine_tweaks/mods/FixtureExactPose/init.lua')
+      if (!$generatedPose.Contains('Game.GCETReadPlayerPositionEulerV1') -or
+          !$generatedPose.Contains('__gcetReadExactPositionEuler(player, false)') -or
+          (Get-FileHash -LiteralPath $posePath).Hash -ne $poseHash) {
+          throw 'Packaged pose output or source preservation failed'
+      }
+      if ($pin.NativeFileName -eq 'G-Engine.dll') {
+          $legacy=Join-Path $game 'red4ext/plugins/G-CET-StaticLocations/GCETStaticLocations.dll'
+          New-Item -ItemType Directory -Force (Split-Path $legacy -Parent) | Out-Null
+          [IO.File]::WriteAllText($legacy,'legacy owner marker')
+          $legacyHash=(Get-FileHash -LiteralPath $legacy).Hash
+          $blockedZip=Join-Path $scratch 'must-not-generate.zip'
+          try {
+              $blocked=@(& $exe --capture $captures.gco --mods $mods --generate-pass --pass-output $blockedZip --json 2>&1)
+              if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath $blockedZip) -or
+                  ($blocked -join ' ') -notmatch 'Conflicting native runtime is enabled' -or
+                  (Get-FileHash -LiteralPath $legacy).Hash -ne $legacyHash) {
+                  throw 'Packaged Resolver must refuse legacy/renamed coexistence without mutating installed source'
+              }
+          } finally { Remove-Item -LiteralPath $legacy -Force }
+          Write-Host 'PASS packaged canonical Resolver refuses an enabled legacy native owner without modifying it'
+      }
+      Write-Host 'PASS actual packaged .NET10 Resolver emits verified native DLL and ordered pose on untouched new owner'
     $bad=@(& $exe --capture (Join-Path $scratch 'missing-capture') --game $game --json 2>&1)
     if ($LASTEXITCODE -eq 0 -or ($bad -join ' ') -notmatch '"ok":false') {
         throw 'Resolver must reject missing capture with nonzero exit and JSON error.'

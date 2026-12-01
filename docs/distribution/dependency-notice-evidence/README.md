@@ -1,6 +1,6 @@
 # Additional dependency license evidence
 
-Exact source copies collected for the dependency investigation. This is review material, not part of the current notice-only repack. Preserve the current candidate's SHA-256 while permissions and the sandbox report remain open. No upstream source code is copied here except license texts.
+Exact source copies collected for the dependency investigation. These exact notices are included in the replacement portable distribution. The original build archive is retained unchanged. No upstream source code is copied here except license texts.
 
 | Notice | Source | Blob / status |
 | --- | --- | --- |

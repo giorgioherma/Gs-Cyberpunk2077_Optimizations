@@ -12,3 +12,5 @@ These are complete upstream license and notice copies for the GCO portable distr
 | [SharpVectors-LICENSE.txt](SharpVectors-LICENSE.txt) | [ElinamLLC/SharpVectors / v.1.8.6](https://github.com/ElinamLLC/SharpVectors/blob/v.1.8.6/License.txt) | `9b21d9d480c894c91b06cbae6458defc9b43659a` |
 
 See [licensing and redistribution review](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/main/docs/distribution/LICENSING.md) for missing evidence and scope. No license is assigned to third-party mod code or assets by this collection.
+
+The shared distribution packaging also includes additional upstream notices under `additional/` and all 94 checksum-verified registry notices under `registry-notices/`. See the committed dependency license evidence archive in the source repository. These files are not included in game optimization overlays.

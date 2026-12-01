@@ -21,6 +21,12 @@ def verify(archive, candidate, out):
     if digest != expected:
         raise ValueError(f"Exact archive SHA256 mismatch: {digest} != {expected}")
     root = candidate["packageRoot"]
+    guide = candidate.get("guide", {"path": "START-HERE.txt"})
+    guide_path = guide["path"]
+    if guide_path not in ("START-HERE.txt", "GCO-INSTRUCTIONS.pdf"):
+        raise ValueError("Invalid distribution guide contract")
+    if guide_path.endswith(".pdf") and not guide.get("sha256"):
+        raise ValueError("PDF guide requires exact source SHA-256")
     rows, seen, errors = {}, set(), []
     with zipfile.ZipFile(archive) as z:
         for i in z.infolist():
@@ -35,7 +41,7 @@ def verify(archive, candidate, out):
             seen.add(folded)
             if i.is_dir():
                 continue
-            if name != "START-HERE.txt" and not name.startswith(root):
+            if name != guide_path and not name.startswith(root):
                 errors.append(f"Unexpected top-level file: {name}")
             with z.open(i) as f:
                 magic = f.read(8)
@@ -47,6 +53,17 @@ def verify(archive, candidate, out):
             rows[name] = dict(path=name, bytes=i.file_size, sha256=h, pe=pe, nestedArchive=nested)
             if nested:
                 errors.append(f"Nested archive requires review: {name}")
+        if guide_path not in rows:
+            errors.append("Missing adjacent distribution guide")
+        elif guide.get("sha256") and rows[guide_path]["sha256"] != guide["sha256"]:
+            errors.append("Distribution guide hash mismatch")
+        if guide_path.endswith(".pdf"):
+            if guide_path in rows and not z.read(guide_path).startswith(b"%PDF-"):
+                errors.append("Distribution guide is not a PDF")
+            if any(PurePosixPath(n).name.casefold() == "start-here.txt" for n in rows):
+                errors.append("Legacy text guide in PDF distribution")
+        if root + guide_path in rows:
+            errors.append("Duplicate guide inside application")
         def check_hash(relative, wanted):
             actual = rows.get(root + relative, {}).get("sha256")
             if actual != str(wanted).lower():

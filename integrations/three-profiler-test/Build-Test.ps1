@@ -4,11 +4,9 @@ $ErrorActionPreference = 'Stop'
 # its independent F11 capture handler have been permanently retired.
 if (!$Integrated) { throw 'Standalone triple-test retired; use the integrated GCO build.' }
 Set-StrictMode -Version Latest
-$mode=if ($env:GCO_CET_MODE) { $env:GCO_CET_MODE } else { 'production' }
 $pins=Import-PowerShellDataFile (Join-Path $PSScriptRoot 'Cet-PackagePins.psd1')
-$cetPin=$pins[$mode]
-if (!$cetPin) { throw 'Unknown CET package mode' }
-$experimental=$mode -eq 'experimental'
+$cetPin=$pins.Current
+if (!$cetPin) { throw 'Missing current CET package pins' }
 $checkedOutCet=(git -C vendor-cet rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $checkedOutCet -ne $cetPin.SourceCommit) {
   throw 'CET source checkout does not match selected owner pin'
@@ -62,7 +60,7 @@ Write-Host 'PASS official GRSP v1.0.0 release ZIP integrity and payload'
 
 # The selected CET owner run ships both Profiler and Resolver. Rebuild
 # managed code from that exact source; owner bytes are the provenance and
-# baseline behavior oracle. The experimental native owner is separate.
+# baseline behavior oracle. The native owner is separate.
 $resolverArchive=Join-Path (Get-Location) 'downloaded-cet-resolver'
 foreach ($z in @(Get-ChildItem $resolverArchive -Filter '*.zip' -File -Recurse)) {
   Expand-Archive -LiteralPath $z.FullName -DestinationPath (Join-Path $temp 'Resolver') -Force
@@ -79,22 +77,20 @@ $nativeResolverDll=Join-Path $resolverReference 'runtime/native/GCETStaticLocati
 # never come from the user's live game or from an unverified historical ZIP.
 VerifyFile $nativeResolverDll $cetPin.OwnerNativeSha256
 $nativeResolverHash=$cetPin.NativeSha256
-if ($experimental) {
-  $nativeSource=Join-Path (Get-Location) ('downloaded-cet-experimental-native/'+$cetPin.NativeGamePath)
-  VerifyFile $nativeSource $nativeResolverHash
-  # Both executable references use the same experimental capability set.
-  # Never alter the original downloaded owner artifact.
-  $experimentalReference=Join-Path $temp 'ResolverExperimental'
-  if (Test-Path -LiteralPath $experimentalReference) { throw 'Experimental reference already exists' }
-  Copy-Item -LiteralPath $resolverReference -Destination $experimentalReference -Recurse
-  $resolverReference=$experimentalReference
-  $oldReferenceNative=Join-Path $resolverReference 'runtime/native/GCETStaticLocations.dll'
-  $nativeResolverDll=Join-Path $resolverReference ('runtime/native/'+$cetPin.NativeFileName)
-  if ($oldReferenceNative -ne $nativeResolverDll) { Remove-Item -LiteralPath $oldReferenceNative -Force }
-  Copy-Item -LiteralPath $nativeSource -Destination $nativeResolverDll -Force
-}
+$nativeSource=Join-Path (Get-Location) ('downloaded-cet-native/'+$cetPin.NativeGamePath)
+VerifyFile $nativeSource $nativeResolverHash
+# Both executable references use the same native capability set.
+# Never alter the original downloaded owner artifact.
+$nativeReference=Join-Path $temp 'ResolverNative'
+if (Test-Path -LiteralPath $nativeReference) { throw 'Native reference already exists' }
+Copy-Item -LiteralPath $resolverReference -Destination $nativeReference -Recurse
+$resolverReference=$nativeReference
+$oldReferenceNative=Join-Path $resolverReference 'runtime/native/GCETStaticLocations.dll'
+$nativeResolverDll=Join-Path $resolverReference ('runtime/native/'+$cetPin.NativeFileName)
+if ($oldReferenceNative -ne $nativeResolverDll) { Remove-Item -LiteralPath $oldReferenceNative -Force }
+Copy-Item -LiteralPath $nativeSource -Destination $nativeResolverDll -Force
 VerifyFile $nativeResolverDll $nativeResolverHash
-Write-Host "PASS $mode CET Resolver owner source and independent native service provenance"
+Write-Host "PASS CET Resolver owner source and independent native service provenance"
 
 $components=Join-Path $root 'components'
 $cet=Join-Path $components 'cet'
@@ -430,19 +426,10 @@ GetExact 'https://github.com/GameTechDev/PresentMon/releases/download/v2.6.0/Pre
 Invoke-WebRequest 'https://raw.githubusercontent.com/GameTechDev/PresentMon/v2.6.0/LICENSE.txt' -OutFile (Join-Path $pm 'LICENSE-PresentMon.txt')
 Write-Host 'PASS official PresentMon CLI 2.6.0'
 
-# Supplemental upstream notices stay in the portable distribution only.
-$noticeSource=Join-Path $PSScriptRoot '../../docs/distribution/notices'
-$noticeTarget=Join-Path $root 'THIRD-PARTY-NOTICES'
-New-Item -ItemType Directory -Force $noticeTarget | Out-Null
-foreach ($name in @('CET-LICENSE.txt','CET-ThirdParty_LICENSES.txt','RED4ext-SDK-LICENSE.md','RED4ext-SDK-THIRD_PARTY_LICENSES.md','red4ext-rs-LICENSE.txt','SharpVectors-LICENSE.txt','README.md')) {
-  $source=Join-Path $noticeSource $name
-  if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing upstream notice: $name" }
-  $dest=Join-Path $noticeTarget $name
-  Copy-Item -LiteralPath $source -Destination $dest
-  VerifyFile $dest (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
-}
-Write-Host 'PASS supplemental upstream notices bundled and hash verified'
-
+# The same verified notice inputs are used by full builds and distribution repacks.
+& python (Join-Path $PSScriptRoot '../../scripts/ci/distribution_notices.py') --stage (Join-Path $root 'THIRD-PARTY-NOTICES')
+if ($LASTEXITCODE -ne 0) { throw 'Distribution license notice staging failed' }
+Write-Host 'PASS collected upstream notices bundled and hash verified'
 
 # One coreclr in entire bundle. CET native payload remains source-owned and pinned.
 # Integrated GRSP native payload comes unmodified from verified GRSP owner CI.
@@ -468,21 +455,17 @@ if ($env:GCO_GRSP_NATIVE_ARTIFACT_ROOT -and
 }
 $nativeMode='GRSP_CI_AUTOMATIC_GCO_STRICT_F11'
 $provenance=@{
-  testOnly=$true
   cet=@{ sourceSha=$cetPin.SourceCommit; referenceSourceSha=$cetPin.SourceCommit; runId=$cetPin.RunId; artifactId=$cetPin.ProfilerArtifactId; nativeSha256=$cm.targetCET.profilerSha256 }
   grsp=@{ releaseTag='v1.0.0'; releaseZipSha256='15b62ff6df95fa54f6a4fb6eb992e7aa07afe69c752922db34fdbe11b615e606'; sourceSha=$grSourceCommit; gcoNativeVariant=$Integrated; nativeBuildMode=$nativeMode; nativeOwnerRunId=$nativeOwnerRun; nativeSha256=(Get-FileHash (Join-Path $gr 'payload/G-REDscript-Profiler.dll') -Algorithm SHA256).Hash.ToLowerInvariant() }
   presentMon=@{ releaseTag='v2.6.0'; executableSha256='b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af' }
   cetResolver=@{ sourceSha=$cetPin.SourceCommit; ownerReferenceSourceSha=$cetPin.SourceCommit; ownerCiRun=$cetPin.RunId; ownerArtifactId=$cetPin.ResolverArtifactId; targetFramework='net10.0-windows'; nativeSha256=$nativeResolverHash; assemblySha256=(Get-FileHash (Join-Path $cetResolverApp 'G.CETProfiler.Core.dll') -Algorithm SHA256).Hash.ToLowerInvariant() }
 }
-if ($experimental) {
-  $provenance.cetResolver.experimentalNative=$true
-  $provenance.cetResolver.nativeSourceSha=$cetPin.NativeSourceCommit
-  $provenance.cetResolver.nativeOwnerRunId=$cetPin.NativeRunId
-  $provenance.cetResolver.nativeOwnerArtifactId=$cetPin.NativeArtifactId
-  $provenance.cetResolver.ownerNativeSha256=$cetPin.OwnerNativeSha256
-  $provenance.cetResolver.nativeDeploymentPath=$cetPin.NativeGamePath
-  $provenance.cetResolver.nativeManifestPath=$cetPin.NativeManifestPath
-}
+$provenance.cetResolver.nativeSourceSha=$cetPin.NativeSourceCommit
+$provenance.cetResolver.nativeOwnerRunId=$cetPin.NativeRunId
+$provenance.cetResolver.nativeOwnerArtifactId=$cetPin.NativeArtifactId
+$provenance.cetResolver.ownerNativeSha256=$cetPin.OwnerNativeSha256
+$provenance.cetResolver.nativeDeploymentPath=$cetPin.NativeGamePath
+$provenance.cetResolver.nativeManifestPath=$cetPin.NativeManifestPath
 $provenance | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $components $(if ($Integrated) {'COMPONENT-PROVENANCE.json'} else {'TEST-PROVENANCE.json'})) -Encoding UTF8
 if ($Integrated) {
   $entries=@(
@@ -518,15 +501,12 @@ if ($Integrated) {
     nativeSha256=$nativeResolverHash
     files=$resolverAssetEntries
   }
-  if ($experimental) {
-    $resolverEntry.experimentalNative=$true
-    $resolverEntry.nativeSourceCommit=$cetPin.NativeSourceCommit
-    $resolverEntry.nativeOwnerCiRun=$cetPin.NativeRunId
-    $resolverEntry.nativeOwnerArtifactId=$cetPin.NativeArtifactId
-    $resolverEntry.ownerNativeSha256=$cetPin.OwnerNativeSha256
-    $resolverEntry.nativeDeploymentPath=$cetPin.NativeGamePath
-    $resolverEntry.nativeManifestPath=$cetPin.NativeManifestPath
-  }
+  $resolverEntry.nativeSourceCommit=$cetPin.NativeSourceCommit
+  $resolverEntry.nativeOwnerCiRun=$cetPin.NativeRunId
+  $resolverEntry.nativeOwnerArtifactId=$cetPin.NativeArtifactId
+  $resolverEntry.ownerNativeSha256=$cetPin.OwnerNativeSha256
+  $resolverEntry.nativeDeploymentPath=$cetPin.NativeGamePath
+  $resolverEntry.nativeManifestPath=$cetPin.NativeManifestPath
   $resolverEntry.sha256=(Get-FileHash (Join-Path $cetResolverApp 'G-CET-Resolver.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
   $payloads=@($payloadPaths | ForEach-Object {
     @{ path=$_; sha256=(Get-FileHash (Join-Path $root $_) -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -559,7 +539,7 @@ if ($Integrated) {
     sourceCommit=[string]$env:GITHUB_SHA
     githubRunId=[string]$env:GITHUB_RUN_ID
     githubRunAttempt=[string]$env:GITHUB_RUN_ATTEMPT
-    cetPackageMode=$mode
+    cetPackageMode='current'
   } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding UTF8
   Write-Host 'PASS portable release layout: Gs launcher folder + sibling GCO-INSTRUCTIONS.pdf'
   Write-Host 'PASS integrated GCO: .NET10 CET+GRSP managers, pinned complete CET Resolver, source-owned native DLLs, PresentMon and verified payload manifest'

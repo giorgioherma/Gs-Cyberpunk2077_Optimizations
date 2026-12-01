@@ -18,17 +18,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Download exact portable repack and owner GRSP artifact
+      - name: Download exact original portable build and owner GRSP artifact
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15437241448/zip" > "$RUNNER_TEMP/portable.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15413477767/zip" > "$RUNNER_TEMP/portable.zip"
           gh api repos/giorgioherma/GRSP-G-REDscript-Profiler/actions/artifacts/14227849621/zip > "$RUNNER_TEMP/grsp.zip"
       - name: Read dependency metadata without running any payload
-        run: python3 scripts/ci/inventory-distribution-dependencies.py "$RUNNER_TEMP/portable.zip" "$RUNNER_TEMP/grsp.zip" review-output
+        run: python3 scripts/ci/inventory-distribution-dependencies.py "$RUNNER_TEMP/portable.zip" "$RUNNER_TEMP/grsp.zip" dependency-output
       - name: Publish dependency and license evidence only
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: GCO-review-dependency-inventory
-          path: review-output/
+          name: GCO-dependency-inventory
+          path: dependency-output/
           if-no-files-found: error

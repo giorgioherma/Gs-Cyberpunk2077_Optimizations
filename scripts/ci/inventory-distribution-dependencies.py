@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 portable, grsp, output = map(Path, sys.argv[1:])
 output.mkdir(parents=True, exist_ok=True)
 expected = {
-    portable: "dbc8cc974b86b978ea2182dd001ef4b27607786912f77b67d57e90b85adc979c",
+    portable: "7ad01e0b12acfc6b8626cc74e922e3446c36f506273714ba20a4495de3c1f9de",
     grsp: "c50bf738bb780e37f84c33df5d87e7b23718767f812cc366013f14742af8a261",
 }
 for path, wanted in expected.items():

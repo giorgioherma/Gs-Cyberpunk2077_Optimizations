@@ -5,11 +5,6 @@ run-name: GCO full checkpoint | ${{ github.ref_name }}
 on:
   workflow_dispatch:
     inputs:
-      experimental_cet:
-        description: 'Opt-in test package: use verified experimental CET owner artifacts and native service'
-        type: boolean
-        required: false
-        default: false
       full_source_replay:
         description: 'Milestone verification: replay the sealed capture against private CET sources (adds ~10 minutes)'
         type: boolean
@@ -39,8 +34,6 @@ jobs:
   bundle:
     runs-on: windows-latest
     timeout-minutes: 35
-    env:
-      GCO_CET_MODE: ${{ ((github.event_name == 'workflow_dispatch' && inputs.experimental_cet) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[gco-experimental]'))) && 'experimental' || 'production' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,12 +46,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference='Stop'
-          if ($env:GCO_CET_MODE -eq 'experimental' -and $env:GITHUB_REF -ne 'refs/heads/main') {
-            throw 'Experimental integrated package is main-only'
-          }
           $pins=Import-PowerShellDataFile 'integrations/three-profiler-test/Cet-PackagePins.psd1'
-          $pin=$pins[$env:GCO_CET_MODE]
-          if (!$pin) { throw 'Unknown CET package mode' }
+          $pin=$pins.Current
+          if (!$pin) { throw 'Missing current CET package pins' }
           $repo='giorgioherma/G-CET_Runtime_Profiler'
           function VerifyOwnerRun($id,$sha,$branch) {
             $run=(& gh api "repos/$repo/actions/runs/$id") | ConvertFrom-Json
@@ -75,13 +65,11 @@ jobs:
           VerifyOwnerRun $pin.RunId $pin.SourceCommit 'dev/resolver-profiler-handoff'
           VerifyArtifact $pin.ProfilerArtifactId $pin.RunId 'G-CET-Runtime-Profiler-v1.3.4'
           VerifyArtifact $pin.ResolverArtifactId $pin.RunId 'G-CET-Resolver-v1.3.4'
-          if ($env:GCO_CET_MODE -eq 'experimental') {
-            VerifyOwnerRun $pin.NativeRunId $pin.NativeSourceCommit 'dev/native-fixed-cache-player-state'
-            VerifyArtifact $pin.NativeArtifactId $pin.NativeRunId 'gcet-static-native-experimental'
-          }
+          VerifyOwnerRun $pin.NativeRunId $pin.NativeSourceCommit 'dev/native-fixed-cache-player-state'
+          VerifyArtifact $pin.NativeArtifactId $pin.NativeRunId 'gcet-static-native-experimental'
           "sha=$($pin.SourceCommit)" >> $env:GITHUB_OUTPUT
           "run_id=$($pin.RunId)" >> $env:GITHUB_OUTPUT
-          Write-Host "PASS exact $env:GCO_CET_MODE CET owner CI $($pin.RunId), source $($pin.SourceCommit)"
+          Write-Host "PASS exact CET owner CI $($pin.RunId), source $($pin.SourceCommit)"
       - uses: actions/checkout@v4
         with:
           repository: giorgioherma/G-CET_Runtime_Profiler
@@ -668,7 +656,7 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $pins=Import-PowerShellDataFile 'integrations/three-profiler-test/Cet-PackagePins.psd1'
-          $pin=$pins[$env:GCO_CET_MODE]
+          $pin=$pins.Current
           gh run download $pin.RunId --repo giorgioherma/G-CET_Runtime_Profiler --name G-CET-Runtime-Profiler-v1.3.4 --dir downloaded-cet
           if ($LASTEXITCODE -ne 0) { throw 'Unable to authenticate verified CET dev artifact download; do not substitute old release.' }
           Write-Host 'CET dev artifact download succeeded.'
@@ -677,13 +665,11 @@ jobs:
           gh run download $pin.RunId --repo giorgioherma/G-CET_Runtime_Profiler --name G-CET-Resolver-v1.3.4 --dir downloaded-cet-resolver
           if ($LASTEXITCODE -ne 0) { throw 'Pinned CET Resolver reference artifact download failed.' }
           Write-Host 'CET Resolver owner reference artifact downloaded from exact pinned CI.'
-          if ($env:GCO_CET_MODE -eq 'experimental') {
-            gh run download $pin.NativeRunId --repo giorgioherma/G-CET_Runtime_Profiler --name gcet-static-native-experimental --dir downloaded-cet-experimental-native
-            if ($LASTEXITCODE -ne 0) { throw 'Experimental CET native artifact download failed' }
-            $dll=Join-Path 'downloaded-cet-experimental-native' $pin.NativeGamePath
-            if ((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -ne $pin.NativeSha256) {
-              throw 'Experimental CET native artifact hash mismatch'
-            }
+          gh run download $pin.NativeRunId --repo giorgioherma/G-CET_Runtime_Profiler --name gcet-static-native-experimental --dir downloaded-cet-native
+          if ($LASTEXITCODE -ne 0) { throw 'CET native artifact download failed' }
+          $dll=Join-Path 'downloaded-cet-native' $pin.NativeGamePath
+          if ((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -ne $pin.NativeSha256) {
+            throw 'CET native artifact hash mismatch'
           }
       - name: Import independently verified GRSP native instrumentation
         shell: pwsh

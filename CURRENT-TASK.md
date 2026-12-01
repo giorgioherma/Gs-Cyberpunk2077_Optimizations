@@ -154,3 +154,8 @@ Owner requested completion of remaining review preparation. Keep the existing ve
 ## Current assignment — distribution polish
 
 Use the owner-supplied GCO-INSTRUCTIONS.pdf unchanged as the sole adjacent user guide. Remove the legacy START-HERE.txt. Stage the remaining owner-requested improvements in coherent batches and do not trigger a CI checkpoint or promote/link a distribution until the owner approves. Preserve product version, component pins, architecture, existing verified archives and their provenance.
+
+
+## Current assignment — distribution replacement
+
+Owner approved normalizing the verified #1165 CET selection, restoring v1.2.7 metadata, updating archive validation to PDF, and collecting all available license notices. Preserve original application and native bytes in the distribution repack; leave PDF unchanged. Run only the focused distribution packaging checkpoint to replace historical distribution artifacts. G-GC V13 owner CI is separate; integrate after verified success and owner authorization for the final full build. Do not delete original #1165 or required producer runs. No new application logic or native build.

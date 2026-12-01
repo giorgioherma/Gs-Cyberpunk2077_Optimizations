@@ -1,6 +1,9 @@
-name: GCO | Distribution notice repack
+name: GCO | Distribution packaging
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.ci/checkpoints/distribution.txt']
   # Run explicitly for the pinned distribution; documentation edits do not rebuild artifacts.
 permissions:
   contents: read
@@ -20,14 +23,14 @@ jobs:
           set -euo pipefail
           id=$(python3 -c 'import json; print(json.load(open("docs/distribution/candidate.json"))["package"]["artifacts"][0]["id"])')
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/original.zip"
-          python3 scripts/ci/verify-distribution-archive.py --archive "$RUNNER_TEMP/original.zip" --candidate docs/distribution/candidate.json --out "$RUNNER_TEMP/original-audit"
-      - name: Stage unchanged originals and supplemental notices
-        run: python3 scripts/ci/repack-distribution-notices.py --original "$RUNNER_TEMP/original.zip" --candidate docs/distribution/candidate.json --notices docs/distribution/notices --stage "$RUNNER_TEMP/distribution"
+          python3 scripts/ci/verify-distribution-archive.py --archive "$RUNNER_TEMP/original.zip" --candidate docs/distribution/candidate.json --out distribution-output/original-audit
+      - name: Stage unchanged application files, PDF and licenses
+        run: python3 scripts/ci/repack-distribution-notices.py --original "$RUNNER_TEMP/original.zip" --candidate docs/distribution/candidate.json --guide docs/GCO-INSTRUCTIONS.pdf --stage "$RUNNER_TEMP/distribution"
       - name: Publish portable archive (no nested ZIP)
         id: package
         uses: actions/upload-artifact@v4
         with:
-          name: Gs-Cyberpunk2077_Optimizer-v1.2.7-run1165-notices
+          name: Gs-Cyberpunk2077_Optimizer-v1.2.7-run1165-distribution
           path: ${{ runner.temp }}/distribution/
           include-hidden-files: true
           if-no-files-found: error
@@ -38,11 +41,22 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/repack.zip"
-          python3 scripts/ci/repack-distribution-notices.py --original "$RUNNER_TEMP/original.zip" --candidate docs/distribution/candidate.json --notices docs/distribution/notices --verify "$RUNNER_TEMP/repack.zip" --expected-repack-sha "$ARTIFACT_DIGEST" --report review-output/notice-repack.json
-          printf '%s\n' "$ARTIFACT_ID" > review-output/artifact-id.txt
+          python3 scripts/ci/repack-distribution-notices.py --original "$RUNNER_TEMP/original.zip" --candidate docs/distribution/candidate.json --guide docs/GCO-INSTRUCTIONS.pdf --verify "$RUNNER_TEMP/repack.zip" --expected-repack-sha "$ARTIFACT_DIGEST" --report distribution-output/notice-repack.json
+          printf '%s\n' "$ARTIFACT_ID" > distribution-output/artifact-id.txt
+          python3 - <<'PY'
+          import json, hashlib, os
+          from pathlib import Path
+          c = json.loads(Path("docs/distribution/candidate.json").read_text())
+          c["package"]["artifacts"][0]["id"] = int(os.environ["ARTIFACT_ID"])
+          c["package"]["artifacts"][0]["sha256"] = os.environ["ARTIFACT_DIGEST"].removeprefix("sha256:")
+          c["guide"] = {"path": "GCO-INSTRUCTIONS.pdf", "sha256": hashlib.sha256(Path("docs/GCO-INSTRUCTIONS.pdf").read_bytes()).hexdigest()}
+          Path("distribution-output/distribution-candidate.json").write_text(json.dumps(c, indent=2) + "\n")
+          PY
+          python3 scripts/ci/verify-distribution-archive.py --archive "$RUNNER_TEMP/repack.zip" --candidate distribution-output/distribution-candidate.json --out distribution-output/final-audit
+          cp docs/distribution/dependency-license-evidence.zip distribution-output/dependency-license-evidence.zip
       - name: Publish verification evidence
         uses: actions/upload-artifact@v4
         with:
-          name: GCO-notice-repack-evidence
-          path: review-output/
+          name: GCO-distribution-evidence
+          path: distribution-output/
           if-no-files-found: error

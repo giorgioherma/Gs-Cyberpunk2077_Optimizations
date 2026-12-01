@@ -115,5 +115,8 @@
     "components/grsp/payload/G-REDscript-Profiler.dll": "a2049ec5de3c5a4b06e02c0c2f58782a38a229aceac755b8fb3df3df5277a913",
     "components/cet-resolver/app/runtime/native/G-Engine.dll": "dcac93d1ea1cc06b02d0fcc26a50074301eb8781e4e723080a6494d183ee33d5",
     "components/presentmon/PresentMon.exe": "b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af"
+  },
+  "guide": {
+    "path": "START-HERE.txt"
   }
 }

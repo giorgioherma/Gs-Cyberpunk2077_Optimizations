@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage and verify a notice-only repack of the already audited GCO archive."""
+"""Stage and verify a distribution-only repack of the exact GCO archive."""
 import argparse
 import hashlib
 import json
@@ -8,7 +8,7 @@ import stat
 import zipfile
 from pathlib import Path, PurePosixPath
 
-NAMES = ["CET-LICENSE.txt","CET-ThirdParty_LICENSES.txt","RED4ext-SDK-LICENSE.md","RED4ext-SDK-THIRD_PARTY_LICENSES.md","red4ext-rs-LICENSE.txt","SharpVectors-LICENSE.txt","README.md"]
+from distribution_notices import files as license_files
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -31,7 +31,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--original", required=True, type=Path)
     p.add_argument("--candidate", required=True, type=Path)
-    p.add_argument("--notices", required=True, type=Path)
+    p.add_argument("--guide", required=True, type=Path)
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--stage", type=Path)
     mode.add_argument("--verify", type=Path)
@@ -43,17 +43,25 @@ def main():
     if original_sha != c["package"]["artifacts"][0]["sha256"]:
         raise ValueError("Original archive identity mismatch")
     root = c["packageRoot"]
-    additions = {root + "THIRD-PARTY-NOTICES/" + n: (a.notices / n).read_bytes() for n in NAMES}
+    guide = a.guide.read_bytes()
+    if not guide.startswith(b"%PDF-"):
+        raise ValueError("Instructions file is not a PDF")
+    guide_path = "GCO-INSTRUCTIONS.pdf"
+    old_guide = c.get("guide", {"path": "START-HERE.txt"})["path"]
+    additions = {root + "THIRD-PARTY-NOTICES/" + n: data for n, data in license_files().items()}
     with zipfile.ZipFile(a.original) as original:
         old = inventory(original)
         if set(k.casefold() for k in old) & set(k.casefold() for k in additions):
             raise ValueError("Notice path already exists in original archive")
-        if any(not (n == "START-HERE.txt" or n.startswith(root)) for n in old):
+        if old_guide not in old or any(not (n == old_guide or n.startswith(root)) for n in old):
             raise ValueError("Unexpected original layout")
-        expected = old | {k: digest(v) for k, v in additions.items()}
+        preserved = {k: v for k, v in old.items() if k != old_guide}
+        expected = preserved | {k: digest(v) for k, v in additions.items()} | {guide_path: digest(guide)}
         if a.stage:
             a.stage.mkdir(parents=True, exist_ok=False)
             for item in original.infolist():
+                if item.filename == old_guide:
+                    continue
                 target = a.stage.joinpath(*PurePosixPath(item.filename).parts)
                 if item.is_dir():
                     target.mkdir(parents=True, exist_ok=True)
@@ -66,10 +74,11 @@ def main():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with target.open("xb") as dst:
                     dst.write(data)
+            (a.stage / guide_path).write_bytes(guide)
             staged = {f.relative_to(a.stage).as_posix(): digest(f.read_bytes()) for f in a.stage.rglob("*") if f.is_file()}
             if staged != expected:
                 raise ValueError("Staging content mismatch")
-            print(f"PASS staged {len(old)} original files and {len(additions)} notices")
+            print(f"PASS staged {len(preserved)} unchanged original files, PDF guide and {len(additions)} notice files")
             return
     if not a.expected_repack_sha or not a.report:
         raise ValueError("Verification requires uploaded artifact digest and report")
@@ -81,8 +90,10 @@ def main():
     if actual != expected:
         raise ValueError(f"Repack mismatch: missing={sorted(expected.keys()-actual.keys())}; extra={sorted(actual.keys()-expected.keys())}; changed={sorted(k for k in expected.keys() & actual.keys() if expected[k]!=actual[k])}")
     result = {"originalArchiveSha256": original_sha, "repackArchiveSha256": repack_sha,
-              "originalFilesUnchanged": len(old), "addedNotices": {k: actual[k] for k in additions},
-              "totalFiles": len(actual), "modifiedOriginalFiles": 0, "removedOriginalFiles": 0,
+              "originalFilesUnchanged": len(preserved), "addedNotices": {k: actual[k] for k in additions},
+              "guide": {"path": guide_path, "sha256": actual[guide_path]},
+              "replacedGuide": old_guide, "totalFiles": len(actual),
+              "modifiedOriginalAppFiles": 0, "removedOriginalAppFiles": 0,
               "scope": "Exact downloaded artifact comparison; not runtime or malware validation."}
     a.report.parent.mkdir(parents=True, exist_ok=True)
     a.report.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

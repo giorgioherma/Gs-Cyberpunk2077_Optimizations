@@ -1,16 +1,5 @@
 @{
-    Production = @{
-        SourceCommit = '60c4cd50a0cf14ba8f270053480ed40e87bdd4c1'
-        RunId = 45559976515
-        ProfilerArtifactId = 14997811014
-        ResolverArtifactId = 14996758877
-        NativeFileName = 'GCETStaticLocations.dll'
-        NativeGamePath = 'red4ext/plugins/G-CET-StaticLocations/GCETStaticLocations.dll'
-        NativeManifestPath = 'red4ext/plugins/G-CET-StaticLocations/G-CET.locations'
-        OwnerNativeSha256 = '737bcdd9d6cbfedd9b238d16ae49c9fa0b52497e4e1e14cb606e826dd56c1496'
-        NativeSha256 = '737bcdd9d6cbfedd9b238d16ae49c9fa0b52497e4e1e14cb606e826dd56c1496'
-    }
-    Experimental = @{
+    Current = @{
         SourceCommit = '6b4dfca4187d458b7d2dcdf3a3a4d5149395ad5c'
         RunId = 46449457345
         ProfilerArtifactId = 15393442663
