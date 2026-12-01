@@ -189,3 +189,8 @@ Owner's generated MO2 pass failed REDscript compilation at ZiggyLastPlay.reds:19
 ## Current assignment — release milestone replay
 
 #1170 GREEN (standard package contracts; REDscript full-source replay skipped). Owner requested full milestone validation. #1171 failed Stage 4 CET ZIP inspection where the test still allows the retired G-CET-StaticLocations directory. Correct the native allowlist to the exact current G-NativeRuntime pair without weakening archive safety checks. The opted-in full_source_replay input on main also needs to execute existing REDscript source-state and combined SCC validation, currently gated to historical development branches; preserve normal push behavior and research opt-in. No production code, package pins or version changes. Run existing workflow manually with full_source_replay, not research_diagnostics.
+
+
+## Current assignment — release candidate freeze
+
+Full opted-in milestone #1172 GREEN, artifact 15481520080. Both private-source replay paths executed, actual SCC and source-state contracts passed. Preserve exact v1.2.7 candidate and its provenance; no further features, native changes, test rebuild or release promotion unless requested. Owner controls external upload and acceptance of remaining documented limitations. Fix only confirmed defects with targeted regressions.
