@@ -179,3 +179,8 @@ Owner confirmed COLLECT and explicit RESTORE succeed; only CONTINUE fails. Remov
 ## Current assignment — Analyze option visibility
 
 Owner confirmed Page 2 is reachable and requested that the Hotscenes ENG-only checkbox not appear when the mod is absent. Use the existing detection for both providers; collapse the checkbox and explanation, reset opt-in, preserve all other behavior. Adjust the existing contrary visibility contract. Include in next checkpoint rather than restarting CI during the owner smoke test.
+
+
+## Current assignment — generic blackboard statement boundary
+
+Owner's generated MO2 pass failed REDscript compilation at ZiggyLastPlay.reds:192. The generic definition reuse inserted a declaration in the right-hand continuation of a multiline short-circuit IF. Fix the canonical generic generator, not the mod or generated ZIP: require lexer-proven standalone statement boundaries and complete expression delimiters for statement and setter-sequence reuse, preserving valid existing candidates and refusing only unproven shapes. Retain generated declaration postconditions and add regression coverage. Run one full integration checkpoint (existing generic source-state tests and SCC replay, plus pending Hotscenes UI correction). Do not alter native components, semantic rules, or pinned packages. Owner should regenerate from unoptimized installed source using existing verified capture if still available.

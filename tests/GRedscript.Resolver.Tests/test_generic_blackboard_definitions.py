@@ -148,6 +148,52 @@ class ImmutableBlackboardDefinitionContracts(unittest.TestCase):
         ), encoding="utf8")
         self.assertEqual(self.run_scan()["eligible"], 1)
 
+    def test_continued_if_and_expression_are_not_statement_boundaries(self):
+        # Actual failed ShowPuzzle control-flow shape (independent fixture).
+        # The second line contains TWO same-group lookups and ends with "{",
+        # but inserting a declaration there breaks syntax and short circuit.
+        header = next(line for line in SOURCE.splitlines()
+                      if line.strip().startswith("if GameInstance."))
+        expression = header.strip()[3:-2]
+        variants = [
+            "    if !IsDefined(player) ||\n        " + expression + " {",
+            "    if !IsDefined(player) || // keep lazy guard\n        " + expression + " {",
+            "    if IsDefined(player) &&\n        " + expression + " {",
+            "    if (\n        " + expression + ") {",
+            "    if IsDefined(player) { return false; }\n    else if " + expression + " {",
+            "    while " + expression + " {",
+        ]
+        for unsafe in variants:
+            with self.subTest(header=unsafe):
+                if self.preview.exists():
+                    shutil.rmtree(self.preview)
+                self.source.write_text(SOURCE.replace(header, unsafe), encoding="utf8")
+                self.assertEqual(self.run_scan()["eligible"], 1)
+                self.seal()
+                result = self.run_preview()
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                generated = (self.preview / "r6/scripts/IndependentAuthor/Example.reds").read_text()
+                self.assertIn(unsafe, generated)
+                self.assertEqual(generated.count("GCO-GENERIC:BLACKBOARD_DEFINITION_STATEMENT_V1"), 1)
+                self.assertNotIn("let __gcoBbDefL" + str(unsafe.count("\n") + 6) +
+                                 " = GetAllBlackboardDefs().PlayerStateMachine", generated)
+                self.assertIn(" = GetAllBlackboardDefs().UI_Notifications;", generated)
+
+    def test_multiline_assignment_and_nested_argument_are_not_statement_boundaries(self):
+        # A balanced RHS tail can look like a standalone call; it is not.
+        header = next(line for line in SOURCE.splitlines()
+                      if line.strip().startswith("if GameInstance."))
+        expression = header.strip()[3:-2]
+        body = "    let condition =\n        " + expression + ";\n    if condition {"
+        self.source.write_text(SOURCE.replace(header, body), encoding="utf8")
+        self.assertEqual(self.run_scan()["eligible"], 1)
+        self.seal()
+        result = self.run_preview()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        generated = (self.preview / "r6/scripts/IndependentAuthor/Example.reds").read_text()
+        self.assertIn(body, generated)
+        self.assertEqual(generated.count("GCO-GENERIC:BLACKBOARD_DEFINITION_STATEMENT_V1"), 1)
+
     def test_comment_or_string_rejected(self):
         self.source.write_text(SOURCE.replace(
             "PlayerStateMachine.SceneTier) > 1 {",

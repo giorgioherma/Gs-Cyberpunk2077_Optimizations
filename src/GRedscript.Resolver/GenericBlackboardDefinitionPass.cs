@@ -235,7 +235,9 @@ internal static class GenericBlackboardDefinitionPass
     {
         string source = view.Content;
         var tokens = view.Tokens;
-        int already = VerifyGenerated(source) + VerifyGeneratedSequences(source);
+        var statementLines = CompleteStatementLines(tokens);
+        int already = VerifyGenerated(source, statementLines) +
+            VerifyGeneratedSequences(source, statementLines);
         var positions = new List<(int Index, string Group)>();
         for (int i = 0; i + 5 < tokens.Count; i++)
             if (tokens[i].Value == "GetAllBlackboardDefs" &&
@@ -252,6 +254,7 @@ internal static class GenericBlackboardDefinitionPass
             var sites = grouped.ToArray();
             if (sites.Length != 2 || sites[0].Group != sites[1].Group) continue;
             int line = grouped.Key;
+            if (!statementLines.Contains(line)) continue;
             int start = source.LastIndexOf('\n', Math.Max(0, tokens[sites[0].Index].Start - 1)) + 1;
             int end = source.IndexOf('\n', start);
             if (end < 0) end = source.Length;
@@ -286,14 +289,60 @@ internal static class GenericBlackboardDefinitionPass
                 new(tokens[a].Start, tokens[a + 4].End),
                 new(tokens[b].Start, tokens[b + 4].End)));
         }
-        return new(result, FindSetterSequences(view), already);
+        return new(result, FindSetterSequences(view, statementLines), already);
+    }
+
+    // A physical line is not necessarily a REDscript statement. Prove a
+    // declaration insertion point with the existing source lexer: start
+    // outside expression delimiters, follow a block/statement boundary,
+    // and consume a complete statement (or a complete single-line IF).
+    // Do not hoist out of loop headers, else-if chains or continued
+    // expressions. Immutable lookup reuse in those shapes needs separate
+    // control-flow proof; leave them exactly as written.
+    private static HashSet<int> CompleteStatementLines(
+        IReadOnlyList<SourceAdmission.Token> tokens)
+    {
+        var complete = new HashSet<int>();
+        int parens = 0, brackets = 0;
+        string? previous = null;
+        foreach (var group in tokens.GroupBy(t => t.Line))
+        {
+            var line = group.ToArray();
+            bool boundary = parens == 0 && brackets == 0 &&
+                previous is "{" or "}" or ";";
+            int firstParens = parens, firstBrackets = brackets;
+            bool balanced = true;
+            foreach (var token in line)
+            {
+                switch (token.Value)
+                {
+                    case "(": parens++; break;
+                    case ")": parens--; break;
+                    case "[": brackets++; break;
+                    case "]": brackets--; break;
+                }
+                if (parens < firstParens || brackets < firstBrackets)
+                    balanced = false;
+            }
+            string first = line[0].Value, last = line[^1].Value;
+            if (boundary && balanced && parens == 0 && brackets == 0 &&
+                Identifier(first) &&
+                first is not ("else" or "while" or "for" or "switch" or
+                    "case" or "default" or "do" or "return") &&
+                !line.Take(line.Length - 1).Any(t => t.Value is "{" or "}" or ";") &&
+                (last == ";" && first != "if" || last == "{" && first == "if"))
+                complete.Add(group.Key);
+            previous = last;
+        }
+        return complete;
     }
 
     // The missing CET transfer: reuse one immutable blackboard definition
     // group across two or more immediately consecutive setters. This is
     // deliberately NOT an across-frame value cache or generic key observer.
     // Every setter still executes, in the original order, on every entry.
-    private static List<SetterSequence> FindSetterSequences(FileView view)
+    private static List<SetterSequence> FindSetterSequences(FileView view,
+        HashSet<int> statementLines)
     {
         const string getter =
             @"(?<definition>GetAllBlackboardDefs\s*\(\s*\)\s*\.\s*" +
@@ -336,7 +385,7 @@ internal static class GenericBlackboardDefinitionPass
         {
             string line = lines[i].TrimEnd('\r');
             Match m = setter.Match(line);
-            bool safe = m.Success &&
+            bool safe = m.Success && statementLines.Contains(i + 1) &&
                 !line.Contains("//", StringComparison.Ordinal) &&
                 !line.Contains("/*", StringComparison.Ordinal) &&
                 !line.Contains("*/", StringComparison.Ordinal) &&
@@ -372,7 +421,7 @@ internal static class GenericBlackboardDefinitionPass
         return result;
     }
 
-    private static int VerifyGeneratedSequences(string source)
+    private static int VerifyGeneratedSequences(string source, HashSet<int> statementLines)
     {
         int total = source.Split(SequenceMarker, StringSplitOptions.None).Length - 1;
         if (total == 0) return 0;
@@ -403,6 +452,7 @@ internal static class GenericBlackboardDefinitionPass
             string declaration = indent + "let " + alias +
                 " = GetAllBlackboardDefs()." + group + ";";
             if (lines[i + 1].TrimEnd('\r') != declaration ||
+                !statementLines.Contains(i + 2) ||
                 i + 1 + count >= lines.Length)
                 throw new InvalidDataException("BBDEFS_SEQUENCE_PARTIAL_DECLARATION");
             // Complete source-shaped postcondition, not just a marker.
@@ -432,7 +482,7 @@ internal static class GenericBlackboardDefinitionPass
         return accepted;
     }
 
-    private static int VerifyGenerated(string source)
+    private static int VerifyGenerated(string source, HashSet<int> statementLines)
     {
         int count = source.Split(Marker, StringSplitOptions.None).Length - 1;
         if (count == 0) return 0;
@@ -454,6 +504,7 @@ internal static class GenericBlackboardDefinitionPass
             string declaration = indent + "let " + variable +
                 " = GetAllBlackboardDefs()." + group + ";";
             if (lines[i + 1].TrimEnd('\r') != declaration ||
+                !statementLines.Contains(i + 2) ||
                 !lines[i + 2].StartsWith(indent, StringComparison.Ordinal))
                 throw new InvalidDataException("BBDEFS_PARTIAL_OR_DRIFTED_DECLARATION");
             string use = lines[i + 2].TrimEnd('\r');
