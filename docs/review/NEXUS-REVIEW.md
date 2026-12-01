@@ -78,3 +78,8 @@ These are payload hashes, not the outer archive digest. The audit inventory incl
 - [ ] Owner approves public claims, AI disclosure and exact Nexus archive; submit through Nexus only after sign-off. No upload is performed by this repository review.
 
 Contact Nexus staff if they request further native provenance or evidence. The owner can provide source links and precise review archive identity without sharing game files or private mod collections.
+
+
+### Verified notice-only repack — GREEN
+
+[Workflow run 46541855288](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288) completed successfully, repack source `5d4da2437f7a365c13fc8c89c7c27603e17b2b50`. [Download portable ZIP with notices](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288/artifacts/15437241448), artifact 15437241448, 91,138,263 bytes, SHA-256 `dbc8cc974b86b978ea2182dd001ef4b27607786912f77b67d57e90b85adc979c`. [Comparison evidence](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288/artifacts/15436038844), artifact 15436038844, SHA-256 `5a7f909d76c18d728a34489624001e01ce1f3f4276af8128a3a118e8f62c9b7e`. The actual downloaded repack passed exact digest and complete file-hash comparison: 585 original files unchanged, 7 notice/index additions, 592 files total. The original #1165 build identity and original read-only audit remain valid for the original archive; the repack is separately identified here. Match Zenbox/Nexus upload evidence to the exact archive actually submitted. No binaries rebuilt. Future Windows packaging notice-copy change awaits its normal next full build. Remaining dependency rights and runtime evidence are not resolved by this repack.
