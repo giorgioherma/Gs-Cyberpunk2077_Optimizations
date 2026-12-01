@@ -142,18 +142,17 @@ public partial class MainWindow : Window
     private static bool HasNative(CollectedCaptureIndex? capture) =>
         capture?.Cet is not null || capture?.Redscript is not null;
 
-    internal void SetHotscenesOptionVisible(bool installed, bool showUnavailable = false)
+    internal void SetHotscenesOptionVisible(bool installed)
     {
         if (!installed)
             HotscenesEnglishOnlyCheckBox.IsChecked = false;
-        var visibility = installed || showUnavailable ? Visibility.Visible : Visibility.Collapsed;
+        var visibility = installed ? Visibility.Visible : Visibility.Collapsed;
         HotscenesEnglishOnlyCheckBox.Visibility = visibility;
         HotscenesEnglishOnlyDescription.Visibility = visibility;
         HotscenesEnglishOnlyCheckBox.IsEnabled = installed && !generationRunning &&
             !HasPublishedOptimizationZip();
-        HotscenesEnglishOnlyDescription.Text = !installed && showUnavailable
-            ? "Hotscenes not found in the verified MO2 profile."
-            : "Check only if you use English. Removes Hotscenes localization from the generated ZIP to make room for optimizations.";
+        HotscenesEnglishOnlyDescription.Text =
+            "Check only if you use English. Removes Hotscenes localization from the generated ZIP to make room for optimizations.";
     }
 
     private void RefreshHotscenesOption()
@@ -165,8 +164,7 @@ public partial class MainWindow : Window
             (completedMo2Source is null
                 ? GameInspector.HasInstalledHotscenes(completedGameRoot)
                 : CurrentMo2HotscenesPath() is not null);
-        SetHotscenesOptionVisible(installed, showUnavailable: captureAndRestoreVerified &&
-            ResultsPage.Visibility == Visibility.Visible && completedMo2Source is not null);
+        SetHotscenesOptionVisible(installed);
     }
 
     private string? CurrentMo2HotscenesPath()

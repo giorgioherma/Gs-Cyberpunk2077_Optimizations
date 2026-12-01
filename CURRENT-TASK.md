@@ -174,3 +174,8 @@ Owner requires a complete F11 capture to remain collectable and usable after an 
 ## Current assignment — CONTINUE ownership boundary
 
 Owner confirmed COLLECT and explicit RESTORE succeed; only CONTINUE fails. Remove post-game comparisons of unrelated mod inventories, paths and hashes. CONTINUE must verify the sealed capture, bound session/profile/output root and actual profiler retirement only. Current source compatibility belongs to ANALYZE/GENERATE. Reuse existing active-profiler admission and physical CET restoration, not a new restoration implementation. Preserve changed/added/deleted user files; retain pre-launch staged overlay validation and live publication consistency. Display the real CONTINUE failure, with full detail in the existing console tooltip. Validate both virtual/physical routes and existing contracts in one full GCO checkpoint; no native, version or pin changes.
+
+
+## Current assignment — Analyze option visibility
+
+Owner confirmed Page 2 is reachable and requested that the Hotscenes ENG-only checkbox not appear when the mod is absent. Use the existing detection for both providers; collapse the checkbox and explanation, reset opt-in, preserve all other behavior. Adjust the existing contrary visibility contract. Include in next checkpoint rather than restarting CI during the owner smoke test.
