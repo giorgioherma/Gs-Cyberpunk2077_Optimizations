@@ -19,8 +19,8 @@ Scope: [exact reviewed archive and build chain](NEXUS-REVIEW.md), SHA-256 `7ad01
 ## Special source and dependency checks
 
 - **CET transitive dependencies:** the pinned [xmake manifest](https://github.com/maximegmd/CyberEngineTweaks/blob/61bd6214f0f5f8748589c9e476538614a13908c0/xmake.lua) declares spdlog, nlohmann_json, hopscotch-map, MinHook, mem, tiltedcore, SQLite, Xbyak, stb, sol2, OpenResty LuaJIT and ImGui (FreeType enabled). Upstream notice collection is the starting point, not conclusive coverage for the historical xmake package graph and patched LuaJIT. Retrieve exact dependency metadata and confirm applicable licenses for the actual linked and bundled subset.
-- **0-Engine:** [exact Resolver runtime manifest](https://github.com/giorgioherma/G-CET_Runtime_Profiler/blob/6b4dfca4187d458b7d2dcdf3a3a4d5149395ad5c/resolver-runtime/0-Engine/manifest.json) identifies the 0.18.6 base and bundled fixed baseline; [runtime directory](https://github.com/giorgioherma/G-CET_Runtime_Profiler/tree/6b4dfca4187d458b7d2dcdf3a3a4d5149395ad5c/resolver-runtime/0-Engine) includes compressed/base64 source material and additive modules. It is not sufficient to say the tool only reads installed source. Confirm authorship/permission to bundle and modify this framework baseline and its modules, and retain attribution. Encoding does not change the license obligation.
-- **Original GCO, CET Resolver, GRSP and G-REDruntime code/art:** confirm author ownership and distribution terms; public repository visibility alone does not grant third-party redistribution rights. Verify embedded art, logos and fonts separately.
+- **0-Engine:** Owner clarification (2026-12-01): 0-Engine remains a separately installed mandatory dependency; the packaged fixed-init, Scheduler, Health and ActionRouter materials and GCO additions are original author implementations, not redistributed 0-Engine upstream source, according to the owner. The owner also confirms ownership of the other original project code and assets. This records the author's declaration, not independent source-origin verification; existing third-party library licensing obligations remain applicable.
+- **Original GCO, CET Resolver, GRSP and G-REDruntime code/art:** owner confirms original authorship; preserve applicable upstream and font notices.
 - **User mod sources and generated overlays:** generated changes are for the user's installed collection. Do not publish other authors' source or complete generated passes for redistribution without permission. Audit any historical public source fixtures separately.
 - **MO2 and game files:** GCO ships its own bridge, not the MO2 application or upstream game-support plugin. Installed game/framework dependencies and CI-only SCC/game fixtures have separate rights. Do not distribute proprietary vanilla data.
 
@@ -28,7 +28,8 @@ Scope: [exact reviewed archive and build chain](NEXUS-REVIEW.md), SHA-256 `7ad01
 
 - [ ] Verify actual Nexus ZIP identity (or separately audit a repack) and distribute the required complete notices, including supplemental notices above where applicable.
 - [ ] Complete actual transitive dependency inventory (CET/xmake, RED4ext SDK, GRSP Cargo.lock, NuGet) and verify applicable terms.
-- [ ] Confirm 0-Engine source rights, original asset ownership, third-party source/fixture rights and any separate author permissions.
+- [x] Record owner confirmation of original implementation and asset ownership (including packaged 0-Engine integration materials).
+- [ ] Resolve remaining inherited third-party licensing and any separate source/fixture rights.
 - [ ] Approve final credits and distribution terms.
 
 No item above implies that a license breach or moderator rejection has already been established. Do not mark the overall licensing gate complete until these checks are resolved.

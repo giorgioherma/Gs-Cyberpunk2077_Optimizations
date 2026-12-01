@@ -65,7 +65,7 @@ These are payload hashes, not the outer archive digest. The audit inventory incl
 
 - [Notice-only repack workflow](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/workflows/nexus-notice-repack.yml) — owner requested supplemental notices inside the portable archive. Separate package identity; original #1165 remains unchanged. Do not use a repack unless this workflow is green and the actual downloaded artifact matches its recorded digest. No rebuild or binary change.
 
-- [Licensing and redistribution inventory](LICENSING.md) — verified upstream terms, supplemental full notice copies, remaining dependency and 0-Engine rights checks. No change to #1165 archive.
+- [Licensing and redistribution inventory](LICENSING.md) — verified upstream terms, supplemental full notice copies, remaining inherited dependency rights checks; owner has confirmed original implementation and asset ownership. No change to #1165 archive.
 - [Runtime security evidence](RUNTIME-SECURITY.md) — targeted pinned-source behavior review and evidence checklist. Zenbox result pending owner upload; not a scan or safety certification.
 
 ## 5. Submission checklist (owner sign-off required)
@@ -83,3 +83,8 @@ Contact Nexus staff if they request further native provenance or evidence. The o
 ### Verified notice-only repack — GREEN
 
 [Workflow run 46541855288](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288) completed successfully, repack source `5d4da2437f7a365c13fc8c89c7c27603e17b2b50`. [Download portable ZIP with notices](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288/artifacts/15437241448), artifact 15437241448, 91,138,263 bytes, SHA-256 `dbc8cc974b86b978ea2182dd001ef4b27607786912f77b67d57e90b85adc979c`. [Comparison evidence](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288/artifacts/15436038844), artifact 15436038844, SHA-256 `5a7f909d76c18d728a34489624001e01ce1f3f4276af8128a3a118e8f62c9b7e`. The actual downloaded repack passed exact digest and complete file-hash comparison: 585 original files unchanged, 7 notice/index additions, 592 files total. The original #1165 build identity and original read-only audit remain valid for the original archive; the repack is separately identified here. Match Zenbox/Nexus upload evidence to the exact archive actually submitted. No binaries rebuilt. Future Windows packaging notice-copy change awaits its normal next full build. Remaining dependency rights and runtime evidence are not resolved by this repack.
+
+
+### Owner authorship clarification
+
+Owner clarification (2026-12-01): 0-Engine remains a separately installed mandatory dependency; the packaged fixed-init, Scheduler, Health and ActionRouter materials and GCO additions are original author implementations, not redistributed 0-Engine upstream source, according to the owner. The owner also confirms ownership of the other original project code and assets. This records the author's declaration, not independent source-origin verification; existing third-party library licensing obligations remain applicable.
