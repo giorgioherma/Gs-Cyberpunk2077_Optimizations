@@ -1,5 +1,7 @@
 # Runtime security evidence — GCO v1.2.7 / #1165
 
+**Current release:** See [v1.2.7 release build and exact #1172 identity](RELEASE-v1.2.7.md) and [release provenance](release-v1.2.7.json). References to #1165 and older repacks below are historical evidence, not the current release archive. Independent security and rights limitations still apply.
+
 [Exact archive and binary provenance](BUILD-PROVENANCE.md). This is a targeted source review and runtime evidence checklist, not an independent security audit or malware clearance.
 
 ## Source-visible behavior (pinned candidate)

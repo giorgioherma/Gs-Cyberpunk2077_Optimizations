@@ -1,0 +1,59 @@
+name: GCO | Publish verified release
+run-name: GCO v1.2.7 | Promote build 1172
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.ci/checkpoints/release.txt']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: gco-release-v1.2.7
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: v1.2.7
+      SOURCE_SHA: 824a42eb62a5a963f8bec1f3bc040cf554b3d8ea
+      BUILD_RUN: '46629829608'
+      ARTIFACT_ID: '15481520080'
+      ARCHIVE_SHA: 49226f8af074cb3b7daef8e151b119079364d8aa2d65ccc2eb21ae852fe2aafb
+      ZIP_NAME: Gs-Cyberpunk2077_Optimizer-v1.2.7-run1172-a1.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact successful main artifact and archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" > "$RUNNER_TEMP/build.json"
+          jq -e --arg sha "$SOURCE_SHA" '.status == "completed" and .conclusion == "success" and .head_branch == "main" and .head_sha == $sha and .run_number == 1172 and .run_attempt == 1' "$RUNNER_TEMP/build.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$RUNNER_TEMP/artifact.json"
+          jq -e --arg sha "$ARCHIVE_SHA" --arg name "${ZIP_NAME%.zip}" --argjson run "$BUILD_RUN" '.expired == false and .name == $name and .digest == ("sha256:" + $sha) and .workflow_run.id == $run' "$RUNNER_TEMP/artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/$ZIP_NAME"
+          printf '%s  %s\n' "$ARCHIVE_SHA" "$RUNNER_TEMP/$ZIP_NAME" | sha256sum --check
+          python3 scripts/ci/verify-distribution-archive.py --archive "$RUNNER_TEMP/$ZIP_NAME" --candidate docs/distribution/release-v1.2.7.json --out "$RUNNER_TEMP/release-audit"
+      - name: Publish without rebuilding or replacing any existing release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" > "$RUNNER_TEMP/existing-tag.json" 2>/dev/null; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$SOURCE_SHA"
+          fi
+          gh release create "$RELEASE_TAG" "$RUNNER_TEMP/$ZIP_NAME" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --title "G's Cyberpunk 2077 Optimization v1.2.7" --notes-file docs/distribution/RELEASE-v1.2.7.md
+          mkdir "$RUNNER_TEMP/released"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ZIP_NAME" --dir "$RUNNER_TEMP/released"
+          printf '%s  %s\n' "$ARCHIVE_SHA" "$RUNNER_TEMP/released/$ZIP_NAME" | sha256sum --check
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$SOURCE_SHA"
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets --jq .

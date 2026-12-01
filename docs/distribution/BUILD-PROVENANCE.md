@@ -1,5 +1,7 @@
 # Build provenance and distribution — GCO v1.2.7
 
+**Current release:** See [v1.2.7 release build and exact #1172 identity](RELEASE-v1.2.7.md) and [release provenance](release-v1.2.7.json). References to #1165 and older repacks below are historical evidence, not the current release archive. Independent security and rights limitations still apply.
+
 **Start here.** This is a review candidate, not a release declaration, independent security audit or malware clearance. All four repositories are public. Use the exact source commits below rather than their moving default branches. No stable release or version is changed by this review.
 
 ## 1. Exact file being reviewed

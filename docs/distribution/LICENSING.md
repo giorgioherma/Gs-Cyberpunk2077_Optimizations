@@ -1,5 +1,7 @@
 # Licensing and redistribution review — GCO v1.2.7 / #1165
 
+**Current release:** See [v1.2.7 release build and exact #1172 identity](RELEASE-v1.2.7.md) and [release provenance](release-v1.2.7.json). References to #1165 and older repacks below are historical evidence, not the current release archive. Independent security and rights limitations still apply.
+
 Scope: [exact reviewed archive and build chain](BUILD-PROVENANCE.md), SHA-256 `7ad01e0b12acfc6b8626cc74e922e3446c36f506273714ba20a4495de3c1f9de`. This is a technical license inventory, not legal clearance. Existing archive bytes have not changed. The read-only audit found six identifiable notice files; it did not inspect every embedded resource, transitive dependency license or private permission.
 
 ## Verified upstream license evidence

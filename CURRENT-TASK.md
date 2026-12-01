@@ -194,3 +194,8 @@ Owner's generated MO2 pass failed REDscript compilation at ZiggyLastPlay.reds:19
 ## Current assignment — release candidate freeze
 
 Full opted-in milestone #1172 GREEN, artifact 15481520080. Both private-source replay paths executed, actual SCC and source-state contracts passed. Preserve exact v1.2.7 candidate and its provenance; no further features, native changes, test rebuild or release promotion unless requested. Owner controls external upload and acceptance of remaining documented limitations. Fix only confirmed defects with targeted regressions.
+
+
+## Current assignment — publish exact verified v1.2.7
+
+Owner explicitly authorized GitHub release of main build #1172. Promote artifact 15481520080 unchanged to tag v1.2.7 on its actual built commit 824a42eb62a5a963f8bec1f3bc040cf554b3d8ea, not the later documentation commit. Use a release-only workflow with exact source/artifact digest and existing archive verifier, verify uploaded asset bytes before publishing, and never overwrite an existing release. Preserve historical audit records and identify the current candidate separately. No rebuild or production changes. Publication result pending. Prepare Nexus manual-review email with exact release evidence; do not send on owner's behalf.
