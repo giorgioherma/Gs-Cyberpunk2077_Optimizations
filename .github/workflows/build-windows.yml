@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       full_source_replay:
-        description: 'Milestone verification: replay the sealed capture against private CET sources (adds ~10 minutes)'
+        description: 'Milestone verification: replay CET and REDscript against private sources, including SCC compilation'
         type: boolean
         required: false
         default: false
@@ -187,7 +187,7 @@ jobs:
       # this REDscript development branch, from GCO's existing scoped token.
       # Source stays outside publish/release and is removed even on failure.
       - name: Verify existing GCO private-source token for REDscript
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         shell: pwsh
         env:
           REDSCRIPT_PRIVATE_SOURCE_TOKEN: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
@@ -198,11 +198,11 @@ jobs:
       # REDscript managed Resolver is source-owned by this GCO branch.
       # GRSP's separate native profiler checkout above is unchanged.
       - uses: actions/setup-python@v5
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         with:
           python-version: '3.12'
       - name: Build GCO-local REDscript Resolver and verify approved source generator contracts
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         shell: pwsh
         working-directory: unified
         env:
@@ -231,7 +231,7 @@ jobs:
           }
           Write-Host 'PASS GCO-local REDscript Resolver .NET10 build, safety tests and native boundary'
       - name: Checkout private live REDscript source for GCO-local admission audit
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         uses: actions/checkout@v4
         with:
           repository: giorgioherma/original_cet_source
@@ -245,7 +245,7 @@ jobs:
             Compiler
           sparse-checkout-cone-mode: true
       - name: Checkout authoritative G-REDruntime source for isolated SCC compilation
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         uses: actions/checkout@v4
         with:
           repository: giorgioherma/G-REDruntime_Framework
@@ -257,7 +257,7 @@ jobs:
             optional-native/r6/scripts/G-RedRuntime/Native
           sparse-checkout-cone-mode: true
       - name: Audit private REDscript stack with GCO-local REDscript CLI
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         shell: pwsh
         working-directory: unified
         run: |
@@ -340,7 +340,7 @@ jobs:
       # that generated the sealed GRSP fixture. Replay/SCC below deliberately
       # retains the archived game-root source and its capture-matched SHA.
       - name: Audit newer REDscript source independently of sealed capture replay
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         shell: pwsh
         working-directory: unified
         run: |
@@ -458,7 +458,7 @@ jobs:
             ' olderFixtureModified=' + $modified + ' added=' + $added + ' removed=' + $removed +
             ' generationAuthorized=false captureIdentityNotAssumed=true')
       - name: Discover generic callback shapes in private effective REDscript stack
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         shell: pwsh
         working-directory: unified
         run: |
@@ -528,7 +528,7 @@ jobs:
           # The private catalog contains third-party source paths and must
           # never become a GCO public artifact or be printed in detail.
       - name: Scan private REDscript OnAction literal membership candidates
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         shell: pwsh
         working-directory: unified
         run: |
@@ -560,7 +560,7 @@ jobs:
       # Real R3 milestone: capture lives on a separate GCO commit. Check out
       # ONLY that immutable fixture; never merge unrelated branch changes.
       - name: Checkout exact real GRSP 15:51 capture fixture
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         uses: actions/checkout@v4
         with:
           repository: giorgioherma/Gs-Cyberpunk2077_Optimizations
@@ -573,7 +573,7 @@ jobs:
       # Source test binary lives on stable main, not the REDscript dev branch.
       # A sparse checkout imports only the exact immutable native test asset.
       - name: Checkout native CET player/location test fixture
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         uses: actions/checkout@v4
         with:
           repository: giorgioherma/Gs-Cyberpunk2077_Optimizations
@@ -584,7 +584,7 @@ jobs:
             tests/G-CETtoNATIVEplayer_state_machine
           sparse-checkout-cone-mode: true
       - name: Replay real sealed GRSP capture with private REDscript source
-        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         timeout-minutes: 12
         shell: pwsh
         working-directory: unified
@@ -602,7 +602,7 @@ jobs:
           & ./tests/GTotalOptimizer.Core.Tests/Verify-RealGrspResolverReplay.ps1 -FixtureZip $fixture -PrivateSourceRoot $game -ResolverDll $resolver -SourceAuditJson $sourceAudit -OwnerCompilerScript $ownerCompiler -CompilerArchive $compilerArchive -CleanBaselineArchive $cleanBaseline -EffectiveCacheArchive $effectiveCache -PluginsArchive $pluginsArchive -FrameworkRoot '.gco-ci-framework' -IncludeResearchDiagnostics:('${{ inputs.research_diagnostics }}' -eq 'true')
           if ($LASTEXITCODE -ne 0) { throw 'GCO-local REDscript real capture/compile replay failed' }
       - name: Remove exact real GRSP fixture checkout
-        if: ${{ always() && (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ always() && (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         shell: pwsh
         working-directory: unified
         run: |
@@ -613,7 +613,7 @@ jobs:
             Remove-Item -LiteralPath '.gco-ci-native-fixture' -Recurse -Force -ErrorAction Stop
           }
       - name: Remove private REDscript source checkout
-        if: ${{ always() && (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration') }}
+        if: ${{ always() && (github.ref == 'refs/heads/dev/redscript/resolver_handoff' || github.ref == 'refs/heads/dev/redscript/integration' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.full_source_replay)) }}
         shell: pwsh
         working-directory: unified
         run: |

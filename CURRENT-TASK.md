@@ -184,3 +184,8 @@ Owner confirmed Page 2 is reachable and requested that the Hotscenes ENG-only ch
 ## Current assignment — generic blackboard statement boundary
 
 Owner's generated MO2 pass failed REDscript compilation at ZiggyLastPlay.reds:192. The generic definition reuse inserted a declaration in the right-hand continuation of a multiline short-circuit IF. Fix the canonical generic generator, not the mod or generated ZIP: require lexer-proven standalone statement boundaries and complete expression delimiters for statement and setter-sequence reuse, preserving valid existing candidates and refusing only unproven shapes. Retain generated declaration postconditions and add regression coverage. Run one full integration checkpoint (existing generic source-state tests and SCC replay, plus pending Hotscenes UI correction). Do not alter native components, semantic rules, or pinned packages. Owner should regenerate from unoptimized installed source using existing verified capture if still available.
+
+
+## Current assignment — release milestone replay
+
+#1170 GREEN (standard package contracts; REDscript full-source replay skipped). Owner requested full milestone validation. #1171 failed Stage 4 CET ZIP inspection where the test still allows the retired G-CET-StaticLocations directory. Correct the native allowlist to the exact current G-NativeRuntime pair without weakening archive safety checks. The opted-in full_source_replay input on main also needs to execute existing REDscript source-state and combined SCC validation, currently gated to historical development branches; preserve normal push behavior and research opt-in. No production code, package pins or version changes. Run existing workflow manually with full_source_replay, not research_diagnostics.

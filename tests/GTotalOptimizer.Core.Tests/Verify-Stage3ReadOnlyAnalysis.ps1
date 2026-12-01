@@ -169,7 +169,10 @@ try {
         foreach($entry in $entries) {
             $n=$entry.FullName
             $modFile=$n.StartsWith('bin/x64/plugins/cyber_engine_tweaks/mods/',[StringComparison]::OrdinalIgnoreCase)
-            $nativeFile=$n.StartsWith('red4ext/plugins/G-CET-StaticLocations/',[StringComparison]::OrdinalIgnoreCase)
+            # Current owner-native deployment contract, not the retired
+            # G-CET-StaticLocations directory. Admit only the exact runtime pair.
+            $nativeFile=$n -in @('red4ext/plugins/G-NativeRuntime/G-Engine.dll',
+                'red4ext/plugins/G-NativeRuntime/G-Native.locations')
             if (!$modFile -and !$nativeFile -or $n -match '\\.\\.|\\' -or
                 $entry.Length -le 0 -or $unique.ContainsKey($n.ToLowerInvariant())) {
                 throw 'Owner-generated CET pass contains invalid, duplicate or non-game-relative entry.'
