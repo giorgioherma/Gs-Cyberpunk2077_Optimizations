@@ -199,3 +199,8 @@ Full opted-in milestone #1172 GREEN, artifact 15481520080. Both private-source r
 ## Current assignment — publish exact verified v1.2.7
 
 Owner explicitly authorized GitHub release of main build #1172. Promote artifact 15481520080 unchanged to tag v1.2.7 on its actual built commit 824a42eb62a5a963f8bec1f3bc040cf554b3d8ea, not the later documentation commit. Use a release-only workflow with exact source/artifact digest and existing archive verifier, verify uploaded asset bytes before publishing, and never overwrite an existing release. Preserve historical audit records and identify the current candidate separately. No rebuild or production changes. Publication result pending. Prepare Nexus manual-review email with exact release evidence; do not send on owner's behalf.
+
+
+## v1.2.7 publication complete — 2026-12-01
+
+Release-only workflow [46637647941](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46637647941) GREEN. [v1.2.7](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.7) published, not a draft; asset 817140105, original #1172 ZIP unchanged, size 92842778, SHA-256 49226f8af074cb3b7daef8e151b119079364d8aa2d65ccc2eb21ae852fe2aafb. Existing archive verifier passed; uploaded asset downloaded and hashed before publication, tag checked against built source 824a42eb62a5a963f8bec1f3bc040cf554b3d8ea. No rebuild or binary changes. External security review and inherited rights remain unresolved. Owner to submit Nexus file and manual-review request; no external email or Nexus upload performed.

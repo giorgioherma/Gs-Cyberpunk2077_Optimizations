@@ -219,3 +219,8 @@ Live MO2 generation produced 475 CET transformations / 236 REDscript edits, but 
 ## Owner-authorized GitHub publication — 2026-12-01
 
 Owner requested release of #1172 on main. Release-only promotion workflow and exact v1.2.7 manifest/notes added. Tag must point to the verified build commit 824a42eb62a5a963f8bec1f3bc040cf554b3d8ea; only original archive 15481520080 with SHA-256 49226f8af074cb3b7daef8e151b119079364d8aa2d65ccc2eb21ae852fe2aafb is eligible. No application edits or rebuild. GitHub release upload verified before publishing; result pending. Current distribution docs link to exact release metadata, preserving earlier audit history. External security and rights limitations remain documented.
+
+
+## v1.2.7 publication complete — 2026-12-01
+
+Release-only workflow [46637647941](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46637647941) GREEN. [v1.2.7](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.7) published, not a draft; asset 817140105, original #1172 ZIP unchanged, size 92842778, SHA-256 49226f8af074cb3b7daef8e151b119079364d8aa2d65ccc2eb21ae852fe2aafb. Existing archive verifier passed; uploaded asset downloaded and hashed before publication, tag checked against built source 824a42eb62a5a963f8bec1f3bc040cf554b3d8ea. No rebuild or binary changes. External security review and inherited rights remain unresolved. Owner to submit Nexus file and manual-review request; no external email or Nexus upload performed.
