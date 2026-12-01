@@ -30,13 +30,14 @@ public sealed class Mo2AnalysisSource : IDisposable
         var stack = Mo2SourceInspector.Resolve(identity.GameRoot, instance, identity.Profile, token);
         if (!stack.Ready || !stack.ProfileVerified || stack.GameOnlyFallback)
             throw new InvalidDataException("Original MO2 profile is unavailable: " + stack.Detail);
-        if (stack.EffectiveFiles.Keys.Any(path =>
+        var activeProfiler = stack.EffectiveFiles.Keys.FirstOrDefault(path =>
             path.Equals("red4ext/plugins/G-REDscript-Profiler.dll", StringComparison.OrdinalIgnoreCase) ||
             (path.StartsWith("bin/x64/plugins/cyber_engine_tweaks/mods/CETProfilerControls/", StringComparison.OrdinalIgnoreCase) &&
              !Mo2ProfilerOverlayBuilder.IsControlsRuntimeResidue(path)) ||
             path.StartsWith("bin/x64/plugins/.cet_runtime_profiler/", StringComparison.OrdinalIgnoreCase) ||
-            path.Equals("red4ext/plugins/G-REDscript-Profiler/.manager_state.json", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("Original MO2 profile still contains profiler files.");
+            path.Equals("red4ext/plugins/G-REDscript-Profiler/.manager_state.json", StringComparison.OrdinalIgnoreCase));
+        if (activeProfiler is not null)
+            throw new InvalidDataException("Original MO2 profile still contains profiler files: " + activeProfiler);
         return stack;
     }
 

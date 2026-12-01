@@ -2264,7 +2264,11 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(detail))
             Trace.TraceInformation("GCO capture status detail: " + detail);
     }
-    private void ClearStatusPin() => consolePinned = null;
+    private void ClearStatusPin()
+    {
+        consolePinned = null;
+        StatusText.ToolTip = null;
+    }
 
     // Four independent indicators reflect FrameworkPreflight's *existing*
     // gates, not a second UI compatibility parser or a new version lock.
@@ -3215,8 +3219,10 @@ public partial class MainWindow : Window
                     mo2Selection: mo2Selection));
             if (!result.RestoreVerified)
             {
-                SetStatus(result.Detail);
-                Warn(result.Detail, "Restoration blocked");
+                // Retain the actual cause instead of the generic retry text.
+                // Full detail is available on the existing console tooltip.
+                PinStatus("CONTINUE failed: " + result.Detail, result.Detail);
+                StatusText.ToolTip = result.Detail;
                 return;
             }
             if (completedSessionId != saved.SessionId)

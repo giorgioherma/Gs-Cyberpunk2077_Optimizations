@@ -40,14 +40,9 @@ internal static class Mo2ContinueTests
         const string relative = "bin/x64/plugins/cyber_engine_tweaks/mods/SelectedMod/init.lua";
         var original = stack.Winner(relative)!;
         var bytes = File.ReadAllBytes(original);
-        try
-        {
-            File.AppendAllText(original, "\n-- source changed");
-            var drift = await workflow.ContinueAsync(game, false, false, true, mo2Selection: selection);
-            if (drift.Ok || !workflow.HasRecoveryJournal)
-                throw new InvalidDataException("MO2_CONTINUE_SOURCE_DRIFT_ACCEPTED");
-        }
-        finally { File.WriteAllBytes(original, bytes); }
+        // Legitimate source changes after launch must not block retirement.
+        File.AppendAllText(original, "\n-- source changed");
+        var currentBytes = File.ReadAllBytes(original);
         // Native CET may create log/database sidecars during the game even
         // when they did not exist at INSTALL. They must not block restore.
         const string residueRoot = "bin/x64/plugins/cyber_engine_tweaks/mods/CETProfilerControls";
@@ -72,7 +67,7 @@ internal static class Mo2ContinueTests
         using (var source = Mo2AnalysisSource.Create(captured))
         {
             projected = source.Root;
-            if (File.ReadAllText(Path.Combine(projected, relative)) != "original_mod_callback()" ||
+            if (!File.ReadAllBytes(Path.Combine(projected, relative)).SequenceEqual(currentBytes) ||
                 new FileInfo(Path.Combine(projected, "bin/x64/Cyberpunk2077.exe")).Length != 0)
                 throw new InvalidDataException("MO2_PAGE2_WRONG_SOURCE_WINNER");
             if (Directory.Exists(Path.Combine(projected, residueRoot)))
@@ -88,11 +83,11 @@ internal static class Mo2ContinueTests
                 }
                 catch (InvalidDataException) { }
             }
-            finally { File.WriteAllBytes(original, bytes); }
+            finally { File.WriteAllBytes(original, currentBytes); }
             source.VerifyCurrent();
         }
         if (Directory.Exists(projected) ||
-            !File.ReadAllBytes(original).SequenceEqual(bytes))
+            !File.ReadAllBytes(original).SequenceEqual(currentBytes))
             throw new InvalidDataException("MO2_PAGE2_PROJECTION_CLEANUP_FAILED");
         if (File.ReadAllText(log) != "runtime log" || File.ReadAllText(db) != "runtime database")
             throw new InvalidDataException("MO2_CONTINUE_CHANGED_CET_RUNTIME_RESIDUE");
@@ -116,6 +111,9 @@ internal static class Mo2ContinueTests
             File.Delete(db);
             Directory.Delete(residue);
         }
-        Console.WriteLine("PASS MO2 shared Continue, original source restoration, pinned effective source and drift refusal");
+        // Restore the shared test fixture only, after proving GCO left the
+        // user's changed source intact and Page 2 read the current winner.
+        File.WriteAllBytes(original, bytes);
+        Console.WriteLine("PASS MO2 Continue preserves post-capture source changes; Page 2 still rejects concurrent drift");
     }
 }

@@ -1,1 +1,1 @@
-checkpoint=abnormal-exit-sealed-capture-recovery-20261201
+checkpoint=continue-owned-retirement-live-source-20261201

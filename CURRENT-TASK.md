@@ -169,3 +169,8 @@ Owner requested final integration CI. Correct only the obsolete TXT guide contra
 ## Current assignment — abnormal game exit recovery
 
 Owner requires a complete F11 capture to remain collectable and usable after an abnormal Cyberpunk exit. Keep both owner completion gates, source verification and existing workflow. Fix the MO2 acknowledged-process identity check and resume of an already-retired sealed deployment; test nonzero exit, reused PID, live-process refusal and interrupted CONTINUE. Do not change native profilers, optimization generators, versions, package pins or unrelated UI. Validate in one full GCO checkpoint. Exact cause of the reported restoration failure remains unconfirmed without its exception/journal.
+
+
+## Current assignment — CONTINUE ownership boundary
+
+Owner confirmed COLLECT and explicit RESTORE succeed; only CONTINUE fails. Remove post-game comparisons of unrelated mod inventories, paths and hashes. CONTINUE must verify the sealed capture, bound session/profile/output root and actual profiler retirement only. Current source compatibility belongs to ANALYZE/GENERATE. Reuse existing active-profiler admission and physical CET restoration, not a new restoration implementation. Preserve changed/added/deleted user files; retain pre-launch staged overlay validation and live publication consistency. Display the real CONTINUE failure, with full detail in the existing console tooltip. Validate both virtual/physical routes and existing contracts in one full GCO checkpoint; no native, version or pin changes.

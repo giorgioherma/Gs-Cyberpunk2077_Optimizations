@@ -41,6 +41,7 @@ internal static class Mo2RestoreRuntimeAdditionTests
             Put(game, Asi, "physical original");
             if (!physical) Put(mod, Asi, "MO2 original");
             Put(mod, Mods + "Active/init.lua", "original callback");
+            Put(mod, Mods + "Active/session-old.lua", "return {}");
             const string existingConfig = Mods + "Active/settings.json";
             const string existingPhysical = Mods + "Active/physical.ini";
             const string packagedConfig = Mods + "Active/packaged.json";
@@ -104,25 +105,19 @@ internal static class Mo2RestoreRuntimeAdditionTests
             Put(game, data, "new gameplay data");
             Put(overwrite, Binding, "{\"F11\":1}");
 
-            // A real profiler remnant or new executable source must not be
-            // silently accepted or removed as if it were ordinary mod data.
-            foreach (var bad in new[] { Controls, Mods + "Active/new.lua" })
-            {
-                Put(overwrite, bad, "foreign source");
-                var refused = await workflow.ContinueAsync(game, false, false, true, mo2Selection: Selection());
-                Require(!refused.RestoreVerified && refused.Detail.Contains(bad) &&
-                    workflow.HasRecoveryJournal && File.ReadAllText(At(overwrite, bad)) == "foreign source",
-                    "unsafe added source accepted or recovery lost: " + bad);
-                File.Delete(At(overwrite, bad));
-            }
+            // Actual active profiler controls still block admission. Never
+            // remove foreign live files to force restoration.
+            Put(overwrite, Controls, "foreign source");
+            var refused = await workflow.ContinueAsync(game, false, false, true, mo2Selection: Selection());
+            Require(!refused.RestoreVerified && refused.Detail.Contains(Controls) &&
+                workflow.HasRecoveryJournal && File.ReadAllText(At(overwrite, Controls)) == "foreign source",
+                "active profiler source accepted or recovery lost");
+            File.Delete(At(overwrite, Controls));
+            // No extension allowlist or pre-capture hash comparison may
+            // reject user-generated Lua, updates or removed source files.
+            Put(overwrite, Mods + "Active/new.lua", "return {1}");
             Put(mod, Mods + "Active/init.lua", "changed callback");
-            var drift = await workflow.ContinueAsync(game, false, false, true, mo2Selection: Selection());
-            Require(!drift.RestoreVerified && workflow.HasRecoveryJournal &&
-                File.ReadAllText(At(mod, Mods + "Active/init.lua")) == "changed callback",
-                "existing source drift was accepted");
-            Put(mod, Mods + "Active/init.lua", "original callback");
-            // Explicit owner correction: package-owned ordinary settings
-            // are writable during gameplay too. Do not enforce their hashes.
+            File.Delete(At(mod, Mods + "Active/session-old.lua"));
             Put(mod, packagedConfig, "changed package data");
             Put(overwrite, redirectedConfig, "redirected settings");
             File.Delete(At(mod, removedConfig));
@@ -146,12 +141,18 @@ internal static class Mo2RestoreRuntimeAdditionTests
                 File.ReadAllText(At(game, existingPhysical)) == "updated physical settings" &&
                 File.ReadAllText(At(overwrite, config)) == "new gameplay settings" &&
                 File.ReadAllText(At(game, data)) == "new gameplay data" &&
-                File.ReadAllText(At(overwrite, Binding)) == "{\"F11\":1}",
+                File.ReadAllText(At(overwrite, Binding)) == "{\"F11\":1}" &&
+                File.ReadAllText(At(mod, Mods + "Active/init.lua")) == "changed callback" &&
+                File.ReadAllText(At(overwrite, Mods + "Active/new.lua")) == "return {1}" &&
+                !File.Exists(At(mod, Mods + "Active/session-old.lua")),
                 "runtime-created user data changed");
             var saved = CollectedCaptureStore.ReadRestored(package, game, id);
             using var view = Mo2AnalysisSource.Create(saved);
             Require(!File.Exists(At(view.Root, Controls)) && !File.Exists(At(view.Root, Grsp)) &&
-                File.ReadAllText(At(view.Root, Asi)) == original,
+                File.ReadAllText(At(view.Root, Asi)) == original &&
+                File.ReadAllText(At(view.Root, Mods + "Active/init.lua")) == "changed callback" &&
+                File.ReadAllText(At(view.Root, Mods + "Active/new.lua")) == "return {1}" &&
+                !File.Exists(At(view.Root, Mods + "Active/session-old.lua")),
                 "profiler source still active in restored selected profile");
             Console.WriteLine("PASS MO2 " + (physical ? "physical" : "virtual") +
                 " CET CONTINUE preserves new runtime data and restores original native source");

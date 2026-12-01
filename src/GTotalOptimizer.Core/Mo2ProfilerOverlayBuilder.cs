@@ -493,7 +493,8 @@ public static partial class Mo2ProfilerOverlayBuilder
 
     // CONTINUE is restricted to this collected session, not the global
     // recovery sweep. The mapper has already disarmed on acknowledgement.
-    // Verify the exact original owner inputs before and after retirement.
+    // Verify the owned deployment, not unrelated pre-game mod bytes.
+    // The current mod inventory belongs to ANALYZE and GENERATE.
     internal static void RestoreCollectedDeployment(Mo2CaptureIdentity identity,
         string? localAppData = null)
     {
@@ -517,92 +518,25 @@ public static partial class Mo2ProfilerOverlayBuilder
                 Path.Combine(bridge, "fixtures", identity.SessionId), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("MO2 collected deployment identity changed.");
         var phase = journal.GetProperty("phase").GetString();
-        VerifyOriginals(allowPhysicalProfiler: phase == "test-launched");
+        // Reuse the existing selected-profile admission: active profiler
+        // controls/transactions are not a restored source. No comparison
+        // against the pre-game mod inventory or mod-file contents.
+        var selected = Mo2AnalysisSource.Resolve(identity);
+        if (!string.Equals(selected.OverwriteDirectory, journal.GetProperty("overwriteRoot").GetString(),
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("MO2 selected output directory changed.");
         if (phase == "test-launched")
         {
-            var selected = ResolveSelected();
             var prepared = ReadLaunchedPreparation(identity, selected, localAppData) ??
                 throw new InvalidDataException("MO2 launch is not acknowledged.");
+            // The common retirement verifies the physical CET backup and
+            // actual target bytes when that route was used. Virtual overlay
+            // retirement never writes original MO2 mod files.
             RetireCompletedTest(prepared);
         }
         else if (phase != "retired-test-capture")
             throw new InvalidOperationException("MO2 deployment still requires recovery.");
-        VerifyOriginals();
-
-        Mo2Stack ResolveSelected()
-        {
-            var selected = Mo2SourceInspector.Resolve(identity.GameRoot,
-                Mo2SourceInspector.Discover(identity.InstanceDirectory), identity.Profile);
-            if (!selected.Ready || !selected.ProfileVerified || selected.GameOnlyFallback ||
-                !string.Equals(selected.OverwriteDirectory, journal.GetProperty("overwriteRoot").GetString(),
-                    StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("MO2 selected source or output directory changed.");
-            return selected;
-        }
-        void VerifyOriginals(bool allowPhysicalProfiler = false)
-        {
-            var physical = ReadPhysicalCet(journal);
-            if (allowPhysicalProfiler && physical is not null)
-                RequirePhysicalCetBackup(physical);
-            var selected = ResolveSelected();
-            var originals = journal.GetProperty("originalSources");
-            var paths = journal.GetProperty("originalSourcePaths");
-            var expected = originals.EnumerateObject().Select(entry => entry.Name)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in originals.EnumerateObject())
-            {
-                // Ordinary mod data is not an installed profiler component.
-                // Saving can change bytes, create a new winner or remove data;
-                // never make retirement depend on its pre-capture state.
-                if (IsOrdinaryModData(entry.Name, expected))
-                {
-                    if (selected.EffectiveFiles.TryGetValue(entry.Name, out var dataWinner))
-                    {
-                        EnsureNoReparseParents(dataWinner.PhysicalPath);
-                        RequireRegularUnlinkedFile(dataWinner.PhysicalPath);
-                    }
-                    continue;
-                }
-                if (!selected.EffectiveFiles.TryGetValue(entry.Name, out var winner) ||
-                    !string.Equals(Path.GetFullPath(winner.PhysicalPath),
-                        paths.GetProperty(entry.Name).GetString(), StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Original MO2 profiler input changed: " + entry.Name);
-                EnsureNoReparseParents(winner.PhysicalPath);
-                RequireRegularUnlinkedFile(winner.PhysicalPath);
-                var current = Hash(winner.PhysicalPath);
-                if (current.Equals(entry.Value.GetString(), StringComparison.OrdinalIgnoreCase) ||
-                    (allowPhysicalProfiler && physical is not null &&
-                     entry.Name.Equals(CetAsiRelative, StringComparison.OrdinalIgnoreCase) &&
-                     !winner.FromMo2 && current.Equals(physical.InstalledHash, StringComparison.OrdinalIgnoreCase)))
-                    continue;
-                throw new InvalidDataException("Original MO2 profiler bytes changed: " + entry.Name);
-            }
-            // New ordinary data inside an existing mod root is not a new
-            // executable source or a profiler component, regardless of
-            // whether MO2 persisted it in Overwrite or the original package.
-            var added = selected.EffectiveFiles.Values.Where(w =>
-                IsRequiredOwnerInput(w.GameRelativePath) && !expected.Contains(w.GameRelativePath)).ToArray();
-            var blocked = added.Where(w => !IsPostCaptureDataAddition(w, expected)).ToArray();
-            if (blocked.Length != 0)
-                throw new InvalidDataException("Original MO2 profiler input inventory changed: " +
-                    string.Join(", ", blocked.Take(5).Select(w => w.GameRelativePath)) +
-                    (blocked.Length > 5 ? $" (+{blocked.Length - 5} more)" : ""));
-            foreach (var winner in added)
-            {
-                EnsureNoReparseParents(winner.PhysicalPath);
-                RequireRegularUnlinkedFile(winner.PhysicalPath);
-                System.Diagnostics.Trace.TraceInformation("Preserved new MO2 runtime file: " + winner.GameRelativePath);
-            }
-        }
     }
-
-    // The profiler-owned binding overlay retains its previous narrow
-    // exception for a newly created loose binding file.
-    private static bool IsPostCaptureDataAddition(Mo2WinningFile winner, HashSet<string> originals) =>
-        IsOrdinaryModData(winner.GameRelativePath, originals) ||
-        ((!winner.FromMo2 || winner.Owner == "(MO2 Overwrite)") &&
-         winner.GameRelativePath.Equals("bin/x64/plugins/cyber_engine_tweaks/bindings.json",
-             StringComparison.OrdinalIgnoreCase));
 
     // Classification is by purpose, not mod name, MO2 owner or known hash.
     // Existing ordinary mod roots only. Profiler-owned output, executable
