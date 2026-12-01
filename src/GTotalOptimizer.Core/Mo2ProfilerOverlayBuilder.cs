@@ -312,13 +312,8 @@ public static partial class Mo2ProfilerOverlayBuilder
             {
                 int pid = j["processId"]?.GetValue<int>() ?? 0;
                 if (pid <= 0) throw new InvalidDataException("MO2 launched process identity is missing.");
-                try
-                {
-                    using var process = System.Diagnostics.Process.GetProcessById(pid);
-                    if (!process.HasExited)
-                        throw new InvalidOperationException("Close the launched process before restoring profilers.");
-                }
-                catch (ArgumentException) { /* The process has exited. */ }
+                if (!AcknowledgedProcessExited(JsonSerializer.SerializeToElement(j)))
+                    throw new InvalidOperationException("Close the launched process before restoring profilers.");
                 // Signed completion means the one-shot mapper has disarmed.
                 // A normal completed launch does not require closing MO2.
             }
@@ -395,6 +390,23 @@ public static partial class Mo2ProfilerOverlayBuilder
             throw new InvalidOperationException("Unexpected MO2 session phase; retain recovery evidence.");
         journal["phase"] = phase;
         journal["processId"] = processId;
+        // A Windows PID is reusable. Record the observed process incarnation
+        // or positive exit evidence at acknowledgement, not its exit code.
+        // Old journals and inaccessible process identities remain conservative.
+        if (phase == "test-launched" && processId > 0)
+        {
+            journal.Remove("processStartUtcTicks");
+            journal.Remove("processExitedAtAcknowledgement");
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(processId);
+                if (process.HasExited) journal["processExitedAtAcknowledgement"] = true;
+                else journal["processStartUtcTicks"] = process.StartTime.ToUniversalTime().Ticks;
+            }
+            catch (ArgumentException) { journal["processExitedAtAcknowledgement"] = true; }
+            catch (InvalidOperationException) { /* identity unavailable; retain PID guard */ }
+            catch (System.ComponentModel.Win32Exception) { /* inaccessible; retain PID guard */ }
+        }
         journal["utc"] = DateTimeOffset.UtcNow.ToString("O");
         WriteJournal(prepared.JournalFile, journal);
     }
@@ -429,7 +441,8 @@ public static partial class Mo2ProfilerOverlayBuilder
     // journal. This is retirement/inspection authority only: it never
     // makes a used or changed overlay eligible for another dispatch.
     internal static Mo2OverlayPreparation? ReadLaunchedPreparation(
-        Mo2CaptureIdentity identity, Mo2Stack selected, string? localAppData = null)
+        Mo2CaptureIdentity identity, Mo2Stack selected, string? localAppData = null,
+        bool allowRetiredCollected = false)
     {
         if (!SessionIdPattern.IsMatch(identity.SessionId) ||
             !selected.Ready || !selected.ProfileVerified || selected.GameOnlyFallback ||
@@ -451,7 +464,9 @@ public static partial class Mo2ProfilerOverlayBuilder
             !string.Equals(j.GetProperty("stageRoot").GetString(), stage, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(j.GetProperty("fixtureRoot").GetString(), fixture, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("MO2 resumed deployment identity changed.");
-        if (j.GetProperty("phase").GetString() != "test-launched") return null;
+        var phase = j.GetProperty("phase").GetString();
+        if (phase != "test-launched" && !(allowRetiredCollected && phase == "retired-test-capture"))
+            return null;
         if (j.GetProperty("processId").GetInt32() <= 0 ||
             string.IsNullOrWhiteSpace(selected.OverwriteDirectory) ||
             !string.Equals(j.GetProperty("overwriteRoot").GetString(),
@@ -472,7 +487,8 @@ public static partial class Mo2ProfilerOverlayBuilder
         // not revalidate the launched stage as if it were still pristine.
         // Every subsequent START builds and verifies a fresh owner layer.
         return new(identity.Profile, identity.SessionId, stage, journal, files,
-            j.GetProperty("originalSources").EnumerateObject().Count(), "Resumed acknowledged launch.");
+            j.GetProperty("originalSources").EnumerateObject().Count(),
+            phase == "retired-test-capture" ? "Resumed collected deployment retirement." : "Resumed acknowledged launch.");
     }
 
     // CONTINUE is restricted to this collected session, not the global
@@ -624,16 +640,32 @@ public static partial class Mo2ProfilerOverlayBuilder
                     StringComparison.OrdinalIgnoreCase) ||
                 !j.TryGetProperty("overwriteRoot", out _) ||
                 !j.TryGetProperty("cetResultPatterns", out _)) return false;
-            int pid = j.GetProperty("processId").GetInt32();
-            if (pid <= 0) return false;
-            try
-            {
-                using var process = System.Diagnostics.Process.GetProcessById(pid);
-                return process.HasExited;
-            }
-            catch (ArgumentException) { return true; }
+            return AcknowledgedProcessExited(j);
         }
         catch { return false; }
+    }
+
+    // The global Cyberpunk process check is still mandatory at every caller.
+    // A nonzero game exit code is irrelevant once the process is gone; a
+    // different process which reused the acknowledged PID is not that launch.
+    private static bool AcknowledgedProcessExited(JsonElement journal)
+    {
+        int pid = journal.GetProperty("processId").GetInt32();
+        if (pid <= 0) return false;
+        if (journal.TryGetProperty("processExitedAtAcknowledgement", out var exited) &&
+            exited.ValueKind == JsonValueKind.True) return true;
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            if (process.HasExited) return true;
+            return journal.TryGetProperty("processStartUtcTicks", out var started) &&
+                started.ValueKind == JsonValueKind.Number &&
+                started.TryGetInt64(out long ticks) && ticks > 0 &&
+                process.StartTime.ToUniversalTime().Ticks != ticks;
+        }
+        catch (ArgumentException) { return true; }
+        catch (InvalidOperationException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
     }
 
     // A deliberate START after the previous game closed discards uncollected

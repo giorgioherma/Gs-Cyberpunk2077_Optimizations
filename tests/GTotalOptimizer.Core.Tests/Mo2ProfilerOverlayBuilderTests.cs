@@ -240,6 +240,27 @@ internal static class Mo2ProfilerOverlayBuilderTests
             Put(overwrite, cetResult, "uncollected repeat-start CET");
             if (!Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(restart))
                 throw new InvalidDataException("MO2_REPEAT_START_NOT_AVAILABLE");
+            // An acknowledged PID can be reused by an unrelated running
+            // process. Model that OS state with the current test process and
+            // a distinct recorded incarnation. Matching incarnation must
+            // still block retirement. No game process is running in this test.
+            var journalBytes = File.ReadAllBytes(restart.JournalFile);
+            using (var current = System.Diagnostics.Process.GetCurrentProcess())
+            {
+                var journal = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(restart.JournalFile))!.AsObject();
+                journal.Remove("processExitedAtAcknowledgement");
+                journal["processId"] = current.Id;
+                var ticks = current.StartTime.ToUniversalTime().Ticks;
+                journal["processStartUtcTicks"] = ticks;
+                File.WriteAllText(restart.JournalFile, journal.ToJsonString());
+                if (Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(restart))
+                    throw new InvalidDataException("MO2_LIVE_ACKNOWLEDGED_PROCESS_ADMITTED");
+                journal["processStartUtcTicks"] = ticks - TimeSpan.TicksPerSecond;
+                File.WriteAllText(restart.JournalFile, journal.ToJsonString());
+                if (!Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(restart))
+                    throw new InvalidDataException("MO2_REUSED_PID_BLOCKS_COMPLETED_CAPTURE");
+            }
+            File.WriteAllBytes(restart.JournalFile, journalBytes);
             Mo2ProfilerOverlayBuilder.RetireCompletedTest(restart);
             if (File.Exists(Path.Combine(overwrite, prior)) ||
                 File.Exists(Path.Combine(overwrite, cetResult)) ||

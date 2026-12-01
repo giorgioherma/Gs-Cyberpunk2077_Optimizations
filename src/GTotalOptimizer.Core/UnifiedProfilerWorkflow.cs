@@ -470,7 +470,8 @@ public sealed class UnifiedProfilerWorkflow
         if (saved is null || saved.Restored)
             throw new InvalidDataException("MO2 capture index is unavailable or already restored.");
         return Mo2ProfilerOverlayBuilder.ReadLaunchedPreparation(identity,
-            selection.CandidateSource, localAppData);
+            selection.CandidateSource, localAppData ?? mo2LocalAppData,
+            allowRetiredCollected: CaptureAdmissionPolicy.CanContinue(saved, presentMonStopped: true));
     }
 
     // Direct mode retains its verified framework baseline during a native

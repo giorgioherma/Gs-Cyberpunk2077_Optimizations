@@ -25,9 +25,10 @@ internal static class Mo2RealCollectionTests
         {
             Mo2ProfilerOverlayBuilder.RecordTestLaunchPhase(prepared, "prepared", "test-launch-pending");
             using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", "/d /c exit 0")
+                Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", "/d /c exit 17")
                 { UseShellExecute = false, CreateNoWindow = true })!;
             child.WaitForExit();
+            if (child.ExitCode != 17) throw new InvalidDataException("MO2_ABNORMAL_EXIT_FIXTURE_FAILED");
             Mo2ProfilerOverlayBuilder.RecordTestLaunchPhase(prepared, "test-launch-pending", "test-launched", child.Id);
 
             // The older fixture is sufficient for owner collection but does not
@@ -123,7 +124,17 @@ internal static class Mo2RealCollectionTests
                 throw new InvalidDataException("MO2_REAL_OWNER_LIVE_OUTPUT_NOT_RESET");
             if (verifyPage2)
             {
-                var restored = await workflow.ContinueAsync(game, false, false, true,
+                // Simulate interruption after deployment retirement but before
+                // the restored capture index is sealed. A reopened GCO must
+                // rehydrate the existing complete capture, never start over.
+                Mo2ProfilerOverlayBuilder.RetireCompletedTest(prepared);
+                var reopened = new UnifiedProfilerWorkflow(package, local);
+                var resumed = reopened.ResumeMo2CaptureAttempt(selection, local);
+                if (resumed?.SessionId != prepared.SessionId ||
+                    Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(resumed) ||
+                    !CaptureAdmissionPolicy.CanContinue(reopened.ReadCollected(game, verifyHashes: true), true))
+                    throw new InvalidDataException("MO2_RETIRED_COMPLETE_CAPTURE_NOT_RESUMABLE");
+                var restored = await reopened.ContinueAsync(game, false, false, true,
                     mo2Selection: selection);
                 if (!restored.RestoreVerified)
                     throw new InvalidDataException("MO2_REAL_OWNER_CONTINUE_FAILED: " + restored.Detail);

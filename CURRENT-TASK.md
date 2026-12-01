@@ -164,3 +164,8 @@ Owner approved normalizing the verified #1165 CET selection, restoring v1.2.7 me
 ## Current assignment — final GCO integration
 
 Owner requested final integration CI. Correct only the obsolete TXT guide contract, require the original adjacent PDF and absence of legacy TXT, and consume verified CET #2735 (G-GC V14: 300ms removed, 100ms already removed, default 0 KiB / 10s). Retain existing native #130, GRSP and framework selection, original PDF, consolidated notices and version 1.2.7. No uploaded Lua injection, no additional app logic or native rebuild. Verify final archive and perform owner smoke test before distribution.
+
+
+## Current assignment — abnormal game exit recovery
+
+Owner requires a complete F11 capture to remain collectable and usable after an abnormal Cyberpunk exit. Keep both owner completion gates, source verification and existing workflow. Fix the MO2 acknowledged-process identity check and resume of an already-retired sealed deployment; test nonzero exit, reused PID, live-process refusal and interrupted CONTINUE. Do not change native profilers, optimization generators, versions, package pins or unrelated UI. Validate in one full GCO checkpoint. Exact cause of the reported restoration failure remains unconfirmed without its exception/journal.
