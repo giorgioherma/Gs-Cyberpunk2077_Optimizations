@@ -1,12 +1,7 @@
-name: GCO | Moderator notice-only repack
+name: GCO | Distribution notice repack
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/nexus-notice-repack.yml'
-      - 'scripts/ci/repack-review-notices.py'
-      - 'docs/review/notices/**'
+  # Run explicitly for the pinned distribution; documentation edits do not rebuild artifacts.
 permissions:
   contents: read
   actions: read
@@ -23,11 +18,11 @@ jobs:
       - name: Download exact previously audited artifact
         run: |
           set -euo pipefail
-          id=$(python3 -c 'import json; print(json.load(open("docs/review/candidate.json"))["package"]["artifacts"][0]["id"])')
+          id=$(python3 -c 'import json; print(json.load(open("docs/distribution/candidate.json"))["package"]["artifacts"][0]["id"])')
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/original.zip"
-          python3 scripts/ci/verify-review-archive.py --archive "$RUNNER_TEMP/original.zip" --candidate docs/review/candidate.json --out "$RUNNER_TEMP/original-audit"
+          python3 scripts/ci/verify-distribution-archive.py --archive "$RUNNER_TEMP/original.zip" --candidate docs/distribution/candidate.json --out "$RUNNER_TEMP/original-audit"
       - name: Stage unchanged originals and supplemental notices
-        run: python3 scripts/ci/repack-review-notices.py --original "$RUNNER_TEMP/original.zip" --candidate docs/review/candidate.json --notices docs/review/notices --stage "$RUNNER_TEMP/distribution"
+        run: python3 scripts/ci/repack-distribution-notices.py --original "$RUNNER_TEMP/original.zip" --candidate docs/distribution/candidate.json --notices docs/distribution/notices --stage "$RUNNER_TEMP/distribution"
       - name: Publish portable archive (no nested ZIP)
         id: package
         uses: actions/upload-artifact@v4
@@ -43,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/repack.zip"
-          python3 scripts/ci/repack-review-notices.py --original "$RUNNER_TEMP/original.zip" --candidate docs/review/candidate.json --notices docs/review/notices --verify "$RUNNER_TEMP/repack.zip" --expected-repack-sha "$ARTIFACT_DIGEST" --report review-output/notice-repack.json
+          python3 scripts/ci/repack-distribution-notices.py --original "$RUNNER_TEMP/original.zip" --candidate docs/distribution/candidate.json --notices docs/distribution/notices --verify "$RUNNER_TEMP/repack.zip" --expected-repack-sha "$ARTIFACT_DIGEST" --report review-output/notice-repack.json
           printf '%s\n' "$ARTIFACT_ID" > review-output/artifact-id.txt
       - name: Publish verification evidence
         uses: actions/upload-artifact@v4

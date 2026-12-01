@@ -1,6 +1,6 @@
 # Runtime security evidence — GCO v1.2.7 / #1165
 
-[Exact archive and binary provenance](NEXUS-REVIEW.md). This is a targeted source review and runtime evidence checklist, not an independent security audit or malware clearance.
+[Exact archive and binary provenance](BUILD-PROVENANCE.md). This is a targeted source review and runtime evidence checklist, not an independent security audit or malware clearance.
 
 ## Source-visible behavior (pinned candidate)
 
@@ -16,7 +16,7 @@ The archive integrity audit did not execute the product. Targeted review of thes
 
 ## External sandbox evidence — pending owner upload
 
-The owner intends to obtain a Zenbox result when uploading the file. No Zenbox scan has been run or received in this review. Record the actual scanned file name, SHA-256, report link/ID, date, scan result and any behavior/detection findings. Match the hash to the actual Nexus upload; a repacked file has its own identity. Do not upload private captures, mod collections, game binaries or credentials to a public sandbox. A clean sandbox result does not prove that game-dependent profiling and native code were exercised.
+The owner intends to obtain a Zenbox result when uploading the file. No Zenbox scan has been run or received in this review. Record the actual scanned file name, SHA-256, report link/ID, date, scan result and any behavior/detection findings. Match the hash to the actual distribution archive; a repacked file has its own identity. Do not upload private captures, mod collections, game binaries or credentials to a public sandbox. A clean sandbox result does not prove that game-dependent profiling and native code were exercised.
 
 ## Complementary Windows runtime evidence
 
@@ -28,4 +28,4 @@ If the sandbox does not exercise the game-dependent paths, use a supported local
 4. Verify original profiler-managed files and source mods restored, generated ZIPs separate, no unapproved profile changes and no unexpected remaining processes. Test Direct and MO2 as available; report untested modes explicitly.
 5. Review the logs for personal paths, local tokens, personal capture contents and third-party source before sharing. Publish only reviewer-appropriate evidence.
 
-Record results, not expected outcomes, and keep the original private diagnostic files locally. The moderator decides whether the available evidence is sufficient.
+Record results, not expected outcomes, and keep the original private diagnostic files locally. Record remaining limitations alongside the evidence.

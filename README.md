@@ -1,8 +1,8 @@
 # G's Cyberpunk 2077 Optimizer (GCO)
 
-**[Nexus Mods moderator / source and binary review](docs/review/NEXUS-REVIEW.md)** — exact build, native provenance, workflows, file inventory, known limits and submission checklist. [Validation overview](docs/VALIDATION.md).
+**[Build provenance and distribution](docs/distribution/BUILD-PROVENANCE.md)** — exact build, native provenance, workflows, file inventory, known limits and distribution checklist. [Validation overview](docs/VALIDATION.md).
 
-**Current review candidate: v1.2.7 — [verified Windows CI #1165](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46494345632)** · [portable ZIP](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46494345632/artifacts/15413477767). 388 installation/CLI/package contracts passed. Exact candidate source `4a087c5876244d58af2a7755920bc745405928cc`. This is not a Nexus approval or a stable release declaration. Review evidence is tied to this archive, not to every future build.
+**Verified build checkpoint: v1.2.7 — [verified Windows CI #1165](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46494345632)** · [portable ZIP with notices](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288/artifacts/15437241448). 388 installation/CLI/package contracts passed. Exact candidate source `4a087c5876244d58af2a7755920bc745405928cc`. This records the verified build, not a declaration of a newer stable release. Review evidence is tied to this archive, not to every future build.
 
 GCO is a portable Windows profiling and optimization tool for Cyberpunk 2077. One game root, two pages, combined CET/REDscript profiling and local source-aware optimization output. Direct and verified MO2 installs are supported; PresentMon is optional. Shared .NET 10 Core/Desktop runtime, no system .NET install required.
 
@@ -15,11 +15,11 @@ GCO is a portable Windows profiling and optimization tool for Cyberpunk 2077. On
 
 The generated optimization ZIP does not contain profiler binaries or reports. It can contain the shared runtime and native optimization service when accepted rules require them. CI proves selected contracts, not universal gameplay compatibility or guaranteed performance.
 
-## Review and architecture
+## Architecture and validation
 
-- [Review exact archive and component sources](docs/review/NEXUS-REVIEW.md)
+- [Review exact archive and component sources](docs/distribution/BUILD-PROVENANCE.md)
 - [Architecture and ownership](docs/ARCHITECTURE.md) · [Component contracts](docs/technical/COMPONENT-CONTRACTS.md) · [Latest work](docs/LATEST-WORK.md)
-- [GCO Windows integration workflow](.github/workflows/build-windows.yml) · [REDscript source/SCC checkpoints](.github/workflows/redscript-phase2-checkpoint.yml) · [Moderator archive audit](.github/workflows/nexus-review.yml)
+- [GCO Windows integration workflow](.github/workflows/build-windows.yml) · [REDscript source/SCC checkpoints](.github/workflows/redscript-phase2-checkpoint.yml) · [Archive audit](.github/workflows/archive-audit.yml)
 - [CET Profiler and Resolver](https://github.com/giorgioherma/G-CET_Runtime_Profiler/tree/dev/resolver-profiler-handoff) · [GRSP Profiler](https://github.com/giorgioherma/GRSP-G-REDscript-Profiler/tree/dev/resolver-profiler-handoff) · [G-REDruntime Framework](https://github.com/giorgioherma/G-REDruntime_Framework)
 - [Historical README at v1.2.1 / earlier milestones](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/4a087c5876244d58af2a7755920bc745405928cc/README.md) (not current product behavior).
 

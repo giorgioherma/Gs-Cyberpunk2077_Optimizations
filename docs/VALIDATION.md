@@ -1,10 +1,10 @@
 # GCO — validation evidence
 
-This page is a concise index for maintainers and external reviewers. It describes **what was tested**, not an endorsement by Nexus Mods or a guarantee that the game cannot crash.
+This page is a concise index for maintainers and external reviewers. It describes **what was tested**, not a guarantee that the game cannot crash.
 
-## Current moderator review candidate
+## Verified build checkpoint
 
-[Exact GCO v1.2.7 #1165 review and provenance](review/NEXUS-REVIEW.md) records the source-to-binary chain, actual audit #1 (GREEN, 585 files/499 PEs, zero nested archives), component-specific reviewer documentation, and remaining license, runtime and submission checks. This supersedes older release examples for the integrated candidate only. No private source or game files are required to run the archive audit.
+[Exact GCO v1.2.7 #1165 review and provenance](distribution/BUILD-PROVENANCE.md) records the source-to-binary chain, actual audit #1 (GREEN, 585 files/499 PEs, zero nested archives), component-specific reviewer documentation, and remaining license, runtime and submission checks. This supersedes older release examples for the integrated candidate only. No private source or game files are required to run the archive audit.
 
 ## What the checks actually verify
 
@@ -14,7 +14,7 @@ This page is a concise index for maintainers and external reviewers. It describe
 | **REDscript SCC** | Existing post-generic source fixture, generator output and official REDscript compiler on the relevant development revision | [REDscript SCC runs](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/workflows/redscript-phase2-checkpoint.yml) |
 | **CET profiler** | Separate owner implementation, deployment and profiler evidence; not proven by GCO's REDscript-only CI | [G-CET Runtime Profiler source](https://github.com/giorgioherma/G-CET_Runtime_Profiler) |
 
-**Limitations:** Compilation and integration checks do not establish in-game gameplay parity, measured performance gains, Nexus Mods approval, or antivirus safety clearance. Those require separate evidence. Development branches can have newer code than `main`; only associate validation with its exact commit SHA.
+**Limitations:** Compilation and integration checks do not establish in-game gameplay parity, measured performance gains, or antivirus safety clearance. Those require separate evidence. Development branches can have newer code than `main`; only associate validation with its exact commit SHA.
 
 ## Consolidated checkpoints — how to read them
 
@@ -32,4 +32,4 @@ This page is a concise index for maintainers and external reviewers. It describe
 3. Examine the generated artifact and owner/version manifest; do not substitute an old artifact for a newer source revision.
 4. For the REDscript generator, inspect the separate SCC checkpoint at the matching revision. Keep native CET profiler validation separate from GCO integration evidence.
 
-For Nexus Mods file moderation, provide the specific uploaded archive/version and file list, explain what each executable does, and link to the matching owner CI/release evidence. This GitHub page is supporting technical documentation, **not** a claim about Nexus Mods' internal moderation criteria.
+For a distribution audit, identify the exact archive, file list, executable purpose and corresponding source and CI evidence.

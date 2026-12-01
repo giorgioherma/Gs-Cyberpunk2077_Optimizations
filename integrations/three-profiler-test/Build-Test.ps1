@@ -431,7 +431,7 @@ Invoke-WebRequest 'https://raw.githubusercontent.com/GameTechDev/PresentMon/v2.6
 Write-Host 'PASS official PresentMon CLI 2.6.0'
 
 # Supplemental upstream notices stay in the portable distribution only.
-$noticeSource=Join-Path $PSScriptRoot '../../docs/review/notices'
+$noticeSource=Join-Path $PSScriptRoot '../../docs/distribution/notices'
 $noticeTarget=Join-Path $root 'THIRD-PARTY-NOTICES'
 New-Item -ItemType Directory -Force $noticeTarget | Out-Null
 foreach ($name in @('CET-LICENSE.txt','CET-ThirdParty_LICENSES.txt','RED4ext-SDK-LICENSE.md','RED4ext-SDK-THIRD_PARTY_LICENSES.md','red4ext-rs-LICENSE.txt','SharpVectors-LICENSE.txt','README.md')) {

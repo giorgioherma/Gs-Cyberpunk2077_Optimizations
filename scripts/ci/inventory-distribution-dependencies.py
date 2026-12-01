@@ -69,7 +69,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 def download(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "GCO-moderator-review/1.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": "GCO-distribution-audit/1.0"})
     with urllib.request.urlopen(request, timeout=25) as response:
         payload = response.read(64 * 1024 * 1024 + 1)
     if len(payload) > 64 * 1024 * 1024:

@@ -1,6 +1,6 @@
 # Licensing and redistribution review — GCO v1.2.7 / #1165
 
-Scope: [exact reviewed archive and build chain](NEXUS-REVIEW.md), SHA-256 `7ad01e0b12acfc6b8626cc74e922e3446c36f506273714ba20a4495de3c1f9de`. This is a technical license inventory, not legal clearance. Existing archive bytes have not changed. The read-only audit found six identifiable notice files; it did not inspect every embedded resource, transitive dependency license or private permission.
+Scope: [exact reviewed archive and build chain](BUILD-PROVENANCE.md), SHA-256 `7ad01e0b12acfc6b8626cc74e922e3446c36f506273714ba20a4495de3c1f9de`. This is a technical license inventory, not legal clearance. Existing archive bytes have not changed. The read-only audit found six identifiable notice files; it did not inspect every embedded resource, transitive dependency license or private permission.
 
 ## Verified upstream license evidence
 
@@ -26,13 +26,13 @@ Scope: [exact reviewed archive and build chain](NEXUS-REVIEW.md), SHA-256 `7ad01
 
 ## Outstanding owner actions
 
-- [ ] Verify actual Nexus ZIP identity (or separately audit a repack) and distribute the required complete notices, including supplemental notices above where applicable.
+- [ ] Verify actual distribution ZIP identity (or separately audit a repack) and distribute the required complete notices, including supplemental notices above where applicable.
 - [ ] Complete actual transitive dependency inventory (CET/xmake, RED4ext SDK, GRSP Cargo.lock, NuGet) and verify applicable terms.
 - [x] Record owner confirmation of original implementation and asset ownership (including packaged 0-Engine integration materials).
 - [ ] Resolve remaining inherited third-party licensing and any separate source/fixture rights.
 - [ ] Approve final credits and distribution terms.
 
-No item above implies that a license breach or moderator rejection has already been established. Do not mark the overall licensing gate complete until these checks are resolved.
+No item above implies that a license breach has already been established. Do not mark the overall licensing gate complete until these checks are resolved.
 
 ## Owner-requested notice packaging
 
@@ -41,4 +41,4 @@ The notice-only repack workflow stages the existing exact #1165 archive and adds
 
 ### Verified notice-only repack — GREEN
 
-[Workflow run 46541855288](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288) completed successfully, repack source `5d4da2437f7a365c13fc8c89c7c27603e17b2b50`. [Download portable ZIP with notices](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288/artifacts/15437241448), artifact 15437241448, 91,138,263 bytes, SHA-256 `dbc8cc974b86b978ea2182dd001ef4b27607786912f77b67d57e90b85adc979c`. [Comparison evidence](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288/artifacts/15436038844), artifact 15436038844, SHA-256 `5a7f909d76c18d728a34489624001e01ce1f3f4276af8128a3a118e8f62c9b7e`. The actual downloaded repack passed exact digest and complete file-hash comparison: 585 original files unchanged, 7 notice/index additions, 592 files total. The original #1165 build identity and original read-only audit remain valid for the original archive; the repack is separately identified here. Match Zenbox/Nexus upload evidence to the exact archive actually submitted. No binaries rebuilt. Future Windows packaging notice-copy change awaits its normal next full build. Remaining dependency rights and runtime evidence are not resolved by this repack.
+[Workflow run 46541855288](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288) completed successfully, repack source `5d4da2437f7a365c13fc8c89c7c27603e17b2b50`. [Download portable ZIP with notices](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288/artifacts/15437241448), artifact 15437241448, 91,138,263 bytes, SHA-256 `dbc8cc974b86b978ea2182dd001ef4b27607786912f77b67d57e90b85adc979c`. [Comparison evidence](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288/artifacts/15436038844), artifact 15436038844, SHA-256 `5a7f909d76c18d728a34489624001e01ce1f3f4276af8128a3a118e8f62c9b7e`. The actual downloaded repack passed exact digest and complete file-hash comparison: 585 original files unchanged, 7 notice/index additions, 592 files total. The original #1165 build identity and original read-only audit remain valid for the original archive; the repack is separately identified here. Match Scanner evidence to the exact archive actually submitted. No binaries rebuilt. Future Windows packaging notice-copy change awaits its normal next full build. Remaining dependency rights and runtime evidence are not resolved by this repack.
