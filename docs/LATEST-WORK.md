@@ -162,3 +162,8 @@ Owner clarification (2026-12-01): 0-Engine remains a separately installed mandat
 ## Distribution documentation organization
 
 Reorganized project-facing documentation into normal engineering topics: build provenance, distribution, licensing, runtime security and validation. Central index is [build provenance](distribution/BUILD-PROVENANCE.md); component source records live under docs/BUILD-PROVENANCE.md in the owner repositories. Existing archive checksums, upstream license texts, producer identities and test evidence remain intact. Archive audit, distribution notice repack and dependency inventory are explicitly dispatched for the pinned artifacts, avoiding reruns on documentation edits. Future portable packaging reads the relocated notice directory. No executable, generated optimization, stable release, version or existing archive change. Historical build runs and commit history remain intact. The renamed workflows have not been rerun as part of this documentation reorganization.
+
+
+## Illustrated user instructions
+
+Owner provided the four-page GCO-INSTRUCTIONS.pdf and requested PDF only. The original bytes are committed under docs/GCO-INSTRUCTIONS.pdf (SHA-256 7b2055e175f7d2e0ce0a44388b4ab1d7fa24a297cbb228b8e8379d34c0f1fe71). Portable packaging copies it beside the application folder and verifies the exact source hash; the old START-HERE.txt generator, including the experimental text appendix, is removed. Integration packaging checks require the PDF and reject any legacy START-HERE.txt. Build/component provenance remains in BUILD-INFO.json and component manifests. Historical #1165 archives and their audit remain unchanged. No checkpoint triggered; pending owner approval of the remaining changes before CI and distribution.

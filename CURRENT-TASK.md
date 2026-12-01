@@ -149,3 +149,8 @@ Owner follow-up: include verified supplemental upstream notices in the portable 
 
 
 Owner requested completion of remaining review preparation. Keep the existing verified notice repack stable while awaiting owner upload/Zenbox identity. Collect exact dependency metadata and notices, flag any permission gaps rather than assume rights, consolidate component documentation and owner evidence requirements. No product rebuild, stable release, or permission declaration without evidence.
+
+
+## Current assignment — distribution polish
+
+Use the owner-supplied GCO-INSTRUCTIONS.pdf unchanged as the sole adjacent user guide. Remove the legacy START-HERE.txt. Stage the remaining owner-requested improvements in coherent batches and do not trigger a CI checkpoint or promote/link a distribution until the owner approves. Preserve product version, component pins, architecture, existing verified archives and their provenance.

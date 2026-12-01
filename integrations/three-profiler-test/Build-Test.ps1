@@ -536,7 +536,7 @@ if ($Integrated) {
   VerifyFile (Join-Path $root $payloadPaths[4]) 'b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af'
   @{ schemaVersion=2; components=$entries; payloads=$payloads; analysisTools=@($resolverEntry) } |
     ConvertTo-Json -Depth 8 | Set-Content (Join-Path $components 'manifest.json') -Encoding UTF8
-  # The GitHub artifact contains ONE portable app directory plus a short
+  # The GitHub artifact contains ONE portable app directory plus an illustrated
   # adjacent user guide. Never copy the guide into the game optimization ZIP.
   $releaseRoot=Join-Path (Get-Location) 'publish/release'
   New-Item -ItemType Directory -Force $releaseRoot | Out-Null
@@ -544,50 +544,13 @@ if ($Integrated) {
   if (Test-Path $finalApp) { throw 'Existing final app folder would be overwritten' }
   Move-Item -LiteralPath $root -Destination $finalApp
   $root=$finalApp
-  # Generate the visible version directly from the canonical MSBuild value.
-  # Keep this alongside the app, not inside the game's optimization output.
-  @"
-GOT LAG? - G's Cyberpunk 2077 Optimizer v$version
-=======================================
-
-QUICK START
-1. Extract the complete ZIP to a writable folder. Keep the app folder intact.
-2. Open "G's Cyberpunk 2077 Optimization" and run:
-   Gs-Cyberpunk2077_Optimizer.exe
-3. Select the Cyberpunk 2077 game installation folder (containing bin/x64).
-4. Click INSTALL PROFILERS. CET and REDscript install through their own managers.
-5. Click START CYBERPUNK / CAPTURE. PresentMon records automatically.
-6. In the game world, press F11 once to start CET + REDscript and again to stop.
-   Sample movement, driving and combat. A few minutes is sufficient.
-7. Exit Cyberpunk completely. Click COLLECT RESULTS.
-8. Click CONTINUE. Confirm any missing-capture skip boxes if necessary.
-   GCO verifies the current session and restores the original profiler files.
-
-IMPORTANT
-- Keep the entire folder together; do not run the launcher from inside the ZIP.
-- If the game or a profiler is still running, close it before Collect/Continue.
-- PresentMon is optional. It records automatically and does not use F11.
-- If a capture is missing, the app identifies the missing domain before Continue.
-- Do not replace or delete your original mods. Use the app's RESTORE ORIGINALS
-  recovery action if interrupted during profiling.
-- GENERATE creates a source-checked CET + REDscript test ZIP after ANALYZE.
-- Official REDscript SCC compilation is run in GitHub CI, not on your PC.
-- Generated mods still require in-game validation; install as a reversible Vortex overlay.
-- Your captured data is under the app folder's RESULTS directory.
-
-VERSION $version (portable build). No system .NET installation required.
-"@ | Set-Content -LiteralPath (Join-Path $releaseRoot 'START-HERE.txt') -Encoding UTF8
-  if ($experimental) {
-    Add-Content -LiteralPath (Join-Path $releaseRoot 'START-HERE.txt') -Encoding UTF8 -Value @"
-
-EXPERIMENTAL CET TEST BUILD
-CET owner run: $($cetPin.RunId), native owner run: $($cetPin.NativeRunId).
-Use a separate extraction and reversible optimization overlay. Not a stable
-release or gameplay/performance acceptance. Production builds are unchanged.
-When switching native runtime names, disable/remove the previous optimization
-overlay before enabling the replacement. Never load both native DLLs.
-"@
-  }
+  # Ship the author's original illustrated PDF beside the application folder.
+  $guideSource=Join-Path $PSScriptRoot '../../docs/GCO-INSTRUCTIONS.pdf'
+  $guideTarget=Join-Path $releaseRoot 'GCO-INSTRUCTIONS.pdf'
+  if (!(Test-Path -LiteralPath $guideSource -PathType Leaf)) { throw 'Missing GCO instructions PDF' }
+  Copy-Item -LiteralPath $guideSource -Destination $guideTarget
+  VerifyFile $guideTarget (Get-FileHash -LiteralPath $guideSource -Algorithm SHA256).Hash
+  if (Test-Path (Join-Path $releaseRoot 'START-HERE.txt')) { throw 'Legacy text guide must not be packaged' }
   # Per-build provenance: same version can have multiple CI attempts with
   # different ZIP SHA-256 hashes. Do not infer a unique hash from a version.
   [ordered]@{
@@ -598,6 +561,6 @@ overlay before enabling the replacement. Never load both native DLLs.
     githubRunAttempt=[string]$env:GITHUB_RUN_ATTEMPT
     cetPackageMode=$mode
   } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding UTF8
-  Write-Host 'PASS portable release layout: Gs launcher folder + sibling START-HERE.txt'
+  Write-Host 'PASS portable release layout: Gs launcher folder + sibling GCO-INSTRUCTIONS.pdf'
   Write-Host 'PASS integrated GCO: .NET10 CET+GRSP managers, pinned complete CET Resolver, source-owned native DLLs, PresentMon and verified payload manifest'
 }

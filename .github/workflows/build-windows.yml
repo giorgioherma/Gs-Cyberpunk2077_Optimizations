@@ -1015,11 +1015,15 @@ jobs:
               $buildInfo.githubRunAttempt -ne $env:GITHUB_RUN_ATTEMPT) {
             throw 'Packaged build metadata disagrees with GitHub source/run/attempt'
           }
-          $guide=Get-Content (Join-Path (Split-Path $root -Parent) 'START-HERE.txt') -Raw
-          if ($guide -notmatch [regex]::Escape("Optimizer v$version")) {
-            throw 'Visible guide version disagrees with package version'
+          $guide=Join-Path (Split-Path $root -Parent) 'GCO-INSTRUCTIONS.pdf'
+          $guideSource=Join-Path (Get-Location) 'docs/GCO-INSTRUCTIONS.pdf'
+          if (!(Test-Path -LiteralPath $guide -PathType Leaf) -or !(Test-Path -LiteralPath $guideSource -PathType Leaf)) {
+            throw 'Missing instructions PDF in source or package'
           }
-          Write-Host "PASS versioned guide and source/run/attempt build provenance"
+          if ((Get-FileHash -LiteralPath $guide -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $guideSource -Algorithm SHA256).Hash) {
+            throw 'Packaged instructions PDF differs from the original'
+          }
+          Write-Host "PASS original PDF guide and source/run/attempt build provenance"
           if ((Get-ChildItem $root -Filter coreclr.dll -File -Recurse).Count -ne 1) {
             throw 'Integrated package must bundle exactly one CLR'
           }
@@ -1233,15 +1237,18 @@ jobs:
           if ((Split-Path $root -Leaf) -ne "G's Cyberpunk 2077 Optimization") {
             throw 'Portable app folder name differs from the public contract'
           }
-          $guide=Join-Path $release 'START-HERE.txt'
-          if (!(Test-Path $guide -PathType Leaf)) { throw 'Missing adjacent quick-start document' }
+          $guide=Join-Path $release 'GCO-INSTRUCTIONS.pdf'
+          if (!(Test-Path -LiteralPath $guide -PathType Leaf)) { throw 'Missing adjacent instructions PDF' }
           if (!(Test-Path (Join-Path $root 'Gs-Cyberpunk2077_Optimizer.exe') -PathType Leaf)) {
             throw 'Public Gs-Cyberpunk2077_Optimizer.exe is missing'
           }
-          if (Test-Path (Join-Path $root 'START-HERE.txt')) {
-            throw 'Quick-start guide belongs beside the app folder, not inside it'
+          if (Test-Path (Join-Path $root 'GCO-INSTRUCTIONS.pdf')) {
+            throw 'Instructions PDF belongs beside the app folder, not inside it'
           }
-          Write-Host 'PASS delivery: sibling START-HERE.txt + Gs-Cyberpunk2077_Optimizer.exe'
+          if (@(Get-ChildItem -LiteralPath $release -Filter 'START-HERE.txt' -File -Recurse).Count -ne 0) {
+            throw 'Legacy text guide must not be packaged'
+          }
+          Write-Host 'PASS delivery: sibling GCO-INSTRUCTIONS.pdf + Gs-Cyberpunk2077_Optimizer.exe'
           Write-Host "PASS finished GCO v$version package and complete owner payload manifest verification"
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - name: Replay real CET capture against updated private live-source snapshot
