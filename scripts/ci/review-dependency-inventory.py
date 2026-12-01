@@ -58,6 +58,9 @@ for row in rows:
 # Fetch only official registry archives at versions recorded in the verified
 # artifacts. Do not execute packages, unpack source trees, or publish code.
 import base64
+import os
+import subprocess
+import tempfile
 import concurrent.futures
 import io
 import re
@@ -143,10 +146,33 @@ def nuget_license(name_version):
         body = download(url)
         actual = base64.b64encode(hashlib.sha512(body).digest()).decode("ascii")
         recorded = {p["sha512"].removeprefix("sha512-") for manifest in manifests.values() for p in manifest if p["nameVersion"] == name_version and p.get("sha512")}
-        if recorded and recorded != {actual}:
-            raise ValueError("Packaged dependency SHA512 mismatch")
-        result["sha512"] = actual
-        result["verifiedAgainstDepsManifest"] = bool(recorded)
+        # NuGet deps.json uses package *content* SHA512. Signed nupkg
+        # archive hashes include signature metadata and are not comparable.
+        # Use the official .NET 10 NuGet verifier for signed inputs.
+        result["archiveSha512"] = actual
+        result["recordedContentSha512"] = sorted(recorded)
+        with zipfile.ZipFile(io.BytesIO(body)) as package_zip:
+            signed = ".signature.p7s" in package_zip.namelist()
+        content = actual
+        if signed:
+            with tempfile.TemporaryDirectory() as temp:
+                package = Path(temp) / (lower + "." + version + ".nupkg")
+                package.write_bytes(body)
+                verification = subprocess.run(
+                    ["dotnet", "nuget", "verify", str(package), "--verbosity", "normal"],
+                    capture_output=True, text=True, timeout=120,
+                    env={**os.environ, "DOTNET_CLI_UI_LANGUAGE": "en-US"})
+                log = verification.stdout + "\n" + verification.stderr
+                result["nugetVerifyOutput"] = log
+                match = re.findall(r"(?im)^\s*Content hash:\s*([A-Za-z0-9+/=]+)\s*$", log)
+                if verification.returncode != 0 or len(match) != 1:
+                    raise ValueError("Official NuGet signature/content hash verification failed")
+                content = match[0]
+        result["contentSha512"] = content
+        result["signedPackage"] = signed
+        if not recorded or recorded != {content}:
+            raise ValueError("Packaged dependency content SHA512 missing or mismatched")
+        result["verifiedAgainstDepsManifest"] = True
         with zipfile.ZipFile(io.BytesIO(body)) as z:
             nuspec = [n for n in z.namelist() if n.lower().endswith(".nuspec")]
             if len(nuspec) != 1:
