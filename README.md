@@ -1,12 +1,24 @@
 # G's Cyberpunk 2077 Optimizer (GCO)
 
-**[Build provenance and distribution](docs/distribution/BUILD-PROVENANCE.md)** — exact build, native provenance, workflows, file inventory, known limits and distribution checklist. [Validation overview](docs/VALIDATION.md).
+GCO is a portable Windows profiling and optimization tool for Cyberpunk 2077 v2.31. It analyzes actual gameplay captures and installed mod sources to generate reversible CET and REDscript optimizations tailored to the user's mod collection.
 
-**Verified build checkpoint: v1.2.7 — [verified Windows CI #1165](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46494345632)** · [portable ZIP with notices](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46541855288/artifacts/15437241448). 388 installation/CLI/package contracts passed. Exact candidate source `4a087c5876244d58af2a7755920bc745405928cc`. This records the verified build, not a declaration of a newer stable release. Review evidence is tied to this archive, not to every future build.
+## Features
 
-GCO is a portable Windows profiling and optimization tool for Cyberpunk 2077. One game root, two pages, combined CET/REDscript profiling and local source-aware optimization output. Direct and verified MO2 installs are supported; PresentMon is optional. Shared .NET 10 Core/Desktop runtime, no system .NET install required.
+- Combined CET and REDscript profiling, with optional PresentMon frame timing.
+- Automatic source-aware optimization, shared runtime integration and dormancy/activation rules.
+- Direct installations and Mod Organizer 2 support.
+- Reversible game-relative optimization overlays, with original mods preserved.
+- Portable application using one bundled .NET 10 runtime; no separate .NET installation required.
 
-## Workflow
+## Requirements
+
+- Cyberpunk 2077 v2.31
+- Cyber Engine Tweaks v1.37.1
+- RED4ext v1.30.0
+- redscript v0.5.31
+- 0-Engine (compatible installed CET version)
+
+## Usage
 
 1. Extract the complete archive to a writable folder and run `Gs-Cyberpunk2077_Optimizer.exe`.
 2. Select the game folder or verify MO2 instance/profile. INSTALL PROFILERS uses the owner lifecycle and backs up supported originals.
@@ -15,12 +27,30 @@ GCO is a portable Windows profiling and optimization tool for Cyberpunk 2077. On
 
 The generated optimization ZIP does not contain profiler binaries or reports. It can contain the shared runtime and native optimization service when accepted rules require them. CI proves selected contracts, not universal gameplay compatibility or guaranteed performance.
 
-## Architecture and validation
+## Components
 
-- [Review exact archive and component sources](docs/distribution/BUILD-PROVENANCE.md)
-- [Architecture and ownership](docs/ARCHITECTURE.md) · [Component contracts](docs/technical/COMPONENT-CONTRACTS.md) · [Latest work](docs/LATEST-WORK.md)
-- [GCO Windows integration workflow](.github/workflows/build-windows.yml) · [REDscript source/SCC checkpoints](.github/workflows/redscript-phase2-checkpoint.yml) · [Archive audit](.github/workflows/archive-audit.yml)
-- [CET Profiler and Resolver](https://github.com/giorgioherma/G-CET_Runtime_Profiler/tree/dev/resolver-profiler-handoff) · [GRSP Profiler](https://github.com/giorgioherma/GRSP-G-REDscript-Profiler/tree/dev/resolver-profiler-handoff) · [G-REDruntime Framework](https://github.com/giorgioherma/G-REDruntime_Framework)
-- [Historical README at v1.2.1 / earlier milestones](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/4a087c5876244d58af2a7755920bc745405928cc/README.md) (not current product behavior).
+| Component | Responsibility |
+| --- | --- |
+| [G-CET Runtime Profiler and Resolver](https://github.com/giorgioherma/G-CET_Runtime_Profiler/tree/dev/resolver-profiler-handoff) | CET profiling, Lua optimization and native runtime integration |
+| [G-REDscript Profiler](https://github.com/giorgioherma/GRSP-G-REDscript-Profiler/tree/dev/resolver-profiler-handoff) | REDscript runtime instrumentation |
+| [G-REDruntime Framework](https://github.com/giorgioherma/G-REDruntime_Framework) | Shared REDscript runtime services |
+| GCO | Application, capture orchestration, analysis, REDscript optimization and combined overlay generation |
 
-Full builds run on deliberate checkpoint or manual dispatch, not every commit. Earlier CI runs and failures remain accessible. Do not confuse owner-native builds, integrated portable packages and generated game overlays. No repository is promoted to stable or version-bumped by the audit.
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) and [component contracts](docs/technical/COMPONENT-CONTRACTS.md)
+- [Validation](docs/VALIDATION.md) and [latest work](docs/LATEST-WORK.md)
+- [Build provenance and distribution](docs/distribution/BUILD-PROVENANCE.md)
+- [Licensing and third-party notices](docs/distribution/LICENSING.md)
+- [Runtime security](docs/distribution/RUNTIME-SECURITY.md)
+- [Documentation index](docs/README.md)
+
+## Builds and validation
+
+The [v1.2.7 #1165 build](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46494345632) passed 388 integration contracts. The [build record](docs/distribution/BUILD-PROVENANCE.md) identifies its exact source revisions, component artifacts and archive checksums. This is a historical verified checkpoint, not a claim about every later build.
+
+- [Windows integration builds](.github/workflows/build-windows.yml)
+- [REDscript compilation checkpoints](.github/workflows/redscript-phase2-checkpoint.yml)
+- [Archive audit](.github/workflows/archive-audit.yml)
+
+Full builds run on deliberate checkpoints or manual dispatch. Compilation and integration results do not guarantee gameplay compatibility or performance gains on every mod collection.
