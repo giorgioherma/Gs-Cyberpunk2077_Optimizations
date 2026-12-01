@@ -2846,12 +2846,20 @@ if (args.Length > 0)
         "final GCO package includes correctly named public native launcher");
     Require(Path.GetFileName(delivered) == "G's Cyberpunk 2077 Optimization",
         "artifact app directory uses the requested user-facing folder name");
-    Require(File.Exists(Path.Combine(Directory.GetParent(delivered)!.FullName, "START-HERE.txt")) &&
-        !File.Exists(Path.Combine(delivered, "START-HERE.txt")),
-        "quick-start instructions ship alongside the portable app folder");
-    Require(File.ReadAllText(Path.Combine(Directory.GetParent(delivered)!.FullName, "START-HERE.txt"))
-        .Contains(PortablePackagePaths.RootLauncherName),
-        "quick-start document launches the actual public executable");
+    var releaseDirectory = Directory.GetParent(delivered)!.FullName;
+    var guidePath = Path.Combine(releaseDirectory, "GCO-INSTRUCTIONS.pdf");
+    Require(File.Exists(guidePath) &&
+        !File.Exists(Path.Combine(delivered, "GCO-INSTRUCTIONS.pdf")) &&
+        !Directory.EnumerateFiles(releaseDirectory, "*", SearchOption.AllDirectories)
+            .Any(path => string.Equals(Path.GetFileName(path), "START-HERE.txt", StringComparison.OrdinalIgnoreCase)),
+        "original PDF instructions ship alongside the portable app folder without legacy TXT");
+    var guideBytes = File.ReadAllBytes(guidePath);
+    var sourceGuide = Path.Combine(Directory.GetCurrentDirectory(), "docs", "GCO-INSTRUCTIONS.pdf");
+    Require(guideBytes.AsSpan().StartsWith("%PDF-"u8) &&
+        File.Exists(sourceGuide) &&
+        System.Security.Cryptography.SHA256.HashData(guideBytes).AsSpan().SequenceEqual(
+            System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(sourceGuide))),
+        "packaged instructions are byte-identical to the source PDF");
     // Validate the exact shipped artwork path and PNG dimensions, not
     // merely the source filenames or a successful copying command.
     static (int Width, int Height) PngDimensions(string path)

@@ -161,6 +161,6 @@ Use the owner-supplied GCO-INSTRUCTIONS.pdf unchanged as the sole adjacent user 
 Owner approved normalizing the verified #1165 CET selection, restoring v1.2.7 metadata, updating archive validation to PDF, and collecting all available license notices. Preserve original application and native bytes in the distribution repack; leave PDF unchanged. Run only the focused distribution packaging checkpoint to replace historical distribution artifacts. G-GC V13 owner CI is separate; integrate after verified success and owner authorization for the final full build. Do not delete original #1165 or required producer runs. No new application logic or native build.
 
 
-## Current assignment — G-GC V13 integration
+## Current assignment — final GCO integration
 
-Owner approved one full GCO build using verified CET #2734 (6/6 green, 9128a199), retaining native #130, existing GRSP and framework selection, original PDF, consolidated notices and version 1.2.7. Supply the exact V13 init.lua separately for existing G-GC installations; retain threshold.lua and saved settings. No new application logic, native rebuild or additional optimization changes. Validate final package before distribution.
+Owner requested final integration CI. Correct only the obsolete TXT guide contract, require the original adjacent PDF and absence of legacy TXT, and consume verified CET #2735 (G-GC V14: 300ms removed, 100ms already removed, default 0 KiB / 10s). Retain existing native #130, GRSP and framework selection, original PDF, consolidated notices and version 1.2.7. No uploaded Lua injection, no additional app logic or native rebuild. Verify final archive and perform owner smoke test before distribution.

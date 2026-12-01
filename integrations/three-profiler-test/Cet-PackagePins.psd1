@@ -1,9 +1,9 @@
 @{
     Current = @{
-        SourceCommit = '9128a199fb9ed909b4136c2c59a529d5d54747aa'
-        RunId = 46578692709
-        ProfilerArtifactId = 15454390229
-        ResolverArtifactId = 15453339400
+        SourceCommit = 'b1fd08a55bedb9114ea9a8e11428ae1e95ec3fc3'
+        RunId = 46587662776
+        ProfilerArtifactId = 15458147108
+        ResolverArtifactId = 15457772907
         NativeFileName = 'G-Engine.dll'
         NativeGamePath = 'red4ext/plugins/G-NativeRuntime/G-Engine.dll'
         NativeManifestPath = 'red4ext/plugins/G-NativeRuntime/G-Native.locations'
