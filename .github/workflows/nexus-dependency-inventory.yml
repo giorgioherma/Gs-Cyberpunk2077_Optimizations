@@ -1,0 +1,34 @@
+name: GCO | Moderator dependency inventory
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/nexus-dependency-inventory.yml'
+      - 'scripts/ci/review-dependency-inventory.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download exact portable repack and owner GRSP artifact
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15437241448/zip" > "$RUNNER_TEMP/portable.zip"
+          gh api repos/giorgioherma/GRSP-G-REDscript-Profiler/actions/artifacts/14227849621/zip > "$RUNNER_TEMP/grsp.zip"
+      - name: Read dependency metadata without running any payload
+        run: python3 scripts/ci/review-dependency-inventory.py "$RUNNER_TEMP/portable.zip" "$RUNNER_TEMP/grsp.zip" review-output
+      - name: Publish dependency metadata only
+        uses: actions/upload-artifact@v4
+        with:
+          name: GCO-review-dependency-inventory
+          path: review-output/
+          if-no-files-found: error
