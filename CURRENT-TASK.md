@@ -146,3 +146,6 @@ Owner requests a clear traceable record for all GCO components. Use the [moderat
 
 
 Owner follow-up: include verified supplemental upstream notices in the portable distribution via notice-only repack of exact #1165, retaining original bytes and separate archive identity. Future packaging must include the same notices. Verify actual repack artifact contents; no full binary rebuild or version bump. Remaining rights and runtime evidence gates remain open.
+
+
+Owner requested completion of remaining review preparation. Keep the existing verified notice repack stable while awaiting owner upload/Zenbox identity. Collect exact dependency metadata and notices, flag any permission gaps rather than assume rights, consolidate moderator entry points and owner evidence requirements. No product rebuild, stable release, or permission declaration without evidence.

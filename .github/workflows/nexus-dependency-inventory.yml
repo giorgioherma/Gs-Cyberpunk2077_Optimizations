@@ -26,7 +26,8 @@ jobs:
           gh api repos/giorgioherma/GRSP-G-REDscript-Profiler/actions/artifacts/14227849621/zip > "$RUNNER_TEMP/grsp.zip"
       - name: Read dependency metadata without running any payload
         run: python3 scripts/ci/review-dependency-inventory.py "$RUNNER_TEMP/portable.zip" "$RUNNER_TEMP/grsp.zip" review-output
-      - name: Publish dependency metadata only
+      - name: Publish dependency and license evidence only
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: GCO-review-dependency-inventory
