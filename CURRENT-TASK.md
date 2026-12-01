@@ -143,3 +143,6 @@ Integrate verified CET #2731 (6/6 green) library lifecycle admission/restoration
 ## Current assignment — Nexus moderator examination preparation
 
 Owner requests a clear traceable record for all GCO components. Use the [moderator review index](docs/review/NEXUS-REVIEW.md) and immutable #1165 archive identity, separate read-only archive audit #1 GREEN, exact native and managed producer sources. Maintain owner repository entry points; do not republish private game/mod sources or captures, alter binaries, change version/stable release, or infer safety/approval from CI. Owner must confirm licenses/permissions/credits, accurate AI disclosure, runtime trace/scanning and representative gameplay before submission. For a different candidate, update the exact review manifest and rerun archive audit only after the package is verified. Full build is not needed for review-document updates.
+
+
+Owner follow-up: include verified supplemental upstream notices in the portable distribution via notice-only repack of exact #1165, retaining original bytes and separate archive identity. Future packaging must include the same notices. Verify actual repack artifact contents; no full binary rebuild or version bump. Remaining rights and runtime evidence gates remain open.

@@ -63,6 +63,8 @@ These are payload hashes, not the outer archive digest. The audit inventory incl
 
 ## Additional review evidence
 
+- [Notice-only repack workflow](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/workflows/nexus-notice-repack.yml) — owner requested supplemental notices inside the portable archive. Separate package identity; original #1165 remains unchanged. Do not use a repack unless this workflow is green and the actual downloaded artifact matches its recorded digest. No rebuild or binary change.
+
 - [Licensing and redistribution inventory](LICENSING.md) — verified upstream terms, supplemental full notice copies, remaining dependency and 0-Engine rights checks. No change to #1165 archive.
 - [Runtime security evidence](RUNTIME-SECURITY.md) — targeted pinned-source behavior review and evidence checklist. Zenbox result pending owner upload; not a scan or safety certification.
 

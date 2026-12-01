@@ -1,0 +1,53 @@
+name: GCO | Moderator notice-only repack
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/nexus-notice-repack.yml'
+      - 'scripts/ci/repack-review-notices.py'
+      - 'docs/review/notices/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download exact previously audited artifact
+        run: |
+          set -euo pipefail
+          id=$(python3 -c 'import json; print(json.load(open("docs/review/candidate.json"))["package"]["artifacts"][0]["id"])')
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/original.zip"
+          python3 scripts/ci/verify-review-archive.py --archive "$RUNNER_TEMP/original.zip" --candidate docs/review/candidate.json --out "$RUNNER_TEMP/original-audit"
+      - name: Stage unchanged originals and supplemental notices
+        run: python3 scripts/ci/repack-review-notices.py --original "$RUNNER_TEMP/original.zip" --candidate docs/review/candidate.json --notices docs/review/notices --stage "$RUNNER_TEMP/distribution"
+      - name: Publish portable archive (no nested ZIP)
+        id: package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gs-Cyberpunk2077_Optimizer-v1.2.7-run1165-notices
+          path: ${{ runner.temp }}/distribution/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Download and verify the actual published archive
+        env:
+          ARTIFACT_ID: ${{ steps.package.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.package.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/repack.zip"
+          python3 scripts/ci/repack-review-notices.py --original "$RUNNER_TEMP/original.zip" --candidate docs/review/candidate.json --notices docs/review/notices --verify "$RUNNER_TEMP/repack.zip" --expected-repack-sha "$ARTIFACT_DIGEST" --report review-output/notice-repack.json
+          printf '%s\n' "$ARTIFACT_ID" > review-output/artifact-id.txt
+      - name: Publish verification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: GCO-notice-repack-evidence
+          path: review-output/
+          if-no-files-found: error

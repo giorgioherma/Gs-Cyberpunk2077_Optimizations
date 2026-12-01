@@ -1,6 +1,6 @@
 # Supplemental upstream notices — GCO #1165
 
-These are complete source copies retrieved from the upstream repositories for review, not a modification to the existing downloadable binary archive and not a certification of all redistribution obligations. Preserve the original license terms and provide the applicable notices with the distribution. Do not treat this directory alone as proof that the original ZIP includes them.
+These are complete upstream license and notice copies for the GCO portable distribution and moderator review. They supplement existing component-local notices; they do not certify all redistribution obligations. Preserve the original license terms and provide the applicable notices with the distribution. The original #1165 ZIP is preserved; a notice-only repack has a separate archive identity.
 
 | Notice copy | Upstream source | Git blob |
 | --- | --- | --- |
@@ -11,4 +11,4 @@ These are complete source copies retrieved from the upstream repositories for re
 | [red4ext-rs-LICENSE.txt](red4ext-rs-LICENSE.txt) | [jac3km4/red4ext-rs / c44146c](https://github.com/jac3km4/red4ext-rs/blob/c44146c/LICENSE) | `2bb99aac6282ea65f54b6d26f38890ff4b719606` |
 | [SharpVectors-LICENSE.txt](SharpVectors-LICENSE.txt) | [ElinamLLC/SharpVectors / v.1.8.6](https://github.com/ElinamLLC/SharpVectors/blob/v.1.8.6/License.txt) | `9b21d9d480c894c91b06cbae6458defc9b43659a` |
 
-See [licensing and redistribution review](../LICENSING.md) for missing evidence and scope. No license is assigned to third-party mod code or assets by this collection.
+See [licensing and redistribution review](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/main/docs/review/LICENSING.md) for missing evidence and scope. No license is assigned to third-party mod code or assets by this collection.

@@ -32,3 +32,7 @@ Scope: [exact reviewed archive and build chain](NEXUS-REVIEW.md), SHA-256 `7ad01
 - [ ] Approve final credits and distribution terms.
 
 No item above implies that a license breach or moderator rejection has already been established. Do not mark the overall licensing gate complete until these checks are resolved.
+
+## Owner-requested notice packaging
+
+The notice-only repack workflow stages the existing exact #1165 archive and adds seven files (six upstream notices plus index) under `THIRD-PARTY-NOTICES/` inside the portable app folder. It compares all original file hashes and the actual downloaded repack artifact before accepting it. Existing notices remain at their original locations. Future portable packaging copies and hash-verifies the same files at build time; generated game overlays remain unchanged. The new archive has a separate digest; check the successful workflow before distribution. This does not resolve other pending rights or transitive license checks.

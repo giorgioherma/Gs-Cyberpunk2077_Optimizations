@@ -430,6 +430,20 @@ GetExact 'https://github.com/GameTechDev/PresentMon/releases/download/v2.6.0/Pre
 Invoke-WebRequest 'https://raw.githubusercontent.com/GameTechDev/PresentMon/v2.6.0/LICENSE.txt' -OutFile (Join-Path $pm 'LICENSE-PresentMon.txt')
 Write-Host 'PASS official PresentMon CLI 2.6.0'
 
+# Supplemental upstream notices stay in the portable distribution only.
+$noticeSource=Join-Path $PSScriptRoot '../../docs/review/notices'
+$noticeTarget=Join-Path $root 'THIRD-PARTY-NOTICES'
+New-Item -ItemType Directory -Force $noticeTarget | Out-Null
+foreach ($name in @('CET-LICENSE.txt','CET-ThirdParty_LICENSES.txt','RED4ext-SDK-LICENSE.md','RED4ext-SDK-THIRD_PARTY_LICENSES.md','red4ext-rs-LICENSE.txt','SharpVectors-LICENSE.txt','README.md')) {
+  $source=Join-Path $noticeSource $name
+  if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing upstream notice: $name" }
+  $dest=Join-Path $noticeTarget $name
+  Copy-Item -LiteralPath $source -Destination $dest
+  VerifyFile $dest (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+}
+Write-Host 'PASS supplemental upstream notices bundled and hash verified'
+
+
 # One coreclr in entire bundle. CET native payload remains source-owned and pinned.
 # Integrated GRSP native payload comes unmodified from verified GRSP owner CI.
 $core=@(Get-ChildItem $root -Filter 'coreclr.dll' -File -Recurse)

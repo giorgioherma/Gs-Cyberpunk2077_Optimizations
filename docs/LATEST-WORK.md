@@ -142,3 +142,8 @@ Owner requested transparent cross-repository inspection preparation. Exact candi
 ## Moderator review — licensing and runtime evidence follow-up
 
 Added [licensing inventory](review/LICENSING.md), six complete upstream notice copies with source/blob index, and [runtime security evidence checklist](review/RUNTIME-SECURITY.md) for exact #1165. Verified CET MIT at the actual upstream base, SDK MIT at native build pin, red4ext-rs MIT and SharpVectors BSD-3-Clause; existing PresentMon, .NET and font notices remain unchanged. Identified remaining linked/transitive dependency notice checks, GRSP full terms, embedded 0-Engine source rights and asset/author permissions. Review-only material does not change shipped ZIP or certify compliance. Owner will obtain Zenbox result on upload; pending exact-upload hash match and game-dependent runtime evidence. Targeted source review only, no execution or AV claim. No product code, binary, release, version or CI checkpoint change; existing #1165 and archive audit #1 evidence remains authoritative.
+
+
+## Notice-only distribution update
+
+Owner requested the supplemental notices inside the portable package. Added a narrow notice-only repack workflow and verifier: authenticate original #1165 via the existing verifier, stage unchanged original files plus six verified upstream notices and index under THIRD-PARTY-NOTICES, publish a flat artifact, download that artifact and compare every file/digest. Original archive remains unchanged. Authoritative future Build-Test.ps1 now copies and hash-verifies these same files; no generated game overlay change. No full GCO build, native rebuild, version change or stable release change. Repack workflow and future Windows packaging execution pending; record exact result after success.
