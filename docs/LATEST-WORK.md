@@ -157,3 +157,8 @@ Owner requested the supplemental notices inside the portable package. Added a na
 ## Distribution validation — owner authorship clarification
 
 Owner clarification (2026-12-01): 0-Engine remains a separately installed mandatory dependency; the packaged fixed-init, Scheduler, Health and ActionRouter materials and GCO additions are original author implementations, not redistributed 0-Engine upstream source, according to the owner. The owner also confirms ownership of the other original project code and assets. This records the author's declaration, not independent source-origin verification; existing third-party library licensing obligations remain applicable. No product code, archive, binary, version or workflow change.
+
+
+## Distribution documentation organization
+
+Reorganized project-facing documentation into normal engineering topics: build provenance, distribution, licensing, runtime security and validation. Central index is [build provenance](distribution/BUILD-PROVENANCE.md); component source records live under docs/BUILD-PROVENANCE.md in the owner repositories. Existing archive checksums, upstream license texts, producer identities and test evidence remain intact. Archive audit, distribution notice repack and dependency inventory are explicitly dispatched for the pinned artifacts, avoiding reruns on documentation edits. Future portable packaging reads the relocated notice directory. No executable, generated optimization, stable release, version or existing archive change. Historical build runs and commit history remain intact. The renamed workflows have not been rerun as part of this documentation reorganization.
