@@ -1,6 +1,6 @@
 # Cyberpunk 2.5 migration — initial research checkpoint (2026-12-01)
 
-Status: read-only audit, not a compatible GCO package. Branch dev/cp25-compatibility forked from main 471754d8c179f30ecc0a5b956be3831e386622ae. Production v1.2.7 and pins remain unchanged.
+Historical initial audit (superseded for current status by [CURRENT-TASK](../../CURRENT-TASK.md) and [LATEST-WORK](../LATEST-WORK.md)). This was a read-only audit, not a compatible GCO package. Branch dev/cp25-compatibility forked from main 471754d8c179f30ecc0a5b956be3831e386622ae. Production v1.2.7 and pins remain unchanged.
 
 ## Owner-supplied test fixture
 Inspected locally, not redistributed or checked in. The archive has 252 entries, including nested downloads, extracted frameworks and seven CET test owners (105 mod Lua files; one gameplay REDscript file). No game executable, original game script bundle, or 0-Engine installation in the supplied archive. The owner reports a working 2.5 game. This is not a full legacy semantic migration corpus.

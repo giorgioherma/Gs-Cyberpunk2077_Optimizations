@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace GRedscript.Resolver;
 
 /// <summary>
-/// Headless access to the *official* redscript 0.5.31 scc_lib.dll API.
+/// Headless access to the explicitly selected official redscript 0.5.31 or 0.5.32 scc_lib.dll API.
 /// Uses the owner's exported ABI, never recompiles or reimplements SCC.
 /// CLI scc.exe enables GUI popups on compiler errors and can hang Windows CI.
 /// </summary>
@@ -40,7 +40,7 @@ internal static class HeadlessScc
 
         if (options.Keys.Any(x => x is not ("--workspace" or "--r6" or
                 "--cache" or "--compiled" or "--scc-native" or
-                "--out" or "--log" or "--external-scripts")))
+                "--out" or "--log" or "--external-scripts" or "--scc-version")))
             throw new ArgumentException("Unsupported headless SCC option");
 
         string workspace = Value("--workspace");
@@ -79,6 +79,12 @@ internal static class HeadlessScc
                       SearchOption.AllDirectories).Any()))))
             throw new InvalidDataException(
                 "Headless SCC requires an untouched, explicitly isolated source/cache workspace");
+
+        // Default remains the production 0.5.31 proof. Selecting 0.5.32 is
+        // explicit and still requires the exact official native library.
+        string compilerVersion = options.GetValueOrDefault("--scc-version", "0.5.31");
+        SccNativeCompatibility.RequireLibrary(library, compilerVersion);
+        uint sourceBundleFlags = SccNativeCompatibility.ReadBundleFlags(cache, compilerVersion);
 
         // Native RED4ext adds both directory and file paths: Codeware's
         // Scripts/ tree as a directory; Mod Settings packed.reds and
@@ -198,6 +204,9 @@ internal static class HeadlessScc
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         var status = new {
             schemaVersion = "grsp.scc.headless.v1",
+            compilerVersion,
+            compilerLibrarySha256 = SccNativeCompatibility.LibrarySha256(compilerVersion),
+            sourceBundleFlags,
             success,
             guiErrorPopupDisabled = true,
             originalCacheUnchanged = true,

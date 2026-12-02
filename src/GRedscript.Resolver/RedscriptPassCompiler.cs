@@ -1,21 +1,20 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace GRedscript.Resolver;
 
 /// <summary>
 /// Validates the generated effective REDscript tree with the existing
-/// official SCC 0.5.31 native ABI. Every compiler write is external to the
+/// official, explicitly selected SCC native ABI. Every compiler write is external to the
 /// game; unchanged vanilla cache bytes are copied, never edited in place.
 /// </summary>
 public static class RedscriptPassCompiler
 {
     public const string NativeCompilerSha256 =
-        "49EB60A3613C990CD13B6136E827A74F9F64AD68E2F911D8C93E4E3D3F53C100";
+        SccNativeCompatibility.Official031Library;
 
     public static void Verify(string gameRoot, string overlayRoot,
         string isolatedRoot, string officialNativeCompiler,
-        string expectedSourceStackSha256)
+        string expectedSourceStackSha256, string compilerVersion = "0.5.31")
     {
         string game = Path.GetFullPath(gameRoot);
         string overlay = Path.GetFullPath(overlayRoot);
@@ -24,10 +23,10 @@ public static class RedscriptPassCompiler
         if (Directory.Exists(isolated) || File.Exists(isolated) ||
             Inside(isolated, game) || Inside(isolated, overlay) ||
             Inside(game, isolated) || Inside(overlay, isolated) ||
-            !File.Exists(compiler) ||
-            !Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(compiler)))
-                .Equals(NativeCompilerSha256, StringComparison.OrdinalIgnoreCase))
+            !File.Exists(compiler))
             throw new InvalidDataException("GCO_SCC_ISOLATION_OR_NATIVE_COMPILER_INVALID");
+
+        SccNativeCompatibility.RequireLibrary(compiler, compilerVersion);
 
         var admission = new SourceAdmission(game);
         _ = admission.AuditAll();
@@ -41,6 +40,8 @@ public static class RedscriptPassCompiler
         if (!File.Exists(cache) || !Directory.Exists(originalScripts) ||
             !Directory.Exists(stagedScripts))
             throw new InvalidDataException("GCO_SCC_GAME_SOURCE_CACHE_OR_OVERLAY_MISSING");
+
+        _ = SccNativeCompatibility.ReadBundleFlags(cache, compilerVersion);
 
         string workspace = Path.Combine(isolated, "source");
         string sandboxR6 = Path.Combine(workspace, "r6");
@@ -75,7 +76,8 @@ public static class RedscriptPassCompiler
         {
             ["--workspace"] = workspace, ["--r6"] = sandboxR6,
             ["--cache"] = sandboxCache, ["--compiled"] = sandboxCache + ".modded",
-            ["--scc-native"] = compiler, ["--out"] = result, ["--log"] = log
+            ["--scc-native"] = compiler, ["--out"] = result, ["--log"] = log,
+            ["--scc-version"] = compilerVersion
         };
         if (external) options["--external-scripts"] = sandboxPluginRoot;
         int exit = HeadlessScc.Run(options);
@@ -85,7 +87,10 @@ public static class RedscriptPassCompiler
         var root = evidence.RootElement;
         if (!root.GetProperty("success").GetBoolean() ||
             !root.GetProperty("originalCacheUnchanged").GetBoolean() ||
-            !root.GetProperty("generatedOutputPresent").GetBoolean())
+            !root.GetProperty("generatedOutputPresent").GetBoolean() ||
+            root.GetProperty("compilerVersion").GetString() != compilerVersion ||
+            root.GetProperty("compilerLibrarySha256").GetString() !=
+                SccNativeCompatibility.LibrarySha256(compilerVersion))
             throw new InvalidDataException("GCO_REDSCRIPT_SCC_COMPILER_PROOF_INVALID");
 
         if (!string.Equals(admission.SourceStackSha256,

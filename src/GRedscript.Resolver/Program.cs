@@ -165,6 +165,8 @@ public static class Program
                 return RunCallbackIndexPreview(ParseArguments(args.Skip(1).ToArray()));
             if (args.Length > 0 && args[0] == "scc-headless")
                 return HeadlessScc.Run(ParseArguments(args.Skip(1).ToArray()));
+            if (args.Length > 0 && args[0] == "scc-proof")
+                return RunSccProof(ParseArguments(args.Skip(1).ToArray()));
             if (args.Length == 0 || args[0] != "analyze")
                 throw new ArgumentException(
                     "Usage: GRedscript.Resolver source-audit --game <live game root> " +
@@ -413,6 +415,22 @@ public static class Program
             Console.Error.WriteLine("GRSP Resolver refused: " + ex.Message);
             return 2;
         }
+    }
+
+    // Developer-only full effective-source proof using the existing pass
+    // compiler. An empty overlay/r6/scripts directory checks stock sources.
+    // No installation, generation authorization, or game-version admission.
+    private static int RunSccProof(Dictionary<string, string> options)
+    {
+        if (options.Keys.Any(key => key is not ("--game" or "--base-overlay" or
+                "--workspace" or "--scc-native" or "--scc-version" or "--expected-source-sha256")))
+            throw new ArgumentException("Unsupported SCC proof option");
+        RedscriptPassCompiler.Verify(
+            Required(options, "--game"), Required(options, "--base-overlay"),
+            Required(options, "--workspace"), Required(options, "--scc-native"),
+            Required(options, "--expected-source-sha256"), Required(options, "--scc-version"));
+        Console.WriteLine("PASS isolated SCC source proof; no deployment or gameplay claim");
+        return 0;
     }
 
     private static int RunSourceAudit(Dictionary<string, string> options)
@@ -1649,7 +1667,7 @@ public static class Program
         for (int i = 0; i < args.Length; i += 2)
         {
             if (args[i] is not ("--capture" or "--game" or "--out" or "--analysis" or "--frame-evidence" or "--expected-source-sha256" or
-                    "--workspace" or "--r6" or "--cache" or "--compiled" or "--scc-native" or "--log" or "--external-scripts" or "--base-preview" or "--base-overlay" or "--plan" or "--cet-runtime" or "--framework" or "--red-locations" or "--source-sha" or "--exclude-ranking-owners" or "--kind" or "--provided-runtime-owner"))
+                    "--workspace" or "--r6" or "--cache" or "--compiled" or "--scc-native" or "--scc-version" or "--log" or "--external-scripts" or "--base-preview" or "--base-overlay" or "--plan" or "--cet-runtime" or "--framework" or "--red-locations" or "--source-sha" or "--exclude-ranking-owners" or "--kind" or "--provided-runtime-owner"))
                 throw new ArgumentException("Unknown Resolver option: " + args[i]);
             if (!options.TryAdd(args[i], args[i + 1]))
                 throw new ArgumentException("Duplicate Resolver option: " + args[i]);
