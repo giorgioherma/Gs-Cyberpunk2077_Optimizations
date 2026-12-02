@@ -1,1 +1,1 @@
-2026-12-02-initial-scc-compatibility
+2026-12-02-scc-readatleast-api-correction

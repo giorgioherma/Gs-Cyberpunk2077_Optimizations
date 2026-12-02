@@ -56,7 +56,7 @@ public static class SccNativeCompatibility
     {
         using var stream = File.OpenRead(path);
         Span<byte> prefix = stackalloc byte[12];
-        int read = stream.ReadAtLeast(prefix, prefix.Length, throwIfEndOfStream: false);
+        int read = stream.ReadAtLeast(prefix, prefix.Length, false);
         return ValidateBundleHeader(prefix[..read], stream.Length, version);
     }
 }
