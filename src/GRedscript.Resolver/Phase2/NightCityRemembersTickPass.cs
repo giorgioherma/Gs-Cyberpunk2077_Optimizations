@@ -71,7 +71,8 @@ internal static class NightCityRemembersTickPass
             int args = End(t, i + 2, "(", ")");
             if (args < 0) return null;
             int open = args + 1;
-            while (open < t.Count && t[open].Value is not ("{" or ";")) open++;
+            while (open < t.Count && t[open].Start < owner.Close &&
+                t[open].Value is not ("{" or ";" or "=")) open++;
             if (open >= t.Count || t[open].Value != "{") return null;
             int end = End(t, open, "{", "}");
             if (end < 0 || t[end].Start > owner.Close || found is not null)
@@ -130,10 +131,34 @@ internal static class NightCityRemembersTickPass
         string body(Block block) => source[(block.Open + 1)..block.Close];
         string readyBody = body(ready), endBody = body(end),
             detachBody = body(detach), tickBody = body(tick);
+        // The current author defers session initialization through a generation-
+        // checked callback. Keep that boundary: start only where the owner
+        // actually marks itself ready, never from the initial notification.
+        var startOwner = ready;
+        var deferred = FindMethod(source, owner, "StartSessionOnChannel");
+        bool generationScoped = deferred is not null;
+        if (generationScoped)
+        {
+            var sessionClass = FindClass(source, "NCRSessionCallback");
+            var sessionCall = sessionClass is null ? null : FindMethod(source, sessionClass, "Call");
+            if (sessionCall is null ||
+                Has(readyBody, @"\bthis\s*\.\s*(?:ScheduleTick|GCOStartTick)\s*\(") ||
+                !Has(readyBody, @"\bnew\s+NCRSessionCallback\s*\(") ||
+                !Has(readyBody, @"\bcb\s*\.\s*m_system\s*=\s*this\s*;") ||
+                !Has(readyBody, @"\bcb\s*\.\s*m_gen\s*=\s*this\s*\.\s*m_sessionGen\s*;") ||
+                !Has(readyBody, @"\bDelayCallback\s*\(\s*cb\s*,\s*0(?:\.0+)?\s*,\s*false\s*\)") ||
+                !Has(body(sessionCall), @"\bthis\s*\.\s*m_system\s*\.\s*StartSessionOnChannel\s*\(\s*this\s*\.\s*m_gen\s*\)") ||
+                !Has(body(deferred!), @"^\s*if\s+gen\s*!=\s*this\s*\.\s*m_sessionGen\s*\{\s*return\s*;\s*\}") ||
+                !Has(endBody, @"\bthis\s*\.\s*m_sessionGen\s*\+=\s*1\s*;") ||
+                !Has(source, @"\bfunc\s+GetSessionGen\s*\(\s*\)\s*->\s*Int32\s*=\s*this\s*\.\s*m_sessionGen\b"))
+                return new("REFUSED", "NCR_DEFERRED_SESSION_CHAIN_UNPROVEN", null, 0);
+            startOwner = deferred!;
+        }
+        string startBody = body(startOwner);
         if (original is null ||
             !Has(body(original), @"\bDelayCallback\s*\(") ||
             !Has(body(original), @"\bNCRTickCallback\b") ||
-            !Has(readyBody, @"\bm_lastGameDay\s*=\s*-1") ||
+            !Has(startBody, @"\bm_lastGameDay\s*=\s*-1") ||
             !Has(endBody, @"\bm_ready\s*=\s*false") ||
             !Has(tickBody, @"\bExpirePendingKills\s*\(") ||
             !Has(tickBody, @"\bRotateBuckets\s*\(") ||
@@ -161,6 +186,17 @@ internal static class NightCityRemembersTickPass
                 @"\s*,\s*" + Regex.Escape(period) + @"\s*,\s*false\s*\)"))
             return new("REFUSED", "NCR_CALLBACK_BINDING_OR_SCHEDULE_UNPROVEN", null, 0);
 
+        if (generationScoped)
+        {
+            var callbackClass = FindClass(source, "NCRTickCallback");
+            var callback = callbackClass is null ? null : FindMethod(source, callbackClass, "Call");
+            if (callback is null ||
+                !Has(body(original), @"\b" + callbackName + @"\s*\.\s*m_gen\s*=\s*this\s*\.\s*m_sessionGen\s*;") ||
+                !Has(body(callback), @"\bif\s+this\s*\.\s*m_gen\s*!=\s*this\s*\.\s*m_system\s*\.\s*GetSessionGen\s*\(\s*\)\s*\{\s*return\s*;\s*\}") ||
+                !Has(body(callback), @"\bthis\s*\.\s*m_system\s*\.\s*OnTick\s*\(\s*\)"))
+                return new("REFUSED", "NCR_TICK_GENERATION_GUARD_UNPROVEN", null, 0);
+        }
+
         string nl = NL(source);
         var edits = new List<Edit>();
         void Add(int start, int endAt, string text) =>
@@ -182,9 +218,12 @@ internal static class NightCityRemembersTickPass
             Add(classAnchor.Index, classAnchor.Index, string.Join(nl, new[]
             {
                 "public class NCRGCOMaintenanceJob extends ScheduledJob {",
-                "  public let m_system: wref<NCRSystem>;",
+                "  public let m_system: wref<NCRSystem>;" +
+                    (generationScoped ? nl + "  public let m_gen: Int32;" : ""),
                 "  public func Execute(runtime: ref<Runtime>) -> Void {",
-                "    if IsDefined(this.m_system) { this.m_system.OnTick(); };",
+                generationScoped
+                    ? "    if IsDefined(this.m_system) && this.m_gen == this.m_system.GetSessionGen() { this.m_system.OnTick(); };"
+                    : "    if IsDefined(this.m_system) { this.m_system.OnTick(); };",
                 "  }",
                 "}",
                 ""
@@ -193,6 +232,22 @@ internal static class NightCityRemembersTickPass
         else if (!Has(source, @"\bclass\s+NCRGCOMaintenanceJob\s+extends\s+ScheduledJob\b") ||
                  !Has(source, @"\bfunc\s+Execute\s*\(\s*runtime\s*:\s*ref\s*<\s*Runtime\s*>"))
             return new("REFUSED", "NCR_JOB_COLLISION", null, 0);
+        else if (generationScoped)
+        {
+            var job = FindClass(source, "NCRGCOMaintenanceJob");
+            var execute = job is null ? null : FindMethod(source, job, "Execute");
+            if (execute is null) return new("REFUSED", "NCR_JOB_EXECUTE_UNPROVEN", null, 0);
+            var fields = Regex.Matches(body(job!), @"\blet\s+m_gen\s*:\s*([^;]+);");
+            if (fields.Count > 1 || (fields.Count == 1 && fields[0].Groups[1].Value.Trim() != "Int32"))
+                return new("REFUSED", "NCR_JOB_GENERATION_FIELD_COLLISION", null, 0);
+            if (fields.Count == 0) Add(job!.Open + 1, job.Open + 1, nl + "  public let m_gen: Int32;");
+            const string guarded = "if IsDefined(this.m_system) && this.m_gen == this.m_system.GetSessionGen() { this.m_system.OnTick(); };";
+            var old = Regex.Match(body(execute), @"^\s*if\s+IsDefined\(this\.m_system\)\s*\{\s*this\.m_system\.OnTick\(\);\s*\}\s*;?\s*$");
+            if (old.Success)
+                Add(execute.Open + 1, execute.Close, nl + "    " + guarded + nl + "  ");
+            else if (!Has(body(execute), @"^\s*if\s+IsDefined\(this\.m_system\)\s*&&\s*this\.m_gen\s*==\s*this\.m_system\.GetSessionGen\(\)\s*\{\s*this\.m_system\.OnTick\(\);\s*\}\s*;?\s*$"))
+                return new("REFUSED", "NCR_JOB_GENERATION_GUARD_DRIFT", null, 0);
+        }
 
         foreach (var field in new[]
         {
@@ -223,7 +278,8 @@ internal static class NightCityRemembersTickPass
                 "      this.m_gcoScheduler = runtime.GetScheduler();",
                 "      if IsDefined(this.m_gcoScheduler) {",
                 "        this.m_gcoTickJob = new NCRGCOMaintenanceJob();",
-                "        this.m_gcoTickJob.m_system = this;",
+                "        this.m_gcoTickJob.m_system = this;" +
+                    (generationScoped ? nl + "        this.m_gcoTickJob.m_gen = this.GetSessionGen();" : ""),
                 "        this.m_gcoTickJob.Configure(n\"NCR_MAINTENANCE\", " + period + ", true);",
                 "        this.m_gcoTickID = this.m_gcoScheduler.Register(this.m_gcoTickJob);",
                 "        if this.m_gcoTickID > 0 { return; };",
@@ -242,6 +298,20 @@ internal static class NightCityRemembersTickPass
                   @"\bthis\s*\.\s*ScheduleTick\s*\(") ||
                  !Has(source, @"\bthis\s*\.\s*m_gcoScheduler\s*\.\s*Register\s*\("))
             return new("REFUSED", "NCR_START_PARTIAL_UNPROVEN", null, 0);
+        else if (generationScoped)
+        {
+            var start = FindMethod(source, owner, "GCOStartTick")!;
+            string current = body(start);
+            var binding = Regex.Matches(current, @"\bthis\.m_gcoTickJob\.m_system\s*=\s*this\s*;");
+            var generation = Regex.Matches(current, @"\bthis\.m_gcoTickJob\.m_gen\s*=\s*([^;]+);");
+            if (binding.Count != 1 || generation.Count > 1 ||
+                (generation.Count == 1 && generation[0].Groups[1].Value.Trim() != "this.GetSessionGen()"))
+                return new("REFUSED", "NCR_JOB_GENERATION_BINDING_DRIFT", null, 0);
+            if (generation.Count == 0)
+                Add(start.Open + 1 + binding[0].Index + binding[0].Length,
+                    start.Open + 1 + binding[0].Index + binding[0].Length,
+                    nl + "        this.m_gcoTickJob.m_gen = this.GetSessionGen();");
+        }
 
         if (!Has(source, @"\bfunc\s+GCOStopTick\s*\("))
         {
@@ -266,19 +336,33 @@ internal static class NightCityRemembersTickPass
                  !Has(source, @"\bCancelCallback\s*\(\s*this\s*\.\s*m_tickDelayID"))
             return new("REFUSED", "NCR_STOP_PARTIAL_UNPROVEN", null, 0);
 
-        var startCall = Regex.Matches(readyBody,
+        var startCall = Regex.Matches(startBody,
             @"\bthis\s*\.\s*ScheduleTick\s*\(\s*\)\s*;");
-        bool started = Has(readyBody, @"\bthis\s*\.\s*GCOStartTick\s*\(");
+        bool started = Has(startBody, @"\bthis\s*\.\s*GCOStartTick\s*\(");
         if (!started && startCall.Count == 1)
         {
             var m = startCall[0];
-            Add(ready.Open + 1 + m.Index, ready.Open + 1 + m.Index + m.Length,
+            Add(startOwner.Open + 1 + m.Index, startOwner.Open + 1 + m.Index + m.Length,
                 "this.GCOStartTick();");
         }
         else if (!started || startCall.Count > 0)
             return new("REFUSED", "NCR_SESSION_START_PARTIAL_OR_DRIFTED", null, 0);
 
-        if (!Has(endBody, @"\bthis\s*\.\s*GCOStopTick\s*\("))
+        if (generationScoped)
+        {
+            var invalidate = Regex.Match(endBody, @"\bthis\s*\.\s*m_sessionGen\s*\+=\s*1\s*;");
+            var notReady = Regex.Match(endBody, @"\bthis\s*\.\s*m_ready\s*=\s*false\s*;");
+            var stop = Regex.Matches(endBody, @"\bthis\s*\.\s*GCOStopTick\s*\(\s*\)\s*;");
+            if (!invalidate.Success || !notReady.Success || invalidate.Index > notReady.Index ||
+                stop.Count > 1 || (stop.Count == 1 && stop[0].Index < notReady.Index + notReady.Length))
+                return new("REFUSED", "NCR_SESSION_INVALIDATION_ORDER_DRIFT", null, 0);
+            if (stop.Count == 0)
+            {
+                int at = end.Open + 1 + notReady.Index + notReady.Length;
+                Add(at, at, nl + "    this.GCOStopTick();");
+            }
+        }
+        else if (!Has(endBody, @"\bthis\s*\.\s*GCOStopTick\s*\("))
             Add(end.Open + 1, end.Open + 1,
                 nl + "    this.GCOStopTick();");
         if (!Has(detachBody, @"\bthis\s*\.\s*GCOStopTick\s*\("))

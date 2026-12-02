@@ -140,3 +140,6 @@ Actual supplied `ChipwareExpansion` owner contains byte-identical target scripts
 - ITP: actual supplied author pending and FPP guard functions have the same empty-state exits. Existing rule now completes independent missing guards even when earlier stages already exist, rejects duplicate calls, and preserves CRLF and detached-worker ownership. Literal/latch and routing/Dedra stages unchanged. No claim that all existing author source stages generate until actual CI.
 
 No new semantic IDs. Chipware nested historic owner compatibility retained. Existing outstanding AutoLoot syntax failure has not yet been localized by the corrected diagnostic checkpoint. Run actual output and regression CI before acceptance; no gameplay or performance claim.
+
+### Night City Remembers — CP2.5 deferred session lifecycle
+- Existing maintenance generator now follows the author's deferred StartSessionOnChannel rather than moving work into OnSessionReady. Proves session callback, generation invalidation, original tick callback guard and current interval; preserves fallback, generation-scopes the scheduled job, and completes missing generated generation field/binding/guard. Does not change faction maintenance or other callbacks. Source implementation pending actual compilation and behavior proof.
