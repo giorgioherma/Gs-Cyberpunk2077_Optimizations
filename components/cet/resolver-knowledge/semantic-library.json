@@ -3427,6 +3427,7 @@
           ]
         ],
         "sourceCompletionAuthoritative": true,
+        "completionVerifier": "NIF_ALL_SOURCE_STAGES",
         "composablePartialStages": true,
         "satisfiedAll": [
           "manager.hasRealtimeWork()",

@@ -414,6 +414,8 @@ internal sealed class SemanticLibraryService
                 SemanticInjectors.IsImmersiveThirdPersonDedraWakeComplete(graph.OwnerFolder),
             "DEDRA_ONINIT_FRAME_WAKE_V3" =>
                 SemanticInjectors.IsDedraThirdPersonCombatWakeComplete(graph.OwnerFolder),
+            "NIF_ALL_SOURCE_STAGES" =>
+                SemanticInjectors.IsNativeInteractionsSourceComplete(_modsRoot, graph.OwnerFolder),
             "IFP_ALL_SOURCE_STAGES" =>
                 SemanticInjectors.IsImmersiveFirstPersonSourceComplete(
                     _modsRoot, graph.OwnerFolder),

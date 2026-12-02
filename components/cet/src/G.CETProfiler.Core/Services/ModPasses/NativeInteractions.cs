@@ -29,9 +29,14 @@ internal static partial class SemanticInjectors
             context.FindFile("modules/projectsManager.lua",
                 "function manager.updateDormant(position)",
                 "manager.dormantPhase = (manager.dormantPhase % 4) + 1");
-            context.FindFile("modules/utils/worldInteraction.lua",
+            var currentWorld = context.FindFile("modules/utils/worldInteraction.lua",
                 "function world.update(player, posPlayer, playerForward, quests)",
                 "pinInteractions");
+            bool activeSceneIdentity = currentWorld.Text.Contains("local activeSceneID = quests:GetFactStr(\"nif_scene_active\")", StringComparison.Ordinal);
+            if (activeSceneIdentity &&
+                (!worker.Contains("local sceneActive = quests:GetFactStr(\"nif_scene_active\") > 0", StringComparison.Ordinal) ||
+                 !worker.Contains("local runWorld = fullRate\n", StringComparison.Ordinal)))
+                throw new InvalidOperationException("NIF active-scene identity worker and author hide path mismatch.");
             return SemanticInjectionResult.Skip(
                 "Native Interactions externally owned cadence and four-phase dependencies already installed.");
         }
@@ -374,21 +379,71 @@ internal static partial class SemanticInjectors
         // The same native player position and QuestsSystem reference must be
         // shared by manager and world on each due tick, with original getters
         // available when author code invokes world.update() independently.
-        worldText = RegexReplaceOnce(worldText,
-            @"(?m)^function world\.update\(\)\r?\n[ \t]*if (?:Game\.GetQuestsSystem\(\)|__gcetGetQuestsSystem\(\)):GetFactStr\(""nif_scene_active""\) == 1 then return end[^\r\n]*\r?\n\s*local posPlayer = GetPlayer\(\):GetWorldPosition\(\)\r?\n[ \t]*local playerForward = GetPlayer\(\):GetWorldForward\(\)",
-            "function world.update(player, posPlayer, playerForward, quests)\n" +
-            "    quests = quests or " + (world.Text.Contains("local function __gcetGetQuestsSystem()", StringComparison.Ordinal)
-                ? "__gcetGetQuestsSystem()" : "Game.GetQuestsSystem()") + "\n" +
-            "    if quests and quests:GetFactStr(\"nif_scene_active\") == 1 then return end\n" +
-            "    player = player or GetPlayer()\n" +
-            "    if not player then return end\n" +
-            "    posPlayer = posPlayer or player:GetWorldPosition()\n" +
-            "    if not posPlayer then return end\n" +
-            "    playerForward = playerForward or player:GetWorldForward()\n" +
-            "    if not playerForward then return end",
-            "nativeInteractions shared world position/forward/quest handle");
+        // Detect the author's active scene identity semantics, not a game
+        // or mod version. A positive fact is a startFactID, and the world
+        // callback now hides every unrelated interaction before returning.
+        bool sceneIdentity = Regex.IsMatch(world.Text,
+            @"(?m)^function\s+world\.update\s*\(\s*\)\s*\r?\n[ \t]*local\s+activeSceneID\s*=");
+        if (sceneIdentity)
+        {
+            const string authoredHide = """
+                if activeSceneID > 0 then
+                    local interactionsToHide = {}
 
-        context.WriteCoordinator("nativeinteractions_engine_worker.lua", """
+                    for _, active in pairs(world.activeInteractions) do
+                        if active.interaction.owner.startFactID ~= activeSceneID then
+                            table.insert(interactionsToHide, active.interaction)
+                        end
+                    end
+
+                    for _, interaction in ipairs(interactionsToHide) do
+                        hideInteraction(interaction)
+                    end
+
+                    return
+                end
+                """;
+            if (Regex.Matches(worldText, BuildFlexibleLiteralPattern(authoredHide)).Count != 1)
+                throw new InvalidOperationException("NIF active scene ID/hide behavior changed.");
+            // Preserve the complete author hide body verbatim. Share only
+            // the getter and the inactive-world pose reads with the worker.
+            worldText = RegexReplaceOnce(worldText,
+                @"(?m)^function world\.update\(\)\r?\n[ \t]*local activeSceneID = (?:Game\.GetQuestsSystem\(\)|__gcetGetQuestsSystem\(\)):GetFactStr\(""nif_scene_active""\)",
+                "function world.update(player, posPlayer, playerForward, quests)\n" +
+                "    quests = quests or " + (world.Text.Contains("local function __gcetGetQuestsSystem()", StringComparison.Ordinal)
+                    ? "__gcetGetQuestsSystem()" : "Game.GetQuestsSystem()") + "\n" +
+                "    if not quests then return end\n" +
+                "    local activeSceneID = quests:GetFactStr(\"nif_scene_active\")",
+                "NIF source-owned active scene identity");
+            worldText = RegexReplaceOnce(worldText,
+                @"(?m)^[ \t]*local posPlayer = GetPlayer\(\):GetWorldPosition\(\)\r?\n[ \t]*local playerForward = GetPlayer\(\):GetWorldForward\(\)",
+                "    player = player or GetPlayer()\n" +
+                "    if not player then return end\n" +
+                "    posPlayer = posPlayer or player:GetWorldPosition()\n" +
+                "    if not posPlayer then return end\n" +
+                "    playerForward = playerForward or player:GetWorldForward()\n" +
+                "    if not playerForward then return end",
+                "NIF current author inactive-world shared pose");
+        }
+        else
+        {
+            worldText = RegexReplaceOnce(worldText,
+                @"(?m)^function world\.update\(\)\r?\n[ \t]*if (?:Game\.GetQuestsSystem\(\)|__gcetGetQuestsSystem\(\)):GetFactStr\(""nif_scene_active""\) == 1 then return end[^\r\n]*\r?\n\s*local posPlayer = GetPlayer\(\):GetWorldPosition\(\)\r?\n[ \t]*local playerForward = GetPlayer\(\):GetWorldForward\(\)",
+                "function world.update(player, posPlayer, playerForward, quests)\n" +
+                "    quests = quests or " + (world.Text.Contains("local function __gcetGetQuestsSystem()", StringComparison.Ordinal)
+                    ? "__gcetGetQuestsSystem()" : "Game.GetQuestsSystem()") + "\n" +
+                "    if quests and quests:GetFactStr(\"nif_scene_active\") == 1 then return end\n" +
+                "    player = player or GetPlayer()\n" +
+                "    if not player then return end\n" +
+                "    posPlayer = posPlayer or player:GetWorldPosition()\n" +
+                "    if not posPlayer then return end\n" +
+                "    playerForward = playerForward or player:GetWorldForward()\n" +
+                "    if not playerForward then return end",
+                "nativeInteractions shared world position/forward/quest handle");
+
+        }
+
+        var workerSource = """
 -- G-CET semantic coordinator:nativeinteractions
 -- Single per-mod active/dormant state owner; no additional CET registration.
 local M = {}
@@ -458,7 +513,20 @@ function M.update(dt, mod, manager, world, sceneLaunchPending, getQuests)
     end
 end
 return M
-""");
+""";
+        if (sceneIdentity)
+        {
+            // With author scene IDs the world callback must run at full
+            // rate during an active scene; it owns the unrelated-interaction
+            // cleanup. Do not retain the old ==1/skip-world assumption.
+            workerSource = workerSource.Replace(
+                "local sceneActive = quests:GetFactStr(\"nif_scene_active\") == 1",
+                "local sceneActive = quests:GetFactStr(\"nif_scene_active\") > 0",
+                StringComparison.Ordinal).Replace(
+                "local runWorld = fullRate and not sceneActive",
+                "local runWorld = fullRate", StringComparison.Ordinal);
+        }
+        context.WriteCoordinator("nativeinteractions_engine_worker.lua", workerSource);
         context.Write(init, initText);
         context.Write(manager, managerText);
         context.Write(world, worldText);
@@ -516,4 +584,22 @@ return M
     /// the same property inside one callback recreates wrapper traffic.
     /// This pass never retains widgets across callbacks or suppresses updates.
     /// </summary>
+
+    internal static bool IsNativeInteractionsSourceComplete(string modsRoot, string ownerFolder)
+    {
+        try
+        {
+            var ctx = new SemanticPatchContext(modsRoot,
+                Path.GetFileName(ownerFolder), "nativeinteractions",
+                new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase));
+            var result = ApplyNativeInteractions(ctx);
+            return !result.Applied && ctx.Changes.Count == 0 &&
+                result.Reason.Contains("already installed", StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
 }
