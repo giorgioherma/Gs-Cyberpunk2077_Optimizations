@@ -25,13 +25,22 @@
         CetOwnerBranch = 'dev/cp25-gco-profiler'
         CetOwnerSource = '0bee73aa31f1e4f5b68cf6cdf228d26d0c90ae96'
         CetNativeRun = 46802161939
-        # Native candidate CI is not yet verified; no artifact ID or hash guessed.
+        CetNativeArtifact = 15568545267
+        CetNativeArtifactName = 'GCET-CP25-GCO-native-0bee73aa31f1e4f5b68cf6cdf228d26d0c90ae96'
+        CetNativeArchiveSha256 = 'a35db665567af66b5e447dddfaaf21260078486016dc2898a6e96855169a050e'
+        # Archive digest is NOT the inner DLL hash. Verify extracted bytes/provenance before admission.
+        CentralImportCommit = '43aa2c41580844f8f7bfa243797e53eb0b03154a'
+        CetLocalSourcePath = 'components/cet'
+        GrspLocalSourcePath = 'components/grsp'
+        EngineLocalSourcePath = 'components/cet/native-static-locations'
+        RedruntimeLocalSourcePath = 'components/redruntime'
         GrspManagerBranch = 'dev/cp25-native-port'
         GrspManagerSource = '07d30b401cdf30660db9230a13c64affeea2c623'
         GrspNativeSource = '78b7a041022189079acc75c30f4cb0d09606e5a2'
         GrspNativeRun = 46671245330
         GrspNativeArtifact = 15502940319
         GrspNativeArtifactName = 'GRSP-CP25-EXPERIMENTAL-78b7a041022189079acc75c30f4cb0d09606e5a2'
+        GrspNativeArchiveSha256 = 'de6bcdd0906e9e5129ad8a09f267c0c51b1814d62badf9f82ea298b086ada15c'
         Red4extVersion = '1.31.0'
         RedscriptVersion = '0.5.32'
         # G-Engine 2.5 and optional REDruntime owner payloads not yet admitted.

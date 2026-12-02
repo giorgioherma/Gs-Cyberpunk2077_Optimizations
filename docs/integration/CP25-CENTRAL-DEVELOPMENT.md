@@ -11,3 +11,10 @@ Component ownership remains a code boundary, not a requirement to develop in sep
 - CURRENT-TASK.md is the sole assignment, AGENTS.md the engineering rules, ARCHITECTURE.md the design, LATEST-WORK.md the checkpoint. New technical reports, handoffs and decisions belong here, not in standalone repositories. Keep original history intact and avoid competing active plans.
 - Intermediate captures are permitted only when they resolve a specific live-only question. Specify exact artifact/setup, actions, timing, expected evidence, pass/fail criteria, returned files and why existing evidence/CI is insufficient. No arbitrary capture requests; integrated package remains the primary deliverable.
 
+
+## Verified central relocation
+
+- Source import: 670/670 staged files, CI 46825760437, commit `43aa2c41580844f8f7bfa243797e53eb0b03154a`.
+- G-Engine Linux core: CI 46826041650 GREEN (4 Python, 12 Lua, 8 CTest, spatial fixture). REDruntime: CI 46826041720 GREEN (13 source tests and framework staging). GRSP: CI 46826225394 GREEN (24 source contracts, native job skipped). CET native rebuild intentionally not requested; previous exact artifact remains candidate.
+- The inherited production build refuses CP2.5 before old `Current` pins can be selected. This is a temporary package-admission gate, not a second installer. Adapt existing build to local sources and target-specific pins before enabling the integrated milestone.
+- GCO main and donor HEADs rechecked unchanged. Freeze is a development policy and branch isolation; administrative GitHub branch-protection changes are not part of this migration.
