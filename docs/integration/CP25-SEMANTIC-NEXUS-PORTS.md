@@ -324,3 +324,6 @@ No new semantic IDs. Chipware nested historic owner compatibility retained. Exis
 
 ### Night City Remembers — CP2.5 deferred session lifecycle
 - Existing maintenance generator now follows the author's deferred StartSessionOnChannel rather than moving work into OnSessionReady. Proves session callback, generation invalidation, original tick callback guard and current interval; preserves fallback, generation-scopes the scheduled job, and completes missing generated generation field/binding/guard. Does not change faction maintenance or other callbacks. Source implementation pending actual compilation and behavior proof.
+
+### Uploaded semantic batch — actual combined generation proof
+- Focused CP2.5 release checkpoint now runs existing generic-first canonical plan and stage over the entire supplied REDscript source tree, with the current runtime source and test-only admission. Reports rule IDs, generated files, independent stock/generated owner SCC results (supplied module-import closure), and actual repeat-generation edits. No production authorization, private source artifact or raw diagnostics. Dependency-rejected stock blocks compilation claims, never counts as compatibility. Added NCR deferred lifecycle and partial/negative tests and existing Chipware contracts to this checkpoint. CI not yet executed.

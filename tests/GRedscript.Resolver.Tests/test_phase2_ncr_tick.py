@@ -61,6 +61,38 @@ public class NCRTickCallback extends DelayCallback {
   public func Call() -> Void { if IsDefined(this.m_system) { this.m_system.OnTick(); }; }
 }
 '''
+DEFERRED=(SOURCE.replace(
+    '  private let m_lastGameDay: Int32;',
+    '  private let m_lastGameDay: Int32;\n  private let m_sessionGen: Int32;')
+    .replace('    this.m_ready = true;\n    this.m_lastGameDay = -1;',
+        '''    let cb: ref<NCRSessionCallback> = new NCRSessionCallback();
+    cb.m_system = this;
+    cb.m_gen = this.m_sessionGen;
+    GameInstance.GetDelaySystem(this.GetGameInstance()).DelayCallback(cb, 0.0, false);
+  }
+  public func StartSessionOnChannel(gen: Int32) -> Void {
+    if gen != this.m_sessionGen { return; };
+    this.m_ready = true;
+    this.m_lastGameDay = -1;''')
+    .replace('    this.m_ready = false;', '    this.m_sessionGen += 1;\n    this.m_ready = false;')
+    .replace('    this.m_tickDelayID =', '    cb.m_gen = this.m_sessionGen;\n    this.m_tickDelayID =')
+    .replace('  public func OnTick()', '  public func GetSessionGen() -> Int32 = this.m_sessionGen\n  public func OnTick()')
+    .replace('  public func Call() -> Void { if IsDefined(this.m_system) { this.m_system.OnTick(); }; }',
+        '''  public let m_gen: Int32;
+  public func Call() -> Void {
+    if !IsDefined(this.m_system) { return; };
+    if this.m_gen != this.m_system.GetSessionGen() { return; };
+    this.m_system.OnTick();
+  }''') + '''
+public class NCRSessionCallback extends DelayCallback {
+  public let m_system: wref<NCRSystem>;
+  public let m_gen: Int32;
+  public func Call() -> Void {
+    if IsDefined(this.m_system) { this.m_system.StartSessionOnChannel(this.m_gen); };
+  }
+}
+''')
+
 class NcrTickTests(unittest.TestCase):
     def setUp(self):
         t=tempfile.TemporaryDirectory()
@@ -136,6 +168,37 @@ class NcrTickTests(unittest.TestCase):
         r,s=self.gen(src)
         self.assertEqual(r['status'],'REFUSED',r)
         self.assertIsNone(s)
+
+    def test_deferred_session_preserves_generation_and_repeat(self):
+        r,s=self.gen(DEFERRED)
+        self.assertEqual(r['status'],'APPLIED',r)
+        self.check(s)
+        ready,channel=s.split('public func StartSessionOnChannel',1)
+        self.assertNotIn('this.GCOStartTick();',ready)
+        self.assertIn('this.GCOStartTick();',channel)
+        self.assertIn('this.m_gcoTickJob.m_gen = this.GetSessionGen();',s)
+        self.assertIn('this.m_gen == this.m_system.GetSessionGen()',s)
+        end=channel.split('private cb func OnSessionEnd',1)[1]
+        self.assertLess(end.index('this.m_sessionGen += 1;'),end.index('this.GCOStopTick();'))
+        r,out=self.gen(s)
+        self.assertEqual(r['status'],'COMPLETE',r)
+        self.assertIsNone(out)
+
+    def test_deferred_partial_generation_binding(self):
+        r,s=self.gen(DEFERRED)
+        self.assertEqual(r['status'],'APPLIED',r)
+        partial=s.replace('this.m_gcoTickJob.m_gen = this.GetSessionGen();','')
+        r,out=self.gen(partial)
+        self.assertEqual(r['status'],'APPLIED',r)
+        self.assertEqual(out.count('this.m_gcoTickJob.m_gen = this.GetSessionGen();'),1)
+        r,out=self.gen(out)
+        self.assertEqual(r['status'],'COMPLETE',r)
+        self.assertIsNone(out)
+
+    def test_deferred_generation_guard_drift_refuses(self):
+        r,out=self.gen(DEFERRED.replace('if gen != this.m_sessionGen','if gen == this.m_sessionGen'))
+        self.assertEqual(r['status'],'REFUSED',r)
+        self.assertIsNone(out)
 
     def test_missing_runtime_refuses_only_this_owner(self):
         r,s=self.gen(with_runtime=False)

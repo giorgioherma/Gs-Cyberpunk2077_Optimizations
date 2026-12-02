@@ -94,7 +94,7 @@ jobs:
           }
   uploaded-redscript-stock:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -125,6 +125,15 @@ jobs:
       - name: Build existing managed Resolver
         id: reds-resolver
         run: dotnet build src/GRedscript.Resolver/GRSP.Resolver.csproj -c Release
+      - name: Test existing and updated owner generator contracts
+        shell: pwsh
+        run: |
+          dotnet build tests/GRedscript.Pass8.Checkpoint/GRedscript.Pass8.Checkpoint.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'PASS8_BUILD_FAILED' }
+          foreach ($pattern in @('test_phase2_pass10_chipware_memo.py','test_phase2_ncr_tick.py')) {
+            python -m unittest discover -s tests/GRedscript.Resolver.Tests -p $pattern
+            if ($LASTEXITCODE -ne 0) { throw 'OWNER_GENERATOR_CONTRACT_FAILED' }
+          }
       - name: Prove scoped refusal of the removed Cyberware-EX pad-release operation
         shell: pwsh
         run: |

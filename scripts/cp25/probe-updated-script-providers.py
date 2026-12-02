@@ -130,6 +130,127 @@ def compile_case(name,sources=None):
                 "nativeDiagnosticCodeCounts":dict(codes),"elapsedSeconds":e.get("elapsedSeconds")}
     finally:
         shutil.rmtree(root)
+def stage_uploaded_batch(sources):
+    # Test-only capture admission, identical to the existing generation-plan
+    # contracts. Never authorize a production ZIP or assert measured benefit.
+    root=work/"uploaded-generation"
+    runtime=ROOT/"components/redruntime/r6/scripts/G-RedRuntime"
+    require(runtime.is_dir(),"BATCH_RUNTIME_MISSING")
+    game=root/"game"
+    scripts=game/"r6/scripts"
+    copy_tree(sources,scripts)
+    copy_tree(runtime,scripts/runtime.name)
+    before=digest_tree(scripts)
+    def cli(label,*args):
+        p=subprocess.run(["dotnet",str(dll),*map(str,args)],
+                         capture_output=True,timeout=420)
+        if p.returncode:
+            # No private paths, source excerpts, or arbitrary CLI messages.
+            codes=sorted(set(re.findall(rb"\b(?:REDSCRIPT|GRSP|GCO|NCR|CHIPWARE|SOURCE)_[A-Z0-9_]{5,100}\b",p.stdout+p.stderr)))
+            print(json.dumps({"batchStage":label,"exit":p.returncode,
+                "codes":[c.decode("ascii") for c in codes[:20]]}),flush=True)
+            raise RuntimeError("UPLOADED_CANONICAL_GENERATION_FAILED_"+label)
+    def run(label,game):
+        plan=root/(label+"-plan.json")
+        analysis=root/(label+"-analysis.json")
+        out=root/(label+"-out")
+        cli(label+"_PLAN","plan-redscript","--game",game,"--out",plan)
+        doc=json.loads(plan.read_text(encoding="utf-8-sig"))
+        require(doc["productionZipAuthorized"] is False,"BATCH_PLAN_AUTHORIZATION")
+        analysis.write_text(json.dumps({"schemaVersion":"grsp.resolver.input.v1",
+            "generationAuthorized":False,
+            "capture":{"collectionProvenance":"GCO_INDEXED_COLLECTED_BYTES_VERIFIED"},
+            "source":{"sourceStackSha256":doc["sourceStackSha256"]}}),encoding="utf-8")
+        cli(label+"_STAGE","stage-redscript-plan","--game",game,"--plan",plan,
+            "--analysis",analysis,"--out",out)
+        manifest=json.loads((out/"stage-result.json").read_text(encoding="utf-8-sig"))
+        require(manifest["productionZipAuthorized"] is False and not list(out.rglob("*.zip")),
+                "BATCH_GENERATION_AUTHORIZATION")
+        return out/"effective-preview/r6/scripts",manifest
+    preview,manifest=run("first",game)
+    require(before==digest_tree(scripts),"BATCH_STOCK_MUTATED")
+    composed=root/"composed/r6/scripts"
+    copy_tree(scripts,composed)
+    owners={p.name.casefold() for p in scripts.iterdir() if p.is_dir()}
+    generated=list(preview.rglob("*.reds"))
+    for file in generated:
+        rel=file.relative_to(preview)
+        require(len(rel.parts)>1 and rel.parts[0].casefold() in owners,
+                "BATCH_UNOWNED_GENERATED_SOURCE")
+        target=composed/rel
+        target.parent.mkdir(parents=True,exist_ok=True)
+        target.write_bytes(file.read_bytes())
+    # Summaries are restricted to repository-owned operation IDs and counts.
+    def summary(m):
+        return {"appliedEdits":m["appliedEdits"],"generatedFiles":m["generatedFiles"],
+                "completed":[{"id":x["id"],"order":x["order"]} for x in m["completed"]],
+                "skipped":[{"id":x["id"],"order":x["order"],
+                    "eligibleCandidates":x.get("eligibleCandidates",0),
+                    "reasonCodes":re.findall(r"\b[A-Z][A-Z0-9_]{7,100}\b",x.get("reason",""))[:8]}
+                    for x in m.get("skipped",[])]}
+    print(json.dumps({"canonicalFirst":summary(manifest)}),flush=True)
+    require(manifest["appliedEdits"]>0 and generated,"BATCH_GENERATION_EMPTY")
+    stock_compile=compile_case("uploaded-runtime-stock",scripts)
+    results={"runtimeStock":stock_compile}
+    if stock_compile["state"]=="COMPILED":
+        results["generatedCombined"]=compile_case("uploaded-runtime-generated",composed)
+    else:
+        results["generatedCombined"]={"state":"BLOCKED_BY_STOCK_BASELINE"}
+
+    # Independently compile each actual owner with its supplied import closure.
+    # Unresolved implicit dependencies remain explicit SCC refusals; do not
+    # guess missing packages or substitute a 2.31 dependency.
+    target_owners={"darkfuture","cyberwareex","customquickslots","shatteredchrome",
+        "quickhackfixes","redwindows","chipwareexpansion","stealthrunner",
+        "dvcore","nightcityremembers","minimapwidgets","dronecompanions","gigcore"}
+    def key(name): return re.sub(r"[^a-z0-9]","",name.lower())
+    module_owners={}
+    owner_imports={}
+    for owner in scripts.iterdir():
+        if not owner.is_dir(): continue
+        imports=set()
+        for file in owner.rglob("*.reds"):
+            value=file.read_text(encoding="utf-8-sig",errors="replace")
+            for name in re.findall(r"(?m)^\s*module\s+([A-Za-z_][\w.]*)",value):
+                module_owners.setdefault(name,set()).add(owner.name)
+            imports.update(re.findall(r"(?m)^\s*import\s+([A-Za-z_][\w.]*)",value))
+        owner_imports[owner.name]=imports
+    for owner in sorted(owner_imports):
+        if key(owner) not in target_owners: continue
+        selected={owner,runtime.name}
+        while True:
+            expanded=set(selected)
+            for name in selected:
+                for imp in owner_imports.get(name,set()):
+                    for mod,modowners in module_owners.items():
+                        if imp==mod or imp.startswith(mod+"."):
+                            expanded.update(modowners)
+            if expanded==selected: break
+            selected=expanded
+        stock_group=root/"groups"/key(owner)/"stock"
+        changed_group=root/"groups"/key(owner)/"generated"
+        for name in selected:
+            copy_tree(scripts/name,stock_group/name)
+            copy_tree(composed/name,changed_group/name)
+        result={"dependencies":len(selected)-1,"stock":compile_case(key(owner)+"-stock",stock_group)}
+        if result["stock"]["state"]=="COMPILED":
+            result["generated"]=compile_case(key(owner)+"-generated",changed_group)
+        else:
+            result["generated"]={"state":"BLOCKED_BY_STOCK_BASELINE"}
+        results[key(owner)]=result
+        print(json.dumps({"ownerCompile":key(owner),"result":result}),flush=True)
+    repeat_before=digest_tree(composed)
+    _,repeat=run("repeat",composed.parent.parent)
+    require(repeat_before==digest_tree(composed),"BATCH_REPEAT_MUTATED_SOURCE")
+    print(json.dumps({"canonicalRepeat":summary(repeat),"compilerResults":results,
+                      "gameplayValidated":False}),flush=True)
+    require(repeat["appliedEdits"]==0,"BATCH_REPEAT_NOT_IDEMPOTENT")
+    require(all(v.get("generated",{}).get("state") not in {"PROOF_FAILED","COMPILER_REJECTED","SOURCE_COLLISION"}
+                for v in results.values()),"BATCH_GENERATED_OWNER_COMPILER_FAILED")
+    require(results["generatedCombined"]["state"] in {"COMPILED","BLOCKED_BY_STOCK_BASELINE"},
+            "BATCH_COMBINED_COMPILER_FAILED")
+    return {"first":summary(manifest),"repeat":summary(repeat),"compilerResults":results}
+
 results={"providersOnly":compile_case("providers")}
 if uploaded:
     require(any(original.rglob("*.reds")), "UPLOADED_SCRIPT_BATCH_EMPTY")
@@ -137,11 +258,14 @@ if uploaded:
         compile_case("uploaded-stock", original)
         if results["providersOnly"]["state"] == "COMPILED"
         else {"state": "BLOCKED_BY_PROVIDER_BASELINE"})
+    generation=stage_uploaded_batch(original) if results["providersOnly"]["state"]=="COMPILED" else None
     require(identities==[digest_tree(x) for x in identity_roots], "SOURCE_DRIFT")
     print(json.dumps({"schema":"gco.cp25.uploaded-stock-proof.v1",
                       "sourceFiles":len(list(original.rglob("*.reds"))),
                       "results":results,"originalSourcesUnchanged":True,
-                      "generatedOutputValidated":False,"gameplayValidated":False}),flush=True)
+                      "canonicalGeneration":generation,
+                      "generatedOutputValidated":bool(generation and generation["compilerResults"]["generatedCombined"]["state"]=="COMPILED"),
+                      "gameplayValidated":False}),flush=True)
     require(not any(x["state"]=="PROOF_FAILED" for x in results.values()),
             "UPLOADED_STOCK_PROOF_INFRASTRUCTURE_FAILED")
     sys.exit(0)
