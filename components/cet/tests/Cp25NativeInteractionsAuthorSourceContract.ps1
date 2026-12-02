@@ -64,6 +64,15 @@ $world='modules/utils/worldInteraction.lua'
 $new=Invoke-Case 'author-stock' $AuthorOwner @{} $ruleIds
 if(!$new[$worker].Contains('local sceneActive = quests:GetFactStr("nif_scene_active") > 0') -or !$new[$worker].Contains('local runWorld = fullRate') -or !$new[$world].Contains('active.interaction.owner.startFactID ~= activeSceneID')){throw 'NIF_SCENE_ID_CLEANUP_LOST'}
 $null=Invoke-Case 'author-repeat' $AuthorOwner $new @()
+# Retain the completed cadence worker/pin index, remove ONLY the independent
+# empty-pin observer stage, and require exactly that missing rule to return.
+$partial=$new.Clone()
+$partialWorld=[regex]::Replace($new[$world], '(?m)^[ \t]*-- __gcetNifEmptyPinIdleV1[^\r\n]*\r?\n[ \t]*if next\(world\.pinInteractions\) == nil and next\(world\.pinnedInteractions\) == nil then return end\r?\n', '')
+if($partialWorld -eq $new[$world]){throw 'NIF_PARTIAL_FIXTURE_ANCHOR_MISSING'}
+$partial[$world]=[regex]::Replace($partialWorld,'(?m)^[ \t]*-- G-CET semantic:nativeinteractions-no-pins-observer(?:-v\d+)?[ \t]*\r?\n','')
+$completed=Invoke-Case 'author-partial-empty-pin' $AuthorOwner $partial @('nativeinteractions-no-pins-observer')
+if($completed[$worker] -ne $new[$worker]){throw 'NIF_PARTIAL_REPLACED_EXISTING_WORKER'}
+$null=Invoke-Case 'author-partial-repeat' $AuthorOwner $completed @()
 $old=Invoke-Case 'legacy-stock' $LegacyOwner @{} $ruleIds
 if(!$old[$worker].Contains('local sceneActive = quests:GetFactStr("nif_scene_active") == 1') -or !$old[$worker].Contains('local runWorld = fullRate and not sceneActive')){throw 'NIF_LEGACY_SCENE_CONTRACT_LOST'}
 $null=Invoke-Case 'legacy-repeat' $LegacyOwner $old @()

@@ -293,3 +293,11 @@ After receipt: verify exact files, inspect pristine and generated sources, use e
 | **Total author-supported shortlist** | **18** | **35** |
 
 No new IDs, no unofficial port work, no native rebuild. The other 120 semantic IDs remain intact. One private intake of 16 remaining release archives is sufficient to continue the existing owner validation work; no full 2.5 collection needed.
+
+## Private 2.5 batch intake — 2026-12-02
+
+User supplied extracted packages, private source commit `e160287dfff1287499a49305de39074d221a7a53`, path `1_batch_of_mods_for_2.5/`. All 16 requested owner names located (1,371 .reds and 125 .lua). Original archive/file-ID metadata was not supplied, so this is a user-supplied extracted source pin rather than independently attested Nexus archive provenance. Native Interactions' entire 45-file Lua tree matches the already-tested upstream author commit `8f113451f5073603f90ad4444c514a88f320f01b` by relative path and Git blob identity, no missing/extra Lua files. Existing positive author-source evidence therefore covers the actual supplied Lua bytes. Additional partial empty-pin contract is pending.
+
+Minimap Widgets and Drone Companions have REDscript owners in this batch but no matching CET Lua owner. Their four existing CET rules are retained; actual old/new source comparison is required before classifying operations as removed or portable. The ITP package contains Lua, REDscript and native plugin payload; do not infer native ABI or behavior from Lua syntax.
+
+Existing semantic-release TXT checkpoint expanded to test the supplied NIF source and partial state, perform current AutoLoot/GigCore/ITP generation + LuaJIT syntax + repeat discovery with synthetic test admission, and independently establish the full supplied stock REDscript SCC 0.5.32/provider baseline using the existing private fixture and provider proof. No source generators changed, no new semantic IDs, no public mod files or raw compiler logs. This checkpoint is discovery/partial proof, not full acceptance; missing rule emission requires actual source inspection, and stock SCC rejection must be classified before generated compilation. CI requested; results not yet observed.

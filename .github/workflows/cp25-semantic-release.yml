@@ -35,13 +35,16 @@ jobs:
             bin/x64/plugins/cyber_engine_tweaks/mods/ImmersiveFirstPerson
             bin/x64/plugins/cyber_engine_tweaks/mods/nativeInteractions
           sparse-checkout-cone-mode: false
-      - name: Checkout pinned Native Interactions author source
+      - name: Checkout private extracted CP2.5 CET package sources
         uses: actions/checkout@v4
         with:
-          repository: justarandomguyintheinternet/nativeInteractions
-          ref: 8f113451f5073603f90ad4444c514a88f320f01b
+          repository: giorgioherma/original_cet_source
+          ref: e160287dfff1287499a49305de39074d221a7a53
+          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
           persist-credentials: false
-          path: .cp25-nif-author
+          path: .cp25-batch
+          sparse-checkout: 1_batch_of_mods_for_2.5/bin/x64/plugins/cyber_engine_tweaks/mods
+          sparse-checkout-cone-mode: false
       - name: Publish existing managed CET Resolver
         shell: pwsh
         run: dotnet publish components/cet/src/G.CETResolver.App/G.CETResolver.App.csproj -c Release -o "$env:RUNNER_TEMP/cp25-resolver" --self-contained false
@@ -62,7 +65,7 @@ jobs:
         run: ./components/cet/tests/NativeInteractionsWorkerStructureContract.ps1
       - name: Generate against current Native Interactions author source
         shell: pwsh
-        run: ./components/cet/tests/Cp25NativeInteractionsAuthorSourceContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver" -AuthorOwner ".cp25-nif-author" -LegacyOwner ".cp25-private/bin/x64/plugins/cyber_engine_tweaks/mods/nativeInteractions" -OutputRoot "$env:RUNNER_TEMP/cp25-nif"
+        run: ./components/cet/tests/Cp25NativeInteractionsAuthorSourceContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver" -AuthorOwner ".cp25-batch/1_batch_of_mods_for_2.5/bin/x64/plugins/cyber_engine_tweaks/mods/nativeInteractions" -LegacyOwner ".cp25-private/bin/x64/plugins/cyber_engine_tweaks/mods/nativeInteractions" -OutputRoot "$env:RUNNER_TEMP/cp25-nif"
       - name: Compare actual emitted Lua behavior
         shell: pwsh
         run: |
@@ -74,10 +77,61 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'IFP_LUAJIT_SYNTAX_FAILED' }
           python components/cet/tests/test_cp25_nif_emitted_lua.py "$env:RUNNER_TEMP/cp25-nif"
           if ($LASTEXITCODE -ne 0) { throw 'NIF_LUAJIT_SCENE_CONTRACT_FAILED' }
+      - name: Discover actual uploaded CET owner generation and repeat behavior
+        shell: pwsh
+        run: |
+          python components/cet/tests/probe_cp25_uploaded_cet.py "$env:RUNNER_TEMP/cp25-resolver" ".cp25-batch/1_batch_of_mods_for_2.5/bin/x64/plugins/cyber_engine_tweaks/mods" "$env:RUNNER_TEMP/cp25-uploaded-cet"
+          if ($LASTEXITCODE -ne 0) { throw 'CP25_UPLOADED_CET_GENERATION_FAILED' }
       - name: Delete all original and generated author files
         if: always()
         shell: pwsh
         run: |
-          foreach ($dir in @('.cp25-private', '.cp25-nif-author', "$env:RUNNER_TEMP/cp25-blm", "$env:RUNNER_TEMP/cp25-ifp", "$env:RUNNER_TEMP/cp25-nif", "$env:RUNNER_TEMP/gcet-hot-mod-gc-contract")) {
+          foreach ($dir in @('.cp25-private', '.cp25-batch', "$env:RUNNER_TEMP/cp25-uploaded-cet", "$env:RUNNER_TEMP/cp25-blm", "$env:RUNNER_TEMP/cp25-ifp", "$env:RUNNER_TEMP/cp25-nif", "$env:RUNNER_TEMP/gcet-hot-mod-gc-contract")) {
             if(Test-Path $dir){Remove-Item $dir -Recurse -Force}
+          }
+  uploaded-redscript-stock:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Read pinned private stock compiler fixture and supplied REDscript sources
+        uses: actions/checkout@v4
+        with:
+          repository: giorgioherma/original_cet_source
+          ref: e160287dfff1287499a49305de39074d221a7a53
+          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
+          persist-credentials: false
+          path: .cp25-private
+          sparse-checkout: |
+            Compiler_2.5/CP25-private-SCC-fixture.zip
+            1_batch_of_mods_for_2.5/r6/scripts
+          sparse-checkout-cone-mode: false
+      - name: Stage verified stock cache and official SCC 0.5.32
+        shell: pwsh
+        run: |
+          python scripts/cp25/check-private-scc-inputs.py .cp25-private/Compiler_2.5 "$env:RUNNER_TEMP/cp25-uploaded-reds"
+          if ($LASTEXITCODE -ne 0) { throw 'CP25_UPLOADED_SCC_FIXTURE_FAILED' }
+      - name: Build existing managed Resolver
+        run: dotnet build src/GRedscript.Resolver/GRSP.Resolver.csproj -c Release
+      - name: Verify provider and uploaded pristine-source SCC baselines
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          python scripts/cp25/probe-updated-script-providers.py .cp25-private "$env:RUNNER_TEMP/cp25-uploaded-reds" src/GRedscript.Resolver/bin/Release/net10.0/GRedscript.Resolver.dll --uploaded-batch
+          if ($LASTEXITCODE -ne 0) { throw 'CP25_UPLOADED_STOCK_PROOF_FAILED' }
+      - name: Remove private source and raw diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($dir in @('.cp25-private', "$env:RUNNER_TEMP/cp25-uploaded-reds")) {
+            if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
           }

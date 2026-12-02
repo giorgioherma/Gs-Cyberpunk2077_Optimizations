@@ -17,7 +17,10 @@ import urllib.request
 import zipfile
 
 ROOT=Path(__file__).resolve().parents[2]
-private,work,dll=(Path(p).resolve() for p in sys.argv[1:])
+private,work,dll=(Path(p).resolve() for p in sys.argv[1:4])
+uploaded = sys.argv[4:] == ["--uploaded-batch"]
+if len(sys.argv) != (5 if uploaded else 4):
+    raise SystemExit("INVALID_PROVIDER_PROOF_ARGUMENTS")
 pins=json.loads((ROOT/"integrations/cp25/ScriptProviderReleasePins.json").read_text())["providers"]
 base=work/"installed/r6/cache/final.redscripts"
 native=work/"compiler/scc_lib.dll"
@@ -85,10 +88,11 @@ for pin in pins:
                      "scriptProviderFolders":sorted(plugin_names),"authorClaim":pin["claim"],"evidence":pin["evidence"]})
     print(json.dumps(evidence[-1]),flush=True)
 require(any(providers.rglob("*.reds")),"NO_PROVIDER_SOURCES")
-original=private/"r6/scripts"
+original=private/("1_batch_of_mods_for_2.5/r6/scripts" if uploaded else "r6/scripts")
 post=private/"base_after_generic/r6/scripts"
-require(original.is_dir() and post.is_dir(),"CORPUS_MISSING")
-identities=[digest_tree(x) for x in (original,post,providers)]
+require(original.is_dir() and (uploaded or post.is_dir()),"CORPUS_MISSING")
+identity_roots=(original,providers) if uploaded else (original,post,providers)
+identities=[digest_tree(x) for x in identity_roots]
 def compile_case(name,sources=None):
     root=work/("case-"+name); sandbox=root/"isolated"; scripts=sandbox/"r6/scripts"
     scripts.mkdir(parents=True)
@@ -127,6 +131,20 @@ def compile_case(name,sources=None):
     finally:
         shutil.rmtree(root)
 results={"providersOnly":compile_case("providers")}
+if uploaded:
+    require(any(original.rglob("*.reds")), "UPLOADED_SCRIPT_BATCH_EMPTY")
+    results["uploadedStockWithUpdatedProviders"] = (
+        compile_case("uploaded-stock", original)
+        if results["providersOnly"]["state"] == "COMPILED"
+        else {"state": "BLOCKED_BY_PROVIDER_BASELINE"})
+    require(identities==[digest_tree(x) for x in identity_roots], "SOURCE_DRIFT")
+    print(json.dumps({"schema":"gco.cp25.uploaded-stock-proof.v1",
+                      "sourceFiles":len(list(original.rglob("*.reds"))),
+                      "results":results,"originalSourcesUnchanged":True,
+                      "generatedOutputValidated":False,"gameplayValidated":False}),flush=True)
+    require(not any(x["state"]=="PROOF_FAILED" for x in results.values()),
+            "UPLOADED_STOCK_PROOF_INFRASTRUCTURE_FAILED")
+    sys.exit(0)
 # A failed dependency baseline makes a full stack test uninterpretable.
 if results["providersOnly"]["state"]=="COMPILED":
     results["originalWithUpdatedProviders"]=compile_case("original",original)
