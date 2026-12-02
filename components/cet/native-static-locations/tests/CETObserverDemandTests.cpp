@@ -170,8 +170,46 @@ static void SealedBefore(){
     epoch.Disable();Check(!m.CanBypassSealed(appended),"Clear revokes seal");
     m.ResetAfterLockedClear();Check(epoch.CompleteLockedClear()&&!m.CanBypassSealed(appended),"no stale seal after Clear");
 }
+static void DeferredRegistrationLifecycle(){
+    DispatchEpoch epoch;LiveIndividualObserverBinding bindings(epoch);
+    ObserverRequests<8> requests;
+    std::array<uintptr_t,4> members{0x4000,0x4010,0x4020,0x4030};
+    const auto first=reinterpret_cast<uintptr_t>(members.data());
+    BeforeChainIdentity old{0x1000,0x2000,0x3000,first,first+16};
+    auto read=[&](uintptr_t at,uintptr_t& out)noexcept{
+        if(at<first||at>=first+32||(at&7))return false;
+        out=members[(at-first)/8];return true;
+    };
+    auto a=bindings.Bind(1,epoch.Current(),{old.chain,members[0],ObserverPhase::Before});
+    auto b=bindings.Bind(1,epoch.Current(),{old.chain,members[1],ObserverPhase::Before});
+    Check(a&&b&&bindings.SealBefore(old,read),"initial owned chain");
+    Check(bindings.SetDemand(1,a,false)&&bindings.SetDemand(1,b,false)&&bindings.CanBypassSealed(old),"initial dormant chain");
+    auto* pending=requests.Add(0x7000,0x1234,true);
+    auto* after=requests.Add(0x7000,0x1234,true,true);
+    Check(pending&&after&&pending->Pending()&&after->Pending(),"independent pending registration phases");
+    const auto ticket=pending->ticket,afterTicket=after->ticket;
+    Check(bindings.CanBypassSealed(old),"unapplied queue does not change current membership");
+    auto applied=old;applied.last+=8;
+    Check(!bindings.CanBypassSealed(applied)&&!bindings.SealBefore(applied,read),"applied deferred registration cannot inherit old seal");
+    Check(!bindings.CanSkip(1,{old.chain,members[2],ObserverPhase::Before}),"new callback first invocation preserved");
+    auto h=bindings.Bind(1,epoch.Current(),{old.chain,members[2],ObserverPhase::Before});
+    Check(h&&bindings.SealBefore(applied,read)&&!bindings.CanBypassSealed(applied),"new binding starts awake");
+    pending->handle=static_cast<int32_t>(h);
+    Check(!pending->Pending()&&after->Pending(),"Before bind leaves After request pending");
+    Check(bindings.SetDemand(1,h,false)&&bindings.CanBypassSealed(applied),"all current members may now sleep");
+    Check(!bindings.CanBypassSealed(applied,1)&&!bindings.CanBypassSealed(applied,0,1),"late phase obligations preserved");
+    auto extra=applied;extra.last+=8;
+    Check(!bindings.CanBypassSealed(extra)&&!bindings.CanSkip(2,{old.chain,members[3],ObserverPhase::Before}),"unmanaged deferred append remains awake");
+    *after={};
+    Check(!requests.Ticket(afterTicket)&&requests.Ticket(ticket)==pending,"independent pending cancellation");
+    epoch.Disable();bindings.ResetAfterLockedClear();requests.ResetAfterLockedClear();
+    Check(epoch.CompleteLockedClear()&&!bindings.CanBypassSealed(applied)&&!requests.Ticket(ticket),"Clear revokes queue and seals");
+    Check(!bindings.SetDemand(1,h,false)&&!bindings.SetDemand(1,a,false),"stale handles cannot sleep reused pointers");
+    auto* fresh=requests.Add(0x7000,0x1234,true);
+    Check(fresh&&fresh->ticket>afterTicket,"new registration generation cannot reuse ticket");
+}
 int main(){
-    SameTargetRequests();SealedBefore();
+    SameTargetRequests();SealedBefore();DeferredRegistrationLifecycle();
     CrossThreadSole();MultipleSole();ExactBeforeMembership();
     DispatchEpoch epoch;
     constexpr uint64_t owner=17,foreign=18;

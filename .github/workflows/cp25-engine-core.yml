@@ -6,6 +6,7 @@ on:
     paths: ['.ci/checkpoints/cp25-engine-core.txt']
 permissions:
   contents: read
+  actions: read
 jobs:
   native-core-linux:
     runs-on: ubuntu-latest
@@ -44,3 +45,54 @@ jobs:
           ctest --test-dir build/static-locations --output-on-failure
           build/static-locations/gcet_static_core_test '${{ runner.temp }}/G-Native.locations'
 
+
+  # Exact official 1.38.1 symbol analysis. No native payload build or game
+  # execution; failure to prove a new offset cannot open the identity gate.
+  official-cp25-dispatch-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing offline proof dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq llvm
+          python -m pip install capstone==5.0.6
+      - name: Inspect exact official CET PE and matching PDB
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python components/cet/native-static-locations/research/inspect_cp25_dispatch.py --work "${{ runner.temp }}/cp25-dispatch" --pdbutil "$(command -v llvm-pdbutil)"
+      - name: Retain derived evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CP25-official-dispatch-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/cp25-dispatch/dispatch-evidence.json
+          if-no-files-found: warn
+      - name: Clean original binary and debug inputs
+        if: always()
+        run: rm -rf "${{ runner.temp }}/cp25-dispatch"
+  windows-dispatch-regression:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: components/cet
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute existing emitted x64 guards and exact-image refusal contracts
+        run: |
+          cmake -S native-static-locations -B build/dispatch -A x64 -DGCET_BUILD_PLUGIN=OFF
+          if ($LASTEXITCODE -ne 0) { throw 'Dispatch configuration failed' }
+          cmake --build build/dispatch --config Release --target gcet_stackless_gate_proof gcet_cet_dispatch_identity_test
+          if ($LASTEXITCODE -ne 0) { throw 'Dispatch proof build failed' }
+          ctest --test-dir build/dispatch -C Release -R 'native_cet_(stackless_dispatch|dispatch_missing_module)' --output-on-failure --verbose
+          if ($LASTEXITCODE -ne 0) { throw 'Dispatch proof failed' }

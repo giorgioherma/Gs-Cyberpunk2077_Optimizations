@@ -967,7 +967,8 @@ def personality_proof(pe, matches, pdb):
         if any(k in v.lower() for k in ("handler", "cxxthrow", "unwind"))), "functions": result}
 
 
-def lock_proof(pe, matches, layouts, branches, pdb, pdb_path, pdbutil, clear_site=0x107f0c):
+def lock_proof(pe, matches, layouts, branches, pdb, pdb_path, pdbutil, clear_site=0x107f0c,
+               functions=("HookRunPureScriptFunction", "HandleOverridenFunction", "Clear", "Override")):
     from capstone import Cs, CS_ARCH_X86, CS_MODE_64, CS_GRP_CALL, CS_GRP_JUMP, CS_GRP_RET
     from capstone.x86_const import X86_OP_MEM, X86_OP_IMM, X86_OP_REG, X86_REG_RIP
     cs = Cs(CS_ARCH_X86, CS_MODE_64)
@@ -1012,7 +1013,7 @@ def lock_proof(pe, matches, layouts, branches, pdb, pdb_path, pdbutil, clear_sit
         return ops.get(name) if dll.lower() == "kernel32.dll" else None
 
     result = {}
-    for name in ("HookRunPureScriptFunction", "HandleOverridenFunction", "Clear", "Override"):
+    for name in functions:
         start, end = pe.function_extent(int(matches[name][0]["rva"],16))
         instructions = list(cs.disasm(pe.read_rva(start,end-start), start))
         by_addr = {i.address:i for i in instructions}

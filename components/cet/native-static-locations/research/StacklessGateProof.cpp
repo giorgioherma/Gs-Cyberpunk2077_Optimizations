@@ -411,8 +411,56 @@ int main(){
     std::thread wakeMixed([&]{Check(d->individual.SetDemand(GetCurrentThreadId(),hb,true),"cross-thread mixed wake");});
     wakeMixed.join();verify(mixed,1,"completed wake revokes whole bypass");
     Check(d->individual.SetDemand(thread,hb,false),"mixed sleep");verify(mixed,2,"mixed sleep again");
+    // A deferred CET registration only becomes visible once ApplyOverride
+    // appends under the exclusive lock. Execute both emitted guards after
+    // the append, including a relocation of the owning vector. The queued
+    // callback cannot inherit the prior aggregate seal.
+    mixed.Vector(16,first,first+24,first+24);
+    auto appended=CompiledChainView::ReadBefore(view.chain,mixed.bytes);
+    Check(appended&&!d->individual.SealBefore(appended,reader),"unbound deferred member refuses reseal");
+    verify(mixed,1,"applied deferred member executes, old seal invalid");
+    Check(d->individual.CanSkip(thread,{view.chain,members[0],ObserverPhase::Before})&&
+          !d->individual.CanSkip(thread,{view.chain,members[2],ObserverPhase::Before}),
+          "old dormant member not confused with deferred member");
+    auto hc=d->individual.Bind(thread,d->epoch.Current(),{view.chain,members[2],ObserverPhase::Before});
+    Check(hc&&d->individual.SealBefore(appended,reader),"deferred member binds only after invocation");
+    verify(mixed,1,"new member initially active");
+    Check(d->individual.SetDemand(thread,hc,false),"new member mirrors dormant Lua demand");
+    verify(mixed,2,"all three exact members dormant");
+    std::array<uintptr_t,4> relocated{members[0],members[1],members[2],0x4030};
+    const auto moved=reinterpret_cast<uintptr_t>(relocated.data());
+    mixed.Vector(16,moved,moved+32,moved+32);
+    verify(mixed,1,"deferred append relocated vector, old seal invalid");
+    auto movedView=CompiledChainView::ReadBefore(view.chain,mixed.bytes);
+    auto movedReader=[&](uintptr_t at,uintptr_t& value)noexcept{
+        if(at<moved||at>=moved+32||(at&7))return false;
+        value=relocated[(at-moved)/8];return true;
+    };
+    Check(movedView&&!d->individual.SealBefore(movedView,movedReader),"foreign relocated append refuses seal");
+    Check(!d->individual.CanSkip(thread,{view.chain,relocated[3],ObserverPhase::Before}),
+          "foreign late callback retains original dispatch");
+    auto hd=d->individual.Bind(thread,d->epoch.Current(),{view.chain,relocated[3],ObserverPhase::Before});
+    Check(hd&&d->individual.SealBefore(movedView,movedReader),"exact relocated membership sealed");
+    verify(mixed,1,"relocated member starts awake");
+    Check(d->individual.SetDemand(thread,hd,false),"relocated member sleep");
+    verify(mixed,2,"new seal admits four asleep");
+    // Even when every Before observer sleeps, late After/Override must run.
+    mixed.Vector(48,0x6000,0x6008,0x6010);verify(mixed,1,"deferred After retains original dispatch");
+    mixed.Vector(48,0,0,0);
+    mixed.Vector(80,0x7000,0x7008,0x7010);verify(mixed,1,"deferred Override retains original dispatch");
+    mixed.Vector(80,0,0,0);
     Check(d->individual.Release(thread,ha),"mixed release");verify(mixed,1,"released mixed stock");
     {DispatchEpoch::Invalidation clear(d->epoch);verify(mixed,1,"mixed Clear stock");}
+    // Clear discards queued ownership and revokes existing sleep before
+    // pointer reuse. Old requests/handles must never authorize the new chain.
+    d->epoch.Disable();
+    d->binding.ResetAfterLockedClear();d->individual.ResetAfterLockedClear();
+    Check(d->epoch.CompleteLockedClear(),"locked Clear rearm");
+    verify(mixed,1,"reused vector after Clear executes stock");
+    Check(!d->individual.SetDemand(thread,hc,false)&&!d->individual.SetDemand(thread,hd,false),
+          "old deferred handles refused after Clear");
+    verify(mixed,1,"stale deferred handles cannot suppress new generation");
+    std::cout<<"Deferred append: actual emitted sole/mixed guards, relocation, After/Override, wake and Clear PASS\n";
     d->~Data();
     std::cout<<"Both emitted x64 stackless guards: stock, dormant, wake, foreign, GC, reload PASS\n";
 }
