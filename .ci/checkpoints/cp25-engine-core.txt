@@ -1,1 +1,1 @@
-2026-12-02-cp25-deferred-registration-exact-dispatch-evidence
+2026-12-02-cp25-private-procedure-and-inline-dispatch-evidence
