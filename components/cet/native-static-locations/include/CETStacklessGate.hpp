@@ -10,10 +10,16 @@
 #include <type_traits>
 
 namespace gcet::cet_dispatch {
+// Matched CP2.5 official PE/PDB candidate shapes, not image admission.
+// RBX addresses a map node; the CallChain is at +8, and RAX carries
+// its address into the stock empty path.
+enum class PreMarshallingShape : uint8_t {
+    R14Chain, R15Chain, RbxNodeRbpMinus28, RbxNodeRbpZero
+};
 class StacklessGate {
     static_assert(sizeof(std::atomic<uint64_t>)==8&&std::atomic<uint64_t>::is_always_lock_free);
     uintptr_t base_;
-    bool r15_;
+    PreMarshallingShape shape_;
     uintptr_t relocatedReturn_=0;
     std::vector<uint8_t> code_;
     std::vector<size_t> fallback_,sleep_;
@@ -34,9 +40,49 @@ class StacklessGate {
     void NE(){Branch(0x85,fallback_);}
     void E(){Branch(0x84,fallback_);}
     void Exit(uint8_t condition,uintptr_t target){Bytes({0x0f,condition});Rip(target);}
-    uint8_t ModRM() const {return r15_?0x47:0x46;}
-    void Load(uint8_t off){Bytes({0x49,0x8b,ModRM(),off});} // mov rax,[r14/r15+disp8]
-    void CmpChain(uint8_t off){Bytes({0x49,0x3b,ModRM(),off});}
+    bool R15() const {return shape_==PreMarshallingShape::R15Chain;}
+    bool BiasedNode() const {return shape_==PreMarshallingShape::RbxNodeRbpMinus28||
+                                  shape_==PreMarshallingShape::RbxNodeRbpZero;}
+    uint8_t SavedChainOffset() const {
+        return shape_==PreMarshallingShape::RbxNodeRbpMinus28?0xd8:0;
+    }
+    uint8_t ModRM() const {return BiasedNode()?0x43:R15()?0x47:0x46;}
+    uint8_t ChainRex() const {return BiasedNode()?0x48:0x49;}
+    uint8_t Offset(uint8_t off) const {
+        if(BiasedNode()&&off>119)throw std::runtime_error("node member outside disp8");
+        return static_cast<uint8_t>(off+(BiasedNode()?8:0));
+    }
+    void Load(uint8_t off){Bytes({ChainRex(),0x8b,ModRM(),Offset(off)});}
+    void CmpChain(uint8_t off){Bytes({ChainRex(),0x3b,ModRM(),Offset(off)});}
+    void RestoreNodeRax(){
+        if(BiasedNode())Bytes({0x48,0x8d,0x43,0x08});
+    }
+    void CheckNodeWitness(){
+        if(BiasedNode()){
+            RestoreNodeRax();
+            Bytes({0x48,0x3b,0x45,SavedChainOffset()});NE();
+        }
+    }
+    void CompareChainIdentity(uintptr_t address){
+        if(BiasedNode()){RestoreNodeRax();CmpState(address);}
+        else {Bytes({0x4c,0x3b,R15()?uint8_t{0x3d}:uint8_t{0x35}});Rip(address);}
+    }
+    void SelectBucket(uint8_t mask){
+        // Hash the canonical chain identity. Use the existing verified
+        // frame word, never a new stack spill or second scratch register.
+        if(BiasedNode()){
+            CheckNodeWitness();
+            Bytes({0x48,0xc1,0xe8,8,0x48,0x33,0x45,SavedChainOffset()});
+        }else{
+            Bytes({0x4c,0x89,R15()?uint8_t{0xf8}:uint8_t{0xf0}});
+            Bytes({0x48,0xc1,0xe8,8,0x4c,0x31,R15()?uint8_t{0xf8}:uint8_t{0xf0}});
+        }
+        Bytes({0x48,0xc1,0xe8,4,0x83,0xe0,mask});
+    }
+    void CompareChainByteZero(uint8_t off){
+        if(BiasedNode())Bytes({0x80,0x7b,Offset(off),0});
+        else Bytes({0x41,0x80,R15()?uint8_t{0x7f}:uint8_t{0x7e},off,0});
+    }
     void CmpState(uintptr_t at){Bytes({0x48,0x3b,0x05});Rip(at);}
     // RIP-relative group instructions have a trailing immediate byte.
     void CmpZero(uintptr_t at,bool wide){
@@ -50,12 +96,14 @@ class StacklessGate {
         for(int i=0;i<4;++i)code_[disp+i]=static_cast<uint8_t>(bits>>(8*i));
     }
     void LoadState(uintptr_t at){Bytes({0x48,0x8b,0x05});Rip(at);}
-    void StockCompare(){Bytes({0x41,0x80,r15_?uint8_t{0x7f}:uint8_t{0x7e},0x70,0});}
+    void StockCompare(){CompareChainByteZero(0x70);}
     void Epoch(uintptr_t epoch,uintptr_t depth,uintptr_t token){
         CmpZero(depth,true);NE();LoadState(epoch);CmpState(token);NE();
     }
     void AlignedChainWord(uint8_t off){
-        Bytes({0x41,0xf6,r15_?uint8_t{0x47}:uint8_t{0x46},off,7});NE();
+        if(BiasedNode())Bytes({0xf6,ModRM(),Offset(off),7});
+        else Bytes({0x41,0xf6,ModRM(),off,7});
+        NE();
     }
     void EmptyVector(uint8_t first,uint8_t last,uint8_t end){
         Load(first);CmpChain(last);NE();
@@ -65,13 +113,19 @@ class StacklessGate {
         Bytes({0x48,0x85,0xc0});
         // jne local skip (five-byte cmp + six-byte jne = 11)
         Bytes({0x75,0x0b});
-        Bytes({0x49,0x83,r15_?uint8_t{0x7f}:uint8_t{0x7e},end,0});NE();
+        Bytes({ChainRex(),0x83,static_cast<uint8_t>(ModRM()+0x38),Offset(end),0});NE();
     }
 public:
     template<class State>
     StacklessGate(uintptr_t base,bool r15,const State& state,const DispatchEpoch& epoch,
                   uintptr_t activeEdge,uintptr_t emptyEdge,
-                  const LiveIndividualObserverBinding::AggregateGuardState* aggregate=nullptr):base_(base),r15_(r15){
+                  const LiveIndividualObserverBinding::AggregateGuardState* aggregate=nullptr)
+        :StacklessGate(base,r15?PreMarshallingShape::R15Chain:PreMarshallingShape::R14Chain,
+                       state,epoch,activeEdge,emptyEdge,aggregate){}
+    template<class State>
+    StacklessGate(uintptr_t base,PreMarshallingShape shape,const State& state,const DispatchEpoch& epoch,
+                  uintptr_t activeEdge,uintptr_t emptyEdge,
+                  const LiveIndividualObserverBinding::AggregateGuardState* aggregate=nullptr):base_(base),shape_(shape){
         static_assert(std::is_standard_layout_v<State>);
         constexpr size_t capacity=State::Capacity;
         static_assert(capacity>=1&&capacity<=64&&(capacity&(capacity-1))==0);
@@ -85,13 +139,11 @@ public:
         CmpZero(mask,true);E();
         if constexpr(capacity>1){
             // RAX only: ((chain >> 4) ^ (chain >> 12)) & (capacity-1).
-            Bytes({0x4c,0x89,r15_?uint8_t{0xf8}:uint8_t{0xf0}});
-            Bytes({0x48,0xc1,0xe8,8,0x4c,0x31,r15_?uint8_t{0xf8}:uint8_t{0xf0}});
-            Bytes({0x48,0xc1,0xe8,4,0x83,0xe0,static_cast<uint8_t>(capacity-1)});
+            SelectBucket(static_cast<uint8_t>(capacity-1));
             // BT memory is safe only after the index is masked to 0..63.
             Bytes({0x48,0x0f,0xa3,0x05});Rip(mask);
             Branch(0x83,fallback_); // JNC: no dormant record in this bucket
-        }
+        }else CheckNodeWitness();
         // A fixed-depth decision tree selects RIP-relative immutable
         // records without a second scratch register, stack spill, indirect
         // jump or subscriber scan. Same validation body for every slot.
@@ -101,10 +153,9 @@ public:
             const auto token=at+offsetof(Entry,token);
             const auto sleeping=at+offsetof(Entry,sleeping);
             CmpZero(sleeping,true);E();
-            Bytes({0x4c,0x3b,r15_?uint8_t{0x3d}:uint8_t{0x35}});
-            Rip(id+offsetof(SoleBeforeIdentity,chain));NE();
+            CompareChainIdentity(id+offsetof(SoleBeforeIdentity,chain));NE();
             Epoch(ep,depth,token);
-            Bytes({0x41,0x80,r15_?uint8_t{0x7f}:uint8_t{0x7e},0x71,0});NE();
+            CompareChainByteZero(0x71);NE();
             Load(0);CmpState(id+offsetof(SoleBeforeIdentity,trampoline));NE();
             Load(8);CmpState(id+offsetof(SoleBeforeIdentity,scripting));NE();
             Load(24);CmpState(id+offsetof(SoleBeforeIdentity,storage));NE();
@@ -141,19 +192,16 @@ public:
             static_assert(A::BucketCount==64&&std::is_standard_layout_v<C>);
             const auto amask=reinterpret_cast<uintptr_t>(&aggregate->mask);
             CmpZero(amask,true);E();
-            Bytes({0x4c,0x89,r15_?uint8_t{0xf8}:uint8_t{0xf0}});
-            Bytes({0x48,0xc1,0xe8,8,0x4c,0x31,r15_?uint8_t{0xf8}:uint8_t{0xf0}});
-            Bytes({0x48,0xc1,0xe8,4,0x83,0xe0,63});
+            SelectBucket(63);
             Bytes({0x48,0x0f,0xa3,0x05});Rip(amask);Branch(0x83,fallback_);
             auto aggregateLeaf=[&](size_t slot){
                 const auto at=reinterpret_cast<uintptr_t>(&aggregate->slots[slot]);
                 const auto ready=at+offsetof(C,ready);
                 const auto token=at+offsetof(C,token);
                 CmpZero(ready,true);E();
-                Bytes({0x4c,0x3b,r15_?uint8_t{0x3d}:uint8_t{0x35}});
-                Rip(at+offsetof(C,chain));NE();
+                CompareChainIdentity(at+offsetof(C,chain));NE();
                 Epoch(ep,depth,token);
-                Bytes({0x41,0x80,r15_?uint8_t{0x7f}:uint8_t{0x7e},0x71,0});NE();
+                CompareChainByteZero(0x71);NE();
                 Load(0);CmpState(at+offsetof(C,trampoline));NE();
                 Load(8);CmpState(at+offsetof(C,scripting));NE();
                 Load(24);CmpState(at+offsetof(C,first));NE();
@@ -166,7 +214,7 @@ public:
                 Epoch(ep,depth,token);
                 // Exact live positive count versus final atomic all-asleep
                 // authorization. No per-dispatch member scan or lock.
-                Load(32);Bytes({0x49,0x2b,ModRM(),24,0x48,0xc1,0xe8,3});
+                Load(32);Bytes({ChainRex(),0x2b,ModRM(),Offset(24),0x48,0xc1,0xe8,3});
                 CmpState(ready);NE();
                 Bytes({0x39,0xc0});Branch(0x84,sleep_);
             };
@@ -182,9 +230,9 @@ public:
         }
         const auto empty=base_+code_.size();
         // No unconditional tail interpreted as a Windows x64 epilogue.
-        Bytes({0x39,0xc0});Exit(0x84,emptyEdge);
+        Bytes({0x39,0xc0});RestoreNodeRax();Exit(0x84,emptyEdge);
         const auto fallback=base_+code_.size();
-        StockCompare();Exit(0x84,activeEdge);Exit(0x85,emptyEdge);
+        RestoreNodeRax();StockCompare();Exit(0x84,activeEdge);Exit(0x85,emptyEdge);
         for(auto at:fallback_)Fix(at,fallback);
         for(auto at:sleep_)Fix(at,empty);
     }
@@ -198,7 +246,7 @@ public:
                   const DispatchEpoch& epoch,uintptr_t activeEdge,uintptr_t nextEdge,
                   uint8_t chainStackOffset=0x68,uintptr_t originalGetter=0,
                   ObserverPhase observerPhase=ObserverPhase::Before)
-        :base_(base),r15_(false){
+        :base_(base),shape_(PreMarshallingShape::R14Chain){
         using Entry=typename IndividualObserverBindings<Capacity>::Entry;
         static_assert(std::is_standard_layout_v<Entry> && sizeof(Entry)<=127 && Capacity<=0x7fffffff);
         constexpr auto id=offsetof(Entry,id);

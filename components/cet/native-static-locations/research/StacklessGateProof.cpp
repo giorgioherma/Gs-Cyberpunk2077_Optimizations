@@ -300,7 +300,105 @@ void ObserverSiteTransaction(){
     VirtualFree(p,0,MEM_RELEASE);
     std::cout<<"Seven-site original-owner transaction rollback and exact restoration PASS\\n";
 }
+// Actual 1.38.1 candidate node/frame shape in a disposable process.
+// Both stock successors require RAX == CallChain. Wrong saved frame
+// identity must never authorize sleep.
+void Cp25BiasedChainGate(){
+    Arena a;Check(a.p!=nullptr,"CP2.5 node gate arena");
+    auto* d=new(a.p+GuardArena::CodeBytes) Data;
+    using Invoke=int(*)(const void*,const void*);
+    Invoke runs[2]{};
+    for(size_t i=0;i<2;++i){
+        auto* entry=a.p+i*GuardArena::GateStride;
+        auto* active=entry+48;auto* empty=entry+96;auto* fail=entry+160;auto* island=entry+224;
+        auto emit=[](uint8_t* at,std::initializer_list<uint8_t> bytes){
+            std::copy(bytes.begin(),bytes.end(),at);return at+bytes.size();
+        };
+        auto* b=emit(entry,{0x53,0x55,0x48,0x83,0xec,0x40,
+            0x48,0x8d,0x6c,0x24,0x28, // frame base
+            0x48,0x8d,0x59,0xf8,       // node = chain-8
+            0x48,0x89,0x55,i==0?uint8_t{0xd8}:uint8_t{0}, // original saved chain
+            0x48,0x8d,0x43,0x08,       // live RAX
+            0xe9,0,0,0,0});
+        WriteRelative(b-4,reinterpret_cast<uintptr_t>(island));
+        auto requireEqual=[&](uint8_t* at){
+            auto* next=emit(at,{0x0f,0x85,0,0,0,0});WriteRelative(next-4,reinterpret_cast<uintptr_t>(fail));
+            return next;
+        };
+        auto finish=[&](uint8_t* at,uint8_t value){
+            emit(at,{0xb8,value,0,0,0,0x48,0x83,0xc4,0x40,0x5d,0x5b,0xc3});
+        };
+        // Active: original CMP flags must survive. Both edges prove
+        // live RAX and preserved RBX; no extra scratch register or spill.
+        b=requireEqual(active);
+        b=emit(b,{0x48,0x39,0xc8});b=requireEqual(b);
+        b=emit(b,{0x48,0x8d,0x53,0x08,0x48,0x39,0xca});b=requireEqual(b);
+        finish(b,1);
+        b=emit(empty,{0x80,0x7b,0x79,0}); // original GC resets flags
+        b=emit(b,{0x48,0x39,0xc8});b=requireEqual(b);
+        b=emit(b,{0x48,0x8d,0x53,0x08,0x48,0x39,0xca});b=requireEqual(b);
+        finish(b,2);finish(fail,0);
+        const auto shape=i==0?PreMarshallingShape::RbxNodeRbpMinus28:PreMarshallingShape::RbxNodeRbpZero;
+        StacklessGate gate(reinterpret_cast<uintptr_t>(island),shape,d->binding.Guard(),d->epoch,
+            reinterpret_cast<uintptr_t>(active),reinterpret_cast<uintptr_t>(empty),&d->individual.AggregateGuard());
+        Check(gate.Code().size()<GuardArena::GateStride-224,"CP2.5 node gate capacity");
+        std::memcpy(island,gate.Code().data(),gate.Code().size());
+        runs[i]=reinterpret_cast<Invoke>(entry);
+    }
+    DWORD old=0;Check(VirtualProtect(a.p,GuardArena::CodeBytes,PAGE_EXECUTE_READ,&old)!=0,"CP2.5 gate RX");
+    Check(FlushInstructionCache(GetCurrentProcess(),a.p,GuardArena::CodeBytes)!=0,"CP2.5 gate flush");
+    alignas(8) Chain chain,foreign;
+    auto verify=[&](Chain& f,int result,const char* why,const void* saved=nullptr){
+        for(auto run:runs)Check(run(f.bytes.data(),saved?saved:f.bytes.data())==result,why);
+    };
+    verify(chain,1,"CP2.5 no sleepers preserves live RAX/flags");
+    chain.bytes[CompiledChainView::Empty]=std::byte{1};verify(chain,2,"CP2.5 original empty preserves RAX");
+    chain.bytes[CompiledChainView::Empty]=std::byte{0};
+    const auto id=chain.Identity();const auto thread=GetCurrentThreadId();
+    auto h=d->binding.Bind(thread,d->epoch.Current(),id);
+    Check(h&&d->binding.SetDemand(thread,h,false),"CP2.5 exact sole sleep");
+    verify(chain,2,"CP2.5 sole skip restores live chain pointer");
+    verify(foreign,1,"CP2.5 unknown chain");
+    verify(chain,1,"CP2.5 wrong frame witness falls back",foreign.bytes.data());
+    chain.bytes[CompiledChainView::GC]=std::byte{1};verify(chain,1,"CP2.5 GC obligation");
+    chain.bytes[CompiledChainView::GC]=std::byte{0};
+    chain.Vector(48,0x6000,0x6008,0x6010);verify(chain,1,"CP2.5 late After");
+    chain.Vector(48,0,0,0);
+    chain.Vector(80,0x7000,0x7008,0x7010);verify(chain,1,"CP2.5 late Override");
+    chain.Vector(80,0,0,0);
+    Check(d->binding.SetDemand(thread,h,true),"CP2.5 wake");
+    verify(chain,1,"CP2.5 completed wake");
+    Check(d->binding.Release(thread,h),"CP2.5 release");
+    std::array<uintptr_t,3> members{0x4000,0x4010,0x4020};
+    const auto first=reinterpret_cast<uintptr_t>(members.data());
+    chain.Vector(16,first,first+16,first+24);
+    auto view=CompiledChainView::ReadBefore(id.chain,chain.bytes);
+    auto read=[&](uintptr_t at,uintptr_t& value)noexcept{
+        if(at<first||at>=first+24||(at&7))return false;
+        value=members[(at-first)/8];return true;
+    };
+    auto x=d->individual.Bind(thread,d->epoch.Current(),{id.chain,members[0],ObserverPhase::Before});
+    auto y=d->individual.Bind(thread,d->epoch.Current(),{id.chain,members[1],ObserverPhase::Before});
+    Check(x&&y&&d->individual.SealBefore(view,read)&&
+          d->individual.SetDemand(thread,x,false)&&d->individual.SetDemand(thread,y,false),"CP2.5 sealed mixed sleep");
+    verify(chain,2,"CP2.5 aggregate skip preserves live RAX");
+    verify(chain,1,"CP2.5 aggregate wrong frame witness",foreign.bytes.data());
+    chain.Vector(16,first,first+24,first+24);verify(chain,1,"CP2.5 deferred append stock");
+    auto appended=CompiledChainView::ReadBefore(id.chain,chain.bytes);
+    auto z=d->individual.Bind(thread,d->epoch.Current(),{id.chain,members[2],ObserverPhase::Before});
+    Check(z&&d->individual.SealBefore(appended,read),"CP2.5 new actual membership");
+    verify(chain,1,"CP2.5 new member awake");
+    Check(d->individual.SetDemand(thread,z,false),"CP2.5 new member sleep");
+    verify(chain,2,"CP2.5 resealed aggregate");
+    d->epoch.Disable();verify(chain,1,"CP2.5 invalidated generation stock");
+    d->binding.ResetAfterLockedClear();d->individual.ResetAfterLockedClear();
+    Check(d->epoch.CompleteLockedClear(),"CP2.5 clear rearm");
+    verify(chain,1,"CP2.5 reused addresses start awake");
+    d->~Data();
+    std::cout<<"CP2.5 RBX node/RBP frame candidate guards: actual machine code, live RAX/flags, sleep/wake, append, Clear PASS\n";
+}
 int main(){
+    Cp25BiasedChainGate();
     ObserverSiteTransaction();
     ColdInvocationFrame();
     IndividualLoop();
