@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "targetBranch": "dev/cp25-compatibility",
+  "frozenGcoMain": "471754d8c179f30ecc0a5b956be3831e386622ae",
+  "imports": [
+    {
+      "component": "cet",
+      "repository": "giorgioherma/G-CET_Runtime_Profiler",
+      "commit": "0bee73aa31f1e4f5b68cf6cdf228d26d0c90ae96",
+      "destination": "components/cet",
+      "include": "",
+      "exclude": [
+        "payload/cyber_engine_tweaks.PROFILER.dll"
+      ]
+    },
+    {
+      "component": "g-engine",
+      "repository": "giorgioherma/G-CET_Runtime_Profiler",
+      "commit": "a4c576e4bb9009dfd9e61c7eeb0f1c20b5ce019a",
+      "destination": "components/cet",
+      "include": "native-static-locations/",
+      "exclude": []
+    },
+    {
+      "component": "grsp",
+      "repository": "giorgioherma/GRSP-G-REDscript-Profiler",
+      "commit": "07d30b401cdf30660db9230a13c64affeea2c623",
+      "destination": "components/grsp",
+      "include": "",
+      "exclude": []
+    },
+    {
+      "component": "redruntime",
+      "repository": "giorgioherma/G-REDruntime_Framework",
+      "commit": "15cfd870077218d70d17b1b123b853324e6e24a1",
+      "destination": "components/redruntime",
+      "include": "",
+      "exclude": []
+    }
+  ]
+}
