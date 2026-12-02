@@ -4,6 +4,10 @@ $ErrorActionPreference = 'Stop'
 # its independent F11 capture handler have been permanently retired.
 if (!$Integrated) { throw 'Standalone triple-test retired; use the integrated GCO build.' }
 Set-StrictMode -Version Latest
+# This is the inherited CP2.31 staging path. Do not select Current from a
+# migrated CP2.5 source tree before version-bound staging is implemented.
+$cp25Ledger=Join-Path $PSScriptRoot '../../integrations/cp25/ImportedSourceLedger.json'
+if (Test-Path -LiteralPath $cp25Ledger -PathType Leaf) { throw 'CP25_PACKAGE_NOT_ADMITTED: central source package integration pending; Current/CP2.31 fallback forbidden' }
 $pins=Import-PowerShellDataFile (Join-Path $PSScriptRoot 'Cet-PackagePins.psd1')
 $cetPin=$pins.Current
 if (!$cetPin) { throw 'Missing current CET package pins' }

@@ -35,6 +35,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
+      - name: Refuse inherited CP2.31 package on CP2.5 branch
+        if: github.ref == 'refs/heads/dev/cp25-compatibility'
+        shell: pwsh
+        run: throw 'CP25_PACKAGE_NOT_ADMITTED: central source package integration pending; Current/CP2.31 fallback forbidden'
       - uses: actions/checkout@v4
         with:
           path: unified
