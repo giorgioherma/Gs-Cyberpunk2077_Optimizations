@@ -22,15 +22,44 @@ internal static partial class SemanticInjectors
             "IsActorInWorkspot",
             "StatusEffectSystem.ObjectHasStatusEffectOfType");
 
-        var initText = ReplaceOrSkipCompletedStage(
-            init.Text,
-            "local function collectPlayerState()\n" +
-            "    return Helpers.RefreshPlayerState(cachedPlayerState)\n" +
-            "end\n",
-            "local function collectPlayerState(delta)\n" +
-            "    return Helpers.RefreshPlayerState(cachedPlayerState, delta)\n" +
-            "end\n",
-            "ImmersiveFirstPerson collectPlayerState delta");
+        // Newer author sources periodically rebind weak player/blackboard
+        // handles. Keep both reads and the exact rebinding cadence; only
+        // forward the frame delta to the first read, force a fresh probe
+        // after successful rebinding or a non-frame caller.
+        bool rebindSource = init.Text.Contains("Helpers.RefreshPlayerStateSource()", StringComparison.Ordinal);
+        string initText;
+        if (rebindSource)
+        {
+            initText = ReplaceOrSkipCompletedStage(init.Text,
+                "local function collectPlayerState(delta)\n" +
+                "    local state = Helpers.RefreshPlayerState(cachedPlayerState)\n",
+                "local function collectPlayerState(delta)\n" +
+                "    local state = Helpers.RefreshPlayerState(cachedPlayerState, delta)\n",
+                "IFP frame delta with author source rebinding");
+            initText = ReplaceOrSkipCompletedStage(initText,
+                "if not Helpers.RefreshPlayerStateSource() then\n" +
+                "            return nil\n        end\n" +
+                "        state = Helpers.RefreshPlayerState(cachedPlayerState)\n",
+                "if not Helpers.RefreshPlayerStateSource() then\n" +
+                "            return nil\n        end\n" +
+                "        state = Helpers.RefreshPlayerState(cachedPlayerState, nil)\n",
+                "IFP force current probe after author source rebinding");
+            if (!helpers.Text.Contains("function Helpers.RefreshPlayerStateSource()", StringComparison.Ordinal))
+                throw new InvalidOperationException("IFP source rebinding helper missing.");
+        }
+        else
+        {
+            initText = ReplaceOrSkipCompletedStage(
+                init.Text,
+                "local function collectPlayerState()\n" +
+                "    return Helpers.RefreshPlayerState(cachedPlayerState)\n" +
+                "end\n",
+                "local function collectPlayerState(delta)\n" +
+                "    return Helpers.RefreshPlayerState(cachedPlayerState, delta)\n" +
+                "end\n",
+                "ImmersiveFirstPerson collectPlayerState delta");
+
+        }
 
         // Source-specific native -> Lua subscriber dormancy and author FreeLook wake.
         // It belongs to this semantic, not to a generic profiler eligibility gate.
@@ -110,6 +139,17 @@ internal static partial class SemanticInjectors
             "        or landingState > 1\n" +
             "        or session.slowProbe.knockedStatus\n";
 
+        if (rebindSource)
+        {
+            // No elapsed-time increment on non-frame reads; instead force a
+            // fresh sample for the actual new handle or immediate input.
+            // Old author cadence and the per-frame camera remain unchanged.
+            sampledProbeBlock = sampledProbeBlock.Replace(
+                "    if session.slowProbeElapsed >= 0.05 then\n",
+                "    if delta == nil then session.slowProbeElapsed = 1.0 end\n" +
+                "    if session.slowProbeElapsed >= 0.05 then\n", StringComparison.Ordinal);
+        }
+
         // The live/manual 20 Hz reference uses a named interval constant rather
         // than the inline 0.05 literal. Both forms are already complete; do not
         // require an obsolete G-CET pass or reject that established source.
@@ -137,6 +177,14 @@ internal static partial class SemanticInjectors
             helperText.Contains("or session.slowProbe.knockedStatus",
                 StringComparison.Ordinal) &&
             !helperText.Contains(hotProbeBlock, StringComparison.Ordinal);
+        if (rebindSource && namedIntervalStage)
+        {
+            helperText = ReplaceOrSkipCompletedStage(helperText,
+                "    if session.slowProbeElapsed >= SLOW_PROBE_INTERVAL then",
+                "    if delta == nil then session.slowProbeElapsed = 1.0 end\n" +
+                "    if session.slowProbeElapsed >= SLOW_PROBE_INTERVAL then",
+                "IFP named slow probe refresh after rebinding");
+        }
         if (!namedIntervalStage)
             helperText = ReplaceOrSkipCompletedStage(
                 helperText,
@@ -386,7 +434,9 @@ internal static partial class SemanticInjectors
     private static string ExtendImmersiveFirstPersonActionDormancy(string text)
     {
         const string marker = "-- __gcetIfpActionDormancyV2";
-        if (text.Contains(marker, StringComparison.Ordinal))
+        bool modernLifecycle = text.Contains("local function setApiSuspension(", StringComparison.Ordinal) &&
+            text.Contains("local function updateEnabledState(", StringComparison.Ordinal);
+        if (!modernLifecycle && text.Contains(marker, StringComparison.Ordinal))
         {
             if (!text.Contains("pcall(handle.SetActive, needed)", StringComparison.Ordinal) ||
                 !text.Contains("__gcetIfpActionHandle = zeroEngineMod.SubscribeAction", StringComparison.Ordinal) ||
@@ -395,8 +445,8 @@ internal static partial class SemanticInjectors
                 throw new InvalidOperationException("ImmersiveFirstPerson subscriber stage drifted.");
             return text;
         }
-        if (text.Contains("__gcetIfpActionHandle", StringComparison.Ordinal) ||
-            text.Contains("__gcetIfpSyncActionDormancy", StringComparison.Ordinal))
+        if (!modernLifecycle && (text.Contains("__gcetIfpActionHandle", StringComparison.Ordinal) ||
+            text.Contains("__gcetIfpSyncActionDormancy", StringComparison.Ordinal)))
             throw new InvalidOperationException("ImmersiveFirstPerson subscriber stage is incomplete.");
         // Some older/fixture sources implement only the camera-state scheduler,
         // not the author's current FreeLook action/input pipeline. Preserve
@@ -404,7 +454,8 @@ internal static partial class SemanticInjectors
         if (!text.Contains("local function registerPlayerInput(", StringComparison.Ordinal))
             return text;
 
-        if (!text.Contains("zeroEngineMod.SubscribeAction", StringComparison.Ordinal))
+        if (!text.Contains("zeroEngineMod.SubscribeAction", StringComparison.Ordinal) &&
+            !text.Contains("zeroEngine.SubscribeAction", StringComparison.Ordinal))
         {
             // The pristine author source has the original CET OnAction
             // observer. Compose the same seven exact actions, in ONE pass.
@@ -453,7 +504,7 @@ internal static partial class SemanticInjectors
             text = text[..m.Index] + replacement + text[(m.Index + m.Length)..];
         }
 
-        text = ReplaceOnce(text,
+        text = ReplaceOrSkipCompletedStage(text,
             "local API = {}\n",
             "local API = {}\n\n" +
             " " + marker + ": author CET input and session own wake\n" +
@@ -462,43 +513,56 @@ internal static partial class SemanticInjectors
             "local function __gcetIfpSyncActionDormancy()\n" +
             "    local handle = __gcetIfpActionHandle\n" +
             "    if type(handle) ~= \"table\" or type(handle.SetActive) ~= \"function\" then return end\n" +
-            "    local needed = isLoaded and isEnabled and not isDisabledByApi and not isPaused and CameraCore.IsFreeLooking()\n" +
+            // The newer author observer guards exactly these two states.
+            // Match that guard rather than refer to removed globals or
+            // introduce a stronger unproven activation predicate.
+            (modernLifecycle
+                ? "    local needed = isLoaded and CameraCore.IsFreeLooking()\n"
+                : "    local needed = isLoaded and isEnabled and not isDisabledByApi and not isPaused and CameraCore.IsFreeLooking()\n") +
             "    if needed == __gcetIfpActionState then return end\n" +
             "    if pcall(handle.SetActive, needed) then __gcetIfpActionState = needed end\n" +
             "end\n",
             "IFP action lifecycle storage and subscriber state");
-        text = ReplaceOnce(text,
+        text = ReplaceOrSkipCompletedStage(text,
             "zeroEngineMod.SubscribeAction({ actions = zeroEngineActions }, zeroEngineOnAction)",
             "__gcetIfpActionHandle = zeroEngineMod.SubscribeAction({ actions = zeroEngineActions }, zeroEngineOnAction)",
             "IFP registered 0-Engine client subscriber");
-        text = ReplaceOnce(text,
+        text = ReplaceOrSkipCompletedStage(text,
             "zeroEngine.SubscribeAction({ actions = zeroEngineActions }, zeroEngineOnAction, \"ImmersiveFirstPerson\")",
             "__gcetIfpActionHandle = zeroEngine.SubscribeAction({ actions = zeroEngineActions }, zeroEngineOnAction, \"ImmersiveFirstPerson\")",
             "IFP registered shared-engine subscriber");
-        text = ReplaceOnce(text,
+        text = ReplaceOrSkipCompletedStage(text,
             "    -- Reload All Mods can happen after OnGameAttached.",
             "    __gcetIfpSyncActionDormancy()\n\n" +
             "    -- Reload All Mods can happen after OnGameAttached.",
             "IFP initial subscriber state");
-        text = ReplaceOnce(text,
+        text = ReplaceOrSkipCompletedStage(text,
             "        if context then\n            CameraCore.Update(delta, context)\n        end",
             "        if context then\n            CameraCore.Update(delta, context)\n        end\n" +
             "        __gcetIfpSyncActionDormancy()",
             "IFP per-frame CameraCore mode exit/deferred FreeLook wake");
-        text = ReplaceOnce(text,
+        text = ReplaceOrSkipCompletedStage(text,
             "                CameraCore.BeginFreeLook(context)\n",
             "                CameraCore.BeginFreeLook(context)\n" +
             "                __gcetIfpSyncActionDormancy()\n",
             "IFP FreeLook CET keydown wake");
-        text = ReplaceOnce(text,
+        text = ReplaceOrSkipCompletedStage(text,
             "            CameraCore.EndFreeLook(false)\n",
             "            CameraCore.EndFreeLook(false)\n" +
             "            __gcetIfpSyncActionDormancy()\n",
             "IFP FreeLook CET keyup pause");
-        text = ReplaceOnce(text,
+        text = ReplaceOrSkipCompletedStage(text,
             "            CameraCore.AbortFreeLook()\n            return",
             "            CameraCore.AbortFreeLook()\n            __gcetIfpSyncActionDormancy()\n            return",
             "IFP mouse abort pause");
+        if (modernLifecycle)
+        {
+            // Every author transition that may end FreeLook synchronizes the
+            // same handle, including all early-return paths. Use contextual
+            // anchors; do not inject before the author's camera operation.
+            text = ExtendIfpRebindingLifecycle(text);
+            return text;
+        }
         text = ReplaceOnce(text,
             "    CameraCore.Suspend(\"disabled by API\")\n",
             "    CameraCore.Suspend(\"disabled by API\")\n" +
@@ -547,6 +611,44 @@ internal static partial class SemanticInjectors
             !text.Contains("pcall(handle.SetActive, needed)", StringComparison.Ordinal) ||
             !text.Contains("__gcetIfpActionHandle = zeroEngine.SubscribeAction", StringComparison.Ordinal))
             throw new InvalidOperationException("IFP native subscriber C-stage postconditions failed.");
+        return text;
+    }
+
+
+    private static string ExtendIfpRebindingLifecycle(string text)
+    {
+        const string sync = "__gcetIfpSyncActionDormancy()";
+        // Contextual independent hooks. Each is a single source-owned
+        // transition, safe to complete even if others are already present.
+        (string before, string after)[] hooks = {
+            ("        CameraCore.Suspend(reason)\n    end\nend\n\nlocal function setUserEnabled",
+             "        CameraCore.Suspend(reason)\n    end\n    " + sync + "\nend\n\nlocal function setUserEnabled"),
+            ("    CameraCore.Suspend(\"native camera capture armed\")\n    NativeCameraSampler.Arm()",
+             "    CameraCore.Suspend(\"native camera capture armed\")\n    " + sync + "\n    NativeCameraSampler.Arm()"),
+            ("        Helpers.DetachPlayer()\n    end\nend\n\nlocal function setSessionPaused",
+             "        Helpers.DetachPlayer()\n    end\n    " + sync + "\nend\n\nlocal function setSessionPaused"),
+            ("        RuntimeHeight.MarkDirty()\n    end\nend\n\nfunction API.Enable(modName)",
+             "        RuntimeHeight.MarkDirty()\n    end\n    " + sync + "\nend\n\nfunction API.Enable(modName)"),
+            ("        CameraCore.Suspend(\"player detached\")\n    end)",
+             "        CameraCore.Suspend(\"player detached\")\n        " + sync + "\n    end)"),
+            ("        CameraCore.Suspend(\"CET shutdown\")\n        Helpers.DetachPlayer()",
+             "        CameraCore.Suspend(\"CET shutdown\")\n        " + sync + "\n        Helpers.DetachPlayer()"),
+            ("            CameraCore.Suspend(\"player state unavailable\")\n            return",
+             "            CameraCore.Suspend(\"player state unavailable\")\n            " + sync + "\n            return"),
+            ("            CameraCore.Suspend(\"recording native camera\")\n            NativeCameraSampler.Update",
+             "            CameraCore.Suspend(\"recording native camera\")\n            " + sync + "\n            NativeCameraSampler.Update"),
+            ("            if not Config.inner.freeLookEnabled then\n                CameraCore.AbortFreeLook()\n            end",
+             "            if not Config.inner.freeLookEnabled then\n                CameraCore.AbortFreeLook()\n                " + sync + "\n            end")
+        };
+        foreach (var (before, after) in hooks)
+            text = ReplaceOrSkipCompletedStage(text, before, after, "IFP current author activation transition");
+        // No obsolete isEnabled/isDisabledByApi globals, no dropped native
+        // fallback, and no new subscriber per lifecycle transition.
+        if (Regex.Matches(text, @"local\s+__gcetIfpActionHandle\s*=").Count != 1 ||
+            Regex.Matches(text, @"local\s+function\s+__gcetIfpSyncActionDormancy\s*\(").Count != 1 ||
+            !text.Contains("local needed = isLoaded and CameraCore.IsFreeLooking()", StringComparison.Ordinal) ||
+            !text.Contains("zeroEngineOnAction(nil, action, consumer)", StringComparison.Ordinal))
+            throw new InvalidOperationException("IFP current author subscriber/fallback proof incomplete.");
         return text;
     }
 

@@ -30,7 +30,9 @@ jobs:
           token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
           persist-credentials: false
           path: .cp25-private
-          sparse-checkout: bin/x64/plugins/cyber_engine_tweaks/mods/BetterLootMarkers
+          sparse-checkout: |
+            bin/x64/plugins/cyber_engine_tweaks/mods/BetterLootMarkers
+            bin/x64/plugins/cyber_engine_tweaks/mods/ImmersiveFirstPerson
           sparse-checkout-cone-mode: false
       - name: Publish existing managed CET Resolver
         shell: pwsh
@@ -41,6 +43,12 @@ jobs:
       - name: Test official author 2.5 release and historical owner through existing generator
         shell: pwsh
         run: ./components/cet/tests/Cp25BetterLootMarkersAuthorReleaseContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver" -LegacyOwner ".cp25-private/bin/x64/plugins/cyber_engine_tweaks/mods/BetterLootMarkers" -OutputRoot "$env:RUNNER_TEMP/cp25-blm"
+      - name: Validate existing camera math contracts
+        shell: pwsh
+        run: ./components/cet/tests/ImmersiveCameraAllocationContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver"
+      - name: Generate against exact Immersive First Person 2.5 release
+        shell: pwsh
+        run: ./components/cet/tests/Cp25ImmersiveFirstPersonAuthorReleaseContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver" -LegacyOwner ".cp25-private/bin/x64/plugins/cyber_engine_tweaks/mods/ImmersiveFirstPerson" -OutputRoot "$env:RUNNER_TEMP/cp25-ifp"
       - name: Compare actual emitted Lua behavior
         shell: pwsh
         run: |
@@ -48,10 +56,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'LUAJIT_TEST_DEPENDENCY_FAILED' }
           python components/cet/tests/test_cp25_blm_emitted_lua.py "$env:RUNNER_TEMP/cp25-blm"
           if ($LASTEXITCODE -ne 0) { throw 'LUAJIT_EMITTED_BEHAVIOR_FAILED' }
+          python components/cet/tests/test_cp25_ifp_emitted_lua.py "$env:RUNNER_TEMP/cp25-ifp"
+          if ($LASTEXITCODE -ne 0) { throw 'IFP_LUAJIT_SYNTAX_FAILED' }
       - name: Delete all original and generated author files
         if: always()
         shell: pwsh
         run: |
-          foreach ($dir in @('.cp25-private', "$env:RUNNER_TEMP/cp25-blm", "$env:RUNNER_TEMP/gcet-hot-mod-gc-contract")) {
+          foreach ($dir in @('.cp25-private', "$env:RUNNER_TEMP/cp25-blm", "$env:RUNNER_TEMP/cp25-ifp", "$env:RUNNER_TEMP/gcet-hot-mod-gc-contract")) {
             if(Test-Path $dir){Remove-Item $dir -Recurse -Force}
           }
