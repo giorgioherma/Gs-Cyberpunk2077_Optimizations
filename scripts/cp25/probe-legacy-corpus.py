@@ -63,7 +63,7 @@ require(sha(exe31) == "da2c0de580173010c907a05fdd2f3cd2430d6e62bf748339d65060118
 cache31 = extract_named(legacy / "finalCLEANbaseline.zip", "final.redscripts", work / "cache31/final.redscripts")
 # The old full-stack CI uses an effective REDmod cache, not necessarily vanilla.
 # This is a separate historical control; never substitute it for CP2.5.
-cache31_effective = extract_named(legacy / "final.redscripts.zip", "final.redscripts", work / "cache31-effective/final.redscripts")
+cache31_effective = extract_named(legacy / "modded/final.zip", "final.redscripts", work / "cache31-effective/final.redscripts")
 cache32 = work / "installed/r6/cache/final.redscripts"
 compiler32 = work / "compiler/scc_lib.dll"
 require(sha(cache32) == "b78043064ae90fb80861b0d885d1c8dbcd22070f1db71f20664d19f2d83c4aac", "CP25_CACHE_HASH_MISMATCH")
