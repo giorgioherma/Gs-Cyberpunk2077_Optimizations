@@ -97,3 +97,17 @@ Cyberware-EX inspected current official repository commit `3cb25913f61b018f9e1ee
 Pinned actual upstream author commit `8f113451f5073603f90ad4444c514a88f320f01b`, source comparison to private historical stack: init changed only scene-fact documentation, project manager unchanged, world update now treats `nif_scene_active` as positive startFactID, hides unrelated active interactions, and resource helper now dispatches scene end by ID. Old GCO `==1` and skipping world during active scene would be incorrect. Adapt existing owner generator structurally: keep entire actual hide path, >0 full-rate selection, world callback runs during active scene; preserve old boolean behavior for actual old sources. No rule IDs added, native code untouched. Verify current upstream source vs historical source through existing generator and test emitted worker scene IDs/reconciliation. This is author SOURCE proof only, not exact Nexus package proof. Current author release archive still requested for final verification. CI pending.
 
 - Recorded single private author-package intake batch for remaining 16 supported owners/32 rules in existing living checklist. Exact release ZIP evidence missing; public source/release research exhausted reasonable direct-author routes, no unofficial downloads. BLM and IFP official package generation done; no re-download needed. Preserve original names, Nexus identity metadata, and private handling. No CI on this docs-only update.
+
+- [Native Interactions author-source CI GREEN 46888839908](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46888839908), job 143487110270, generator commit `fd8ee10f68c52082580e2cc17545364130e9ca02`: published managed Resolver, actual pinned current author source and historical pristine each generated both existing NIF rules; repeats emitted zero, custom source passed, changed author scene-ID hide predicate refused. Emitted LuaJIT worker scene selection and exit reconciliation passed for positive author scene ID 200 and historical boolean 1. Existing worker ownership and BLM/IFP contracts passed. Exact Nexus release/source equivalence, additional NIF partial-state proof and live gameplay remain outstanding. No claim of new performance measurements.
+
+### Executable status after this batch
+
+| Scope | Owners | Rule IDs |
+|---|---:|---:|
+| Exact author 2.5 release archives — generated and CI checked | 2 | 3 |
+| Current NIF author source — generated and CI checked, exact Nexus release pending | 1 | 2 |
+| Cyberware-EX — changed upstream operation reviewed, exact release pending | 1 | 1 |
+| Other supported owners — current author archives required | 14 | 29 |
+| **Total author-supported shortlist** | **18** | **35** |
+
+No new IDs, no unofficial port work, no native rebuild. The other 120 semantic IDs remain intact. One private intake of 16 remaining release archives is sufficient to continue the existing owner validation work; no full 2.5 collection needed.

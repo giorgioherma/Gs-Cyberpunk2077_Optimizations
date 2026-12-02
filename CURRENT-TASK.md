@@ -142,3 +142,17 @@ Better Loot Markers recheck GREEN 46882615189, both rules actual release generat
 IFP 2.2.0 actual author release generation GREEN 46887819541; old source and repeat, partial, custom, drift, LuaJIT syntax passed. Three existing rules now actual official archive generation proven (BLM x2, IFP x1), IFP activation behavior still pending. Native Interactions pinned current author source has new positive scene IDs/active hide behavior: adapt existing generator and validate actual source vs legacy, then exact Nexus archive when available. Scope remains 18 supported owners, no unofficial port work.
 
 Exact release input blocker: 16 remaining author-supported Nexus owner archives (32 rules). [Single private batch download list](docs/integration/CP25-SEMANTIC-NEXUS-PORTS.md#remaining-exact-author-release-inputs--one-private-batch). Two exact official archives already generated successfully (3 rules), no repeat user downloads. Native Interactions upstream source adaptation and Cyberware-EX source-operation review separately tracked. User can supply only these original packages, no install or gameplay capture. No speculative rule rewrites where current source unavailable.
+
+- [Native Interactions author-source CI GREEN 46888839908](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46888839908), job 143487110270, generator commit `fd8ee10f68c52082580e2cc17545364130e9ca02`: published managed Resolver, actual pinned current author source and historical pristine each generated both existing NIF rules; repeats emitted zero, custom source passed, changed author scene-ID hide predicate refused. Emitted LuaJIT worker scene selection and exit reconciliation passed for positive author scene ID 200 and historical boolean 1. Existing worker ownership and BLM/IFP contracts passed. Exact Nexus release/source equivalence, additional NIF partial-state proof and live gameplay remain outstanding. No claim of new performance measurements.
+
+### Executable status after this batch
+
+| Scope | Owners | Rule IDs |
+|---|---:|---:|
+| Exact author 2.5 release archives — generated and CI checked | 2 | 3 |
+| Current NIF author source — generated and CI checked, exact Nexus release pending | 1 | 2 |
+| Cyberware-EX — changed upstream operation reviewed, exact release pending | 1 | 1 |
+| Other supported owners — current author archives required | 14 | 29 |
+| **Total author-supported shortlist** | **18** | **35** |
+
+No new IDs, no unofficial port work, no native rebuild. The other 120 semantic IDs remain intact. One private intake of 16 remaining release archives is sufficient to continue the existing owner validation work; no full 2.5 collection needed.
