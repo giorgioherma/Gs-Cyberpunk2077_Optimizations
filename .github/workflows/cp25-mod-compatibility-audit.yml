@@ -27,7 +27,7 @@ jobs:
           key: cp25-public-release-v1-${{ github.run_id }}
           restore-keys: cp25-public-release-v1-
       - name: Query official Nexus public search API (bounded, no private inventory)
-        run: python scripts/cp25/audit-mod-release-candidates.py --out .cp25-public/release-candidates.json --cache .cp25-release-cache/nexus.json --max-queries 30
+        run: python scripts/cp25/audit-mod-release-candidates.py --out .cp25-public/release-candidates.json --cache .cp25-release-cache/nexus.json --max-queries 100 --max-details 100
       - uses: actions/upload-artifact@v4
         with:
           name: CP25-public-release-candidates-${{ github.sha }}

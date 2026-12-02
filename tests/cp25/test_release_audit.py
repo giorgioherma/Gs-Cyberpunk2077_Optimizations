@@ -23,6 +23,17 @@ class AuditTests(unittest.TestCase):
         self.assertFalse(rows[1]["exactNameCandidate"])
         self.assertNotIn("compatible",rows[0])
         self.assertNotIn("identityConfirmed",rows[0])
+    def test_detail_identity_and_port_not_inferred(self):
+        c={"modId":"123","url":"https://www.nexusmods.com/cyberpunk2077/mods/123"}
+        m={"game_scoped_id":"123","name":"Example","version":"2.5","description":"Does not support patch 2.5.","main_file_version":{"game_scoped_id":"777"}}
+        f={"game_scoped_id":"777","manifest_url":"https://example.test/manifest","version":"2.5"}
+        evidence=audit.detail_evidence(c,m,f)
+        self.assertTrue(evidence["game25MentionInDescription"])
+        self.assertFalse(evidence["portVerified"])
+        self.assertFalse(evidence["identityConfirmed"])
+        self.assertTrue(evidence["mainFile"]["publicManifestAvailable"])
+        with self.assertRaises(ValueError):audit.detail_evidence(c,m,{"game_scoped_id":"778"})
+        with self.assertRaises(ValueError):audit.detail_evidence(c,{"game_scoped_id":"124"})
     def test_normalization(self):
         self.assertEqual(audit.query_name("custom_quickslots"),"custom quickslots")
         self.assertEqual(audit.query_name("CyberTrials"),"Cyber Trials")

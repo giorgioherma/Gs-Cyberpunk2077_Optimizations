@@ -47,6 +47,28 @@
       "published": "2026-11-29T20:25:20Z",
       "evidence": "https://github.com/jackhumbert/mod_settings/releases/tag/v0.2.38",
       "claim": "AUTHOR_REQUIRES_CP25_FRAMEWORKS"
+    },
+    {
+      "owner": "In-World Navigation",
+      "repo": "jackhumbert/in_world_navigation",
+      "tag": "v0.2.4",
+      "asset": "in_world_navigation_v0.2.4.zip",
+      "assetId": 809283595,
+      "sha256": "f385d514595230fd8b5001c4c2d32664c3a110f7ef721c455a3a63c8520176f9",
+      "published": "2026-11-29T17:45:45Z",
+      "evidence": "https://github.com/jackhumbert/in_world_navigation/releases/tag/v0.2.4",
+      "claim": "AUTHOR_REQUIRES_CP25_FRAMEWORKS"
+    },
+    {
+      "owner": "PhotoMode-EX",
+      "repo": "psiberx/cp2077-photomode-ex",
+      "tag": "v1.5.0",
+      "asset": "PhotoModeEx-1.5.0.zip",
+      "assetId": 691309616,
+      "sha256": "44e74ca54cda80f0672e92cbf8de4f8efd83b37b8a2bc08dbd35a9f06f2d47e5",
+      "published": "2026-10-30T07:25:57Z",
+      "evidence": "https://github.com/psiberx/cp2077-photomode-ex/releases/tag/v1.5.0",
+      "claim": "AUTHOR_DOCUMENTS_CP25"
     }
   ]
 }
