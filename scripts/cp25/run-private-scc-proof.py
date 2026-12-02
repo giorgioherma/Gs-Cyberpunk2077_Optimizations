@@ -38,6 +38,6 @@ for scope in ("installed", "framework"):
     results[scope] = {"success": ok, "exitCode": status, "compilerVersion": evidence.get("compilerVersion"),
                       "originalCacheUnchanged": unchanged, "outputBytes": evidence.get("generatedOutputBytes", 0),
                       "errorCodeCounts": evidence.get("errorCodeCounts", {}), "elapsedSeconds": evidence.get("elapsedSeconds")}
-print(json.dumps({"actualWindowsScc": True, "scopes": results, "gameplayValidated": False, "fullModStackValidated": False}))
+print(json.dumps({"actualWindowsScc": any(r.get("compilerVersion") == "0.5.32" for r in results.values()), "scopes": results, "gameplayValidated": False, "fullModStackValidated": False}))
 if not all(r["success"] for r in results.values()):
     raise SystemExit("CP25_ACTUAL_SCC_PROOF_FAILED")

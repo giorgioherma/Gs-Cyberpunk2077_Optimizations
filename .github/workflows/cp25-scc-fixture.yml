@@ -26,16 +26,16 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: giorgioherma/original_cet_source
-          ref: main
+          ref: ec8d09d6922ab5097503da4067c4ad5af975f16c
           token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
           persist-credentials: false
           path: .cp25-private
-          sparse-checkout: Compiler/CP25-private-SCC-fixture.zip
+          sparse-checkout: Compiler_2.5/CP25-private-SCC-fixture.zip
           sparse-checkout-cone-mode: false
       - name: Stage exact stock cache, supplied source and official compiler
         shell: pwsh
         run: |
-          python scripts/cp25/check-private-scc-inputs.py .cp25-private/Compiler "$env:RUNNER_TEMP/cp25-scc"
+          python scripts/cp25/check-private-scc-inputs.py .cp25-private/Compiler_2.5 "$env:RUNNER_TEMP/cp25-scc"
           if ($LASTEXITCODE -ne 0) { throw 'CP2.5 fixture admission failed' }
       - name: Build existing managed Resolver
         run: dotnet build src/GRedscript.Resolver/GRSP.Resolver.csproj -c Release

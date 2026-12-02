@@ -18,6 +18,7 @@ def require(condition, reason):
 
 fixture = root / "CP25-private-SCC-fixture.zip"
 require(fixture.is_file(), "CP25_PRIVATE_FIXTURE_MISSING")
+require(sha(fixture.read_bytes()) == "2f809526d5ae716214afb46b4b3cf30f7d5e723800539f38b3b87d7c3fcbe34c", "CP25_FIXTURE_ARCHIVE_HASH_MISMATCH")
 require(not work.exists(), "CP25_SCC_WORKSPACE_ALREADY_EXISTS")
 cache_name = "r6/cache/final.redscripts"
 script_name = "r6/scripts/arasaka_smart_knife/ask_collision.reds"
