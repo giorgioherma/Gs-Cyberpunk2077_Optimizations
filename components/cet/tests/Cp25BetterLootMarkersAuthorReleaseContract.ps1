@@ -64,13 +64,23 @@ $oldDone=Invoke-Case 'legacy-stock' $LegacyOwner $legacy $ruleIds
 $null=Invoke-Case 'author-repeat' $author $done @()
 $null=Invoke-Case 'legacy-repeat' $LegacyOwner $oldDone @()
 # Independent stages must compose from either partial state.
-$partial=[regex]::Replace($stock,'(?m)^([ \t]*)BetterLootMarkers\.ImmersiveMode\.Tick\(dt\)[ \t]*$',{
+$partial=[regex]::Replace($stock,'(?m)^([ \t]*)BetterLootMarkers\.ImmersiveMode\.Tick\(dt\)[ \t]*(?=\r?$)',{
  param($m)
  $i=$m.Groups[1].Value
  return $i+'if BetterLootMarkers.Settings.immersiveMode then' + [char]10 + $i+'    BetterLootMarkers.ImmersiveMode.Tick(dt)' + [char]10 + $i+'end'
 })
 if($partial -eq $stock){throw 'PARTIAL_FIXTURE_ANCHOR'}
 $null=Invoke-Case 'author-partial-gate' $author $partial @($ruleIds[1])
+
+$partialCategory=[regex]::Replace($done,'(?m)^([ \t]*)if BetterLootMarkers\.Settings\.immersiveMode then[ \t]*\r?\n[ \t]+BetterLootMarkers\.ImmersiveMode\.Tick\(dt\)[ \t]*\r?\n\1end[ \t]*(?=\r?$)',{
+ param($m)
+ return $m.Groups[1].Value+'BetterLootMarkers.ImmersiveMode.Tick(dt)'
+})
+if($partialCategory -eq $done){throw 'CATEGORY_PARTIAL_FIXTURE_ANCHOR'}
+$null=Invoke-Case 'author-partial-category' $author $partialCategory @($ruleIds[0])
+$badTick=(Get-Content (Join-Path $author 'Modules/ImmersiveMode.lua') -Raw).Replace('if not BetterLootMarkers.Settings.immersiveMode then','if BetterLootMarkers.Settings.immersiveMode then')
+$null=Invoke-Case 'author-tick-drift' $author $stock @($ruleIds[1]) $badTick
+
 $changed=$stock.Replace('return BetterLootMarkers.ItemTypes.Qualities[qualityValue] or -1','return BetterLootMarkers.ItemTypes.Qualities[qualityValue] or -2')
 if($changed -eq $stock){throw 'SCORER_DRIFT_FIXTURE_ANCHOR'}
 $null=Invoke-Case 'author-scorer-drift' $author $changed @($ruleIds[0])
