@@ -1,12 +1,19 @@
-# Nexus CP2.5 releases — existing semantic owners only
+# CP2.5 semantic mod migration — living checklist
 
-Checked 2026-12-02. Scope: the existing 111 CET semantic entries and 44 REDscript semantic stages. No general Nexus catalogue, unrelated replacement mods, translations or dependency-only entries. The source catalogue has 72 normalized primary CET identity labels and 25 REDscript search-owner labels (96 combined after direct normalized overlap); these are candidate source-owner labels, not confirmed unique Nexus IDs, and some stage labels still need identity resolution. The automated 99 search queries are not a mod count. This list is a first author-page-confirmed subset, not an exhaustive audit. Unknown is not incompatible.
+Last checked: 2026-12-02. Scope: only existing GCO semantic owners (111 CET rules + 44 REDscript stages). One row per normalized research owner group; merge aliases only with source/identity evidence. Some labels are internal folder names, some mods may share a package, and some port pages may represent rewritten code. This is not a confirmed count of distinct Nexus mods. No general catalogue or unrelated replacements. All 155 IDs accounted for; no rule is removed or disabled.
 
-## Author-page confirmed game 2.5 releases/support
+| Pile | Owner groups | Associated existing rules/stages |
+|---|---:|---:|
+| Author-page 2.5 support found | 18 | 35 |
+| Unknown / identity or release support unresolved | 80 | 120 |
+| Explicitly incompatible (verified) | 0 | 0 |
+| **Total research owner groups** | **98** | **155** |
 
-The exact author release/page evidence below supports game compatibility claims, not tested GCO compatibility. A release must still be matched to actual owner source, dependencies and generated output. Some mods were rewritten for 2.5; old rule applicability must not be inferred. No download, installation or runtime admission is implied. RedWindows has author-stated dual-version support, not necessarily a separate port. Minimap Widgets lists 2.5 checks rather than a dedicated port.
+Unknown does not mean incompatible. The first pile is a shortlist for source validation, not a gameplay guarantee or permission to apply a historical optimized file. Source matches, exact author packages, current dependencies, generated-output proof, SCC/Lua validation, idempotence and gameplay remain separate. Author 2.5 support is sufficient to move a mod to the research shortlist, even if a single package supports both versions; do not design dual-version adapters merely for this.
 
-| Mod | Domain | Existing associated rules/stages | Author evidence |
+## Pile A — 2.5 support found
+
+| Mod / Nexus page | Domain | Existing associated rules/stages | Author release evidence |
 |---|---|---:|---|
 | [Dark Future](https://www.nexusmods.com/cyberpunk2077/mods/16300) | REDscript | 3 | [Author release 3.0.0-for-2.5](https://www.nexusmods.com/cyberpunk2077/mods/16300?BH=21) |
 | [Cyberware-EX](https://www.nexusmods.com/cyberpunk2077/mods/9429) | REDscript | 1 | [Explicit game 2.5 requirement](https://www.nexusmods.com/cyberpunk2077/mods/9429?file_id=153709) |
@@ -22,10 +29,14 @@ The exact author release/page evidence below supports game compatibility claims,
 | [Drone Companions Revamp](https://www.nexusmods.com/cyberpunk2077/mods/23980) | CET | 1 | [Author page explicitly labels 2.5 edition](https://www.nexusmods.com/cyberpunk2077/mods/23980?tab=description) |
 | [Native Interactions Framework](https://www.nexusmods.com/cyberpunk2077/mods/21422) | CET | 2 | [Author file changelog states patch 2.5 update](https://www.nexusmods.com/cyberpunk2077/mods/21422?tab=files) |
 | [Blowout Jobs - GigCore](https://www.nexusmods.com/cyberpunk2077/mods/30988) | CET | 1 | [Author changelog states game 2.5 update](https://www.nexusmods.com/cyberpunk2077/mods/30988?source_placement=requirements) |
+| [AutoLoot](https://www.nexusmods.com/cyberpunk2077/mods/5202) | CET | 2 | [Author changelog documents a game v2.5 update](https://www.nexusmods.com/cyberpunk2077/mods/5202?file_id=87572&nmm=1&tab=requirements) |
+| [Immersive First Person 2.0](https://www.nexusmods.com/cyberpunk2077/mods/2675) | CET | 1 | [Author changelog identifies 2.5 support; camera rework requires source validation](https://www.nexusmods.com/cyberpunk2077/mods/2675?tab=logs) |
+| [DigitalVixen Core](https://www.nexusmods.com/cyberpunk2077/mods/28390) | REDscript | 2 | [Author instructions cover matching 2.5 or 2.31 framework versions](https://www.nexusmods.com/cyberpunk2077/mods/28390?BH=1) |
+| [Night City Remembers](https://www.nexusmods.com/cyberpunk2077/mods/29008) | REDscript | 1 | [Author changelog fixes faction classification on game 2.5](https://www.nexusmods.com/cyberpunk2077/mods/29008?tab=logs) |
 
-Total: 14 Nexus pages associated with 29 existing rule/stage IDs; **zero generated 2.5 compatibility verdicts from this list alone**.
+Prior 14 page findings retained from earlier audit; four new author-page findings verified in this research batch. Nexus identity-to-installed-source correspondence remains to be proven for each package. No confirmed optimized 2.5 outputs yet. In particular, Immersive Third Person and Immersive First Person rewrites may require changes in source recognition.
 
-## Rule associations (research only)
+### Rule associations
 
 - Nexus 16300, Dark Future: `dark-future-infinite-tag`, `dark-future-status-icons`, `dark-future-aggressive-throttles`.
 - Nexus 9429, Cyberware-EX: `cyberware-ex-input-hub`.
@@ -41,11 +52,185 @@ Total: 14 Nexus pages associated with 29 existing rule/stage IDs; **zero generat
 - Nexus 23980, Drone Companions Revamp: `drone-companions-revamp`.
 - Nexus 21422, Native Interactions Framework: `nativeinteractions`, `nativeinteractions-no-pins-observer`.
 - Nexus 30988, Blowout Jobs - GigCore: `gigcore-blackboard-once`.
+- Nexus 5202, AutoLoot: `autoloot`, `autoloot-world-pin-and-early-distance`.
+- Nexus 2675, Immersive First Person 2.0: `immersivefirstperson`.
+- Nexus 28390, DigitalVixen Core: `dvcore-footsteps`, `digitalvixen-ui-dormancy`.
+- Nexus 29008, Night City Remembers: `ncr-maintenance-scheduler`.
 
-## Important unresolved candidates
+## Pile B — unknown / not yet confirmed
 
-Original source/author page match or explicit game 2.5 release evidence not yet sufficient: [Sit Anywhere](https://www.nexusmods.com/cyberpunk2077/mods/7299), [AutoLoot](https://www.nexusmods.com/cyberpunk2077/mods/5202), [Appearance Menu Mod](https://www.nexusmods.com/cyberpunk2077/mods/790), [Immersive First Person](https://www.nexusmods.com/cyberpunk2077/mods/2675), [Flushing Etiquette](https://www.nexusmods.com/cyberpunk2077/mods/27902), [DigitalVixen Core](https://www.nexusmods.com/cyberpunk2077/mods/28390), [Virtual Atelier](https://www.nexusmods.com/cyberpunk2077/mods/2987), [Reinforcements System](https://www.nexusmods.com/cyberpunk2077/mods/21532), [Repeatable Increased Criminal Activity candidate](https://www.nexusmods.com/cyberpunk2077/mods/33329), [Repeatable Cyberpsycho Encounters candidate](https://www.nexusmods.com/cyberpunk2077/mods/33335), [CyberTrials](https://www.nexusmods.com/cyberpunk2077/mods/16094), [Gear Recovery System](https://www.nexusmods.com/cyberpunk2077/mods/31032), [Night City Remembers](https://www.nexusmods.com/cyberpunk2077/mods/29008). Other existing semantic owners remain unreviewed. A translation, addon, publication date, unrelated mod's changelog or a numerical mod version 2.5 is insufficient evidence. No rule is removed or disabled by this ledger.
+Every remaining existing semantic owner is listed. Candidate URLs retained from earlier research are not verified identity links; unreviewed means no sufficient public evidence has been established, not that an exhaustive search failed. Prioritize high-impact owners first.
 
-## Next
+| Source owner / search label | Domain | Rules | Status / next evidence |
+|---|---|---:|---|
+| advanced_settings | CET | 1 | Unreviewed / insufficient evidence |
+| AerialRace | CET | 1 | Unreviewed / insufficient evidence |
+| AirBackFlip | CET | 1 | Unreviewed / insufficient evidence |
+| Alternative Midair Movement | CET | 1 | Unreviewed / insufficient evidence |
+| Apartment Choice | REDscript | 1 | Unreviewed / insufficient evidence |
+| [AppearanceMenuMod](https://www.nexusmods.com/cyberpunk2077/mods/790) | CET | 2 | Translation update is not evidence for original mod. |
+| Auto Ammo Crafting (I need more bullets) | CET | 1 | Unreviewed / insufficient evidence |
+| AutoDropWeaponOnPickupEquip | CET | 1 | Unreviewed / insufficient evidence |
+| BackStepDuo | CET | 1 | Unreviewed / insufficient evidence |
+| Browser Extension | REDscript | 2 | Unreviewed / insufficient evidence |
+| CallList-VehicleDetailsOverlay-CET | CET | 1 | Unreviewed / insufficient evidence |
+| Card Collection | CET | 2 | Unreviewed / insufficient evidence |
+| Combat | CET | 1 | Unreviewed / insufficient evidence |
+| CyberStunts-StuntJumps-CET | CET | 2 | Unreviewed / insufficient evidence |
+| [CyberTrials](https://www.nexusmods.com/cyberpunk2077/mods/16094) | CET | 2 | Candidate page; explicit release support not verified. |
+| Dedka Auto Shop | CET | 3 | Unreviewed / insufficient evidence |
+| DedraJNCJoytoy | CET | 1 | Unreviewed / insufficient evidence |
+| DedraPalmjetQuickslot | CET | 1 | Unreviewed / insufficient evidence |
+| DedraThirdPersonCombatAddon | CET | 1 | Unreviewed / insufficient evidence |
+| DisablePositionReveal | REDscript | 1 | Unreviewed / insufficient evidence |
+| DiscardAmmoOnReload | CET | 1 | Unreviewed / insufficient evidence |
+| DriveAerialVehicle | CET | 1 | Unreviewed / insufficient evidence |
+| DriveBus | CET | 1 | Unreviewed / insufficient evidence |
+| Drug Dealer | REDscript | 1 | Unreviewed / insufficient evidence |
+| DynamicOutfitsJudy | CET | 1 | Unreviewed / insufficient evidence |
+| EasyTrainer | CET | 2 | Unreviewed / insufficient evidence |
+| ELM_ImmersiveWay | CET | 1 | Unreviewed / insufficient evidence |
+| Enhanced Vehicle System | REDscript | 2 | Unreviewed / insufficient evidence |
+| f80h_aroused_expressions | CET | 2 | Unreviewed / insufficient evidence |
+| FenixMantisBlade | CET | 1 | Unreviewed / insufficient evidence |
+| [Flushing Etiquette](https://www.nexusmods.com/cyberpunk2077/mods/27902) | REDscript | 3 | Updated author page found; explicit game 2.5 statement not yet verified (2.5% gameplay number is irrelevant). |
+| FovSentinel | CET | 1 | Unreviewed / insufficient evidence |
+| Gambling System - Roulette | CET | 1 | Unreviewed / insufficient evidence |
+| gambling-system-blackjack | CET | 1 | Unreviewed / insufficient evidence |
+| GameEntityExaminerTool | CET | 1 | Unreviewed / insufficient evidence |
+| [Gear Recovery System](https://www.nexusmods.com/cyberpunk2077/mods/31032) | REDscript | 3 | Candidate page; explicit release support not verified. |
+| GhostVoidSystem | CET | 1 | Unreviewed / insufficient evidence |
+| GiveCraftMat | CET | 1 | Unreviewed / insufficient evidence |
+| GiveMeEverything | CET | 1 | Unreviewed / insufficient evidence |
+| GoodFeelings | CET | 2 | Unreviewed / insufficient evidence |
+| GTA - JoyRide | CET | 1 | Unreviewed / insufficient evidence |
+| Holo Travel | REDscript | 1 | Unreviewed / insufficient evidence |
+| HoloGirl | REDscript | 1 | Unreviewed / insufficient evidence |
+| hotscenes | CET | 1 | Unreviewed / insufficient evidence |
+| illegal_mechanic_phase1a | CET | 4 | Unreviewed / insufficient evidence |
+| Immersive Cyberware | REDscript | 1 | Unreviewed / insufficient evidence |
+| ImmersiveHeadInertia | CET | 1 | Unreviewed / insufficient evidence |
+| InertiaReturns | CET | 1 | Unreviewed / insufficient evidence |
+| InfiniteGigs | CET | 1 | Unreviewed / insufficient evidence |
+| JoytoysOfNightCity | CET | 1 | Unreviewed / insufficient evidence |
+| marmurbank | CET | 4 | Unreviewed / insufficient evidence |
+| Negotiable Affection | REDscript | 1 | Unreviewed / insufficient evidence |
+| NightCityAlliesMissions | CET | 1 | Unreviewed / insufficient evidence |
+| NightCityBilliards | CET | 1 | Unreviewed / insufficient evidence |
+| NightCityPizza | CET | 1 | Unreviewed / insufficient evidence |
+| NPC Outfit Manager | CET | 3 | Unreviewed / insufficient evidence |
+| NPCD_Hotline | CET | 1 | Unreviewed / insufficient evidence |
+| OverclockedJenkinsTendons | CET | 1 | Unreviewed / insufficient evidence |
+| QuestRunner | CET | 2 | Unreviewed / insufficient evidence |
+| QuestTrackingToggle | CET | 1 | Unreviewed / insufficient evidence |
+| [Reinforcements System](https://www.nexusmods.com/cyberpunk2077/mods/21532) | REDscript | 2 | Candidate page; exact source/release evidence pending. |
+| [repeatable_cyberpsychos](https://www.nexusmods.com/cyberpunk2077/mods/33335) | CET | 2 | Candidate page; verify whether same author/source, not a replacement. |
+| [repeatable_increased_criminal_activity](https://www.nexusmods.com/cyberpunk2077/mods/33329) | CET | 3 | Candidate page; verify whether same author/source, not a replacement. |
+| Running Man | REDscript | 1 | Unreviewed / insufficient evidence |
+| Shift | CET | 1 | Unreviewed / insufficient evidence |
+| Simple Notepad - CET | CET | 1 | Unreviewed / insufficient evidence |
+| [sitAnywhere](https://www.nexusmods.com/cyberpunk2077/mods/7299) | CET | 2 | Translation and third-party mentions only; original release proof unresolved. |
+| songsdeck | CET | 1 | Unreviewed / insufficient evidence |
+| SpecterM11RecoveryDev | CET | 1 | Unreviewed / insufficient evidence |
+| Straight Edged Controls | CET | 1 | Unreviewed / insufficient evidence |
+| StreetGamesPoker | CET | 4 | Unreviewed / insufficient evidence |
+| TeleportGatewaySystem | CET | 1 | Unreviewed / insufficient evidence |
+| trainSystem | CET | 1 | Unreviewed / insufficient evidence |
+| TriggerModeControl | REDscript | 1 | Unreviewed / insufficient evidence |
+| tunnel_rescue | CET | 4 | Unreviewed / insufficient evidence |
+| Vehicle Call Plus | REDscript | 1 | Unreviewed / insufficient evidence |
+| VehicleMileage | CET + REDscript | 2 | Unreviewed / insufficient evidence |
+| [Virtual Atelier](https://www.nexusmods.com/cyberpunk2077/mods/2987) | REDscript | 1 | Third-party references to 1.6.4; author file compatibility still to verify. |
+| yaibaPenthouse | CET | 3 | Unreviewed / insufficient evidence |
+| ziggy_last_play | CET | 3 | Unreviewed / insufficient evidence |
 
-Use this list as the priority for obtaining exact author packages through authorized sources, map verified owner identity to rule IDs, run canonical generic-first semantic generation, SCC/Lua validation and idempotence; report actual behavioral and gameplay evidence separately. Continue deduplicated candidate discovery only for the existing semantic owner set. No blanket Nexus crawling or expansion of semantic scope. Retain all 155 rules.
+### Unknown rule associations
+
+- advanced_settings: `advanced-settings`.
+- AerialRace: `aerial-race-active-idle-split`.
+- AirBackFlip: `air-backflip`.
+- Alternative Midair Movement: `alternative-midair-movement`.
+- Apartment Choice: `apartment-choice-input-gate`.
+- AppearanceMenuMod: `appearance-menu-mod-squeeze`, `appearance-menu-mod-preset-once`.
+- Auto Ammo Crafting (I need more bullets): `auto-ammo-crafting`.
+- AutoDropWeaponOnPickupEquip: `auto-drop-weapon-dynamic-routing`.
+- BackStepDuo: `backstep-duo`.
+- Browser Extension: `browser-extension-journal`, `browser-extension-input`.
+- CallList-VehicleDetailsOverlay-CET: `calllist-action-lazy-display-query`.
+- Card Collection: `native-location-card-collection`, `card-collection-native-worker`.
+- Combat: `combat`.
+- CyberStunts-StuntJumps-CET: `native-location-cyberstunts`, `cyberstunts-native-worker`.
+- CyberTrials: `cybertrials-closed-overlay-provider`, `cybertrials`.
+- Dedka Auto Shop: `dedka-auto-shop`, `native-location-dedka`, `dedka-native-worker`.
+- DedraJNCJoytoy: `dedra-jnc-joytoy-inactive-ui-draw`.
+- DedraPalmjetQuickslot: `dedra-palmjet-quickslot`.
+- DedraThirdPersonCombatAddon: `dedra-third-person-combat-wake`.
+- DisablePositionReveal: `disable-position-tracing`.
+- DiscardAmmoOnReload: `discard-ammo-on-reload`.
+- DriveAerialVehicle: `driveaerialvehicle`.
+- DriveBus: `drivebus`.
+- Drug Dealer: `drugdealer-input-hub`.
+- DynamicOutfitsJudy: `dynamic-outfits-judy`.
+- EasyTrainer: `easytrainer`, `easytrainer-background-dormancy`.
+- ELM_ImmersiveWay: `elm-immersiveway-idle-gc`.
+- Enhanced Vehicle System: `evs-onaction-ps`, `pass6-evs-camera-admission`.
+- f80h_aroused_expressions: `native-location-f80h-aroused`, `f80h-active-gc-sweep`.
+- FenixMantisBlade: `fenix-mantis-blade`.
+- Flushing Etiquette: `flushing-etiquette-input`, `flushing-etiquette-session-pins`, `flushing-etiquette-input-hub`.
+- FovSentinel: `fov-sentinel`.
+- Gambling System - Roulette: `roulette`.
+- gambling-system-blackjack: `blackjack`.
+- GameEntityExaminerTool: `gameentityexaminertool`.
+- Gear Recovery System: `gear-recovery-input-hub`, `gear-recovery-poll-scheduler`, `gear-recovery-statecache`.
+- GhostVoidSystem: `ghost-void-system`.
+- GiveCraftMat: `give-craft-mat`.
+- GiveMeEverything: `givemeeverything`.
+- GoodFeelings: `good-feelings`, `good-feelings-hard-draw`.
+- GTA - JoyRide: `gta-joyride`.
+- Holo Travel: `pass5-holotravel-material`.
+- HoloGirl: `hologirl-material-event`.
+- hotscenes: `hotscenes-ui-action-dormancy`.
+- illegal_mechanic_phase1a: `illegal-mechanic-npc-position-reuse`, `illegal-mechanic`, `native-location-illegal`, `illegal-mechanic-native-worker`.
+- Immersive Cyberware: `pass8-immersive-cyberware`.
+- ImmersiveHeadInertia: `immersive-head-inertia`.
+- InertiaReturns: `inertia-returns-ground-transition-velocity`.
+- InfiniteGigs: `infinitegigs-empty-queue-fastpath`.
+- JoytoysOfNightCity: `joytoys-of-night-city-bridge-active-split-idle-facts-v2`.
+- marmurbank: `marmurbank`, `native-location-marmurbank`, `marmurbank-modern-input`, `marmurbank-native-worker`.
+- Negotiable Affection: `negotiable-affection-action-gates`.
+- NightCityAlliesMissions: `nightcity-allies-missions`.
+- NightCityBilliards: `nightcitybilliards`.
+- NightCityPizza: `nightcitypizza`.
+- NPC Outfit Manager: `npc-outfit-manager-id-normalization`, `npc-outfit-manager-idle-state`, `npc-outfit-manager-radar-gc`.
+- NPCD_Hotline: `npcd-hotline`.
+- OverclockedJenkinsTendons: `overclocked-jenkins-tendons`.
+- QuestRunner: `questrunner`, `questrunner-engine-worker`.
+- QuestTrackingToggle: `quest-tracking-toggle`.
+- Reinforcements System: `pass4-reinforcements-geometry`, `pass7-chase-frame-floor`.
+- repeatable_cyberpsychos: `repeatable-cyberpsychos`, `native-location-cyberpsychos`.
+- repeatable_increased_criminal_activity: `repeatable-increased-criminal-activity`, `rica-lazy-completion-details`, `rica-engine-worker`.
+- Running Man: `pass9-runningman-dormancy`.
+- Shift: `shift`.
+- Simple Notepad - CET: `simple-notepad-cet`.
+- sitAnywhere: `sitanywhere`, `sitanywhere-engine-worker`.
+- songsdeck: `songsdeck`.
+- SpecterM11RecoveryDev: `specter-recovery-prerequisite-reads`.
+- Straight Edged Controls: `straight-edged-controls-input-dormancy`.
+- StreetGamesPoker: `streetgamespoker-hud-invisible-native-idle`, `streetgamespoker`, `native-location-poker`, `poker-native-worker`.
+- TeleportGatewaySystem: `teleport-gateway-system`.
+- trainSystem: `metro-system`.
+- TriggerModeControl: `trigger-mode-literal-tags`.
+- tunnel_rescue: `tunnel-rescue-v3`, `native-location-tunnel`, `tunnel-native-worker`, `tunnel-missing-hooks-diagnostics`.
+- Vehicle Call Plus: `vehicle-call-quest-reuse`.
+- VehicleMileage: `native-location-vehicle-mileage-pumps`, `vehicle-mileage-scheduler`.
+- Virtual Atelier: `pass6-virtual-atelier-pacing`.
+- yaibaPenthouse: `yaiba-penthouse-distant-bathtub`, `native-location-yaiba-bathtub`, `yaiba-native-worker`.
+- ziggy_last_play: `ziggy-last-play-navigation-sentinel-v3`, `native-location-ziggy-offered`, `ziggy-native-worker`.
+
+## Pile C — explicitly incompatible
+
+None proven at whole-mod level in this inventory. Do not equate historical 58 compiler diagnostics or missing Nexus results with mod incompatibility. Add only specific release plus author statement or reproducible failure with correct dependencies. Keep associated rules in the catalogue.
+
+## Maintenance
+
+Move one owner row from unknown to supported or incompatible when evidence warrants. Keep Nexus ID, author evidence link, checked date and existing rule associations. Treat ambiguous identities, unofficial ports, translations and replacements separately until verified. No additional application feature or broad CI required for docs-only updates. Reconcile all 155 rule IDs on each substantial update. Current scope remains semantic owners; broaden only after explicit user approval.
