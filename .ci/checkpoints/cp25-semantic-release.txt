@@ -1,1 +1,1 @@
-2026-12-02 — native capability admission and complete actual CET owner batch
+2026-12-02-cp25-ordered-lookup-and-owner-coverage-12
