@@ -6,6 +6,8 @@ namespace GTotalOptimizer.Core;
 
 public sealed record FrameworkEvidence(bool Present, string? Version, bool StructureCompatible = true,
     string? Diagnostic = null);
+public enum FrameworkTarget { Cyberpunk231, Cyberpunk25 }
+
 public sealed record GameFrameworkEvidence(
     FrameworkEvidence Game, FrameworkEvidence Cet, FrameworkEvidence ZeroEngine,
     FrameworkEvidence Red4ext, FrameworkEvidence Redscript);
@@ -17,7 +19,8 @@ public sealed record FrameworkGateStatus(
 public sealed record FrameworkPreflightResult(IReadOnlyList<string> Issues)
 {
     public bool Ready => Issues.Count == 0;
-    public string Detail => Ready ? "Cyberpunk 2.31 frameworks verified." : string.Join("  |  ", Issues);
+    public FrameworkTarget Target { get; init; } = FrameworkTarget.Cyberpunk231;
+    public string Detail => Ready ? (Target == FrameworkTarget.Cyberpunk25 ? "Cyberpunk 2.5 frameworks verified." : "Cyberpunk 2.31 frameworks verified.") : string.Join("  |  ", Issues);
     public IReadOnlyList<FrameworkGateStatus> Gates { get; init; } = Array.Empty<FrameworkGateStatus>();
 
     // The source-owner installation journal keeps a previously verified
@@ -43,15 +46,17 @@ public static class RedscriptCompilerFingerprints
 {
     public const string Official031Exe =
         "DA2C0DE580173010C907A05FDD2F3CD2430D6E62BF748339D65060118AE32EDD";
-    public const string Official031Library =
-        "49EB60A3613C990CD13B6136E827A74F9F64AD68E2F911D8C93E4E3D3F53C100";
+    public const string Official031Library = GRedscript.Resolver.SccNativeCompatibility.Official031Library;
+    public const string Official032Exe =
+        "F7BF0A5A0986AEC61D360AE79A3E957B8E21C0781309193A2A056C7BDE0E90BC";
+    public const string Official032Library = GRedscript.Resolver.SccNativeCompatibility.Official032Library;
 
     public static string? IdentifyExecutable(string? sha256) => sha256?.ToUpperInvariant() switch
     {
         "CE40C4663E3E20DDD0BF8173DEC993699C597832D09F87636EDAADEAEB6D344B" => "0.5.28",
         "8FE63C150ABCDD04E67419F3B144CC0652761C3B636D2978438721609ABB93F7" => "0.5.30",
         Official031Exe => "0.5.31",
-        "F7BF0A5A0986AEC61D360AE79A3E957B8E21C0781309193A2A056C7BDE0E90BC" => "0.5.32",
+        Official032Exe => "0.5.32",
         _ => null
     };
 }
@@ -89,7 +94,7 @@ public static class FrameworkPreflight
     {
         if (!evidence.Present)
         {
-            failures.Add(game ? "Cyberpunk 2077 2.31 is required" : name + " " + target + " is missing");
+            failures.Add(game ? "Cyberpunk 2077 " + target + " is required" : name + " " + target + " is missing");
             return;
         }
         if (checkStructure && !evidence.StructureCompatible)
@@ -108,25 +113,37 @@ public static class FrameworkPreflight
             failures.Add(name + " compatibility could not be verified");
             return;
         }
-        var required = game ? new[] { 2, 3, 1, 0 } : Parts(target)!;
+        var required = game && target == "2.31" ? new[] { 2, 3, 1, 0 } : Parts(target)!;
         var valid = Compare(found, required) == 0;
-        if (game && evidence.Version?.Trim() == "2.31") valid = true;
+        if (game && evidence.Version?.Trim() == target) valid = true;
         if (!valid)
-            failures.Add(game ? "Cyberpunk 2077 2.31 is required; found " + evidence.Version :
+            failures.Add(game ? "Cyberpunk 2077 " + target + " is required; found " + evidence.Version :
                 name + " requires " + target + "; found " + evidence.Version);
     }
 
-    public static FrameworkPreflightResult Evaluate(GameFrameworkEvidence installed)
+    public static FrameworkPreflightResult Evaluate(GameFrameworkEvidence installed) =>
+        Evaluate(installed, FrameworkTarget.Cyberpunk231);
+
+    // Explicit, read-only target evaluation; not a package admission.
+    // The existing application continues to use the 2.31 default until
+    // matched CP2.5 owner payloads and transaction proof are wired.
+    public static FrameworkPreflightResult Evaluate(GameFrameworkEvidence installed, FrameworkTarget target)
     {
+        var versions = target switch
+        {
+            FrameworkTarget.Cyberpunk231 => (Game: "2.31", Cet: "1.37.1", Red4: "1.30.0", Scc: "0.5.31"),
+            FrameworkTarget.Cyberpunk25 => (Game: "2.5", Cet: "1.38.1", Red4: "1.31.0", Scc: "0.5.32"),
+            _ => throw new ArgumentOutOfRangeException(nameof(target))
+        };
         var problems = new List<string>();
-        Check(installed.Game, "Cyberpunk 2077", "2.31", problems, game: true);
+        Check(installed.Game, "Cyberpunk 2077", versions.Game, problems, game: true);
 
         // Evaluate each gate exactly once against the existing admission logic.
         // Measure whether the SAME check added an issue; do not parse error
         // strings or invent a separate UI compatibility decision.
         var count = problems.Count;
-        Check(installed.Cet, "CET", "1.37.1", problems);
-        var cet = new FrameworkGateStatus("CET", "1.37.1",
+        Check(installed.Cet, "CET", versions.Cet, problems);
+        var cet = new FrameworkGateStatus("CET", versions.Cet,
             installed.Cet.Present, installed.Cet.Version, problems.Count == count);
 
         // 0-Engine is presence-only: folder + init.lua, with no version lock.
@@ -137,16 +154,16 @@ public static class FrameworkPreflight
             installed.ZeroEngine.Present, null, installed.ZeroEngine.Present);
 
         count = problems.Count;
-        Check(installed.Red4ext, "RED4ext", "1.30.0", problems);
-        var red4 = new FrameworkGateStatus("RED4ext", "1.30.0",
+        Check(installed.Red4ext, "RED4ext", versions.Red4, problems);
+        var red4 = new FrameworkGateStatus("RED4ext", versions.Red4,
             installed.Red4ext.Present, installed.Red4ext.Version, problems.Count == count);
 
         count = problems.Count;
-        Check(installed.Redscript, "redscript", "0.5.31", problems);
-        var redscript = new FrameworkGateStatus("redscript", "0.5.31",
+        Check(installed.Redscript, "redscript", versions.Scc, problems);
+        var redscript = new FrameworkGateStatus("redscript", versions.Scc,
             installed.Redscript.Present, installed.Redscript.Version, problems.Count == count);
 
-        return new(problems) { Gates = new[] { cet, engine, red4, redscript } };
+        return new(problems) { Target = target, Gates = new[] { cet, engine, red4, redscript } };
     }
 
     private static string? PeVersion(string path, bool productOnly = false)
@@ -210,20 +227,25 @@ public static class FrameworkPreflight
         var hasAlternate = File.Exists(alternateLibrary);
         var hasConfig = File.Exists(config);
         // Recognize only known executable fingerprints for console diagnostics.
-        // Installation acceptance still requires the exact official 0.5.31
-        // executable AND matching official companion library and scripts.ini.
+        // Both known target pairs require the exact matching companion library.
+        // Evaluate still enforces the explicitly selected game profile.
         var shape = hasExe && hasLibrary && hasConfig;
         var version = hasExe
             ? RedscriptCompilerFingerprints.IdentifyExecutable(FileSha256(compiler))
             : null;
-        var officialPair = version == "0.5.31" && hasLibrary &&
-            FileSha256(library) == RedscriptCompilerFingerprints.Official031Library;
-        var mismatch = shape && version == "0.5.31" && !officialPair;
+        var expectedLibrary = version switch
+        {
+            "0.5.31" => RedscriptCompilerFingerprints.Official031Library,
+            "0.5.32" => RedscriptCompilerFingerprints.Official032Library,
+            _ => null
+        };
+        var mismatch = shape && expectedLibrary is not null &&
+            FileSha256(library) != expectedLibrary;
         return new(
             hasExe || hasLibrary || hasAlternate || hasConfig,
             mismatch ? null : version,
             shape,
-            mismatch ? "redscript 0.5.31 scc.exe recognized, but scc_lib.dll does not match the official 0.5.31 release. Reinstall matching redscript files." : null);
+            mismatch ? "redscript " + version + " scc.exe recognized, but scc_lib.dll does not match the official " + version + " release. Reinstall matching redscript files." : null);
     }
 
     // Same compatibility rules, but use the selected profile's winning

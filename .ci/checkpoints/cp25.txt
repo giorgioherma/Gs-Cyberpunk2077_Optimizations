@@ -1,1 +1,1 @@
-2026-12-02-scc-readatleast-api-correction
+2026-12-02-explicit-profile-gates

@@ -13,4 +13,28 @@
         NativeArtifactId = 15356638379
         NativeSha256 = 'dcac93d1ea1cc06b02d0fcc26a50074301eb8781e4e723080a6494d183ee33d5'
     }
+    # Staging evidence only. Existing Build-Test.ps1 uses Current.
+    # CP2.5 packaging must explicitly consume the complete profile; never
+    # substitute Current for missing 2.5 native/Resolver inputs.
+    Cp25 = @{
+        TargetGame = '2.5'
+        GameFileVersion = '3.0.88.46235'
+        GameExecutableSha256 = 'd36e74c47592e9c656ae250078cb40b2be63c782af5bfbeff2280d43e653fab4'
+        CetVersion = '1.38.1'
+        CetOfficialSha256 = 'f0acdad154bd0033583e0f6e675ea18b4bdb60cda28133d792a4674e6d7f228a'
+        CetOwnerBranch = 'dev/cp25-gco-profiler'
+        CetOwnerSource = '0bee73aa31f1e4f5b68cf6cdf228d26d0c90ae96'
+        CetNativeRun = 46802161939
+        # Native candidate CI is not yet verified; no artifact ID or hash guessed.
+        GrspManagerBranch = 'dev/cp25-native-port'
+        GrspManagerSource = '07d30b401cdf30660db9230a13c64affeea2c623'
+        GrspNativeSource = '78b7a041022189079acc75c30f4cb0d09606e5a2'
+        GrspNativeRun = 46671245330
+        GrspNativeArtifact = 15502940319
+        GrspNativeArtifactName = 'GRSP-CP25-EXPERIMENTAL-78b7a041022189079acc75c30f4cb0d09606e5a2'
+        Red4extVersion = '1.31.0'
+        RedscriptVersion = '0.5.32'
+        # G-Engine 2.5 and optional REDruntime owner payloads not yet admitted.
+        ReadyForIntegratedPackage = $false
+    }
 }

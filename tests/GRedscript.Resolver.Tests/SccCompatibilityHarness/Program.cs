@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using GRedscript.Resolver;
+using GTotalOptimizer.Core;
 
 static void Require(bool condition, string message)
 {
@@ -61,3 +62,20 @@ try
 }
 finally { Directory.Delete(temp, recursive: true); }
 Console.WriteLine("PASS managed SCC version/header admission contracts; no native compilation claimed");
+
+// Profile checks exercise the actual existing preflight; no package or game
+// mutation is allowed based on synthetic evidence.
+var legacy = new GameFrameworkEvidence(new(true, "2.31"), new(true, "1.37.1"),
+    new(true, null), new(true, "1.30.0"), new(true, "0.5.31"));
+var cp25 = new GameFrameworkEvidence(new(true, "2.5"), new(true, "1.38.1"),
+    new(true, null), new(true, "1.31.0"), new(true, "0.5.32"));
+Require(FrameworkPreflight.Evaluate(legacy).Ready, "Existing 2.31 profile");
+Require(!FrameworkPreflight.Evaluate(cp25).Ready, "Current package remains closed to 2.5");
+Require(FrameworkPreflight.Evaluate(cp25, FrameworkTarget.Cyberpunk25).Ready, "Explicit CP2.5 profile");
+Require(!FrameworkPreflight.Evaluate(legacy, FrameworkTarget.Cyberpunk25).Ready, "Wrong game profile");
+Require(!FrameworkPreflight.Evaluate(cp25 with { Cet = legacy.Cet }, FrameworkTarget.Cyberpunk25).Ready, "Mixed CET");
+Require(!FrameworkPreflight.Evaluate(cp25 with { Red4ext = legacy.Red4ext }, FrameworkTarget.Cyberpunk25).Ready, "Mixed RED4ext");
+Require(!FrameworkPreflight.Evaluate(cp25 with { Redscript = legacy.Redscript }, FrameworkTarget.Cyberpunk25).Ready, "Mixed SCC");
+Require(!FrameworkPreflight.Evaluate(cp25 with { ZeroEngine = new(false, null) }, FrameworkTarget.Cyberpunk25).Ready, "Missing 0-Engine");
+Require(!FrameworkPreflight.Evaluate(cp25 with { Redscript = new(true, null, true, "mismatched library") }, FrameworkTarget.Cyberpunk25).Ready, "Compiler diagnostic");
+Console.WriteLine("PASS explicit version-profile gates; existing app remains on 2.31 admission");

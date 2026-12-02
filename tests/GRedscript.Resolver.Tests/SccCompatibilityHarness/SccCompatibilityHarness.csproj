@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/GRedscript.Resolver/GRSP.Resolver.csproj" />
+    <ProjectReference Include="../../../src/GTotalOptimizer.Core/GTotalOptimizer.Core.csproj" />
   </ItemGroup>
 </Project>
