@@ -254,3 +254,28 @@ Cyberware-EX inspected current official repository commit `3cb25913f61b018f9e1ee
 ## Native Interactions current author-source adaptation
 
 Pinned actual upstream author commit `8f113451f5073603f90ad4444c514a88f320f01b`, source comparison to private historical stack: init changed only scene-fact documentation, project manager unchanged, world update now treats `nif_scene_active` as positive startFactID, hides unrelated active interactions, and resource helper now dispatches scene end by ID. Old GCO `==1` and skipping world during active scene would be incorrect. Adapt existing owner generator structurally: keep entire actual hide path, >0 full-rate selection, world callback runs during active scene; preserve old boolean behavior for actual old sources. No rule IDs added, native code untouched. Verify current upstream source vs historical source through existing generator and test emitted worker scene IDs/reconciliation. This is author SOURCE proof only, not exact Nexus package proof. Current author release archive still requested for final verification. CI pending.
+
+## Remaining exact author-release inputs — one private batch
+
+Already obtained and actually generated: Better Loot Markers 1.4.1 (2 rules), Immersive First Person 2.2.0 (1 rule). No need to download these again. The 16 remaining author-supported owners cover 32 existing rule IDs. Public repository/source research has not established matching release packages for these. This is an input request, not a verdict that the existing generator is incompatible. Do not fetch unofficial mirrors or bypass Nexus authorization. Download the author-supported **game 2.5 main files** via Nexus; preserve archive names and the Nexus file ID when available. Put originals in one private archive or `giorgioherma/original_cet_source/Compiler_2.5/semantic-author-releases/`; do not commit them to the public GCO repository. No installation or capture necessary. For REDscript, also include current author dependencies if a particular package requires a provider beyond the six already verified; determine those from actual compile evidence. Partial batches are usable.
+
+| Mod | Domain | Existing rules | Required input |
+|---|---|---:|---|
+| [Dark Future](https://www.nexusmods.com/cyberpunk2077/mods/16300?tab=files) | REDscript | 3 | Public author GitHub release explicitly 2.31; 2.5 Nexus package needed. |
+| [Cyberware-EX](https://www.nexusmods.com/cyberpunk2077/mods/9429?tab=files) | REDscript | 1 | Current author source inspected; old ToggleSprint action removed. Verify exact release before concluding. |
+| [Custom Quickslots](https://www.nexusmods.com/cyberpunk2077/mods/3096?tab=files) | REDscript | 2 | Exact current author package needed. |
+| [Shattered Chrome](https://www.nexusmods.com/cyberpunk2077/mods/29105?tab=files) | REDscript | 2 | Exact current author package needed. |
+| [Quickhack Fixes](https://www.nexusmods.com/cyberpunk2077/mods/18290?tab=files) | REDscript | 1 | Choose 2.5 author edition. |
+| [RedWindows](https://www.nexusmods.com/cyberpunk2077/mods/32370?tab=files) | REDscript | 4 | Author package supports 2.5/2.31; need current main file. |
+| [Neuralware - Chipware Expansion](https://www.nexusmods.com/cyberpunk2077/mods/19798?tab=files) | REDscript | 3 | Exact current author package needed. |
+| [Stealthrunner](https://www.nexusmods.com/cyberpunk2077/mods/7616?tab=files) | REDscript | 1 | Exact current author package needed. |
+| [DigitalVixen Core](https://www.nexusmods.com/cyberpunk2077/mods/28390?tab=files) | REDscript | 2 | Exact current author package needed; keep compatible dependencies. |
+| [Night City Remembers](https://www.nexusmods.com/cyberpunk2077/mods/29008?tab=files) | REDscript | 1 | Exact current author package needed. |
+| [Minimap Widgets](https://www.nexusmods.com/cyberpunk2077/mods/17477?tab=files) | CET | 3 | Exact current author package needed. |
+| [Immersive Third Person - Best Of Both Worlds](https://www.nexusmods.com/cyberpunk2077/mods/32203?tab=files) | CET | 3 | Use actual 2.5 main release, not compatibility addon/translation. |
+| [Drone Companions Revamp](https://www.nexusmods.com/cyberpunk2077/mods/23980?tab=files) | CET | 1 | Use author 2.5 main file, not archived 2.31 edition. |
+| [Native Interactions Framework](https://www.nexusmods.com/cyberpunk2077/mods/21422?tab=files) | CET | 2 | Current author source adapted; need exact Nexus release archive for final match. |
+| [Blowout Jobs - GigCore](https://www.nexusmods.com/cyberpunk2077/mods/30988?tab=files) | CET | 1 | Core main file, not separate career mods. |
+| [AutoLoot](https://www.nexusmods.com/cyberpunk2077/mods/5202?tab=files) | CET | 2 | Original author AutoLoot, not third-party replacement. |
+
+After receipt: verify exact files, inspect pristine and generated sources, use existing generic-first pipeline and actual SCC 0.5.32 or LuaJIT checks; adapt only failed structural recognition with preserved behavior, reject removed gameplay operations narrowly. Reconcile all 35 supported-associated rule IDs; 120 other IDs remain out of this immediate batch. No public unofficial port work.
