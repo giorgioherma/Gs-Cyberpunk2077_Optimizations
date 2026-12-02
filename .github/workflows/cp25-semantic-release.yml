@@ -1,0 +1,57 @@
+name: GCO | CP2.5 semantic release validation
+on:
+  push:
+    branches: [dev/cp25-compatibility]
+    paths: ['.ci/checkpoints/cp25-semantic-release.txt']
+permissions:
+  contents: read
+concurrency:
+  group: cp25-semantic-release
+  cancel-in-progress: false
+jobs:
+  cet-author-release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Checkout only private historical owner sources
+        uses: actions/checkout@v4
+        with:
+          repository: giorgioherma/original_cet_source
+          ref: ec8d09d6922ab5097503da4067c4ad5af975f16c
+          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
+          persist-credentials: false
+          path: .cp25-private
+          sparse-checkout: bin/x64/plugins/cyber_engine_tweaks/mods/BetterLootMarkers
+          sparse-checkout-cone-mode: false
+      - name: Publish existing managed CET Resolver
+        shell: pwsh
+        run: dotnet publish components/cet/src/G.CETResolver.App/G.CETResolver.App.csproj -c Release -o "$env:RUNNER_TEMP/cp25-resolver" --self-contained false
+      - name: Verify existing allocation and idle contracts
+        shell: pwsh
+        run: ./components/cet/tests/HotModGcFastpathsContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver"
+      - name: Test official author 2.5 release and historical owner through existing generator
+        shell: pwsh
+        run: ./components/cet/tests/Cp25BetterLootMarkersAuthorReleaseContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver" -LegacyOwner ".cp25-private/bin/x64/plugins/cyber_engine_tweaks/mods/BetterLootMarkers" -OutputRoot "$env:RUNNER_TEMP/cp25-blm"
+      - name: Compare actual emitted Lua behavior
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check lupa==2.6
+          if ($LASTEXITCODE -ne 0) { throw 'LUAJIT_TEST_DEPENDENCY_FAILED' }
+          python components/cet/tests/test_cp25_blm_emitted_lua.py "$env:RUNNER_TEMP/cp25-blm"
+          if ($LASTEXITCODE -ne 0) { throw 'LUAJIT_EMITTED_BEHAVIOR_FAILED' }
+      - name: Delete all original and generated author files
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($dir in @('.cp25-private', "$env:RUNNER_TEMP/cp25-blm", "$env:RUNNER_TEMP/gcet-hot-mod-gc-contract")) {
+            if(Test-Path $dir){Remove-Item $dir -Recurse -Force}
+          }

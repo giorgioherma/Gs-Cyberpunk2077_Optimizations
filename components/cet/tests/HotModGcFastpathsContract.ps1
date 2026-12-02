@@ -191,9 +191,14 @@ function BetterLootMarkers.ResolveHighestQualityByCategory(itemList)
             end
         end
     end
+    return categories
 end
 function BetterLootMarkers.GetItemScore(itemData)
-    return itemData.isIconic and 10 or 1
+    if itemData.isIconic then
+        return BetterLootMarkers.ItemTypes.Qualities.Iconic
+    end
+    local qualityValue = itemData.quality and itemData.quality.value
+    return BetterLootMarkers.ItemTypes.Qualities[qualityValue] or -1
 end
 '@
 Check 'BetterLootMarkers' 'better-loot-markers-category-no-temporary-table' 'ApplyBetterLootMarkersCategoryAllocation' $blm @(

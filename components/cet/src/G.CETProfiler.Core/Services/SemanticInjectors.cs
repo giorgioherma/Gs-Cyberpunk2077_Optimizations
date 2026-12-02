@@ -51,6 +51,7 @@ internal static partial class SemanticInjectors
             "npc-outfit-manager-radar-gc" or
             "elm-immersiveway-idle-gc" or
             "appearance-menu-mod-preset-once" or
+            "better-loot-markers" or
             "better-loot-markers-category-no-temporary-table" or
             "native-location-f80h-aroused" or
             "f80h-active-gc-sweep" or

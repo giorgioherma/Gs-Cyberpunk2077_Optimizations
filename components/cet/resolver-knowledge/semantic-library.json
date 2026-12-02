@@ -3929,10 +3929,7 @@
         "alreadySatisfiedMarker": "G-CET semantic:better-loot-markers",
         "expectedMarkerFileCount": 1,
         "allowIdentityFallback": true,
-        "satisfiedAll": [
-          "if BetterLootMarkers.Settings.immersiveMode then",
-          "BetterLootMarkers.ImmersiveMode.Tick(dt)"
-        ]
+        "sourceCompletionAuthoritative": true
       },
       "behavior": {
         "handler": "SEMANTIC_IMMERSIVE_MODE_OFF_STATE_GATE",
