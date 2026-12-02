@@ -1,0 +1,52 @@
+{
+  "schema": "gco.cp25.script-provider-releases.v1",
+  "target": "2.5",
+  "compiler": "0.5.32",
+  "note": "Research-only script source inputs. Not GCO package pins or native runtime admission. Explicit verified release provenance; no latest-release substitution.",
+  "providers": [
+    {
+      "owner": "Codeware",
+      "repo": "psiberx/cp2077-codeware",
+      "tag": "v1.21.6",
+      "asset": "Codeware-1.21.6.zip",
+      "assetId": 801032020,
+      "sha256": "dcbd70c75ea9c73c5e6ae9ff098762a3cce6308e6ad20f8e21b3055937029502",
+      "published": "2026-11-27T15:35:49Z",
+      "evidence": "https://github.com/psiberx/cp2077-codeware/blob/v1.21.6/README.md",
+      "claim": "AUTHOR_DOCUMENTS_CP25"
+    },
+    {
+      "owner": "ArchiveXL",
+      "repo": "psiberx/cp2077-archive-xl",
+      "tag": "v1.28.13",
+      "asset": "ArchiveXL-1.28.13.zip",
+      "assetId": 797486854,
+      "sha256": "6d646effc25d94228bdd7ac3df6de2c2c80a62d349196278717c7008041bbcbf",
+      "published": "2026-11-25T20:44:30Z",
+      "evidence": "https://github.com/psiberx/cp2077-archive-xl/blob/v1.28.13/README.md",
+      "claim": "AUTHOR_DOCUMENTS_CP25"
+    },
+    {
+      "owner": "TweakXL",
+      "repo": "psiberx/cp2077-tweak-xl",
+      "tag": "v1.12.2",
+      "asset": "TweakXL-1.12.2.zip",
+      "assetId": 742964350,
+      "sha256": "b416a3d063823b347e933c30f7acafb1539813e9a36cce89d282f3b649705128",
+      "published": "2026-11-13T08:56:08Z",
+      "evidence": "https://github.com/psiberx/cp2077-tweak-xl/blob/v1.12.2/README.md",
+      "claim": "AUTHOR_DOCUMENTS_CP25"
+    },
+    {
+      "owner": "Mod Settings",
+      "repo": "jackhumbert/mod_settings",
+      "tag": "v0.2.38",
+      "asset": "mod_settings_v0.2.38.zip",
+      "assetId": 809764582,
+      "sha256": "b46648e48bd226c35b2ce7103d9e70672431f5a7a4f551b4f226712e62bf098f",
+      "published": "2026-11-29T20:25:20Z",
+      "evidence": "https://github.com/jackhumbert/mod_settings/releases/tag/v0.2.38",
+      "claim": "AUTHOR_REQUIRES_CP25_FRAMEWORKS"
+    }
+  ]
+}
