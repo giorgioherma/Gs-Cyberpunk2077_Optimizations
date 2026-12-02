@@ -202,10 +202,34 @@ def stage_uploaded_batch(sources):
     # guess missing packages or substitute a 2.31 dependency.
     target_owners={"darkfuture","cyberwareex","customquickslots","shatteredchrome",
         "quickhackfixes","redwindows","chipwareexpansion","stealthrunner",
-        "dvcore","nightcityremembers","minimapwidgets","dronecompanions","gigcore"}
+        "dvcore","digitalvixencore","nightcityremembers","minimapwidgets","dronecompanions","gigcore"}
     def key(name): return re.sub(r"[^a-z0-9]","",name.lower())
     module_owners={}
     owner_imports={}
+    # Known public provider namespaces; never print arbitrary private
+    # identifiers or raw compiler/source excerpts.
+    public_modules = {"RedscriptConfigFramework","RedLogger","AudioXL",
+        "RedFunctions","BrowserExtension","Calendar","StreetLogger",
+        "ImmersiveCyberware","Exposure","CyberEnemies","Codeware",
+        "ArchiveXL","TweakXL","ModSettings","RedWindows","DigitalVixenCore",
+        "InWorldNavigation","PhotoModeEx","GigCore","GRedRuntime"}
+    provider_modules=set()
+    for file in providers.rglob("*.reds"):
+        value=file.read_text(encoding="utf-8-sig",errors="replace")
+        provider_modules.update(re.findall(r"(?m)^\s*module\s+([A-Za-z_][\w.]*)",value))
+    def missing_imports(selected):
+        known=provider_modules|{mod for mod,owners in module_owners.items()
+            if owners & selected}
+        counts=Counter()
+        for owner in selected:
+            for imp in owner_imports.get(owner,set()):
+                if any(imp==mod or imp.startswith(mod+".") for mod in known):
+                    continue
+                root=imp.split(".")[0]
+                label=root if root in public_modules else "unknown-"+hashlib.sha256(root.encode()).hexdigest()[:12]
+                counts[label]+=1
+        return dict(sorted(counts.items()))
+
     for owner in scripts.iterdir():
         if not owner.is_dir(): continue
         imports=set()
@@ -232,13 +256,20 @@ def stage_uploaded_batch(sources):
         for name in selected:
             copy_tree(scripts/name,stock_group/name)
             copy_tree(composed/name,changed_group/name)
-        result={"dependencies":len(selected)-1,"stock":compile_case(key(owner)+"-stock",stock_group)}
+        result={"dependencies":len(selected)-1,
+                "unresolvedImportFamiliesHeuristic":missing_imports(selected),
+                "stock":compile_case(key(owner)+"-stock",stock_group)}
         if result["stock"]["state"]=="COMPILED":
             result["generated"]=compile_case(key(owner)+"-generated",changed_group)
         else:
             result["generated"]={"state":"BLOCKED_BY_STOCK_BASELINE"}
         results[key(owner)]=result
         print(json.dumps({"ownerCompile":key(owner),"result":result}),flush=True)
+    require(any(key(owner) in {"digitalvixencore","dvcore"} for owner in owner_imports)
+            and any(name in results for name in ("digitalvixencore","dvcore")),
+            "BATCH_DIGITALVIXEN_OWNER_COVERAGE_MISSING")
+    print(json.dumps({"combinedUnresolvedImportFamiliesHeuristic":
+        missing_imports(set(owner_imports))}),flush=True)
     repeat_before=digest_tree(composed)
     _,repeat=run("repeat",composed.parent.parent)
     require(repeat_before==digest_tree(composed),"BATCH_REPEAT_MUTATED_SOURCE")

@@ -274,6 +274,21 @@ class DigitalVixenDormancyTests(unittest.TestCase):
         self.assertIn("let delay: Float = 2.0;",files[
             "DVCore_StatusWindow.reds"])
 
+    def test_paired_figure_lifecycle_refused_without_losing_other_windows(self):
+        sources = dict(ORIGINAL)
+        sources["DVCore_BodyMapWindow.reds"] = BODY.replace(
+            "let cfg: ref<DVCoreHitSettings>", '''let fig: ref<RWWindow> = RedWindowsAPI.Window(gi, n"DigitalVixenCore.HitFigure", "Figure");
+    if !IsDefined(fig) { return false; }
+    fig.SetOverlayOnly(true);
+    let cfg: ref<DVCoreHitSettings>''').replace(
+            "if !win.IsVisible() { return false; }",
+            "if !win.IsVisible() { fig.Hide(); return false; }")
+        report, output = self.run_generation(sources)
+        self.assertEqual(report["status"], "APPLIED", report)
+        self.assertIn("DVC_BODYMAP_PAIRED_WINDOW_SETTINGS_AND_CLEANUP_UNPROVEN", report["reason"])
+        self.assertNotIn("DVCore_BodyMapWindow.reds", output)
+        self.assertEqual(len(output), 2)
+
     def test_missing_render_helper_narrow_refusal(self):
         result,files=self.run_generation(rw=False)
         self.assertEqual(result["status"],"REFUSED",result)

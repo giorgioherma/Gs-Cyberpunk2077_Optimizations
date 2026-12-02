@@ -123,6 +123,74 @@ class RedWindowsCursorsTests(unittest.TestCase):
                       state["reason"])
         self.assertIn("shape.visible", output)
         self.assertIn("this.m_labelFindCursor = idx;", output)
+        self.assertNotIn("m_shapeFindCursor", output)
+        self.assertIsNone(self.generate(output)[1])
+
+    def indexed(self):
+        # Synthetic equivalent of the current ordered read-only lookup.
+        # Deliberately different variable names; not copied mod source.
+        result = STOCK
+        for array, item, typ, arg in (
+            ("shapes", "shape", "RWShape", "shapeId"),
+            ("labels", "label", "RWShapeLabel", "labelId")):
+            before = (f"    for {item} in this.{array} {{\n"
+                      f"      if Equals({item}.id, {arg}) {{ return {item}; }}\n"
+                      "    }")
+            after = (f"    let slot{item}: Int32 = 0;\n"
+                     f"    while slot{item} < ArraySize(this.{array}) {{\n"
+                     f"      let entry{item}: ref<{typ}> = this.{array}[slot{item}];\n"
+                     f"      if Equals(entry{item}.id, {arg}) {{ return entry{item}; }}\n"
+                     f"      slot{item} += 1;\n    }}")
+            self.assertIn(before, result)
+            result = result.replace(before, after, 1)
+        return result
+
+    def test_current_indexed_bound_preserves_first_match_and_no_fields(self):
+        source = self.indexed()
+        state, output = self.generate(source)
+        self.assertEqual(state["status"], "APPLIED", state)
+        for array, item, alias in (
+            ("shapes", "shape", "__gcoShapeFindCount"),
+            ("labels", "label", "__gcoLabelFindCount")):
+            self.assertEqual(output.count("ArraySize(this."+array+")"), 1)
+            self.assertIn("while slot"+item+" < "+alias, output)
+            self.assertIn("this."+array+"[slot"+item+"]", output)
+        self.assertNotIn("FindCursor", output)
+        self.assertNotIn("let offset:", output)
+        state, empty = self.generate(output)
+        self.assertEqual(state["status"], "COMPLETE", state)
+        self.assertIsNone(empty)
+
+    def test_indexed_partial_manual_bound_and_custom_source(self):
+        source = self.indexed().replace(
+            "while slotshape < ArraySize(this.shapes)",
+            "let customLength: Int32 = ArraySize(this.shapes);\n    // keep\n    while slotshape < customLength")
+        state, output = self.generate(source)
+        self.assertEqual(state["status"], "APPLIED", state)
+        self.assertEqual(output.count("let customLength:"), 1)
+        self.assertIn("// keep", output)
+        self.assertNotIn("__gcoShapeFindCount", output)
+        self.assertIn("__gcoLabelFindCount", output)
+        self.assertIsNone(self.generate(output)[1])
+
+    def test_two_unproven_searches_never_emit_orphan_fields(self):
+        source = self.indexed().replace(
+            "slotshape += 1;", "UserSideEffect(); slotshape += 1;").replace(
+            "slotlabel += 1;", "UserSideEffect(); slotlabel += 1;")
+        state, output = self.generate(source)
+        self.assertEqual(state["status"], "REFUSED", state)
+        self.assertEqual(state["appliedEdits"], 0)
+        self.assertIsNone(output)
+
+    def test_field_conflict_refuses_only_affected_legacy_method(self):
+        source = STOCK.replace("public let shapes:", "private let m_shapeFindCursor: Float;\n  public let shapes:")
+        state, output = self.generate(source)
+        self.assertEqual(state["status"], "APPLIED", state)
+        self.assertIn("FindShape:RW_CURSOR_FIELD_CONFLICT", state["reason"])
+        self.assertIn("m_shapeFindCursor: Float;", output)
+        self.assertNotIn("m_shapeFindCursor: Int32;", output)
+        self.assertIn("m_labelFindCursor = idx;", output)
+        self.assertIsNone(self.generate(output)[1])
 
     def test_absent_mod(self):
         state, out = self.generate("module Other\nclass Other {}\n",

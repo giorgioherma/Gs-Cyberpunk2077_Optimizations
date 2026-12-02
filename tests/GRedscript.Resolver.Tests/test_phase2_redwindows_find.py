@@ -181,6 +181,30 @@ class RedWindowsLookupTests(unittest.TestCase):
         self.assertIn("RW_WIDGET_ARRAY_MUTATION_NOT_APPEND_ONLY", result["reason"])
         self.assertIsNone(output)
 
+    def test_author_ring_retained_without_duplicate_cache_or_order_change(self):
+        # Synthetic equivalent, distinct identifiers. Preserve first hit from
+        # author's current index; public widget identities are not immutable.
+        source = STOCK.replace("private let m_widgets: array<ref<RWWidget>>;",
+            "private let m_widgets: array<ref<RWWidget>>;\n  private let authorHint: Int32;")
+        start = source.index("    for widget in this.m_widgets")
+        end = source.index("  }\n  private func Ensure", start)
+        source = source[:start] + """    let size: Int32 = ArraySize(this.m_widgets);
+    let at: Int32 = this.authorHint < size ? this.authorHint : 0;
+    let visited: Int32 = 0;
+    while visited < size {
+      let entry: ref<RWWidget> = this.m_widgets[at];
+      if Equals(entry.id, id) { this.authorHint = at; return entry; }
+      at += 1;
+      if at >= size { at = 0; }
+      visited += 1;
+    }
+    return null;
+""" + source[end:]
+        state, output = self.generate(source)
+        self.assertEqual(state["status"], "REFUSED", state)
+        self.assertIn("RW_FIND_AUTHOR_RING_PRESENT", state["reason"])
+        self.assertIsNone(output)
+
     def test_missing_owner_not_applicable(self):
         result, output = self.generate("module Other\npublic class Other {}\n",
             "r6/scripts/Other/other.reds")

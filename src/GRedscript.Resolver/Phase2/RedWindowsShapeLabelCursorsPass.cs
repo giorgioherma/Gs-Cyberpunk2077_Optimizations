@@ -84,13 +84,100 @@ internal static class RedWindowsShapeLabelCursorsPass
         return -1;
     }
 
+    private static (int Open, int End)? WidgetScope(string source)
+    {
+        var t = SourceAdmission.ReadTokens(source);
+        (int Open, int End)? found = null;
+        for (int i = 0; i + 2 < t.Count; i++)
+        {
+            if (t[i].Value != "class" || t[i+1].Value != "RWWidget") continue;
+            if (found is not null || t[i+2].Value != "{") return null;
+            int end = Close(t, i+2, "{", "}");
+            if (end < 0) return null;
+            found = (t[i+2].Start, t[end].End);
+            i = end;
+        }
+        return found;
+    }
+
+    private static bool Identifier(string s) => s.Length > 0 &&
+        (char.IsLetter(s[0]) || s[0] == '_') &&
+        s.All(c => char.IsLetterOrDigit(c) || c == '_');
+
+    // A newer author performs an ordered indexed scan instead of foreach.
+    // The arrays and ids are publicly mutable. Do NOT rotate that search or
+    // retain pointers: duplicates must still select the first current entry.
+    // In the exact synchronous read-only loop the count is invariant; reuse
+    // it for this invocation only. No added persistent state or callbacks.
+    // An existing author/manual hoisted bound is complete for this variant.
+    private static (bool Recognized, string? Changed) IndexedBound(
+        string body, string method, string source)
+    {
+        var t = SourceAdmission.ReadTokens(body);
+        var names = t.Select((token,i) => (token,i))
+            .Where(x => x.token.Value == "let" && x.i+1 < t.Count &&
+                Identifier(t[x.i+1].Value))
+            .Select(x => t[x.i+1].Value).Distinct(StringComparer.Ordinal).ToArray();
+        if (names.Length is < 2 or > 3) return (false,null);
+        var array = method == "FindShape" ? "shapes" : "labels";
+        var type = method == "FindShape" ? "RWShape" : "RWShapeLabel";
+        var id = method == "FindShape" ? "shapeId" : "labelId";
+        var shape = Shape(body);
+        foreach (var idx in names)
+        foreach (var item in names.Where(x => x != idx))
+        {
+            if (idx == id || item == id) continue;
+            string initial = $"let {idx}: Int32 = 0;";
+            string Loop(string bound) => $"while {idx} < {bound} {{ " +
+                $"let {item}: ref<{type}> = this.{array}[{idx}]; " +
+                $"if Equals({item}.id, {id}) {{ return {item}; }} " +
+                $"{idx} += 1; }} return null;";
+            string read = $"ArraySize(this.{array})";
+            foreach (var bound in names.Where(x => x != idx && x != item && x != id))
+            foreach (var declaration in new[] {
+                $"let {bound}: Int32 = {read};", $"let {bound} = {read};" })
+            {
+                if (shape == Shape(initial + declaration + Loop(bound)) ||
+                    shape == Shape(declaration + initial + Loop(bound)))
+                    return (true,null);
+            }
+            if (shape != Shape(initial + Loop(read))) continue;
+            string alias = method == "FindShape" ? "__gcoShapeFindCount" : "__gcoLabelFindCount";
+            // Avoid even a manual name collision. The whole scoped method
+            // was matched, so a new local can only change its length reads.
+            var occupied = SourceAdmission.ReadTokens(source)
+                .Select(x=>x.Value).ToHashSet(StringComparer.Ordinal);
+            for (int suffix=2; occupied.Contains(alias); suffix++)
+                alias = (method == "FindShape" ? "__gcoShapeFindCount" : "__gcoLabelFindCount") + suffix;
+            int at = -1;
+            for (int i=0;i<t.Count;i++) if(t[i].Value=="while"){at=i;break;}
+            if(at<0 || at+8>=t.Count) throw new InvalidDataException("RW_CURSOR_INDEXED_BOUND_UNPROVEN");
+            int start=t[at].Start, readStart=t[at+3].Start, readEnd=t[at+8].End;
+            // Keep comments and all other original method bytes. Only add
+            // the local declaration and replace the length expression.
+            int line = body.LastIndexOf('\n',Math.Max(0,start-1))+1;
+            string indent=body[line..start];
+            string nl=body.Contains("\r\n",StringComparison.Ordinal)?"\r\n":"\n";
+            string separator=indent.All(ch=>ch is ' ' or '\t')?nl+indent:" ";
+            string next=body[..start]+$"let {alias}: Int32 = {read};"+separator+
+                body[start..readStart]+alias+body[readEnd..];
+            if(Shape(next)!=Shape(initial+$"let {alias}: Int32 = {read};"+Loop(alias)))
+                throw new InvalidDataException("RW_CURSOR_INDEXED_BOUND_POSTCONDITION");
+            return (true,next);
+        }
+        return (false,null);
+    }
+
     private static IReadOnlyList<Span> Methods(string source)
     {
+        var scope = WidgetScope(source);
+        if (scope is null) return [];
         var t = SourceAdmission.ReadTokens(source);
         var result = new List<Span>();
         for (int i = 0; i + 2 < t.Count; i++)
         {
-            if (t[i].Value != "func" ||
+            if (t[i].Start <= scope.Value.Open || t[i].End >= scope.Value.End ||
+                t[i].Value != "func" ||
                 t[i + 1].Value is not ("FindShape" or "FindLabel") ||
                 t[i + 2].Value != "(") continue;
             int args = Close(t, i + 2, "(", ")");
@@ -100,7 +187,7 @@ internal static class RedWindowsShapeLabelCursorsPass
                 open++;
             if (open >= t.Count || t[open].Value != "{") continue;
             int end = Close(t, open, "{", "}");
-            if (end < 0) continue;
+            if (end < 0 || t[end].End >= scope.Value.End) continue;
             string header = source[t[i].Start..t[open].Start];
             string expected = t[i + 1].Value == "FindShape" ?
                 @"\bshapeId\s*:\s*CName\b" :
@@ -115,108 +202,117 @@ internal static class RedWindowsShapeLabelCursorsPass
     private static (string Status, string? Reason, string? Changed)
         Rewrite(string source)
     {
-        if (!Regex.IsMatch(source, @"\bclass\s+RWWidget\s*\{") ||
-            !Regex.IsMatch(source,
-                @"\bpublic\s+let\s+shapes\s*:\s*array\s*<\s*ref\s*<\s*RWShape\s*>\s*>\s*;") ||
-            !Regex.IsMatch(source,
-                @"\bpublic\s+let\s+labels\s*:\s*array\s*<\s*ref\s*<\s*RWShapeLabel\s*>\s*>\s*;"))
+        var scope = WidgetScope(source);
+        if (scope is null)
             return ("REFUSED", "RW_CURSOR_WIDGET_OWNER_UNPROVEN", null);
+        string classText = source[scope.Value.Open..scope.Value.End];
         var methods = Methods(source);
-        if (methods.Count(x => x.Name == "FindShape") != 1 ||
-            methods.Count(x => x.Name == "FindLabel") != 1)
-            return ("REFUSED", "RW_CURSOR_TARGET_AMBIGUOUS", null);
         var edits = new List<Edit>();
         var refusals = new List<string>();
+        var verified = new HashSet<string>(StringComparer.Ordinal);
+        var indexed = new HashSet<string>(StringComparer.Ordinal);
+        var requiredFields = new List<string>();
+        var missing = new List<string>();
         string nl = source.Contains("\r\n", StringComparison.Ordinal) ?
             "\r\n" : "\n";
         foreach (string name in new[] { "FindShape", "FindLabel" })
         {
-            var method = methods.Single(x => x.Name == name);
-            string old = source[(method.Open + 1)..(method.End - 1)];
-            string target = name == "FindShape" ? ShapeFinal : LabelFinal;
-            if (Shape(old) == Shape(target)) continue;
-            string stock = name == "FindShape" ? ShapeStock : LabelStock;
-            if (Shape(old) != Shape(stock))
+            bool isShape = name == "FindShape";
+            string array = isShape ? "shapes" : "labels";
+            string type = isShape ? "RWShape" : "RWShapeLabel";
+            string field = isShape ? "m_shapeFindCursor" : "m_labelFindCursor";
+            var anchor = Regex.Matches(classText,
+                @"\bpublic\s+let\s+"+array+@"\s*:\s*array\s*<\s*ref\s*<\s*"+type+@"\s*>\s*>\s*;");
+            var matches = methods.Where(x=>x.Name==name).ToArray();
+            if(anchor.Count!=1 || matches.Length!=1)
             {
-                refusals.Add(name + ":RW_CURSOR_CUSTOM_SEARCH_UNPROVEN");
+                refusals.Add(name+":RW_CURSOR_TARGET_OR_ARRAY_UNPROVEN");
                 continue;
             }
-            // The source may contain custom comments but no extra executable
-            // statements. Preserve the comments when replacing its loop.
-            var comments = Regex.Matches(old,
-                @"//[^\r\n]*|/\*[\s\S]*?\*/")
-                .Select(m => m.Value).ToArray();
-            string prefix = comments.Length == 0 ? "" :
-                string.Join(nl + "    ", comments) + nl + "    ";
-            string formatted = nl + "    " + prefix +
-                target.Replace("\n", nl + "    ").TrimEnd() + nl + "  ";
-            edits.Add(new(method.Open + 1, method.End - 1, formatted));
-        }
-        // Complete a partially cached implementation without duplicating
-        // either private field. An unproven conflicting declaration prevents
-        // changing this owner rather than silently shadowing that field.
-        var fields = new[]
-        {
-            "m_shapeFindCursor", "m_labelFindCursor"
-        };
-        var missing = new List<string>();
-        foreach (string field in fields)
-        {
-            var declarations = Regex.Matches(source,
-                @"\b(?:private|protected|public)\s+let\s+" +
-                field + @"\s*:\s*(?<type>\w+)\s*;");
-            if (declarations.Count > 1 ||
-                (declarations.Count == 1 &&
-                 declarations[0].Groups["type"].Value != "Int32"))
-                return ("REFUSED", "RW_CURSOR_FIELD_CONFLICT:" + field, null);
-            if (declarations.Count == 0)
-            {
-                if (SourceAdmission.ReadTokens(source)
-                    .Any(t => t.Value == field) &&
-                    !methods.Any(m => source[(m.Open + 1)..(m.End - 1)]
-                        .Contains("this." + field,StringComparison.Ordinal)))
-                    return ("REFUSED", "RW_CURSOR_UNOWNED_FIELD_NAME:" + field,
-                        null);
-                missing.Add(field);
-            }
-        }
-        if (missing.Count > 0)
-        {
-            var anchor = Regex.Match(source,
-                @"\bpublic\s+let\s+labels\s*:\s*array\s*<\s*ref\s*<\s*RWShapeLabel\s*>\s*>\s*;");
-            string additions = string.Concat(missing.Select(x =>
-                nl + "  private let " + x + ": Int32;"));
-            edits.Add(new(anchor.Index + anchor.Length,
-                anchor.Index + anchor.Length, additions));
-        }
+            var method = matches[0];
+            string old = source[(method.Open + 1)..(method.End - 1)];
+            string target = isShape ? ShapeFinal : LabelFinal;
+            string stock = isShape ? ShapeStock : LabelStock;
 
-        if (edits.Count == 0)
-        {
-            return (refusals.Count > 0 ? "REFUSED" : "COMPLETE",
-                refusals.Count > 0 ? string.Join("; ", refusals) : null, null);
+            // Prefer a behavior-preserving current ordered lookup over a
+            // historical circular hint when the author exposes mutable IDs.
+            var current = IndexedBound(old,name,source);
+            if(current.Recognized)
+            {
+                indexed.Add(name);
+                verified.Add(name);
+                if(current.Changed is not null)
+                    edits.Add(new(method.Open+1,method.End-1,current.Changed));
+                continue;
+            }
+            bool complete = Shape(old)==Shape(target);
+            if(!complete && Shape(old)!=Shape(stock))
+            {
+                refusals.Add(name+":RW_CURSOR_CUSTOM_SEARCH_UNPROVEN");
+                continue;
+            }
+            // Field ownership is scoped to THIS independently admitted
+            // operation. A failed sibling cannot introduce an orphan field.
+            var declarations = Regex.Matches(classText,
+                @"\b(?:private|protected|public)\s+let\s+"+
+                field+@"\s*:\s*(?<type>\w+)\s*;");
+            int fieldUses = SourceAdmission.ReadTokens(classText).Count(t=>t.Value==field);
+            int ownedUses = SourceAdmission.ReadTokens(old).Count(t=>t.Value==field);
+            if(declarations.Count>1 ||
+                (declarations.Count==1 && declarations[0].Groups["type"].Value!="Int32") ||
+                fieldUses != ownedUses+declarations.Count)
+            {
+                refusals.Add(name+":RW_CURSOR_FIELD_CONFLICT:"+field);
+                continue;
+            }
+            if(declarations.Count==0) missing.Add(field);
+            requiredFields.Add(field);
+            verified.Add(name);
+            if(complete) continue;
+            var comments = Regex.Matches(old,@"//[^\r\n]*|/\*[\s\S]*?\*/")
+                .Select(m=>m.Value).ToArray();
+            string prefix = comments.Length==0?"":string.Join(nl+"    ",comments)+nl+"    ";
+            string formatted = nl+"    "+prefix+
+                target.Replace("\n",nl+"    ").TrimEnd()+nl+"  ";
+            edits.Add(new(method.Open+1,method.End-1,formatted));
         }
-        string updated = source;
-        foreach (var e in edits.OrderByDescending(x => x.Start))
-            updated = updated[..e.Start] + e.Replacement + updated[e.End..];
-        var after = Methods(updated);
-        foreach (string name in new[] { "FindShape", "FindLabel" })
+        if(missing.Count>0)
         {
-            var method = after.Single(x => x.Name == name);
-            string text = updated[(method.Open + 1)..(method.End - 1)];
-            string target = name == "FindShape" ? ShapeFinal : LabelFinal;
-            bool wasRejected = refusals.Any(x =>
-                x.StartsWith(name + ":", StringComparison.Ordinal));
-            if (!wasRejected && Shape(text) != Shape(target))
-                throw new InvalidDataException(
-                    "RW_CURSOR_POSTCONDITION:" + name);
+            // Anchor insertion to a proven array declaration in this class.
+            // Every inserted field belongs to an admitted method above.
+            var anchor = Regex.Match(classText,
+                @"\bpublic\s+let\s+(?:shapes|labels)\s*:\s*array\s*<\s*ref\s*<\s*(?:RWShape|RWShapeLabel)\s*>\s*>\s*;");
+            if(!anchor.Success) throw new InvalidDataException("RW_CURSOR_FIELD_ANCHOR");
+            int at=scope.Value.Open+anchor.Index+anchor.Length;
+            edits.Add(new(at,at,string.Concat(missing.Select(x=>nl+"  private let "+x+": Int32;"))));
         }
-        foreach (string field in fields)
-            if (!Regex.IsMatch(updated,
-                @"\bprivate\s+let\s+" + field + @"\s*:\s*Int32\s*;"))
-                throw new InvalidDataException(
-                    "RW_CURSOR_FIELD_POSTCONDITION:" + field);
-        return ("APPLIED",
-            refusals.Count > 0 ? string.Join("; ", refusals) : null, updated);
+        if(edits.Count==0)
+            return (refusals.Count>0?"REFUSED":"COMPLETE",
+                refusals.Count>0?string.Join("; ",refusals):null,null);
+        string updated=source;
+        foreach(var e in edits.OrderByDescending(x=>x.Start))
+            updated=updated[..e.Start]+e.Replacement+updated[e.End..];
+        var after=Methods(updated);
+        foreach(string name in verified)
+        {
+            var method=after.Single(x=>x.Name==name);
+            string body=updated[(method.Open+1)..(method.End-1)];
+            if(indexed.Contains(name))
+            {
+                var proof=IndexedBound(body,name,updated);
+                if(!proof.Recognized || proof.Changed is not null)
+                    throw new InvalidDataException("RW_CURSOR_INDEXED_POSTCONDITION:"+name);
+            }
+            else if(Shape(body)!=Shape(name=="FindShape"?ShapeFinal:LabelFinal))
+                throw new InvalidDataException("RW_CURSOR_POSTCONDITION:"+name);
+        }
+        var postScope=WidgetScope(updated)??throw new InvalidDataException("RW_CURSOR_CLASS_POSTCONDITION");
+        string postClass=updated[postScope.Open..postScope.End];
+        foreach(string field in requiredFields)
+            if(Regex.Matches(postClass,@"\b(?:private|protected|public)\s+let\s+"+
+                field+@"\s*:\s*Int32\s*;").Count!=1)
+                throw new InvalidDataException("RW_CURSOR_FIELD_POSTCONDITION:"+field);
+        return ("APPLIED",refusals.Count>0?string.Join("; ",refusals):null,updated);
     }
 
     internal static Result Generate(string gameRoot, string outputRoot,

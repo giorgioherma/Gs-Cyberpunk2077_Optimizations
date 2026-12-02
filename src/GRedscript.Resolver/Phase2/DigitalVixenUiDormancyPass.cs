@@ -353,6 +353,13 @@ internal static class DigitalVixenUiDormancyPass
             @"\blet\s+clean\s*:\s*Bool\s*=");
         var checks=Regex.Match(body,
             @"\bwin\s*\.\s*Checkbox\s*\(\s*n\s*""hiPin""");
+        // A separate figure is now owned by the settings/control window.
+        // Its visibility, pinned settings synchronization and editor cleanup
+        // are not equivalent to the historical single-window early exit.
+        if(Regex.IsMatch(body,@"\blet\s+fig\s*:\s*ref\s*<\s*RWWindow\s*>\s*=\s*RedWindowsAPI\s*\.\s*Window\s*\(\s*gi\s*,\s*n\s*""DigitalVixenCore\.HitFigure""") &&
+            Regex.IsMatch(body,@"\bfig\s*\.\s*Hide\s*\(\s*\)") &&
+            Regex.IsMatch(body,@"\bfig\s*\.\s*SetOverlayOnly\s*\("))
+            return new("REFUSED","DVC_BODYMAP_PAIRED_WINDOW_SETTINGS_AND_CLEANUP_UNPROVEN",null,0,0);
         if(!overlay.Success || pin.Count!=1 || !style.Success ||
             !checks.Success || overlay.Index>=checks.Index)
             return new("REFUSED","DVC_BODYMAP_PIN_FLOW_UNPROVEN",null,0,0);

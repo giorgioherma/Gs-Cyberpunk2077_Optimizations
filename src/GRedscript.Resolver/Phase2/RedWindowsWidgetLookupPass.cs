@@ -229,7 +229,33 @@ internal static class RedWindowsWidgetLookupPass
         bool old5 = shape == Pass5Shape;
         bool old8 = shape == Pass8Shape;
         if (!complete && !stock && !old5 && !old8)
+        {
+            // The newer author already has a retained circular start hint.
+            // HitWidget and SpanBarAt expose widget refs; changing the
+            // starting index or caching an unchecked ref can change which
+            // mutable/duplicate id wins. Preserve the author search.
+            var bodyTokens = SourceAdmission.ReadTokens(beforeBody);
+            var locals = bodyTokens.Select((t,i)=>(t,i))
+                .Where(x=>x.t.Value=="let" && x.i+1<bodyTokens.Count)
+                .Select(x=>bodyTokens[x.i+1].Value).Distinct(StringComparer.Ordinal).ToArray();
+            var fields = Regex.Matches(source[cls.Open..cls.End],
+                @"\bprivate\s+let\s+(?<hint>[A-Za-z_]\w*)\s*:\s*Int32\s*;");
+            if(locals.Length==4)
+            foreach(var field in fields.Cast<Match>())
+            {
+                string hint=field.Groups["hint"].Value;
+                string n=locals[0], idx=locals[1], seen=locals[2], item=locals[3];
+                string ring=$"let {n}: Int32 = ArraySize(this.m_widgets); "+
+                    $"let {idx}: Int32 = this.{hint} < {n} ? this.{hint} : 0; "+
+                    $"let {seen}: Int32 = 0; while {seen} < {n} {{ "+
+                    $"let {item}: ref<RWWidget> = this.m_widgets[{idx}]; "+
+                    $"if Equals({item}.id, id) {{ this.{hint} = {idx}; return {item}; }} "+
+                    $"{idx} += 1; if {idx} >= {n} {{ {idx} = 0; }} {seen} += 1; }} return null;";
+                if(shape==Shape(ring))
+                    return ("REFUSED","RW_FIND_AUTHOR_RING_PRESENT_NEXT_INDEX_AND_REF_CACHE_UNPROVEN",null);
+            }
             return ("REFUSED", "RW_FIND_CUSTOM_FLOW_UNPROVEN", null);
+        }
 
         // Only the legacy Pass 5 fields are removed. Preserve unrelated
         // user fields and any already present Pass 8/9 state.
