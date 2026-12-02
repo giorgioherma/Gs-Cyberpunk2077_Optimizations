@@ -3820,36 +3820,8 @@
         ],
         "alreadySatisfiedMarker": "G-CET semantic:autoloot-world-pin-and-early-distance",
         "expectedMarkerFileCount": 1,
-        "completeStages": [
-          {
-            "function": "isWorldMapPinOfTypeInRange",
-            "includes": [
-              "local firstMappin, nearestMappin",
-              "if matchingMappins == 1 then return firstMappin end",
-              "lowestDistanceSquared = nearestDistanceSquared",
-              "return nearestMappin"
-            ],
-            "excludes": [
-              "local closeMappins = {}",
-              "tableInsert(closeMappins"
-            ]
-          },
-          {
-            "function": "logic.lootInRange",
-            "includes": [
-              "if isNpcSafeToLoot(gameObj) then",
-              "if __gcetOwnerOk then gameObjOwner = __gcetOwnerValue end",
-              "result, items = transactionSystem:GetItemList(gameObj)",
-              "takeIt = vectorDistanceSquared(playerPos, gameObjPos) <= rangeSquared"
-            ],
-            "before": [
-              [
-                "takeIt = vectorDistanceSquared(playerPos, gameObjPos) <= rangeSquared",
-                "result, items = transactionSystem:GetItemList(gameObj)"
-              ]
-            ]
-          }
-        ]
+        "sourceCompletionAuthoritative": true,
+        "composablePartialStages": true
       },
       "behavior": {
         "handler": "SEMANTIC_WORLD_PIN_SCALAR_EARLY_RADIUS",

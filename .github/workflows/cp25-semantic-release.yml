@@ -45,6 +45,35 @@ jobs:
           path: .cp25-batch
           sparse-checkout: 1_batch_of_mods_for_2.5/bin/x64/plugins/cyber_engine_tweaks/mods
           sparse-checkout-cone-mode: false
+      - name: Checkout exact CET Lua parser source
+        uses: actions/checkout@v4
+        with:
+          repository: openresty/luajit2
+          ref: 2cf5186418b1f51b6d2e8d5f6ca486e568c06398
+          path: .cp25-luajit
+          persist-credentials: false
+      - name: Build matching OpenResty LuaJIT parser (no game or CET rebuild)
+        id: cet-parser
+        shell: pwsh
+        run: |
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if(!$vs){throw 'MSVC_NOT_FOUND'}
+          $dev=Join-Path $vs 'Common7/Tools/VsDevCmd.bat'
+          $script=Join-Path $env:RUNNER_TEMP 'cp25-luajit-build.cmd'
+          $src=(Resolve-Path '.cp25-luajit/src').Path
+          @"
+          @echo off
+          call "$dev" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          set "CL=/DLUAJIT_ENABLE_LUA52COMPAT /DLUAJIT_ENABLE_GC64"
+          cd /d "$src"
+          call msvcbuild.bat static
+          if errorlevel 1 exit /b 1
+          if not exist luajit.exe exit /b 1
+          "@ | Set-Content -LiteralPath $script -Encoding ascii
+          & cmd.exe /d /c $script
+          if($LASTEXITCODE -ne 0 -or !(Test-Path '.cp25-luajit/src/luajit.exe')){throw 'CET_LUA_PARSER_BUILD_FAILED'}
       - name: Publish existing managed CET Resolver
         id: cet-resolver
         shell: pwsh
@@ -80,16 +109,16 @@ jobs:
           python components/cet/tests/test_cp25_nif_emitted_lua.py "$env:RUNNER_TEMP/cp25-nif"
           if ($LASTEXITCODE -ne 0) { throw 'NIF_LUAJIT_SCENE_CONTRACT_FAILED' }
       - name: Discover actual uploaded CET owner generation and repeat behavior
-        if: always() && steps.cet-resolver.outcome == 'success' && steps.luajit.outcome == 'success'
+        if: always() && steps.cet-resolver.outcome == 'success' && steps.cet-parser.outcome == 'success'
         shell: pwsh
         run: |
-          python components/cet/tests/probe_cp25_uploaded_cet.py "$env:RUNNER_TEMP/cp25-resolver" ".cp25-batch/1_batch_of_mods_for_2.5/bin/x64/plugins/cyber_engine_tweaks/mods" "$env:RUNNER_TEMP/cp25-uploaded-cet"
+          python components/cet/tests/probe_cp25_uploaded_cet.py "$env:RUNNER_TEMP/cp25-resolver" ".cp25-batch/1_batch_of_mods_for_2.5/bin/x64/plugins/cyber_engine_tweaks/mods" "$env:RUNNER_TEMP/cp25-uploaded-cet" ".cp25-luajit/src/luajit.exe"
           if ($LASTEXITCODE -ne 0) { throw 'CP25_UPLOADED_CET_GENERATION_FAILED' }
       - name: Delete all original and generated author files
         if: always()
         shell: pwsh
         run: |
-          foreach ($dir in @('.cp25-private', '.cp25-batch', "$env:RUNNER_TEMP/cp25-uploaded-cet", "$env:RUNNER_TEMP/cp25-blm", "$env:RUNNER_TEMP/cp25-ifp", "$env:RUNNER_TEMP/cp25-nif", "$env:RUNNER_TEMP/gcet-hot-mod-gc-contract")) {
+          foreach ($dir in @('.cp25-private', '.cp25-batch', '.cp25-luajit', "$env:RUNNER_TEMP/cp25-uploaded-cet", "$env:RUNNER_TEMP/cp25-blm", "$env:RUNNER_TEMP/cp25-ifp", "$env:RUNNER_TEMP/cp25-nif", "$env:RUNNER_TEMP/gcet-hot-mod-gc-contract")) {
             if(Test-Path $dir){Remove-Item $dir -Recurse -Force}
           }
   uploaded-redscript-stock:

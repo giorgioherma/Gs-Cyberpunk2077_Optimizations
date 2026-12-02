@@ -168,23 +168,42 @@ internal static partial class SemanticInjectors
             Native("local __gcetOwnerOk, __gcetOwnerValue = pcall(__gcetAutoLootProtectedOwnerV1, gameObj)\n" +
                    "\t\t\t\t\t\tif __gcetOwnerOk then gameObjOwner = __gcetOwnerValue end"),
             StringComparison.Ordinal);
-        var hasOldGate = MatchesShape(oldGate);
-        var hasNewGate = MatchesShape(newGate) || MatchesShape(cachedOwnerNewGate);
-        if (hasOldGate == hasNewGate)
+        // Current author uses local inventory results, nil initializers and
+        // an explicit method-availability check rather than a pcall closure.
+        // Match the entire equivalent inventory/radius sequence; do not
+        // reintroduce old author exception behavior or global assignments.
+        string CurrentOwnerShape(string gate) => gate
+            .Replace("local hasItemsToLoot, objectHasLootItems, ownerHasLootItems = false, false, false",
+                "local hasItemsToLoot, objectHasLootItems, ownerHasLootItems", StringComparison.Ordinal)
+            .Replace("result, items = transactionSystem:GetItemList(gameObj)",
+                "local result, items = transactionSystem:GetItemList(gameObj)", StringComparison.Ordinal)
+            .Replace("local gameObjOwner = nil", "local gameObjOwner", StringComparison.Ordinal)
+            .Replace("pcall(function() gameObjOwner = gameObj:GetOwner() end)",
+                "if gameObj.GetOwner then gameObjOwner = gameObj:GetOwner() end", StringComparison.Ordinal);
+        var authorOldGate = CurrentOwnerShape(oldGate);
+        var authorNewGate = CurrentOwnerShape(newGate);
+        var legacyOld = MatchesShape(oldGate);
+        var legacyNew = MatchesShape(newGate) || MatchesShape(cachedOwnerNewGate);
+        var authorOld = MatchesShape(authorOldGate);
+        var authorNew = MatchesShape(authorNewGate);
+        if ((legacyOld ? 1 : 0) + (legacyNew ? 1 : 0) +
+            (authorOld ? 1 : 0) + (authorNew ? 1 : 0) != 1)
             throw new InvalidOperationException(
                 "AutoLoot radius-first ordering is missing or ambiguous; refusing to change inventories.");
 
-        if (hasOldGate)
+        if (legacyOld || authorOld)
         {
-            lootSource = ReplaceOnce(lootSource, oldGate, newGate,
+            lootSource = ReplaceOnce(lootSource,
+                authorOld ? authorOldGate : oldGate,
+                authorOld ? authorNewGate : newGate,
                 "AutoLoot radius rejection before both inventory queries");
             text = text[..lootSpan.Start] + lootSource + text[lootSpan.End..];
         }
 
-        // Preserve the existing radius-first and pin rules. Eliminate only
-        // its short-lived protected owner-call closure, leaving the same
-        // pcall/exception swallowing and native GetOwner behavior intact.
-        text = ReuseAutoLootProtectedOwnerGetter(text);
+        // Only the historical author used a protected closure. Current
+        // author already avoids it; retain its direct guarded method call.
+        if (legacyOld || legacyNew)
+            text = ReuseAutoLootProtectedOwnerGetter(text);
 
         // An entirely already-optimized but unmarked variant is not rewritten.
         if (text == file.Text)

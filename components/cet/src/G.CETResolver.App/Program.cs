@@ -96,7 +96,18 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(JsonSerializer.Serialize(new { ok = false, error = ex.Message }, JsonOptions));
+            // Additive owned method diagnostics, never private source paths.
+            var frames = new System.Diagnostics.StackTrace(ex, false).GetFrames()
+                .Select(frame => frame.GetMethod())
+                .Where(method => method?.DeclaringType?.FullName?.StartsWith(
+                    "GCETRuntimeProfiler.", StringComparison.Ordinal) == true)
+                .Select(method => method!.DeclaringType!.FullName + "." + method.Name)
+                .Distinct(StringComparer.Ordinal).Take(6).ToArray();
+            Console.Error.WriteLine(JsonSerializer.Serialize(new
+            {
+                ok = false, error = ex.Message, errorType = ex.GetType().FullName,
+                ownerFrames = frames
+            }, JsonOptions));
             return 1;
         }
     }
