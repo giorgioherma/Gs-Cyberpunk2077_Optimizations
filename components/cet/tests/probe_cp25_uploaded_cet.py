@@ -9,6 +9,7 @@ import base64
 import gzip
 import hashlib
 import json
+import re
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
@@ -51,6 +52,72 @@ def evidence(owner, mods, cap):
         {"schemaVersion": "2.0", "callbacks": callbacks, "optimizerEvidence": []}),
         encoding="utf-8")
 
+def lua_failure(data):
+    # Parse bytes just as LuaJIT does; avoid imposing UTF-8 on author string
+    # literals. Strip only the optional UTF-8 BOM, as CET's text loader does.
+    lua = LuaRuntime(encoding=None)
+    check = lua.eval(b"function(s) local f,e=loadstring(s); return f~=nil,e end")
+    ok, err = check(data.removeprefix(b"\xef\xbb\xbf"))
+    if ok:
+        return None
+    msg = (err or b"").decode("utf-8", errors="replace")
+    # Never publish LuaJIT's default chunk name (contains source) or its
+    # offending token. Preserve only the parser location and error class.
+    location = re.search(r"\]:(\d+):|:(\d+):", msg)
+    line = int(next(x for x in location.groups() if x)) if location else 0
+    categories = (
+        ("too many local variables", "LOCAL_LIMIT"),
+        ("more than 200 local variables", "LOCAL_LIMIT"),
+        ("too many upvalues", "UPVALUE_LIMIT"),
+        ("function or expression too complex", "COMPLEXITY_LIMIT"),
+        ("unfinished string", "UNFINISHED_STRING"),
+        ("unfinished long", "UNFINISHED_LONG_LITERAL"),
+        ("unexpected symbol", "UNEXPECTED_SYMBOL"),
+        ("expected", "EXPECTED_TOKEN"),
+        ("malformed", "MALFORMED_LITERAL"),
+        ("ambiguous syntax", "AMBIGUOUS_SYNTAX"),
+        ("cannot load", "CHUNK_LOAD_REFUSAL"),
+    )
+    category = next((code for phrase, code in categories if phrase in msg),
+                    "OTHER_PARSE_FAILURE")
+    return {"category": category, "line": line}
+
+def safe_file(path, owner):
+    # Recognized public owner entrypoints and fixed runtime names only.
+    names = {owner + "/init.lua", owner + "/api.lua", owner + "/modules/logic.lua",
+             owner + "/core/marker.lua", owner + "/core/npc.lua", "0-Engine/init.lua"}
+    return path if path in names else ("file-" + hashlib.sha256(path.encode()).hexdigest()[:12])
+
+def safe_reason(message):
+    # Exact fixed messages / controlled injector anchor labels only. Unknown
+    # errors are not silently accepted and are never dumped with private data.
+    prefixes = {
+        "The resolver produced no applicable generic or source-proven semantic transforms. No ZIP was generated.": "NO_APPLICABLE_TRANSFORMS",
+        "Final Lua validation refused ": "FINAL_LUA_LOCAL_LIMIT",
+        "Resolver output unexpectedly targets fixed runtime file: ": "FIXED_RUNTIME_COLLISION",
+        "CET mods folder was not found:": "MODS_ROOT_MISSING",
+    }
+    category = next((v for k,v in prefixes.items() if message.startswith(k)), "OTHER_RESOLVER_ERROR")
+    # These are labels authored by our generators, not user source snippets.
+    anchors = re.findall(r"(?:Current source no longer matches semantic anchor|Semantic anchor is ambiguous in current source|Current source no longer proves semantic OnAction structure): ([A-Za-z0-9 _/().-]{1,100})\.", message)
+    refusals = []
+    for rule in sorted({rule for rules in OWNERS.values() for rule in rules}):
+        if "/" + rule + ":" in message:
+            refusals.append(rule)
+    # Frequently used fixed reasons in these reviewed source injectors.
+    fixed = [phrase for phrase in (
+        "GigCore original/shared-provider UI and PhotoMode getters are not uniquely proven.",
+        "GigCore MapTags bridge stage missing author source.",
+        "GigCore MapTags authoring state or call ownership drift.",
+        "AutoLoot world-pin selection is ambiguous or partly rewritten; refusing to guess.",
+        "AutoLoot radius-first ordering is missing or ambiguous; refusing to change inventories.",
+        "AutoLoot known native action route/fallback changed.",
+        "AutoLoot onInit not uniquely source-proven.",
+        "AutoLoot onUpdate independent author setting wake changed.",
+        "AutoLoot subscriber/source wake postconditions failed.",
+    ) if phrase in message]
+    return {"category":category,"anchors":anchors,"rules":refusals,"fixedReasons":fixed}
+
 def run_case(owner, name, mods, cap, overlay=False):
     case = work / owner / name
     case.mkdir()
@@ -61,11 +128,30 @@ def run_case(owner, name, mods, cap, overlay=False):
                                "--json"], stdout=subprocess.PIPE, stderr=err, timeout=180)
     (case / "stdout.raw").write_bytes(proc.stdout)
     require(before == snapshot(mods), owner + ":LIVE_SOURCE_MUTATED")
+    if proc.returncode != 0:
+        try:
+            error = json.loads((case / "stderr.raw").read_bytes().decode("utf-8-sig"))
+            message = error.get("error", "") if error.get("ok") is False else ""
+        except (ValueError, UnicodeError, AttributeError):
+            message = ""
+        diagnostic = safe_reason(message)
+        print(json.dumps({"owner":owner,"case":name,"resolverExit":proc.returncode,
+                          "diagnostic":diagnostic}),flush=True)
+        # The production CLI deliberately returns 1 and emits no zip when
+        # fully optimized. Accept ONLY that explicit outcome on repeat,
+        # without an injector refusal or any generated files. A stock no-op
+        # or a refused repeat still requires investigation and remains red.
+        if (name == "repeat" and message ==
+                "The resolver produced no applicable generic or source-proven semantic transforms. No ZIP was generated."
+                and not (case / "pass.zip").exists() and not (case / "pass.json").exists()):
+            return {"applied":[],"notEmitted":sorted(OWNERS[owner]),
+                    "explicitlySkipped":[],"luaSyntaxFiles":0,"noNewTransforms":True}
+        raise RuntimeError(owner + ":" + name + ":" + diagnostic["category"])
     try:
         result = json.loads(proc.stdout.decode("utf-8-sig"))
     except (ValueError, UnicodeError):
-        raise RuntimeError(owner + ":RESOLVER_JSON_MISSING") from None
-    require(result.get("ok") is True and proc.returncode == 0, owner + ":RESOLVER_FAILED")
+        raise RuntimeError(owner + ":" + name + ":RESOLVER_JSON_MISSING") from None
+    require(result.get("ok") is True, owner + ":" + name + ":RESOLVER_FAILED")
     info = result.get("pass") or {}
     manifest_path = info.get("ManifestPath")
     manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8-sig")) if manifest_path else {}
@@ -79,9 +165,8 @@ def run_case(owner, name, mods, cap, overlay=False):
     archive = info.get("ZipPath")
     require(not applied or archive, owner + ":SEMANTIC_OUTPUT_MISSING")
     if archive:
-        lua = LuaRuntime()
-        compile_lua = lua.eval("function(s) local f,e=loadstring(s); assert(f,e) end")
         seen = set()
+        syntax_failures = []
         with zipfile.ZipFile(archive) as z:
             for member in z.infolist():
                 if member.is_dir():
@@ -99,16 +184,24 @@ def run_case(owner, name, mods, cap, overlay=False):
                     continue
                 data = z.read(member)
                 if raw.lower().endswith(".lua"):
-                    try:
-                        compile_lua(data.decode("utf-8-sig"))
-                    except Exception:
-                        raise RuntimeError(owner + ":EMITTED_LUAJIT_SYNTAX_FAILURE") from None
-                    report["luaSyntaxFiles"] += 1
-                if overlay:
+                    issue = lua_failure(data)
+                    if issue:
+                        relative = "/".join(parts[len(PREFIX):])
+                        original_path = mods.joinpath(*parts[len(PREFIX):])
+                        issue.update({"file":safe_file(relative,owner),
+                                      "stock":lua_failure(original_path.read_bytes()) if original_path.is_file() else None})
+                        syntax_failures.append(issue)
+                    else:
+                        report["luaSyntaxFiles"] += 1
+                if overlay and not syntax_failures:
                     target = mods.joinpath(*parts[len(PREFIX):])
                     require(target.resolve().is_relative_to(mods), owner + ":OVERLAY_ESCAPE")
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(data)
+        if syntax_failures:
+            print(json.dumps({"owner":owner,"case":name,"applied":applied,
+                              "syntaxFailures":syntax_failures}),flush=True)
+            raise RuntimeError(owner + ":" + name + ":EMITTED_LUAJIT_SYNTAX_FAILURE")
     if applied:
         require(report["luaSyntaxFiles"] > 0, owner + ":NO_EMITTED_LUA")
     return report
@@ -129,8 +222,9 @@ for owner in OWNERS:
         cap = owner_work / "capture"
         evidence(owner, mods, cap)
         stock = run_case(owner, "stock", mods, cap, overlay=True)
+        summary[owner] = {"stock":stock}
         repeat = run_case(owner, "repeat", mods, cap)
-        summary[owner] = {"stock": stock, "repeat": repeat}
+        summary[owner]["repeat"] = repeat
         require(not repeat["applied"], owner + ":REPEATED_SEMANTIC_GENERATION")
     except (RuntimeError, subprocess.TimeoutExpired) as exc:
         # Only our fixed error categories are suitable for public logs.
