@@ -92,7 +92,8 @@ def main():
     cet, cproof, cmeta = artifact(p, "CetNative", "giorgioherma/G-CET_Runtime_Profiler",
         p["CetOwnerSource"], p["CetOwnerBranch"], ".github/workflows/cp25-gco-native.yml",
         "cyber_engine_tweaks.PROFILER.dll", "GCET_CP25_GCO_NATIVE", work)
-    require(cproof["targetCET"] == p["CetVersion"] and cproof["officialCetSha256"] == p["CetOfficialSha256"],
+    require(cproof["targetCET"] == p["CetVersion"] and cproof["officialCetSha256"] == p["CetOfficialSha256"] and
+            cmeta["dllSha256"] == p["CetNativeDllSha256"],
             "CET target provenance mismatch")
     grsp, gproof, gmeta = artifact(p, "GrspNative", "giorgioherma/GRSP-G-REDscript-Profiler",
         p["GrspNativeSource"], p["GrspManagerBranch"], ".github/workflows/cp25-native-port.yml",

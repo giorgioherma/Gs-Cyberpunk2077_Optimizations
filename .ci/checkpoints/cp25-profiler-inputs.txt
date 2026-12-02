@@ -1,1 +1,1 @@
-2026-12-02-verified-owner-inputs-lifecycle-01
+2026-12-02-owner-lifecycle-json-contract-02

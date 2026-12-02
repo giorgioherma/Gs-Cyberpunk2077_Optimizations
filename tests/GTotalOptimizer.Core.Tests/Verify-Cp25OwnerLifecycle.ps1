@@ -54,7 +54,7 @@ $null=InvokeOwner $cetDll 'install' $game $false @('--core-only')
 Assert ((Hash $live) -eq $official) 'Tampered CET payload changed game'
 Copy-Item "$Work/cet-backup.dll" "$cet/payload/cyber_engine_tweaks.PROFILER.dll" -Force
 $state=InvokeOwner $cetDll 'install' $game $true @('--core-only')
-Assert ($state.Managed -and $state.CetState -eq 'PROFILER_ACTIVE') 'CET install status incorrect'
+Assert ($state.Managed -and $state.cet -eq 'PROFILER_ACTIVE') 'CET install status incorrect'
 Assert ((Hash $live) -eq $cetNative) 'CET install bytes mismatch'
 [IO.File]::WriteAllText("$cetRoot/CET_Runtime_Profile_Markers.csv",'CAPTURE_START')
 $null=InvokeOwner $cetDll 'collect' $game $false

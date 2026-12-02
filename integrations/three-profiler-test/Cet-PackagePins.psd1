@@ -30,6 +30,7 @@
         CetNativeArtifact = 15568545267
         CetNativeArtifactName = 'GCET-CP25-GCO-native-0bee73aa31f1e4f5b68cf6cdf228d26d0c90ae96'
         CetNativeArchiveSha256 = 'a35db665567af66b5e447dddfaaf21260078486016dc2898a6e96855169a050e'
+        CetNativeDllSha256 = 'e27a7eac0000b3c832e2dc62771577b10318dd8efd092a520859746640bb9b7b'
         # Archive digest is NOT the inner DLL hash. Verify extracted bytes/provenance before admission.
         CentralImportCommit = '43aa2c41580844f8f7bfa243797e53eb0b03154a'
         CetLocalSourcePath = 'components/cet'

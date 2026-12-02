@@ -48,26 +48,3 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path "$env:RUNNER_TEMP/cp25-owner") { Remove-Item -Recurse -Force "$env:RUNNER_TEMP/cp25-owner" }
-  private-scc-inputs:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Read existing private compiler fixtures without publishing content
-        uses: actions/checkout@v4
-        with:
-          repository: giorgioherma/original_cet_source
-          ref: aa261ba608f44dee2318aeb17976a977699250d7
-          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
-          persist-credentials: false
-          path: .cp25-private
-          sparse-checkout: Compiler
-          sparse-checkout-cone-mode: true
-      - name: Check whether official 0.5.32 and original CP2.5 cache exist
-        shell: bash
-        run: python3 scripts/cp25/check-private-scc-inputs.py .cp25-private/Compiler
-      - name: Remove private inputs
-        if: always()
-        run: rm -rf .cp25-private

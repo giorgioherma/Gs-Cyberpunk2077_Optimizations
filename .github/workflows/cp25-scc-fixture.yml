@@ -1,0 +1,30 @@
+name: GCO | CP2.5 private SCC fixture admission
+on:
+  push:
+    branches: [dev/cp25-compatibility]
+    paths: ['.ci/checkpoints/cp25-scc-fixture.txt']
+permissions:
+  contents: read
+jobs:
+  private-scc-inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read authorized private compiler fixtures
+        uses: actions/checkout@v4
+        with:
+          repository: giorgioherma/original_cet_source
+          ref: main
+          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
+          persist-credentials: false
+          path: .cp25-private
+          sparse-checkout: Compiler
+          sparse-checkout-cone-mode: true
+      - name: Verify official SCC pair and private exact CP2.5 cache
+        run: python3 scripts/cp25/check-private-scc-inputs.py .cp25-private/Compiler
+      - name: Remove private inputs
+        if: always()
+        run: rm -rf .cp25-private
