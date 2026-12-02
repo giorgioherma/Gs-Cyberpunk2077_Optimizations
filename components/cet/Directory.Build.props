@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Version>1.3.4</Version>
+    <AssemblyVersion>1.3.4.0</AssemblyVersion>
+    <FileVersion>1.3.4.0</FileVersion>
+    <Authors>Gregor Maher</Authors>
+    <Product>G CET Runtime Profiler</Product>
+    <RepositoryUrl>https://github.com/giorgioherma/G-CET_Runtime_Profiler</RepositoryUrl>
+  </PropertyGroup>
+</Project>

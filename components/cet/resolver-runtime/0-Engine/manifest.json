@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "1.4",
+  "role": "runtime-compatibility-exception",
+  "base": {
+    "name": "0-Engine",
+    "version": "0.18.6",
+    "initSha256": "c2113cabc10b7f270f7be5542cfa9a8fcc87734913c0f17510eddd1037bca46f"
+  },
+  "fixed": {
+    "version": "0.18.14-ADDITIVE-WORKLOAD-SERVICES",
+    "bundledBaselineVersion": "0.18.11-PASS4.2.1-PHASE-CADENCE-FIX",
+    "bundledBaselineInitSha256": "a0e6480c9404e968e30e573a36fd92b5a87310ba91bfac305a80aad04938e2ef",
+    "previousSharedInitSha256": "8e746ff2e4959b17e1c7616a3e5fa05381913b8d8df0095f3ef6aca46a035c1d",
+    "initConstruction": "Deterministically inject lifecycle-aware shared-provider accessors into the proven bundled baseline at pass generation time.",
+    "sharedProviderFamilies": [
+      "QUESTS_SYSTEM",
+      "STATS_SYSTEM",
+      "TRANSACTION_SYSTEM",
+      "BLACKBOARD_SYSTEM",
+      "TARGETING_SYSTEM",
+      "CAMERA_SYSTEM",
+      "TIME_SYSTEM",
+      "PREVENTION_SYSTEM",
+      "SCRIPTABLE_SYSTEMS_CONTAINER",
+      "ALL_BLACKBOARD_DEFS",
+      "WORKSPOT_SYSTEM",
+      "GAME_EFFECT_SYSTEM",
+      "NAVIGATION_SYSTEM",
+      "TELEPORTATION_FACILITY",
+      "SYSTEM_REQUESTS_HANDLER",
+      "MAPPIN_SYSTEM",
+      "VEHICLE_SYSTEM",
+      "AUDIO_SYSTEM",
+      "UI_SYSTEM",
+      "FADE_SYSTEM",
+      "DYNAMIC_ENTITY_SYSTEM",
+      "STAT_POOLS_SYSTEM",
+      "STATUS_EFFECT_SYSTEM",
+      "AI_NAVIGATION_SYSTEM",
+      "JOURNAL_MANAGER"
+    ],
+    "additiveWorkloadServices": [
+      "modules/GCETWorkQueue.lua",
+      "modules/GCETPhasePlanner.lua",
+      "modules/GCETFrameListeners.lua",
+      "modules/GCETStateSignals.lua"
+    ],
+    "additivePolicy": "Opt-in only: existing before-phase callbacks and Scheduler behavior remain unchanged. An explicit phase=after subscriber lazily installs one shared CET ObserveAfter action hook; subscriber pause does not unregister that native hook. No arbitrary Lua preemption.",
+    "files": {
+      "modules/ActionRouter.lua": "4ef1eafd3aeb255c9bb940c37f6b4a0e6781da19219254e448f9ba5bff477656",
+      "modules/Health.lua": "85b2c6402e54c64f83c1f55e35b5bfee0dc5ebabcdd079c3c8aebb06b010620f",
+      "modules/Scheduler.lua": "4030ef6d8fa743f7a4accf00406c2110f70162261232b564469d3eaa0b7c78cb"
+    },
+    "templateOnlyModules": [
+      "modules/Scheduler.lua",
+      "modules/ActionRouter.lua"
+    ],
+    "resolverOwnedDeploymentModules": [
+      "modules/G-CET/Scheduler.lua",
+      "modules/G-CET/ActionRouter.lua"
+    ],
+    "upstreamModulePolicy": "The known fixed G-CET runtime may generate a temporary root modules/Scheduler.lua alias returning modules/G-CET/Scheduler; it must never generate a second scheduler implementation. Foreign/unknown 0-Engine hosts retain their original root Scheduler.lua. The root ActionRouter remains reserved to its original author."
+  },
+  "hostCompatibility": {
+    "version": "HOST-COMPAT-v1",
+    "strategy": "Preserve the user's unknown 0-Engine source and inject an additive Engine.GCET bridge immediately before its proven final exported runtime table. The bridge delegates existing host MakeEventRegistrar and SubscribeAction APIs before using its private fallback dispatchers.",
+    "structuralRequirements": [
+      "source-visible assignment for the final exported identifier",
+      "simple final return of that identifier",
+      "no executable source after the export"
+    ],
+    "privateFiles": [
+      "modules/G-CET/ActionRouter.lua",
+      "modules/GCETWorkQueue.lua",
+      "modules/GCETPhasePlanner.lua",
+      "modules/GCETFrameListeners.lua",
+      "modules/GCETStateSignals.lua",
+      "modules/G-CET/Scheduler.lua"
+    ],
+    "collisionPolicy": "Never overwrite a foreign file at the private G-CET support-module path.",
+    "lazyRuntimePolicy": "Frame and action hooks are registered only when a generated client actually subscribes."
+  },
+  "policy": {
+    "alwaysShipWithGeneratedCetPass": true,
+    "modSpecificOptimizationRule": false,
+    "reason": "Generated callback transforms need a small shared runtime API. Known G-CET 0-Engine states use the proven fixed runtime; other structurally compatible versions keep their own APIs and receive only the namespaced Engine.GCET compatibility bridge. Shared provider caches retain original Game.Get...() fallbacks and invalidate on player/session epoch changes.",
+    "acceptLiveInitStates": [
+      "base",
+      "legacy-fixed",
+      "previous-shared-fixed",
+      "current-expanded-shared-fixed",
+      "structurally-compatible-final-export",
+      "profiler-managed-original-of-any-state-above"
+    ],
+    "namespaceOwner": "G-CET; Profiler packages a single modules/G-CET/Scheduler.lua source. Legacy temporary CETProfilerScheduler.lua is deployed only during Profiler install and removed on restore, never part of Resolver payload."
+  }
+}

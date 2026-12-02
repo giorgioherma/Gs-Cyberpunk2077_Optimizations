@@ -1,0 +1,55 @@
+# G-REDscript Profiler v1.0.0
+
+First stable release of the standalone G-REDscript Profiler.
+
+## Highlights
+
+- Portable, self-contained Windows ZIP — extract and run.
+- Illustrated `Install_Instructions.html` shipped beside the profiler folder.
+- Native REDscript profiling through the released `G-REDscript-Profiler.dll`.
+- F11 START / F11 STOP + export.
+- Capture titles and structured result archives.
+- Verified collection and cleanup of GRSP-owned live files.
+- Managed install, collection and restore workflow.
+- Optional frame-time companion; CapFrameX is recommended/tested but not required.
+- External frame-time results are copy-only.
+- Unified profiler readiness/status UI using the G-CET v1.0.0 dark/cyan/magenta shell.
+- White status prose with colored semantic markers; disabled actions gray, enabled forward actions cyan, restore magenta.
+- Dark themed dialogs retaining the normal Windows warning/information/error icons.
+- Small native root launcher with standard Windows VERSIONINFO and the self-contained manager/runtime isolated under `app\`.
+- Native profiler DLL built directly from the public Rust source by GitHub Actions.
+- Exact generated `Cargo.lock` plus `BUILD_PROVENANCE.txt` shipped with the release.
+- Package-local settings and results.
+- Headless interface for the exact same standalone package consumed by TOTAL Profiler.
+
+## Portable package
+
+```text
+G-REDscript-Profiler-v1.0.0.zip
+├─ Install_Instructions.html
+└─ G-REDscript-Profiler\
+   ├─ G-REDscript-Profiler.exe
+   ├─ MANIFEST.json
+   ├─ VERSION.txt
+   ├─ app\
+   │  ├─ G-REDscript-Profiler.App.exe
+   │  └─ .NET runtime files...
+   ├─ payload\
+   │  ├─ G-REDscript-Profiler.dll
+   │  └─ CaptureTitle.txt
+   ├─ RESULTS\
+   └─ docs\
+      ├─ README.md
+      ├─ BUILDING.md
+      ├─ SECURITY.md
+      ├─ BUILD_PROVENANCE.txt
+      ├─ Cargo.lock
+      ├─ CHANGELOG.md
+      ├─ RELEASE_NOTES.md
+      ├─ FRAMEWORK_AUTHOR_GUIDE.md
+      ├─ OUTPUT_SCHEMA.md
+      ├─ TOTAL_INTEGRATION_CONTRACT.md
+      └─ THIRD_PARTY_NOTICE.txt
+```
+
+Extract to a writable folder, open `Install_Instructions.html` if you want the illustrated guide, then run `G-REDscript-Profiler\G-REDscript-Profiler.exe`.

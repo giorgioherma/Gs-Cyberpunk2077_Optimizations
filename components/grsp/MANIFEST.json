@@ -1,0 +1,125 @@
+{
+  "name": "G-REDscript Profiler 1.0.0",
+  "version": "1.0.0",
+  "plugin_name": "G-REDscript-Profiler",
+  "plugin_file": "G-REDscript-Profiler.dll",
+  "data_folder": "G-REDscript-Profiler",
+  "capture_title_file": "CaptureTitle.txt",
+  "measurement_basis": "Exact observed InvokeStatic/InvokeVirtual call-edge profiler derived from the proven Alpha measurement core",
+  "red4ext_rs_rev": "1ea91e760c0626245449f21e184e9f860b943c48",
+  "bind_function_hash": 777921665,
+  "required": [
+    "Cyberpunk 2077",
+    "RED4ext"
+  ],
+  "optional": {
+    "frame_time_companion": {
+      "required": false,
+      "recommended": "CapFrameX",
+      "policy": "CapFrameX is the tested recommendation, but another frame-time profiler or compatible CapFrameX version may be linked",
+      "source_ownership": "copy-only; external files are never moved, deleted or modified"
+    }
+  },
+  "default_state": "PAUSED",
+  "hotkey": "F11",
+  "hotkey_poll_ms": 2,
+  "shutdown_behavior": "if the game closes while recording, shutdown acts as implicit STOP and exports the capture accumulated so far",
+  "sampling": false,
+  "timing_clock": "QueryPerformanceCounter",
+  "public_timeline_bucket_ms": 50,
+  "cross_profiler_timebase": [
+    "capture_relative_ms",
+    "unix_epoch_ms"
+  ],
+  "public_outputs": [
+    "GRSP_Report.html",
+    "GRSP_Summary.csv",
+    "GRSP_ByMod.csv",
+    "GRSP_ByFunction.csv",
+    "GRSP_Timeline.csv",
+    "GRSP_Frames.csv",
+    "GRSP_Spikes.csv",
+    "GRSP_Markers.csv",
+    "GRSP_FrameworkCandidates.csv",
+    "GRSP_Status.txt"
+  ],
+  "developer_outputs": [
+    "Developer/RSP_FunctionMap.csv",
+    "Developer/RSP_CallSites.csv",
+    "Developer/RSP_SharedTargets.csv",
+    "Developer/RSP_Cadence.csv",
+    "Developer/RSP_WrapperChains.csv",
+    "Developer/RSP_WorkMap.csv"
+  ],
+  "trust_gates": [
+    "shard_merge_ok=true",
+    "merged_shards==observed_threads",
+    "frame_quality=GOOD",
+    "unresolved_static_calls negligible",
+    "dropped_spikes=0 or understood",
+    "dropped_hot_paths=0 or understood"
+  ],
+  "limitations": [
+    "not a whole CPU/GPU profiler",
+    "not every REDscript VM/intrinsic operation is observed",
+    "exclusive_instrumented_ms is instrumented-edge exclusive time rather than guaranteed full VM self time",
+    "wrapper boundaries can include uninstrumented/native/base work",
+    "virtual targets are not always concrete implementation ownership",
+    "profiler does not know mod dependency graphs and does not issue uninstall recommendations"
+  ],
+  "installed_layout": {
+    "dll": "red4ext/plugins/G-REDscript-Profiler.dll",
+    "data": "red4ext/plugins/G-REDscript-Profiler/",
+    "capture_title": "red4ext/plugins/G-REDscript-Profiler/CaptureTitle.txt",
+    "live_results": "red4ext/plugins/G-REDscript-Profiler/RESULTS/"
+  },
+  "packages": {
+    "game_root": "manual game-root payload",
+    "standalone": {
+      "launcher": "G-REDscript-Profiler.exe",
+      "app_dir": "app",
+      "app_executable": "app/G-REDscript-Profiler.App.exe",
+      "manager_runtime": ".NET 8 self-contained win-x64",
+      "payload_dir": "payload",
+      "capture_engine": "payload/G-REDscript-Profiler.dll",
+      "capture_title_seed": "payload/CaptureTitle.txt",
+      "results_dir": "RESULTS",
+      "docs_dir": "docs",
+      "settings": "G-REDscript-Profiler.settings.json at package root",
+      "headless_json": "compact one-line JSON through the root launcher or internal app",
+      "headless_game_arg": "--game"
+    }
+  },
+  "manager_policy": {
+    "existing_dll": "never overwrite; exact packaged DLL is reported as already installed, any different GRSP DLL blocks installation",
+    "legacy_alpha_dll": "detected and blocks installation so two profiler DLLs cannot load together",
+    "live_grsp_results": "copy-verify-delete from the live game folder into package-local RESULTS",
+    "external_frame_time_results": "copy-verify only; source files are never changed",
+    "restore": "archive remaining live GRSP output when possible, remove the manager-owned DLL and data, then intentionally retain the final empty red4ext/plugins/G-REDscript-Profiler folder"
+  },
+  "total_profiler_contract": {
+    "standalone_first": true,
+    "consume_exact_release_unchanged": true,
+    "total_specific_profiler_variant": false,
+    "orchestration_and_correlation_belong_to_total": true
+  },
+  "release_channel": "experimental-cp25",
+  "manager_ui": {
+    "visual_contract": "matches G-CET v1.0.0 dark cyan/magenta shell wherever REDscript lifecycle permits",
+    "status_contract": "white prose; green/yellow/red semantic markers only",
+    "action_contract": "disabled gray; enabled forward actions cyan; enabled restore magenta",
+    "dialogs": "dark themed dialogs retaining standard Windows information/warning/error/question icons"
+  },
+  "experimental_runtime_target": {
+    "game": "2.5",
+    "game_file_version": "3.0.88.46235",
+    "red4ext": "1.31.0",
+    "sdk_revision": "5246e659d783e5834cc08a90e56c8932c9ed3449",
+    "runtime_validated": false,
+    "private_bind_layout_verified": false,
+    "developer_opt_in_required": true,
+    "executable_sha256": "d36e74c47592e9c656ae250078cb40b2be63c782af5bfbeff2280d43e653fab4",
+    "address_map_sha256": "eab304f38074145ab5ef53e2aa741576ba00674138761fafff23252005948fd4",
+    "private_bind_layout_static_proof": true
+  }
+}

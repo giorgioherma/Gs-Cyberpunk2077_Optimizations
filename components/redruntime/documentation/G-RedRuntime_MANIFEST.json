@@ -1,0 +1,42 @@
+{
+  "name": "G-RedRuntime",
+  "version": "0.6.2",
+  "type": "REDscript shared optimization framework",
+  "install_path": "r6/scripts/G-RedRuntime",
+  "persistent_save_data": false,
+  "dependencies": [
+    "redscript"
+  ],
+  "optional_test_tools": [
+    "GRSP",
+    "CapFrameX",
+    "CET"
+  ],
+  "pass": 6,
+  "scope": [
+    "lifecycle core",
+    "lazy shared state cache",
+    "context service",
+    "dirty flags",
+    "event bus",
+    "shared input hub",
+    "lazy central scheduler",
+    "hook bus infrastructure",
+    "manual diagnostics",
+    "frame-pacing/shared-runtime refinement"
+  ],
+  "runtime_policy": {
+    "every_frame_poll": false,
+    "scheduler_when_empty": false,
+    "input_decode_when_no_subscribers": false,
+    "periodic_logging": false,
+    "automatic_state_polling": false
+  },
+  "compatibility": {
+    "third_party_layout": "preserve existing r6/scripts paths",
+    "framework_specific_manifest_required": false,
+    "optional_mod_dependencies_in_core": false,
+    "integration_packaging": "differential in-place overlays",
+    "unknown_mods": "leave untouched"
+  }
+}

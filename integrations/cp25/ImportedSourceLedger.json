@@ -1,0 +1,4059 @@
+{
+  "schema": 1,
+  "imports": [
+    {
+      "component": "cet",
+      "repository": "giorgioherma/G-CET_Runtime_Profiler",
+      "commit": "0bee73aa31f1e4f5b68cf6cdf228d26d0c90ae96",
+      "excluded": [
+        "payload/cyber_engine_tweaks.PROFILER.dll"
+      ],
+      "files": [
+        {
+          "path": "docs/reference/cp25-donors/cet/.ci/checkpoints/cp25-native.txt",
+          "gitBlob": "2b087f78efca257f5b73dbecc327efcdbca4b717",
+          "sha256": "05ae25c21decbac826a285a08b46d474f9ead47ce19d40c00bb5837225242e1a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/.gitattributes",
+          "gitBlob": "8f047b22aa7f39a653424719fe06a85b2cd1442b",
+          "sha256": "cd8e90da48093fb1f88aa96b7b2051645e87594be2047514363e679395ec9645",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/cet/.github/workflows/build.yml",
+          "gitBlob": "8e1fab8805160bea1e1e62ba455b6c92e1424be3",
+          "sha256": "7a8073bca0179954759ee3646a24ca6b6b5a540f4092d1c53f9da0e7aa184085",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/cet/.github/workflows/cp25-gco-native.yml",
+          "gitBlob": "c4b35ab976871bdd50d469038ba01aaf0efc7736",
+          "sha256": "44b3f3d3574f73d3c6ad6ac4e15ecf08f0f44f77c072354efba8f417dbddcb81",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/cet/.github/workflows/native-c-hotscenes-driveaerial.yml",
+          "gitBlob": "2a0d217ba52010606a004a21a834e0476f3c91a1",
+          "sha256": "03fb7cbb1087787cfe01349479398453bc1d0cb455bcd5a3a301387c3c135dff",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/cet/.github/workflows/native-profiler-rebuild.yml",
+          "gitBlob": "7b21c186cca474f13859ae1ea39c67f220a28d49",
+          "sha256": "da4ed0126b442753ac0a16207fc12c6c4699e15787648965c596d26414fbd519",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/cet/.github/workflows/original-cet-source.yml",
+          "gitBlob": "8bc18f770dab876cbf2a61a5e1abe4e06f453b1b",
+          "sha256": "c41e1fc3cf146f7a48d6616c04e8ea00b5236cb8d46c87dfa40e783f57a47019",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/cet/.github/workflows/phase12-final-audit.yml",
+          "gitBlob": "a62108995674ff13805b4088c09e221e5c60da56",
+          "sha256": "5fd4bea6d3b8f50d465244ecbdb6d00a59de91046ec3ee4d13dddd13656d3aee",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/cet/AGENTS.md",
+          "gitBlob": "fe4b6a71eea12034774f434d543c3b76da49c6ed",
+          "sha256": "806575d88fc157841526ba48433713664b92dbdf5834da4d6581e49e29d6c9f1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/CHANGELOG.md",
+          "gitBlob": "7048457b0a6ac722f6779ec9cf3c3c45d8d0d55b",
+          "sha256": "8984f43ecfa4fd72280bce5c61553aec3556f9d3caf197ff6538f52da7d95ff1",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/cet/CURRENT-TASK.md",
+          "gitBlob": "cb1841cb7ededc06bf1faa87360687ff7ae96872",
+          "sha256": "062d7d7bc4d23d360209b52b7d7ced5b6336d8bd9310d0b34755a09ddc52ee52",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/Directory.Build.props",
+          "gitBlob": "29b812d0ccb6a6f85a37481fac3a0058493f5de9",
+          "sha256": "507ff593c558d6da2becdcdbefa85bf8098cf965361b9a18da2bd9a2900d128b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/G-CET-Runtime-Profiler.sln",
+          "gitBlob": "0302d0759bbbe36eab17b3c3b0d4696ec4334009",
+          "sha256": "8ce53ed5a0c2e1d91eb09ee5cb4a77b6cb75de43b746abac6e9651862003f555",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/Install_Instructions.html",
+          "gitBlob": "9730d68a341a2cda1b0a2b66b6d0035a76096d4d",
+          "sha256": "0bffa3c39b6153ad72fe78035b37fcf8b4489adc98440813320f2c579bba8026",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/MANIFEST.json",
+          "gitBlob": "b8261ac9dc10b79b37315e065161fea32a7632dd",
+          "sha256": "f304dd8c2daef39325458a3887bf919030f64b76f07c38b3184bee9b2a91630b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/README.md",
+          "gitBlob": "8f00c5ae2effbe42483a5b5ed397fda9c6b0e9dd",
+          "sha256": "ee3dba7c8e281ef1423832e93c40d6ee42a32d969ee2f4a3ca4f9303a96b5b0f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/RELEASE_NOTES.md",
+          "gitBlob": "119dda5eda8c027856ad1fe6741788d839cf64fc",
+          "sha256": "5c271885854df2aeb9529a1a891a5a4af9ca2ccfb8cc89e6c00568318b73dd4f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/SECURITY.md",
+          "gitBlob": "a4b46da992cb0e30752ac4319a4660074bad159d",
+          "sha256": "2e635f164549111d05f1c2d2dd0af1fa6000e3747af5918fa6300911c12644d4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/VERSION.txt",
+          "gitBlob": "d0149fef743a8035720ed161412709e87702dcab",
+          "sha256": "e0a72941ba72e471c37b0bce5e8c292659befc51dbf1c7ceea354b26642c39c3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/assets/g-cet-app-icon.ico",
+          "gitBlob": "dbc4e5e793f1a19598065bf0f32f9e5f70655890",
+          "sha256": "cc736af3981fa6d3d3f88a3716703e66e048a9fecdc4c67cd639811451e27f05",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/assets/g-cet-app-icon.png",
+          "gitBlob": "098148e48cb8fdc5ea57edcb3f0b6f399af706cc",
+          "sha256": "e114d97d2d5c65ac7c5ecaf27e25a322ad1a38dc0ae42e5ed05c972ff5451406",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/assets/g-cet-icon.png",
+          "gitBlob": "27767b8ee87a9f29ae3c09b5d4e4c3a100e224d8",
+          "sha256": "09b014b034b338a915031e0eecb57fd32d906a7ff8689c3d48c653e620fc81ef",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/0-engine/0-ENGINE-WORKLOAD-SERVICES.md",
+          "gitBlob": "5528a6934bef9c4b7341e7b9354e36e531805cc7",
+          "sha256": "e7c6e5160b928c91bca1d7645b5e22aa1c6b465f3ae23e1f5742ac2b7a1babb8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/ARCHITECTURE.md",
+          "gitBlob": "5d31bc432973d09b5cd760e232c783ebb8fff018",
+          "sha256": "ab7886f625ce3d8242b126b4ce95d0eeb5f7740288815bbeeb2e2c72d0ed406c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/BUILD-PROVENANCE.md",
+          "gitBlob": "74a8581e465dc9c6fe449ec3d8344da7b88b3665",
+          "sha256": "edaa1fa6f77a9399ee981e57f619bcc41d6ccd28a2584d718b3e31046294a1e3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/CP25-GCO-NATIVE.md",
+          "gitBlob": "2bf30e702dc59ad21b28a161bba6c2b65ba217a4",
+          "sha256": "8aab256502ba8c647030e6b4896d532a04d85e21a885a8fb04434f2c1eef4352",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/EXPERIMENTAL-HOTSCENES-DAV-CI1336.md",
+          "gitBlob": "d5ac6a8365cab56fac0986fb35eb15408d1b6aa5",
+          "sha256": "626061f1804d2ee23c0b92245e7e4c254493dea92e20ea4a4f034d2007cbcad4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/HANDOFF/BUILD-PIPELINE.md",
+          "gitBlob": "ebd7c9017c9c78a22f49176841a571f71d9ac4ef",
+          "sha256": "a39e0eb2e73cdf7bf8b7d11fd2bdafc53708a16f69b308dd5fbd9611ae802818",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/HANDOFF/CORE.md",
+          "gitBlob": "20e31f66beecba1a2c94d1cb8f2b2bd662e42cf4",
+          "sha256": "a1d9dfb651481cc78e994b59b26cb3c9422b2f86475e3f59c0ef782d7acb88c7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/HANDOFF/NEXT-CHAT.md",
+          "gitBlob": "c61d94b9451b02687cf07a2112ac348b7bf88d29",
+          "sha256": "0bcdc9377f35ac1b0f313e366c1411f2bc0a294de14c8bf0e1a625c9223b38ca",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/HANDOFF/README.md",
+          "gitBlob": "544026d8ae343e1cb95117ff44f8915f2a0fefcc",
+          "sha256": "20385f9b6d5e43ca80213247d3ebb966e4b5f8fa8353434fbeb87cedfbd59e0c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/LATEST-WORK.md",
+          "gitBlob": "aeb6db56c1811a62d161a6eb227e2fa5a7c83db8",
+          "sha256": "3e37d401f16c0f7debc523f2ea29ecfcc056092b3030d136ff430ae02ed885c6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/README.md",
+          "gitBlob": "5c81049871e85333428c233b9145c51fe615d8f3",
+          "sha256": "8125e16ef8c02176d94d3f40e1f2f99587f10f9aaf07d9357e8c0f3db514193d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/build/BUILDING.md",
+          "gitBlob": "01ea123b691a8f58041544c1fcee196bea8b67a8",
+          "sha256": "a815cd71831b0c060d5e24c2a337759a8ebdf77bdb4c0d556d8e5b78298a3128",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/experiments/0ENGINE-SHARED-STATE-AUDIT-20261019.md",
+          "gitBlob": "cae0a984548ca5d62805d600b216fd90bf46899f",
+          "sha256": "a068fac553ab299f2e92ef49ecfcd51a4945db46f0ef7a1a5377bc7ae5691cc0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/DATA-PROVENANCE-SPEC.md",
+          "gitBlob": "e68279e6536785147eab934db9d7243497167108",
+          "sha256": "2bf2ef1e45c62b476b174645f85fc699559d604f02107f24eb9757b0369a7b5c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/G-GC-CONTROLLER.md",
+          "gitBlob": "e5a936a9af221e69b932d6d60784fd51eda2c01f",
+          "sha256": "26d6a42e72ec0e292a80a9dd6af80a4bed95796e9b8828551a1040b62b62e2d4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/G-GC-TRACER.md",
+          "gitBlob": "147f48a700a1b9a008f1432bed8d0a2231f65898",
+          "sha256": "62bff627ea776946b6f78c9bdec54dbfcbde75002c18bc2da86ed3cf9968a3f2",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/GC-PHASE-ALLOCATION-DIAGNOSTICS.md",
+          "gitBlob": "a963238a0dc6a38067922a407f6a8a118722a60b",
+          "sha256": "926abc93dbff161e1b989e2a34cb6f3f82774dcea2a17a21884acddfbefb4115",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/GC-RESEARCH.md",
+          "gitBlob": "78748610f4363037dded45e70c754faf48eb7bab",
+          "sha256": "2508d3257c71a24d576aaff7fcdcd4795d48a5d33b9cd7c44393cf7994b35fc0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/audits/LIVE-CET-DATA-PRODUCTION-AUDIT-2026-10-13.md",
+          "gitBlob": "b442a2eab032eae331ae75200a2e2646dc593731",
+          "sha256": "aafc2777e3540170fc6df3f27d57c18a72207c86a19d6079369e499e53139d01",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/captures/FOURTH-G-GC-PDB-PRODUCER-ANALYSIS-2026-10-14.md",
+          "gitBlob": "64d34ed7f531b6771a316b09de76f1dcdcc344bf",
+          "sha256": "33793773f5da5ea94b4ccfbeb0447d23e6c0ceb090a2f3ae6094df873e2207fd",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/captures/NEW-NATIVE-GC-CONTINUATION-2026-10-14.md",
+          "gitBlob": "0d11d423cf93d144f266cfb0ad26a48f78c833b0",
+          "sha256": "610f122ee51f26841f77d6207b829190ab5c0096f0be4901f4e7d95d3834e2c5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/captures/PASS2-QUEST-IDLE-ROOT-CAUSE-2026-10-14.md",
+          "gitBlob": "78830939119ae1c2fe29bf6ae9e59bedbb8554d7",
+          "sha256": "e47498cd66bf766b08d24a5177d12cd806126cb715a8bc5b17689c58f2c36e65",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/captures/THIRD-NATIVE-GC-DECOMPRESSION-2026-10-14.md",
+          "gitBlob": "c8b45bcc58d148ea006ecda490ec85537bbca281",
+          "sha256": "0000141610229c19f3c63cd3900141f4309a0d26a8ce3de97622261d6327b886",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/research/DEEP-CALLSITE-ATTRIBUTION-2026-10-13.md",
+          "gitBlob": "62c519de8b312564fde89384f914b6a876a46d47",
+          "sha256": "b6ddfeae3af2d5ae0dc9b485f5a6cb1ed4848bda5c90a70488e98247b38a5181",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/research/NATIVE-MARSHALLING-METHOD-AND-TIME-SAMPLING-2026-10-14.md",
+          "gitBlob": "f5b29ecca302c0008e651ccdea58f21a9cb22166",
+          "sha256": "75e12f70e5a733d71780265e7d894d03d86bf9db864c6270313775d51c3f9b95",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/research/NATIVE-ONACTION-OUTGOING-METRIC-2026-10-15.md",
+          "gitBlob": "722ef95a7c310fb05d0e22ac2b3415d2699954ce",
+          "sha256": "893fe21ed478cb213bbf6515d78bb63b9264dd5ce706ed77b6339080a31e590f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/research/UNSCOPED-MULTI-AXIS-ATTRIBUTION-2026-10-14.md",
+          "gitBlob": "c8c64de31f0a49848c389673b8682f1b2ce2b3a2",
+          "sha256": "994e8724da9adb59038be0c38245a951423ec32a8b7c1f629d5f26e2be6f3d1b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/research/UNSCOPED-REALLOC-AND-CET-INGRESS-2026-10-14.md",
+          "gitBlob": "26a25d4a1f795a3f691fc58ff9ed2896920d6f1e",
+          "sha256": "bb42d525fba94d9040151eeb4df059f3414d3a3f5fc133721cd9196dd2c6df78",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/gc/testing/UNSCOPED-VM-CONTEXT-TEST-2026-10-14.md",
+          "gitBlob": "69db715b764437ef20361808ea567db849dc8e62",
+          "sha256": "28c553ebc7c2ab2052123b8f168ff407b97e8fb6f7ceb17644576ecd7959a979",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/history/2026-11-26-documentation-reset/AGENTS.legacy.md",
+          "gitBlob": "affc3d470587ef6dc7dd56de8d4aae182e2db869",
+          "sha256": "685e24437c5a60a40e19b0405ee62d0d5a5854714b3f918cb66c41eb783f2af1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/history/2026-11-26-documentation-reset/DOCS-INDEX.legacy.md",
+          "gitBlob": "3698f425164406e8e60e7cada3eff6328ecb3b7b",
+          "sha256": "c9d20590e9eb01cdaefa8ecd9c9bcdf78d82d0bc15081ef6b4b087042ec9e21d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/history/2026-11-26-documentation-reset/HANDOFF-CORE.legacy.md",
+          "gitBlob": "ea678b14147ea00e3216afba8021c2d52d59a2db",
+          "sha256": "e494724e7b03025432a9020b38ae9c9273e25b15ce6cd7eae8b13294f315482f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/history/2026-11-26-documentation-reset/HANDOFF-INDEX.legacy.md",
+          "gitBlob": "567b9a22237997bd7df001d2f69c97f1175bd338",
+          "sha256": "f85bd97ffe13fb66c8e7b3fa89fd42fabb06847adb7797708d59ce9e94ebe3ee",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/history/2026-11-26-documentation-reset/HANDOFF-NEXT-CHAT.legacy.md",
+          "gitBlob": "2035809d9b47468fecb1737df2588da6af5aad68",
+          "sha256": "e13a0dc228a9ead9b6b5384877329d971ba2e17c2a249124e4a804c52f18237b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/history/2026-11-26-documentation-reset/LATEST-WORK.legacy.md",
+          "gitBlob": "a7e003d552f67a3ba0e98e76adf84eaa11030864",
+          "sha256": "0188e83db8cdb9df57c6fca70b48365273b11a280008464b1f4532d910f6c065",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/history/2026-11-26-documentation-reset/PROJECT-CONTRACT.legacy.md",
+          "gitBlob": "f7b93afcf1aceda89db6f752fc4d9df84a15111c",
+          "sha256": "e9f0ff4f8e120fbd5679f28c005bc7b17cbc8f520c6ea17227c6820580d427d6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/history/ACTIVE-STATE.md",
+          "gitBlob": "427f8fc785a3c6fdcddf36dc911444cd0a219c84",
+          "sha256": "549a138978b7bcfda34ad820b25e9238962b1aeb879a387df1b273ad8777474a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/history/EXTENDED-DORMANCY-TASK-ARCHIVE-20261019.md",
+          "gitBlob": "74f50e488a3297b14fc1be9a5a2ca587dfb7fa0c",
+          "sha256": "a8363e70149215e56146dd62ea6613e75371c8b81195d27fc7c6c137147e6bf2",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/history/NATIVE-LUA-CALLBACK-LATEST-WORK-ARCHIVE-20261024.md",
+          "gitBlob": "9bc6b26f00f9aad105574bfc487f22be9f99e278",
+          "sha256": "f04a01269e3100cae32752e2f6dc0e4ccfeba78e8f3fd310fee9e6331662ccc7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/integration/PROFILER_SUMMARY_INTEROP_CONTRACT.md",
+          "gitBlob": "0c1752279c3f66cfc7a9a217c8a0cecb18f9299a",
+          "sha256": "e60b3c584cbde06d184fa86b596270749b207d8e190037da1e785d2a74ed047b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/integration/TOTAL_INTEGRATION_CONTRACT.md",
+          "gitBlob": "11d664400b7d5bc9247449a81862556db6c19094",
+          "sha256": "13939575ca7a19d3d58cd3ca552139e6a92ef5dfc8f005171e8f2f93153fbff2",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/integration/UNIFIED-OPTIMIZER-MIGRATION.md",
+          "gitBlob": "b7506eb098aa325f75c1e6eef2f04e97704fb60f",
+          "sha256": "c4d5ac18461fa1b81f78f72dc0bfbc24d2dc506698ad666adc15122c9c68c765",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/native/0ENGINE_SOURCE_ATTRIBUTION_EXP.md",
+          "gitBlob": "3a96ab5010a422fec30ec28e31d37b1f11555406",
+          "sha256": "eb261f5e4af31eebeec7435083bbd6647f7a7c795072f3f8a4ac4a8e7854f469",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/native/NATIVE-OWNER-ZERO-PDB-20261029.md",
+          "gitBlob": "22ffbd884eb9b8e72e2cf0bc1e17d237f5e45605",
+          "sha256": "20ecc403d191a9795551f46346d99361e670c3d2ba3c9e8c2e32c7cff42b7985",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/native/NATIVE_PROFILER_BUILD_PROVENANCE.md",
+          "gitBlob": "2bc2136dc33159d50c0f024723ac4d3aff5101a5",
+          "sha256": "0b57297418f1a0da769ba1c7f1f1c180d6c75abbbed1ad0068886004331ef0f5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/phase3/0ENGINE-NATIVE-PRODUCER-ATTRIBUTION-20261030.md",
+          "gitBlob": "3d8f5f6f279cda324494c9d438330a73c78adc61",
+          "sha256": "4fbc46933c985300b5c530906b7e0f35bb0ed7298527500b8cad93043da71e80",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/phase3/COMBAT-POLICE-120-BASELINE.md",
+          "gitBlob": "ebf6a85297d1855f9b64b4f823bccdd80bbe749f",
+          "sha256": "aa0a1b92abc4d51f530594a9c54c6fa09de7173d0d6aa0fb795ff6041095fffd",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/phase3/COMBAT-POLICE-60-BASELINE.md",
+          "gitBlob": "1dde4eac39242bf60807460ef6ff6f23e1c29f8c",
+          "sha256": "8a72a218047e1f86ab22cd9939908d9482cda2cc840ca38fd8f4f4156e55151a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/phase3/DEDRA-CORE-SCHEDULER-INTEGRATION-PROPOSAL-20261029.md",
+          "gitBlob": "4e080b135832536e33cb59a917794cc3602bf7ff",
+          "sha256": "0de93e9d2c3bce5bb21b0d1742388cba468f22f70cd9f6421a6052ef7693e9f0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/phase3/HOTSPOT-DORMANCY-IMPLEMENTATION-20261028.md",
+          "gitBlob": "54dde4d884349689e5a093ea9ebb4b17ec21b89a",
+          "sha256": "f2ec5255a35ca915304d0b14fa6700b83642f9c7c9a63f8ebf41ddab0b7704cd",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/phase3/INSTRUMENTATION-BLUEPRINT.md",
+          "gitBlob": "571f0e67429907dfbd5d2fce59d3c793929549cb",
+          "sha256": "a01613a2de6416841285ec5def1f41044c712863a5ff1b943d0decc1432d6bbf",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/phase3/PHASE3-ALLOCATION-CONTROLL.md",
+          "gitBlob": "a5a27f1003d52d57bd8a2cc45bcd0f33a70ae97d",
+          "sha256": "60472b3b4fc178c113b85f1ac0c5b60f8d56316642260da7d90614d015a52048",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/phase3/PHASE3-SECOND-ACT-STACK-TRANSITION.md",
+          "gitBlob": "8cd113a1e9b9666ef0a0eb829835c74aac068f62",
+          "sha256": "b967acedf96bb077ddb699c9d0ad82a3c718fb58b2db93ae8e2b17fe105263e8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/phase3/RESOLVER-PASS-20261028-MOD-AUDIT.md",
+          "gitBlob": "dc0cdbce9199ca0e8496b76a84a6220b096f8f40",
+          "sha256": "742293e71ed50ed2e45201438f00dceb36d978bd291f5304fe971ac10dd5e564",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/phase3/SPECTER-GIGCORE-GC-AUDIT-20261029.md",
+          "gitBlob": "dfef754e2e5c083856451a74ff61f1f12881e53d",
+          "sha256": "953dbd4a9b712ac4ac2ddaf6378af99d985ff894563998bb2fb77a9d49cc3f97",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/product/ARCHITECTURE.md",
+          "gitBlob": "2f5fe13cfee4a4005c583048941deb3096adf27e",
+          "sha256": "0182c1ba64186ce758f5c5f1e15559c43c95669eb494fcfa7ef202832b7f76d5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/product/PRODUCT-STATUS.md",
+          "gitBlob": "d9fcfc559b6e430eac8d3024ac4023232802f593",
+          "sha256": "19dee8f57a3a0a89899cf827d249d7d12ec83da4926bc2f3efde4aa3227d91cc",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/profiler/PORT_CONTRACT.md",
+          "gitBlob": "6570fdc91066cfd7a5d77fccc04be0514892a7a7",
+          "sha256": "0fb2351ffceb7402d4b0f10f33f08809bad3de4704ca50d5d540173ad937baba",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/profiler/audits/CET-CALLBACK-AUDIT-2026-10-13.md",
+          "gitBlob": "3f8191d671bfd60e26af0d0a763ee90d16d8fdad",
+          "sha256": "d891002a560f9c3a077d48c9b59a5dcb742f03adf46b80f313e3ea52f11bdd34",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/CAPABILITY_STAGE_COMPOSITION_2026-10-20.md",
+          "gitBlob": "6eb93a0538b8a0f4c1bb5a56d84126e239b3af8b",
+          "sha256": "0fd6db01907d142793cda45ff48de5bf441fdcd51d830e1b18561d0d614674e3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/DORMANCY-ALL-MOD-AUDIT.md",
+          "gitBlob": "ac0bad218d9ea9cf4b1bffb1352985d681ebb3f9",
+          "sha256": "6f3f8b592707b81416ad7ebc7220575406c42d5078d9470ab409e2fe772b1c4e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/DORMANCY-UNKNOWN-SOURCE-AUDIT.md",
+          "gitBlob": "c27053c3bf12f21c880cd540d5de0522379ed7cc",
+          "sha256": "e1fa26e954fe9f70f53e9770d75ff093af2097be1ac38c157a287470851d808f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/DORMANCY-USER-AUTHORITATIVE-SPEC.md",
+          "gitBlob": "672fac5fc04960796041f95223778be0b0165cfb",
+          "sha256": "9f1d8e20148864609c9db7e33b5ec3f8ad89011571eb7b61bfa037e618c737dd",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/EXTENDED-DORMANCY-STAGE-MATRIX.md",
+          "gitBlob": "6f3005e25078035f457e36c5bb5ac55827c77147",
+          "sha256": "b7939fbb8a86ba915868a1048bd3b104b46f862c10f76e7291e2c209166c429f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/GENERIC-READ-COORDINATOR.md",
+          "gitBlob": "c12054538eaef613bc87281092b5f7a4e7595b24",
+          "sha256": "095db5a3b16c0c5bba4e08af868e32234544cb132cd678131e492ce179a9bc74",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/HOTSCENES-DAV-INTEGRATION-STATUS.md",
+          "gitBlob": "a7e441dd1e5f59d097f9457860c0175f20f1158c",
+          "sha256": "1268da217bb803ca39e2e3e9a807cc6715114a6f9c0de647d9fc7acbb6e9517f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/HOTSCENES-ENGLISH-ONLY.md",
+          "gitBlob": "8eaa59923856f49927eb207ee22b84973d0acb20",
+          "sha256": "63ae93489775ca5ff2c96d58cb13ad76da2f2e0473e9670c651902bfcc800583",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/ITPP-20261016-UPSTREAM.md",
+          "gitBlob": "c4a00054fffa92c6e916b4a85b27424f548a1578",
+          "sha256": "94c6aad62e5e35e395914ddf87628401d324cd8f028a0f94f0fd71f4bfb40eed",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/MEGAMIND-INTEGRATION-PLAN.md",
+          "gitBlob": "f723f34d8e957cf2ef87d17545e867a93bd2746f",
+          "sha256": "8679fe9fed419967829d46dea6b4f8ce6ea76e2ad44636263eba7c2f37e30e05",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/MOD-PASS-SOURCE-INDEX.md",
+          "gitBlob": "a015d7981e30b24d854266859f0fceeb56d83246",
+          "sha256": "b9acea84453c897195606f4f913724eeeed58c13c927a0518e5071922b74d35c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/NATIVE-PLAYER-AUTO-ADOPTION-CATALOG.md",
+          "gitBlob": "5706cc290f115876047f8d3757823407146770fc",
+          "sha256": "fb9110823796771177778844374e84773be1e26a59e7ef10348cbcf60fe2f75e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/NATIVE-PLAYER-TYPED-VECTOR-LIVE.md",
+          "gitBlob": "dd4423a2f618e817086dfb1e1c5fe74a8bbd9cd0",
+          "sha256": "173724a86159185bd9abf9e2c0488a2e49d1d3ac9e3a2dfb1c1931fcec51240f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/NATIVE-READ-REUSE-AUTO-ADOPTION.md",
+          "gitBlob": "fd058a1251d7824c18caed7f6811d2d66b3c6aaf",
+          "sha256": "1d560460b600dbdbad79e364eb0e4bf6c09d4536bb3894acfab79d2e3c646ed9",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/PHASE12-PRESERVATION-RECOVERY.md",
+          "gitBlob": "0c28d2a37962bad4a3782607356551b2debcceec",
+          "sha256": "82f4caf13d42e1a11e65d192359c18139d8e23cab9338efa234485c17900b4d7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/PLAYER-RECEIVER-OWNERSHIP-EVIDENCE.md",
+          "gitBlob": "0994244e7d884c8d8121042aba8cbfd785615ea7",
+          "sha256": "ee49015eac2adb30d9a33724fa05b79747de629d535d4ba6c74e6cef4b914b9c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/PROJECT-CONTRACT.md",
+          "gitBlob": "4cad3028d50820cd5b4c18162613373739721050",
+          "sha256": "f4e9734eb4c4656122c1672cf071825adbd8813c0536e2e5c52e2bf3fe9e489e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/VIRTUAL-RUNTIME-VIEW.md",
+          "gitBlob": "2b7c2686ce6e904f1c45eae3194fa25ddecedf0d",
+          "sha256": "bcc036b89838fb62f29152e854553c6ff42c0ac3fa8cca2757b8494735c87b6d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/research/AUTOMATIC-DEEP-REUSE-REPORT-2026-10-13.md",
+          "gitBlob": "077105d738b01428721020a0677fbadfeb3bd9c5",
+          "sha256": "14105961a98ceeaa1b17c9598e61a09320514857627b576f34713b4650a336a0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/research/CURRENT-LIVE-STACK-DORMANCY-INTAKE-2026-10-20.md",
+          "gitBlob": "0f02a5ace021f6a608f5dcb6ca795ab7e9115f27",
+          "sha256": "901449e4acf7db9c5394428b70c8f31988ed39e5b08463e4df385c5b79b96ab5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/research/MINIMAP-STeALTH-WIDGET-LOCALITY-2026-10-14.md",
+          "gitBlob": "2aef6c2ca10e1cc501cc9f30328f5c3ee93a424d",
+          "sha256": "0c592376f9b1cee8e8c4fd83cc44802f035ee00293f0aa1d912d6621609d54d3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/research/NATIVE-DISPATCH-DORMANCY-2026-10-15.md",
+          "gitBlob": "822d60395645752056f3e20636ee77eeb4a7a176",
+          "sha256": "3feb88d762678a1c7baf60ef0cace67277223439ec1d95ad1ea354d487fa5c4b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/research/NATIVE-STATIC-COMBINED-PASS-EXTENSION-2026-10-20.md",
+          "gitBlob": "7a043bfa5db51465913a7027c7334e1ccec17b8c",
+          "sha256": "93f8d15715cf4865d331e20271e731a943748d1024e01c9c84f41205a51be17b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/research/NATIVE-STATIC-FOUR-OWNER-2026-10-20.md",
+          "gitBlob": "033cdf8e93a8d19e7abea719d9368741609720c6",
+          "sha256": "2bd082a846dfb91f96d8e25206c765489939a04fc86fee842e08fb5a210e8ac1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/research/PASS3-LIVE-STACK-CONSOLIDATION-WORK-IN-PROGRESS-2026-10-14.md",
+          "gitBlob": "2768df612dbc62d3b04ca39cfa0b44b0531c7a87",
+          "sha256": "3e881d62f7b98c65fcc972713a7391eacefcdb2cfebeedd211398a9d11ddbb20",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/research/QUEST-AND-APARTMENT-DORMANCY-2026-10-14.md",
+          "gitBlob": "18522ddc34317adef65cb0c43000efe12df7da0f",
+          "sha256": "06a445b7ab18d9822efb0ea93ce866089fb79ff6d91aa527249b06dadbbfa72f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/research/SECOND-GENERATION-LIVE-SEMANTIC-COMPAT-2026-10-15.md",
+          "gitBlob": "f7b3b3e289f9fc2cd02ab6529f26cd638558690a",
+          "sha256": "5beca8a9f2cd87643cef8f91b2ef4c78a106fc23b65edc5697515ed64cc58665",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/research/SEMANTIC-SOFT-ADMISSION-AND-NATIVE-TRANSITIONS-2026-10-15.md",
+          "gitBlob": "fe0462591257445dea8d9432f4ec21fff6db070d",
+          "sha256": "85a558eac525e8c01caf30ab8513ec8f34f5cab4d84599bc0438030dff2e9139",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/docs/resolver/research/VERSION-FLUID-LUA-COMPATIBILITY-2026-10-20.md",
+          "gitBlob": "4a5e13bf97193742f9ad470c377c944bea0ccb3f",
+          "sha256": "5f80db9abf16146a571380bc76c8898e81d5d4a440b292e956a130d056481639",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/Build-Profiler.ps1",
+          "gitBlob": "c9ec0b31fbc8318c059f429bc32886aeb58b017f",
+          "sha256": "2f72843c7dc2843821f5400f8d34132ec6169bb555ddb1a06154828b43506f13",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/CETRuntimeProfiler.h",
+          "gitBlob": "08a5384940db4130970e94bba40145ff157324a3",
+          "sha256": "dca127becd77a73fb428055e465b497751cb16fb44173c170db0a43559b88b83",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/Check-Historical-Toolchain.ps1",
+          "gitBlob": "c36e66786f6e5874e97cb4974ab8f825d733fe08",
+          "sha256": "7da4338efade9526ec7f6e5dadb16f544bd8c4fe15c7eedd74e6571bf46367a6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/Get-CETPEInfo.ps1",
+          "gitBlob": "e92f50fb33c42f72a9a63cfbb49070bb61879ac3",
+          "sha256": "4b3c5251631d7c9182adaf7ebbe44eb50d7e3e7f70424bfefd3e2f511ad3d51d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/HISTORICAL_BUILD_FACTS.txt",
+          "gitBlob": "3054570ac1aeb856f3a612b9ccdfd3cb719c4db4",
+          "sha256": "5117167b1945ba7e930ddc66a02de34ccaec52d8356a0864fa642f03328c244a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/Patch-CET-BuildDependencies.ps1",
+          "gitBlob": "c2f2a07f8605689f832d8ae58d463173fc3e9160",
+          "sha256": "428032c39cedeb30aa06a4cb29c366a545ebf89d5a515d946e89d7f11671d248",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/Patch-CET-HistoricalBuild.ps1",
+          "gitBlob": "ed2a23d3417b098d470a97e349dcb87250ce328d",
+          "sha256": "39710cbe1869e484123e801cda0ba35cd4a3a92249d23716abaaacacea4e5f93",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/Patch-CET-v1.37.1.ps1",
+          "gitBlob": "e8f9750b4d04eadbaf3c12dac4f0c02be6089bb7",
+          "sha256": "64b1d28918c5512ae285bf93c87361c7e5ee2ae8241e3dff74a0e3a74f983901",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/Patch-LuaJIT-GC-Source.ps1",
+          "gitBlob": "c224b1d4d67bc1c626d7192ddce74bd6224e730f",
+          "sha256": "6339541842a73b7b5582ce07e75833fe9796388d86736e1cb707e306ca7ac026",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/README.md",
+          "gitBlob": "6ed8e2f88909e309ab17dd9ab07dfe39948725f2",
+          "sha256": "33acbc513d0f22a5d8837e04d5bc6e2709166b40fa9c5b492e616da70e654a0d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/V2.11.0_CHANGESET.diff",
+          "gitBlob": "8632fe382ef6c231069a93537aaf094fb2d2f813",
+          "sha256": "d25bf12c0f38fa1e884c19f0d10ef6bcb2c5395cf25980da63dad7f6ba9b7726",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/V2.11.0_NOTES.txt",
+          "gitBlob": "c16eca12a032220163000a85c4efaa955138bb61",
+          "sha256": "47f37844914f2ac262dc8682d36cbf3a60b834c8c1bcc9a2f3533a6956bcbfb0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/V2.11.0_VALIDATION.txt",
+          "gitBlob": "0a4ce23668c5880f2b6c980ebff0dcbf7bcc42a1",
+          "sha256": "124d382bd9ad3ba680906f6ec7c8e8e13f5e6e0531a08be9da09b9d3c9c26e17",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/Verify-Patched-Source.ps1",
+          "gitBlob": "e96249dc005cffe3f48d0eafe728639ad341a85d",
+          "sha256": "a1127ab1df62ea175e2769f3989d34111ea242ee9ec054cd5499890085093243",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/ZERO_ENGINE_BRIDGE/README.txt",
+          "gitBlob": "49b78cfd4250b50f1aa32012a2e80495944054bd",
+          "sha256": "3e6c499833f22f0a7c77a112d205574348c28aa8dc841394f9377157770c8dbb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-profiler-build/v2.11.0/ZERO_ENGINE_BRIDGE/Scheduler.diff",
+          "gitBlob": "63719974b9c63e5fc0b299f08ca9238df6f7a02a",
+          "sha256": "8909382adf6b47185591933b6afb2364afd0681d6e4fefc5d7c41d342b35a88d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/payload/0-Engine/modules/G-CET/Scheduler.lua",
+          "gitBlob": "addce21ce0033131ed3497a790b4c634419b930b",
+          "sha256": "4030ef6d8fa743f7a4accf00406c2110f70162261232b564469d3eaa0b7c78cb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/payload/CETProfilerControls/CaptureTitle.txt",
+          "gitBlob": "9c10ec89d59e6696302d1ff18a2d6cb6759f7d79",
+          "sha256": "d59f0ca82ab73ae558794868ca8ee21641504320df7f0cfce2e62e2be169fac1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/payload/CETProfilerControls/init.lua",
+          "gitBlob": "4e2d593da21f82be27d988adcada9dd65ce4b752",
+          "sha256": "771d13f02f1d721c9beae1c74e2b02abbf2aeb5c721e27e34b532d27466f60f5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-knowledge/semantic-library.json",
+          "gitBlob": "d36b212c6d2fa51960d018f2bba3ad291060ee91",
+          "sha256": "10779ae3028c3d9143ca250e1208e2b39e6df2714d7b7f9b96388305a9f034a3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/fixed-init.lua.gz.b64",
+          "gitBlob": "543f3c2bd80c72e48f1a8727712a4d4faf3d7eb0",
+          "sha256": "08fc08eec21ed47c55754b129ed17d339a7fe59e14a098ef3699eca66a8edacc",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/init.patch",
+          "gitBlob": "c99d074890bb4877b9115045db58049b45c54361",
+          "sha256": "662c501b198c07ecafe3826d42ee81ec8435d905828747c87633f2a273c5459e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/manifest.json",
+          "gitBlob": "397409c19f84ddd6c5d5dabd4f459c9d3cf565d7",
+          "sha256": "104b05961c06ce7ea4bfa1c9786002db53b8bcbb7cc6186ec4192557e2395f4b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/modules/ActionRouter.lua.b64",
+          "gitBlob": "b6f11456a37ea95fe07a3d440c0c8870402cf339",
+          "sha256": "a4cfc537b8260991dcfed8eaf4077ca9ede8c57089b4605d8dee8bb5b16012f6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/modules/GCETFrameListeners.lua",
+          "gitBlob": "44a877010e951ec779a502d592a8a270b1b3629c",
+          "sha256": "3b355b7f4b87957802a7435d4b9b771adcd1e7871896cf51df92b9bd76b88e12",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/modules/GCETNativeLocationHost.lua",
+          "gitBlob": "29de70e4c61b00841134cc0ca710bc316ec14918",
+          "sha256": "949c14c9fa494294e0a40e1670626a1f28022036e023964a14c2464fe12ee1ee",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/modules/GCETPhasePlanner.lua",
+          "gitBlob": "10a178ae99d876e2e49e36e40bf23993b4b9ba7f",
+          "sha256": "b7e42ab445d9e9bc20c914b18f4273630475c504e774bff0869a82c1a9c5315a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/modules/GCETStateSignals.lua",
+          "gitBlob": "26371c6a285171523179bdf15f9af2c22e5828fc",
+          "sha256": "70667d8e890ec48f8240232e1b060d85de895d4077e7d2bc8917b2d1287f9c98",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/modules/GCETWorkQueue.lua",
+          "gitBlob": "da69a950c949dbde2a568e4348ff2ba79dc7c499",
+          "sha256": "db73468153565b477c21732507b928f535ba83adc3c075e1f16b425f6f724170",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/modules/GCETWorkloadProbe.lua",
+          "gitBlob": "0286671b3c350c5e64b4751bfca46b28d63270de",
+          "sha256": "2aec3f4241b0f9c224957f620434f7a0557c367028fc2fb7c2bf4d7eb21c4aa6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/modules/Health.lua.b64",
+          "gitBlob": "d917dc1412d44784bbdb81173a90dc50c4cde41b",
+          "sha256": "679728d761840c833290fbf2b18b8ddfd95a18cff3180a41234d75831cf946d6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/resolver-runtime/0-Engine/modules/Scheduler.lua.b64",
+          "gitBlob": "1e7e9463cf7e648ae2610df98d7ff648431172d4",
+          "sha256": "5a4c5caab65101180382951cb3fe77e0678606325fdf9da826df215d9b2ebd00",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.App/AppSettings.cs",
+          "gitBlob": "d097a507541edb84b46532dbf7f24735c6440ac7",
+          "sha256": "dce4849fee0fff64498c33cdb8b4eea36895142c878097edc3270be0050e311c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.App/CompanionProfilerService.cs",
+          "gitBlob": "3bd5db441c3b755d8ce5dad00a06253efbd0baa7",
+          "sha256": "ac2368dbdd8bb974af56f10fd834004ff5a7721a4dd92cdcd92490357970ae60",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.App/G.CETProfiler.App.csproj",
+          "gitBlob": "b99de95de681df10b80d668cabec408b84c116d6",
+          "sha256": "850e3bb185a66661fead99959c89ad5bea882176abacf86d42fd7cf3bc1dba6d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.App/MainForm.cs",
+          "gitBlob": "1b8a1d7ea892d1f219c37814dd56a0139875ccfa",
+          "sha256": "d0f1053c406d8e39ed00ee8d30f589c15f3bb3b836d2ab9e5459bbb88ce710a3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.App/Program.cs",
+          "gitBlob": "f9b66ab9d960b846e3e73c4ba6f21972d13e25ea",
+          "sha256": "611b34a111cc5986f77db2b26279c8ed4e98203302b9eb1d915de5aeab845a48",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.App/ThemedDialog.cs",
+          "gitBlob": "43c206710f51974ef6f9b65f0df5815b6d9b2547",
+          "sha256": "980f520ea48a12cd1c12d7bf64e67761a2f6e155a69320ea04483497662301ea",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/G.CETProfiler.Core.csproj",
+          "gitBlob": "45a7c3b218984701498b7e570c6541e89bb9e813",
+          "sha256": "f6e77dd9ac8adcc7d3fa3ad06dace5dd3f2e4633ac12952bc24cae07d784a767",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Models/EmergencyRestoreResult.cs",
+          "gitBlob": "d2f106b28e84d95119b1ef0bd3f2e2f5325c7ffb",
+          "sha256": "89c3ed3903f1e2cf45a519ff800da67af15da655a38d0022f83b6ab8d67d9337",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Models/PackageManifest.cs",
+          "gitBlob": "84bdbcf3e9cab277f493bed5f53974966d871219",
+          "sha256": "ce2b6600ab8f9125c7a2e5b255ac931f7b09097af8fcec523d90f76b90abc2bf",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Models/ProfilerPaths.cs",
+          "gitBlob": "67885f6388fd4514520ad724d99dbfc316197bb9",
+          "sha256": "e091c47bb49cff9db3f4aa74a6993fe3b236f23d2e989373ee4d618729a2c30d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Models/ProfilerState.cs",
+          "gitBlob": "f12ef8319b449654ae0d46c0540e286c443cba4f",
+          "sha256": "87d8681301c315bacf8e1462dbe4220001bbdd7f4683d17e3e511d70411ca76a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Models/ProfilerStatus.cs",
+          "gitBlob": "ba79d7bb5a328dfa388b526b8500db12af6ee8c8",
+          "sha256": "596278d433b5dcb5d1475340e3a6063836c36cb2ea32e67cfc45bc806c4e7b75",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/BindingService.cs",
+          "gitBlob": "c36e818c03e336425feffdeebf1fde5ba8792368",
+          "sha256": "628fe8450ed3894b81b39f2a68df60cdaffbcc5781d642d5844cf165a0676dd4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/BlackboardPsmDefinitionCacheSource.cs",
+          "gitBlob": "0279c6f6bcf36bffd6775005acb2fc6210058381",
+          "sha256": "5a6c4239596717cec47c9d8040e370f89e270630e4dd57e0505a031ee6eabee7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/BurstAnalysisService.cs",
+          "gitBlob": "71876644fa9a6aff9ec17f35d1b158d57a80a69e",
+          "sha256": "9c15fc62b183bf1f23a67ffcd57c9af3e28eeaacbef94110c59165716b7f754f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/CallbackAllocatorPressureEvidenceReader.cs",
+          "gitBlob": "0720daa1ae3b06fbddad59d08b8a69d55abda527",
+          "sha256": "1388db58543098c09b5895b5f99f4e46598679065f3a19874efcac90583cbe3a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/CallbackResolverService.cs",
+          "gitBlob": "00e2f2d70d33f8dde01202f4cfecf9badda6fefa",
+          "sha256": "3a794b9bab7418732b5eff417ec65ed511c1b3bb7c9ab3bbcfc0074081f3999b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/CetModPresence.cs",
+          "gitBlob": "ec91ff4c105299b23cf1b1c83cb16c34cc904b08",
+          "sha256": "f26c429203b818d00ac2cbba4c3bfcff4f831d931d84e82b9ed360a983e24e5a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/CompiledNativeLocations.cs",
+          "gitBlob": "eb1de051df6181aadf53dea5ec772d24c465eee6",
+          "sha256": "ba9c5cbedb718c80adea792167e926629e2c7055c88ec0dd5403d996060885a6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/EffectiveRuntimeView.cs",
+          "gitBlob": "3178b8dd4051ca6ed893f5e1c1f91cffe3fe7432",
+          "sha256": "ca82a6ce01ab8f7bd17bdd5ea0024c41a9b6ae011f577c9dded4836a3e81611a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/FileSystemService.cs",
+          "gitBlob": "c9a51714b06b1ba7f9cf2b702a1129d801575b0b",
+          "sha256": "a6821841775b5314075249942fdc79e98e0627d9286fd6e3a443d68c842b8bcb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/FixedZeroEngineRuntime.cs",
+          "gitBlob": "da32157e1579ea7a04a4fc373f09c15ba3619734",
+          "sha256": "eacdb9feb22829b1059ec2a66a2a41db89b8081edb0379adeb2f95ccc5267d7c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/GenericHardDormantGuardTransform.cs",
+          "gitBlob": "2a02f1b318ad6a5681f55286a113173650583c62",
+          "sha256": "6150436c85429188dc1574a8c62b085c5e5d111f64c50cd4f0d901f8cf6c2843",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/GenericInteractionUiTransform.cs",
+          "gitBlob": "a1aea8cfe2167a605ca1b32419d083d5c0f1abe5",
+          "sha256": "03c03e38a4e8d4823da3330422c6ff4616330af24aa85d3e18539ed61aeb2e4a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/GenericObserverGuardSource.cs",
+          "gitBlob": "22678583428150124b0d8e9ef0c29ebdfdf6c571",
+          "sha256": "5bf84549dfba228576f919fb3ee8839f941de1786a2ed45984d16a54ebcaae66",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/GenericReadCoordinatorSource.cs",
+          "gitBlob": "bcce223373333a3bf2062bc73ce6bccdd130af8e",
+          "sha256": "8768804f226ad8432680443ed2e6abe7f6fb4f15b217564b07b6ed59bb8f117a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/GenericSequencePollingTransform.cs",
+          "gitBlob": "9ee9a9602c9a483be811034fa83cac5d1ecb49e4",
+          "sha256": "695289819f6ef48705868e7f69bb3444e2b5cff0bf772574ccda16a886274426",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/GenericUiVisibilityTransform.cs",
+          "gitBlob": "9334957a7d7e5b769f1ec47a356b5dd4fa308cbe",
+          "sha256": "1646bbf60b4a389e2a670298115c279d6dd3e17ed3ef8727132f009e9fbafdce",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/GgcCaptureCalibrationService.cs",
+          "gitBlob": "975259aabeb33aa7114a4d110aab035978d16c8d",
+          "sha256": "bcebbefbb65ffb507873457f033b8608e07edff462680b6e43aa6c40bf5a5cda",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/GgcControllerSource.cs",
+          "gitBlob": "da37ef53dce9c0d0570beb0c20594e323cea1693",
+          "sha256": "241f25229f4f1a0a7021664102fe606b062973bcaa609954da1576ccaf36edda",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/HotscenesEnglishOnlySource.cs",
+          "gitBlob": "0e4ad2ba72dc6abeb5f554ffb476c0b67982aace",
+          "sha256": "1e82ab92562d85040025b80a78fff10411c8eee53f738b333bb715a77894c6bc",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/IProfilerService.cs",
+          "gitBlob": "8b55fd4fbafa40b478010bb7cbd5a2475753c24c",
+          "sha256": "ff1232f6c1a116e5dc22528e0c511023747f8c406d0bb70e17a5ad2170dd0307",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/LuaLocalBudgetAnalyzer.cs",
+          "gitBlob": "3fe7c1ec28fbbfd963466f1f89ff81504e45b986",
+          "sha256": "565b07bc0df10e483fcb43f346440efd3a1652da2ecc8f345ea1316a96765ee6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModOptimizationBlacklist.cs",
+          "gitBlob": "d62cb0b0de60110900a9c0021449279682bbc114",
+          "sha256": "f52059533415060ded4b5cf8d514bc213f9b48c1072719dff3657b353c75500f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/AdvancedSettings.cs",
+          "gitBlob": "7446f22468b09b8bffd98086cac64284bd33698a",
+          "sha256": "b9aeef3e1ea4d4fff32ae05b50c4d6009ed65001750670ecb8d810f93fa5feda",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/AerialRaceActiveIdleSplit.cs",
+          "gitBlob": "185a97e73859689b77d1c46c6c57c710ae027bda",
+          "sha256": "78a5741fd93746a7459949f223f0b62fab7d736ff3f2522654e4977fcbbdd033",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/AirBackFlip.cs",
+          "gitBlob": "823e8932a0a147f8ab90903ebfc393c48bf99a67",
+          "sha256": "827f5e53d1810505fb0676c5065140a2c4f79cdf36a2355886485f9869dbedcf",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/AlternativeMidairMovement.cs",
+          "gitBlob": "e9044a87b2f935689a90a8953920287efab89749",
+          "sha256": "67d9087c58c33f8cab39a9bce0675f806d4cb2511933260e97e67a0d0e2d657e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/AppearanceMenuModSqueeze.cs",
+          "gitBlob": "8ccbf46863c6f9adb19045a45839cb105ea44b89",
+          "sha256": "3919f42bacfbaa1a286e2c4f50315ae91d968ac657b7ff6dfc978b4280b7eefc",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/AppearanceMenuPresetTimer.cs",
+          "gitBlob": "c6416db1a87cc5e743c6a81f3769ea94001b9de3",
+          "sha256": "90d522f4d56c0b62f388c355e7cc69a243b17cacf4f6f76606e4e90dc71b2883",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/AutoAmmoCrafting.cs",
+          "gitBlob": "ee9ea1bdbc368b5b7dd647f896ec85c84bd873a6",
+          "sha256": "fa326a6f555fe5be4f0b4b42bb7b77bf34a7e4273aab8c8da4c478279ee877e4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/AutoDropWeaponOnPickupEquip.cs",
+          "gitBlob": "03d171ae7f537cf55dea11157912b5a0f247613c",
+          "sha256": "bc50e6bc8390c8c66f1944fdc1256a3bccd932e6de983344bf78cdb64176af92",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/AutoLoot.cs",
+          "gitBlob": "3851519af7b53b7cbe99049f2ccf1ce8a281b7d4",
+          "sha256": "163019d2e62f491c8d57c678a0c2120075a4bbbcb2bd6968c70658aabfe263fb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/BackStepDuo.cs",
+          "gitBlob": "1a4f8ae54bfd325b8204cd3096aed79d2f3bc75f",
+          "sha256": "602f619f1d21582be452c5b1658e6f709fed30236c3656c488b953cfc671ebc3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/BetterLootMarkers.cs",
+          "gitBlob": "96157e3affd4aa5607c00ab5e0d421bd71898df4",
+          "sha256": "ec1e08e710575fa0643771f63defcc7325df1c0cb28ff4944bab387b6a29182f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/Blackjack.cs",
+          "gitBlob": "0072b99b4ec922711190b955dc92a2898d5e5e64",
+          "sha256": "1b52650e0c493e721bafdb92abf441c0763fa7849d1756c3077c1f45a0ed0ac4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/CallList.cs",
+          "gitBlob": "ecf3c46a6d266528b4b0d4e735e056b448caf893",
+          "sha256": "2c1e014a8028313294980c7b5dfad22c9e991175ec61821cb7a662d8225eeee4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/CardCollectionNativeWorker.cs",
+          "gitBlob": "ee49d6ad335be6f8a57c8f5c55af8cd588ff6cd7",
+          "sha256": "0c798014ac743650e9566c40bce0f7ddea335070452119d58602ae242d7742bb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/Combat.cs",
+          "gitBlob": "2cde0dd15d0aeeaa387c684d7cd6ef276c1ae80e",
+          "sha256": "fa7fecfd086f34c185a5695fc97d94dc28c325d659db8f4fd6f7d70679b7dfd0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/CyberStunts.cs",
+          "gitBlob": "f3d895454fafa927fec4bdeb79c4d8124bb250bb",
+          "sha256": "4aef38a5feed0e11f34f077fc19b37ed0be68ba6abfab3eae0ea6aa621945723",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/CyberStuntsNativeWorker.cs",
+          "gitBlob": "b19077c6693cc725f584227e7fc5a684ed33e66b",
+          "sha256": "35a79a7ab2883696bd6a474a4c74019471d62c5943bde0838572d169fe409198",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/CyberTrials.cs",
+          "gitBlob": "8e504189624754e4223eb095d7502d3e0e35a923",
+          "sha256": "44c6301de36091bec134c7607ef66dfc540be52e85549c725e78b247194eaafb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/DedkaAutoShop.cs",
+          "gitBlob": "3d198b9aff38a8341568d78a7c4b57ac1c38363d",
+          "sha256": "6ea8d1f8a876e79659e487ac02fecc8b18a72df650ed14a5de58366119589d96",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/DedkaNativeWorker.cs",
+          "gitBlob": "aefd37bfc4b686108d88964fcb56c802452852f4",
+          "sha256": "f81a57f62ad1be389c8df666c0e7b5403eb5fd2a73cffed64631d3b2ae36c268",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/DedraJNCJoytoy.cs",
+          "gitBlob": "ee3f10878dcd2b9214eaba59ecd8df5e1d4550b8",
+          "sha256": "dfff477da4e13d656dd9733090ea37d184343b7c520843ebb8f6e88068a284fd",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/DedraPalmjetQuickslot.cs",
+          "gitBlob": "a2ecebfac3480915900c4f85a018f70af41dd554",
+          "sha256": "9409a4e717a14f703ea76ef9a70e05548ff213358d6ed27fc07cc7ddec9df24c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/DedraThirdPersonCombatAddon.cs",
+          "gitBlob": "fc4ea2544d0e9e5dabed883bd28cb14d1f031a2e",
+          "sha256": "7e3c8faca1e17276f6c8e386821f66568cdff43802f8c73c380da41d19a03c3a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/DiscardAmmoOnReload.cs",
+          "gitBlob": "f0d33ae1f77e8153fb61125750b231f1535dc143",
+          "sha256": "5b374b56b774f77b5c156a9f248557438e143414836b81122aae2f451eff2f82",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/DriveAerialVehicle.cs",
+          "gitBlob": "210c8f304aa8254b6922e7e6a105dba4e1ce64ef",
+          "sha256": "cfc059ac39c42eb5a64220b02f88234dc55edcb20e08cddce0ba9e2adb842491",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/DriveBus.cs",
+          "gitBlob": "d12a7df159875b9a8e9fc47d86a23e3fc0c0f555",
+          "sha256": "2a2fa19de9e3f039aef40e97744e31fcc2a5db1df92cb0628ca2db7cf922b236",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/DroneCompanionsRevamp.cs",
+          "gitBlob": "5d13a92344ac5413f8f5eafa522415f2f8e39b44",
+          "sha256": "beed0d44166512a6bf4b1b31dfaa8d59bcec220259323fe90f05e0d27028e0f5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/DynamicOutfitsJudy.cs",
+          "gitBlob": "b9dcd10018a558fcacb3a4b72f181bc2835ab444",
+          "sha256": "6904d26cc8de24c236b9401117d350eeca3a1bcf8051e1b1b418225f802ca697",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/EasyTrainer.cs",
+          "gitBlob": "e16fdbfcf0045ca16f481dfc054254d7a333687e",
+          "sha256": "b184c92a92277c70e43e9df6894471ab626e7344103d9e8fc19adcd5bc9f7e24",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/ElmImmersiveWayIdleGc.cs",
+          "gitBlob": "108cc31508a7b6aed02eb92b48d92aa0beeff633",
+          "sha256": "ac55346d9c725ca8568e144de1ca8ced990afc812a0a0ad2f20b56f245042d3e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/F80hActiveGcSweep.cs",
+          "gitBlob": "33a294154b7816dd0722c5eda57cfd2f1c01b308",
+          "sha256": "cdcd3afc5be37005b341f05890a876c3ad76aa671545c9f1fb1b7c310015a514",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/F80hArousedNativeWake.cs",
+          "gitBlob": "624478e45521d26651d5a29b11734abb8fa91eee",
+          "sha256": "4bb0d89b9a3f5737cc3389a9a547b90d7172af8a01552f216a421c302dbb802e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/FenixMantisBlade.cs",
+          "gitBlob": "97d74fb8f1d2df89be160fd7b187a6709e154652",
+          "sha256": "4cd86160292cf8c92e697d44a0344616edd0aa06652fa578518a2c9c63bd132e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/FovSentinel.cs",
+          "gitBlob": "53ce481f4de6d587a6c82ee45de89b513d3ee823",
+          "sha256": "c568ff9abf6d266686acf13565b9291b772727fb6b189bc2a4a8c93cca1d70ac",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/GameEntityExaminer.cs",
+          "gitBlob": "f2393a72da48987e1277a4d3e34c3e212f9a541b",
+          "sha256": "69ec20906e66f2da402972151ba8fc17893228424ffaaafa24874db703ab5b48",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/GhostVoidSystem.cs",
+          "gitBlob": "b13ca3034895047e8ae32bf3fd0aca4f83d1dea7",
+          "sha256": "c5dda7b7135b09fef3c630365f972f01ca27d16bb5baf1d981296fa54129dd34",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/GigCore.cs",
+          "gitBlob": "1a5793bfa5e2e8d40de844d3de66d60404422a76",
+          "sha256": "90f572170c1316d1f8034a75c6c7a42066b657e026c5e46b336f8335796851de",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/GiveCraftMat.cs",
+          "gitBlob": "8e553fb82951c205672062699b50c396191d3b04",
+          "sha256": "b9fd7d97ea8db72d2c48fed856e55752c9dbb2461d8a6cfa6ab1d8ded58551c5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/GiveMeEverything.cs",
+          "gitBlob": "939c5b6b8d54f27800fe618035bceb86971b6918",
+          "sha256": "8395ccd675a6dc734a2d79cbdec798d845c34446faa745ce3596bf4e0ac9387a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/GoodFeelings.cs",
+          "gitBlob": "84842d58d0240845775e63f9d27ac57a3b9c7dd9",
+          "sha256": "00555c5f5bcbfcb61a16c08a599919748ba58ce1d94cc4d03d6863c8db461de5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/Hotscenes.cs",
+          "gitBlob": "770e88b212f0f39b140fdeaebc348790225e0896",
+          "sha256": "23502eeae59f0268d2d228b5726ace3d49b1a2940acab5d5a9cd960a6b5fcc4c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/IllegalMechanic.cs",
+          "gitBlob": "6c44540e9840b4c90f62f7062ee9c7586de4b4c7",
+          "sha256": "61162ad3d582a306103694f835d7279fb83dee0e4f678e6603024e109c0194c5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/IllegalMechanicNativeWorker.cs",
+          "gitBlob": "af8a595291460abf0f97b024ec1b26d04c2c0594",
+          "sha256": "c15d9926924da2aefc17a095e519c4db8d9b1a12a1d5f1659609a57aee1225e8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/ImmersiveFirstPerson.cs",
+          "gitBlob": "44382105367be993b5f16ed02f6f021a62400c18",
+          "sha256": "393ab3d3c8a3a8da7be34fe9e17751c9744dc74e2a0bb8e8fed10b90cca53ba1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/ImmersiveHeadInertia.cs",
+          "gitBlob": "2e461a69fba470bb3b340518ae96738dc268b659",
+          "sha256": "3ca5f82af25e1bff79aedfe3e1b59453a4e455fa4a0779b3760888514efcc955",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/ImmersiveThirdPerson.cs",
+          "gitBlob": "ed1939f1bce26bf3c264a4d885c5a5d0fdeb2b5b",
+          "sha256": "000d5471fa2dfb0d75cbcb454efe81dabfb775e7bf915bbbf1ed8b1f74d39ba4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/InertiaReturns.cs",
+          "gitBlob": "dc0883a4e8cb8446efe30648a11d038029f014e1",
+          "sha256": "900f546e0b30cfbaef0d9514f46ba4529d01b6c2985f5de006c3fafaee7d9e6e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/InfiniteGigsEmptyQueueFastPath.cs",
+          "gitBlob": "8ac3ead2422aaf75cb2c0361ef6f8fcc76452b2d",
+          "sha256": "834bfda99a3e89c8b58c1aad7b9d6b66f433fb746cbcdb7b10fd74e12a12da96",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/JoyRide.cs",
+          "gitBlob": "bb6c8529a13c77ab5395f661911536f71cd55770",
+          "sha256": "ebec50144d21a13c068b9d9f7e30fe95900fa0242cd256996ac385a7cb7ba52e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/JoytoysOfNightCity.cs",
+          "gitBlob": "933d054f8b1599b33edb47f959e3037e5d6ab1e1",
+          "sha256": "38dc5621c5c616cfe502dafcf343538236efb9ff56f4fe8911103b0a1ae6ff5c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/MarmurBank.cs",
+          "gitBlob": "c3298e57c69ba3fbdf3fc0688660f40a9a6af00e",
+          "sha256": "5b812009b9ead45810c502038732ba1774062e711feb85798963603585c66ebb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/MarmurBankModernInput.cs",
+          "gitBlob": "38121675fc2447104ff73239b2f2df7deb35b403",
+          "sha256": "d23f141cc9b96854f8502ac1761233e4f1262bc9f56cb96eda2342d81af25b3b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/MarmurBankNativeWorker.cs",
+          "gitBlob": "7036819e5bb10fd2128a9ec1da33dabfc49e379a",
+          "sha256": "6bdb432738099100dfb8f3e36325b3f6ece0b070dcb0c7738f803d2ead9af899",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/MetroSystem.cs",
+          "gitBlob": "945d532549d40d72217dbcd96bfd8d669a1624cc",
+          "sha256": "cb08b03e3479413980ed34fb1ca4edc5ec1090255a56d72a5ef136eafac4dda0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/MinimapWidgets.cs",
+          "gitBlob": "fe31c3143ec65bab422fbb0a7a503cb105980952",
+          "sha256": "747da3a6691b769458081c8ee20de52a2aa3f8b38bb7e79b563c3f829187f074",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/NativeInteractions.cs",
+          "gitBlob": "4f653a9e61bf6a2e9fc208bbe529686665752faa",
+          "sha256": "e6f299f58e37f36c4bb449039ea505aeb03a5d844dbf0ed2a893bfecf2aa67a6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/NativeInteractionsEmptyPinIdle.cs",
+          "gitBlob": "f7498213f456db293760b8abc3242ed09208cdcb",
+          "sha256": "0bad1edacb4cc7b5b38c3982ac276ff6530a6cf8aba8f49d509062e7ef7acaa0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/NightCityAlliesMissions.cs",
+          "gitBlob": "597ac49081c511018d94137ef2f63aeaad2d7fc4",
+          "sha256": "00535371e198614183cd504ce7658f7b442b119bf8e9c1c8ee849794c64a0e64",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/NightCityBilliards.cs",
+          "gitBlob": "a6ab95c7e056dd997381f6cf0adb77d1575b4857",
+          "sha256": "389ceaa2c4730c43b30c48c8052b856aa77ebc56f8f7ff66336e5c29ad1931f4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/NightCityPizza.cs",
+          "gitBlob": "c854fd68c0dc3ec7ac77465cbc4009aedce66cd1",
+          "sha256": "534ebcd40d20ee18580fe688d1eba9239c15dae6491842e99c6597500631f76d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/NpcOutfitRadarGc.cs",
+          "gitBlob": "46cc3400788bd10b6b9958dc688b9a3e4155d459",
+          "sha256": "a210d55e54a35e5c9455bec9412fbc14db61f9a61d8f880056a4de5efeed91d1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/NpcdHotline.cs",
+          "gitBlob": "e69ecc134120338c91b3536e8c04dbd7aec721ee",
+          "sha256": "e7a1d1459d3eebbf3baa0203c0e77e3d216e7bb7ac6f2f9764214c4d55a84f6c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/OverclockedJenkinsTendons.cs",
+          "gitBlob": "3f827acfbd642d50e99ccc5a9b229fce881f5ca4",
+          "sha256": "211b44a2501817f58582d306f3057d6f5fefda85875fa8744ec4279b2a259b24",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/PokerNativeWorker.cs",
+          "gitBlob": "85e018a0685406e37dc31b1d5345f7714b908352",
+          "sha256": "789bc5b49174679462a956a704be4e0dbb2fb655f91643cc7c4e15aae596e418",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/QuestRunner.cs",
+          "gitBlob": "17b400b5fe44d745ea8b4ba4ac8d176716c9d7ee",
+          "sha256": "12eef0dc8bbdacb35f7a52f2d33a788ecac1d310f715110dac695d6c1c0a098b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/QuestRunnerEngineWorker.cs",
+          "gitBlob": "c7df82d2b9a951526d65c10372804681da59daeb",
+          "sha256": "3004d40c27ae2c1979456759c7917232c4496199a2a4d6b7c34ad81fbe90ff43",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/QuestTrackingToggle.cs",
+          "gitBlob": "265c23cfa0c32dedbc26cab82fb2e5e4491b9239",
+          "sha256": "43b9b18ebad50efd128a0943681610d0f7ba85bf04fcf856d43fac9e6ddfc5ca",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/RepeatableCyberpsychos.cs",
+          "gitBlob": "8f114ced6af47380c4b6e1534294e967eec68d3c",
+          "sha256": "77f0df4e6658290b6251b61400ee08ec8ec671a10e3d11b7ca9cc5b611578118",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/RepeatableCyberpsychosNativeLocations.cs",
+          "gitBlob": "163ee72e51a6006910cc482db2b7b6fbad301981",
+          "sha256": "55db643507928d6178b0a884e288630fe0223e13da25b1403450d7d8ccfadac2",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/RepeatableIncreasedCriminalActivity.cs",
+          "gitBlob": "109d33a55e1c0800496898349b83707c40962cde",
+          "sha256": "85edd57ec4599c51079023ed42b8a796039cedcc2593e921a60da7836a84ffe8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/RicaEngineWorker.cs",
+          "gitBlob": "76b80dfa4efd46afa73be924a1c9dad5d33efb4c",
+          "sha256": "65b893a4b06611d164c1dbc6dc62c8e473cbfc128167691e21cb0222c5e02c0e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/RicaLazyRewardDetails.cs",
+          "gitBlob": "f7c3e3e68ebe9ed3356ecd8a5f33acd48a7b6d99",
+          "sha256": "e1fef2f2b9ad8def659e8006b5cf9c965873ba9d5cc5932343a95bf29aa36ba1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/Roulette.cs",
+          "gitBlob": "8071e40d941227e40007cbd993abfdab180a1006",
+          "sha256": "5e9b43b11058a4a485374c6273c49f93114c1a4c045bb5cfb829f4992e083e0f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/Shift.cs",
+          "gitBlob": "24ece75b878b82767fcbc0bfd631964b3784f297",
+          "sha256": "4d5372459374779be5c42a43e98522bb6586013d9180d41001750353dad2ecdc",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/SimpleNotepadCet.cs",
+          "gitBlob": "1d38c14c61d35c2583cfcf26388b13056d6d8679",
+          "sha256": "1dcbbaa42c95da0e2e76d8e4464294f29e71cd242f6936f6aaff7df5236b0abc",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/SitAnywhere.cs",
+          "gitBlob": "06efc7b30da62be950d57ada62d447735f4ac8a6",
+          "sha256": "2638e43c54cba41c95f2096171e11fb7c047865d204e7486ee9924c4d92d6d65",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/SitAnywhereEngineWorker.cs",
+          "gitBlob": "919056e6c6898b749b90ce512b8176be2f913b82",
+          "sha256": "1f4f6e9acc75904110405d1e6e70db74182d3ce7b0c6a3c2c7be44062f69e101",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/SongsDeck.cs",
+          "gitBlob": "9a31140b848a99de7e89d71fcdf13ec0862f5070",
+          "sha256": "f4cf74278a2bfca4095c77a25f1931908cf315b4afe1f646c3be8fb6daaa8e5c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/SpecterRecoveryPrerequisites.cs",
+          "gitBlob": "255beb9bcd45dc123f79678f62a989f77ac83b92",
+          "sha256": "3495d4d5834f52bd2e5f5f887ca813debe27af4729379f3e7a4bce61d169fc72",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/StraightEdgedControls.cs",
+          "gitBlob": "c13f0b4717ed9c3dab3773004acdc9528b41f590",
+          "sha256": "a84c2fdb41faf1effed237ccebf612aa9b97335eb5ffc9947bd8e3331e1a8efb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/TeleportGatewaySystem.cs",
+          "gitBlob": "d8e05a8a4cb51c8504b0f6093182fd6bf9a9fdea",
+          "sha256": "dcc123bf55e14a16dfce80445bc4805be7e0dc4e1978576feff473c514cbf60f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/TunnelMissingHooksDiagnostics.cs",
+          "gitBlob": "d8ac7ef0512cd5500558362dd2680b0690e30538",
+          "sha256": "f67e033daf70b433996999d84c21d61bd46dfd51fa9d19dcb6541a965205fb16",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/TunnelNativeWorker.cs",
+          "gitBlob": "1cd45709168b10309f411e614748624f9f09ecff",
+          "sha256": "5a0dd3fa8f7da4cd6add16d0d655735b50fff414a2eddf9c16cf4de87ad38f29",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/TunnelRescue.cs",
+          "gitBlob": "d264fab019cc7a3a9fcc7967da244b17b45901fd",
+          "sha256": "112eb1aee28dc28419993593576e7846aaef9369e23b2b818878d7a3f1c545f9",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/VehicleMileageNativePumps.cs",
+          "gitBlob": "cdc136a058a33ec2500f5ca7538aadf6f3a536cb",
+          "sha256": "cf69b3d4fead7eac5584c80e3ca5ffdc2c010487cf4f1f8f0a2dd6f8be39a92d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/YaibaDistantBathtub.cs",
+          "gitBlob": "4a082104f29ba5fb1206cba6bbd64c863dd61431",
+          "sha256": "2c2371a9e135c85ed4efba3641912f393efff8ac0146c308f7cb5fa7914f80f8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/YaibaNativeWorker.cs",
+          "gitBlob": "4891ee48fcf4f363361e80e9afc2520f042834a9",
+          "sha256": "8b4b8987730a4d7c362d6702de8e906c380f8ea20c523940ebfd17f00876543f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ModPasses/ZiggyNativeWorker.cs",
+          "gitBlob": "068fcbb239caf3f23202a8d730cf0ae4f5b90d83",
+          "sha256": "538e622d9e75ebc2518a1997826b94fcfc4d98b70230be6c3ed57bc722c5fc92",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/NativeLocationAdditionalOwnersSource.cs",
+          "gitBlob": "e0bfe4a7c845a7f7013b8a6174e8844d412aec44",
+          "sha256": "8a711945d9a0e76207a279d583ae425287a081fcec1cf071973b851ddb13d8ba",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/NativeLocationFourOwnersSource.cs",
+          "gitBlob": "2c00f07abb7d8be3b57b4e9dd1787c5497949982",
+          "sha256": "dfb10d1f94aa0d0f9afc9b6bd9773a6c648b1b9547a77e9163d502d067ffbcb7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/NativeLocationStructuralSource.cs",
+          "gitBlob": "f1debca78e75b2e2a4e6af61554806059c00bf98",
+          "sha256": "b23e8199b894b709e804fc70a3fd431a80d400d2ab6146baea94ba6060e35761",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/NativeMarshallingEvidenceReader.cs",
+          "gitBlob": "7897cbc23cba904d409f10cba618ea9ec0acb37e",
+          "sha256": "a51489d5d4934a42ec8835933f63da0e86def4a66cb451ad01488dc0a0551b95",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/NativePlayerAdoptionCatalog.cs",
+          "gitBlob": "f3dc38c72a9abf4efffdaadd13658b313c2aba28",
+          "sha256": "43072bcc44bd2601376bcf9380dbfdf6481578adc6edae2cc5906b85eee10892",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/NativePlayerVectorStage.cs",
+          "gitBlob": "503a51e4a8706f9b5003d55fafd7af72bdb1de4c",
+          "sha256": "09ba85977b241d8878b5dd0845425f4b1390809b0af41d74cc96dfc0de20237a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/NativeReadReuseSource.cs",
+          "gitBlob": "31a703c95aa06f08c8a1b20bc486de02c0c155a9",
+          "sha256": "2fb1676f959fc6389284907a7023e2cfedfd8adb552fa6b8b57efbf61c63d953",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/NativeRuntimeBundle.cs",
+          "gitBlob": "b8a08b0883687a818054c713f9990d8ce9643278",
+          "sha256": "e79bd68e370e7281e88e524c794a83e5c3d6fba8bd3d965f45667e6286d9f614",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/NativeSourceLexicalProof.cs",
+          "gitBlob": "1b01883724daf42e4a28a557687d33c6eb8f2263",
+          "sha256": "38985467914502defc17c5c8d226efcbe6693f888d2f5e4fbb86ca23912fb339",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/NpcOutfitManagerSource.cs",
+          "gitBlob": "0e2f9c36e4fd658f16455768a6b0463005b2865f",
+          "sha256": "bad8f3b3cd2c580c22539a2358c0ea3e73fa997573c2e97b79915de1ea129376",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/OptimizationClassCountService.cs",
+          "gitBlob": "ee51b2db7b03b766c4b0953049601a3c7546d5b8",
+          "sha256": "20102ceeb6c4035ce5efbf70a10ca5987f2b1def36fffa3d7489a0c18889ba64",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/PackageRootLocator.cs",
+          "gitBlob": "f85729da75c5e65dab97084754ee53784cc4a3d1",
+          "sha256": "d2ce55adce89a87f43be5ce769d95ac2e393da6ac1b5b4eeed05f93f15ec61e0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/PassGeneratorService.cs",
+          "gitBlob": "ed483af5531161f29be4d11702729d1335ebc0fe",
+          "sha256": "109ea7bab23a7c0b8c40066ffe9f3ebac639706b688988b26b62bb3e67310839",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/PassSkipSummaryService.cs",
+          "gitBlob": "858fc1ce2bba5418168259fcbe1a99f7410e8e54",
+          "sha256": "e41a3299a550237141bbff0e8044f2dc3d03c74db29f51e2c049df948767a698",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/PlayerOwnershipEvidenceSource.cs",
+          "gitBlob": "396e80fd5ace9bcff64b912117d14eb6cad2777f",
+          "sha256": "e3f6bac61f4e97ebfc482649d578073befa48384c0471ef52d6b3c649dd015e6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/PokerPass4Source.cs",
+          "gitBlob": "459eba3c05a6f8a64e9476a87403d09797ba4166",
+          "sha256": "f1338a3e608d55f3bb4af57aeba0f3f9f1ff73761a4b7647dfd901649ab55856",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ProfilerService.cs",
+          "gitBlob": "bcf28ebe7819a20654ae68dc68bbc4d2b0f1fc3f",
+          "sha256": "4f1c3708728cd2f562767d4a19ba16b55c14c5e7760551fb9fdb5eef6c42f63e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV1.reference.lua",
+          "gitBlob": "b8d39b006940a1df084c295a7e50fac56d1b590f",
+          "sha256": "a9460de876b0368cfde2cf2a5d7cf8de7bd9e3a2435be518131d8d2a303e3ab1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV10.reference.lua",
+          "gitBlob": "519b36e6bc5e6a8464251d62560f962a297ef94b",
+          "sha256": "663ecc5e9d5518a28ad06f6ad2a7ccf84e03109c3ebc0d5776fdfdd849cd7b96",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV11.reference.lua",
+          "gitBlob": "3d5e3897bd171ef89a2baf9da9dca8ed17ea4cf8",
+          "sha256": "cf6ead90589b983a23126b686e77d8076d1679d27febb1f83e8d1c806b57ab67",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV12.reference.lua",
+          "gitBlob": "684f2b14eb9ed47071f8de511c3026fe5e8607c8",
+          "sha256": "b65a4d7150c2aa6b2549e50c840a59451dae4d884fdc3859db622936433607b0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV13.reference.lua",
+          "gitBlob": "3edbee8419b84e3c49164153da3b71a3d3c56cbd",
+          "sha256": "4c06774e598af66730b3b69488e5c536b610c247794787de7bdbf21cf09baa2d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV2.reference.lua",
+          "gitBlob": "40856f1d289389bd4cfc276e8e898d5d4a95e19d",
+          "sha256": "1b7a770e420ed889b2c18fdecca7e50aeb5020e353949263f891b30ebe05b437",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV3.reference.lua",
+          "gitBlob": "0448304241673fe145b2baa97fc09263b2b69960",
+          "sha256": "b319c0f54fb40f8f846797d3532695ef67078a31ab429b2cbdaba556020a5c96",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV4.reference.lua",
+          "gitBlob": "fda7652f3a7d9c4e93ddaa75184b49b74ee8873c",
+          "sha256": "a2fe9811cc9a0061ced8ae0e373a0af558cbf8fac1e3dc0f9c82d602b0948b58",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV5.reference.lua",
+          "gitBlob": "cacbabc46f04a49d007405981fd1ed6ce802853a",
+          "sha256": "d91daafba578f98278a268f8f5738ebb418468eea2fbc722148282cf454b7750",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV6.reference.lua",
+          "gitBlob": "f0fd7e7e0a224f97b6b1468acddb4abc47fb699a",
+          "sha256": "c1f0fe07d0d7a9ddb77b8380e2eb29ab899f1d7e7a2b8a9c129c73ce123bc078",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV7.reference.lua",
+          "gitBlob": "70b0827a46c89d2d1b99b89974435621f4cafe3d",
+          "sha256": "ec48a07afdbc5c4feb62b12e69d7a69891aa4b32205224eb19fc517c30d9c91e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV8.reference.lua",
+          "gitBlob": "9b3d08002e7135e8351f1cba5963bb362dd04a5f",
+          "sha256": "404ebe358c8a7f4642f572fec0fab7e0e75c185071b273a32c3e40672e943b64",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV9.reference.lua",
+          "gitBlob": "5213c880b5f4ac7ec5c69a39f672a10724a8f085",
+          "sha256": "8c240f795f74f41a537b130da2aef64bdda4c8f1e6c4445c2180e23e327e0a90",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResolverService.cs",
+          "gitBlob": "a71f777d68e228e581575df52a1449d075197661",
+          "sha256": "4a73667471514086385256a22688d4e9b475a5ae5b8438b7e09ad89f0932286b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.AllocationStreams.cs",
+          "gitBlob": "23b4404991e34d7998aaa400e05af2921ae4eaa9",
+          "sha256": "f75fa99f0c7381121f0265af3d07d0850584a314fe9eb91520b7d7623ba7535e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.Analysis.cs",
+          "gitBlob": "3c1ca70edf5750965225eb3ed4613803a522e95b",
+          "sha256": "e0aa095f2c8706c4bd4dd97ebc0eddfe20dd3bd7bea621342ad0c9de2e30cc93",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.CallbackAllocatorPressure.cs",
+          "gitBlob": "5936d22fabb92ffed066a447674b6913e0eea3cf",
+          "sha256": "140d9ac14a6fd0d74f69a5bfd66c8fb53445434c00a2e7793e83b82faeb72466",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.DataProvenance.cs",
+          "gitBlob": "3b52e7ffe59a5bbeec8edfbd01f116dbc3c0f993",
+          "sha256": "e7447eb417731b3f75daadeb62b08337a58af1add8e2e9882702e7c1395fb84d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.DeepReuse.cs",
+          "gitBlob": "b8224baa8bab7cf45a1e5a70fb946a3aca358a64",
+          "sha256": "14e1bf53791ef12f69285a7da484e6cbbabc149ab7cea5578e5d80f7d2be3402",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.FrameTime.cs",
+          "gitBlob": "47a4007a03221522fd3b80aae3cddfad756c7d51",
+          "sha256": "a0bab29bfb1f3557dbdc575c9441f236e55f19a30b96e08a0503ff77badd870a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.GcCollector.cs",
+          "gitBlob": "5366eea8f40b50b526b566a4ec7df62da721a622",
+          "sha256": "b6a26abb6407541c67f8bf1d9092a51fd93eca33f79a6bf65a2c60a916d6b704",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.GcTelemetry.cs",
+          "gitBlob": "03b7826267e3bec840274a5bb0fa6f52ea5e2fcf",
+          "sha256": "c1b68e00d9a781901ac820270d3e7fe91f4aed25d88135febf06989fa48e4edd",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.GcTracer.cs",
+          "gitBlob": "21e7c96904ac15c1d5c40215472c54ddc8e6790d",
+          "sha256": "0ce1838b7a67725f81d6bc74120c8f5d4ae006e61f197e109ef0a52bc4c8a762",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.HitchPressure.cs",
+          "gitBlob": "f38500bb4a3cdb770d8b5ab253381bf506ba6e00",
+          "sha256": "f8ab6e47a10c3fbf2a3133c9c5e9a27f709a34c571a8d2c8f5f096790630df80",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.Html.cs",
+          "gitBlob": "963e7fd75766310369201df51b053f6ba2ed9dd5",
+          "sha256": "339e43c59b9490bc48e0f227a4bdb22717439af9f5832ce8c2e4f66f2c88b91b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.NativeBoundaryEvidence.cs",
+          "gitBlob": "50662c04b8485c727772d9fd017d2888d439240f",
+          "sha256": "893dcf2d1e89877ca247c95163c9e70972b945e2f98ca8f8620b885c866eec05",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.NativeMarshalling.cs",
+          "gitBlob": "3fbe8584bc5e7691e30742a6df98f7f6184a7427",
+          "sha256": "ca9d6eaa632eb375ba931ba817f768edff86831970c804b3875d86c8d09c7043",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.Phase3PressureScorecard.cs",
+          "gitBlob": "4e856e9049679d196c96805baa9ca172ec70a949",
+          "sha256": "95dab1943ce968bb0fd05b9617b72a1f1983af6f312a929b5ab750f58d7e8140",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.Phase3SchedulerAllocation.cs",
+          "gitBlob": "103cd443fdacc5031386652872b00026208603be",
+          "sha256": "ef67710297026d4e0303619cc33bd55f3d1c7acae8793177aa407dddff13bec7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.PresentMon.cs",
+          "gitBlob": "40181d076bf6ab40ccf753582c77cb7623fd618c",
+          "sha256": "30fd90cad6f1f59256603a1ae36df4132b72d6df4558333d44cb22d1fcecb750",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.Resolver.cs",
+          "gitBlob": "52eaf508a55d459b91d1389c7bac4889a42e9c32",
+          "sha256": "9a86e686a97d3ed766841731b951b3d421b1b29a64555eeb5a7dfcb0fa3a8518",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.ScalarObservations.cs",
+          "gitBlob": "61e46eab3d0e5dbfab74facaff459e4a4d8c6b4c",
+          "sha256": "ec074c04c1bd58363d50b5a33544654a359ee5aa7c4894ab3494821cd6ab3879",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.UnknownAllocationCoverage.cs",
+          "gitBlob": "92b34680cea20daa323880410d581f59975cb7d0",
+          "sha256": "0097b258a568783a80f837cb0d38962e528d57474bbaf2ca6fa36c3496268870",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.UnscopedDiagnostics.cs",
+          "gitBlob": "eeda9ae80c18cf0cef68e26a5d02ceac462dbbf9",
+          "sha256": "36721c101cb234f7d3443f071837a8099019f7b5684761dfb9232aff352156ef",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.WorkloadTelemetry.cs",
+          "gitBlob": "d0920d86d31cdc13918580a4627f3444aadfdf2d",
+          "sha256": "a170d9f490454b79a19703a9e09c1afe1148faef7691398f9ca7faeabfc0e9ba",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ResultReportService.cs",
+          "gitBlob": "479c9be818603340e4b7610ffe9462aaa17220a5",
+          "sha256": "c786d99565c8ef258ca478baeb51a879c067dda21485ef01fc7c7b27fe60385f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/SemanticInjectors.cs",
+          "gitBlob": "71479565624d3899903093bcec235c91113c9e0b",
+          "sha256": "178425c192d2a17ada9364e3b0eb91b521781f5909a4a5aaf7ce87e5cb865f8a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/SemanticLibraryService.cs",
+          "gitBlob": "32c3272f4f5cfaabd29459c54d0b04f80c7920ba",
+          "sha256": "64291e7144ef3d769de6022c4553dc84e8bb73a1d2ae74e852a2acd3a50cd318",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/SemanticPassGeneratorService.cs",
+          "gitBlob": "92bb65c0682907ae8672f4e22ae9c1abf094de0a",
+          "sha256": "9457aab2c6b9a4353231c3764745c7ab007fd61bc12c702c2fbcdfc3b14d3c41",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/SemanticScopedStages.cs",
+          "gitBlob": "3f93f0dfa018587c91c49ce84060f860940dd1b4",
+          "sha256": "6c7e9437540baa79854d2dffe874f14d404d13601a24e13b223c4b4d1727762a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/SharedProviderCatalog.cs",
+          "gitBlob": "9502fa4cb7dbcb8b75680675cd5f14a833b2d482",
+          "sha256": "1de0a62288102dcb5bcfbfa03733557a403f9cbee76784769b8e7001e9a91418",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/SharedProviderTemplateRepairSource.cs",
+          "gitBlob": "7f1b1d4ca04a51694ad1e9fee5cc45f8d8cd910a",
+          "sha256": "7d53b587cf1d2bca0abc5b7e03f25d878bc15b88e58eeb5d27fc8eb6ee44d55f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ZeroEngineAllocationBatchSource.cs",
+          "gitBlob": "172749a12b8e764d71b3d160792ae4c4cb8fe2c0",
+          "sha256": "7ab04e7f2ec63c2403ae0055551f427f398ffbc1a9fec1c76a4ada280c069d3e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ZeroEngineDemandSource.cs",
+          "gitBlob": "6113cd40d83d50d1b8a0c75cf7165c9e576bae08",
+          "sha256": "5e399e31ca3025d9897d8e379b824b939ea35ffca501f4f20eae4cd91d2f53b6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ZeroEngineMethodResolutionSource.cs",
+          "gitBlob": "3daee987bef380a74f68019fd38bd4dd9fe7f522",
+          "sha256": "09bdaab4b2507b31d12a0fc8c25b1ad25b44cc140a3f799d27e27a76c3bb93f8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ZeroEngineObserverDemandSource.cs",
+          "gitBlob": "afd7203ca19edccac2d1f83c7d52b5dde4c7f206",
+          "sha256": "7733076671fdceb2297f606b7e08c6ecdfd58ab1b8c1b987b3419cb0b931e389",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ZeroEngineScheduleCompatibilitySource.cs",
+          "gitBlob": "906a5f456ae73c2d5cf10fa5a7c955bc9e5a7c26",
+          "sha256": "3f33fed07c9842775bfe765dabc5b706eb92bd8fa05895a34f3f34068a34aae8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ZeroEngineService.cs",
+          "gitBlob": "7c54bd556381201b6431fffa702ea77211d66984",
+          "sha256": "d1dc6d9ce29e34f4e8a742d3a2f503898d48fea44fb8afa42d83d2cc3b2482f6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Core/Services/ZiggyProximitySource.cs",
+          "gitBlob": "f63c9cab9efa5453aa892983dfd81d5d0b47931f",
+          "sha256": "4e8ccedc07fde583b06842f1f031774ac27bfc9aad53cf60fd6b90c899270341",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Launcher/launcher.c",
+          "gitBlob": "542f9a5f3e8b06d57275f49c0c16379ee0278b3d",
+          "sha256": "996d191901d3d48c5ac76958118bfec96835be31e2c4a229233efe94a29ae6eb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETProfiler.Launcher/launcher.rc",
+          "gitBlob": "41c3212754df5e8a2049aae3ba0c4b0ce28a72af",
+          "sha256": "dad39d2df7892e6f113928aa22f75847a30717e1f3bbce8deaa2c3e382899f4f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETResolver.App/G.CETResolver.App.csproj",
+          "gitBlob": "9d9ef5f51c75221e91e9323b9b6fe89a3a4b699c",
+          "sha256": "d658931d508536004d2bfe74672c1a2f39b8cbed6c40026fd5d4f24b8a4921b0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETResolver.App/Program.cs",
+          "gitBlob": "a63bc898a59c9c22fd51b24dcf4fbdffb6d6c2ec",
+          "sha256": "6228d1d8341efb880b8d234d044b6d7ed5a3a274905e2b28a0ed36ec0e96e585",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETResolver.App/ResolverForm.cs",
+          "gitBlob": "076c7edffdd34f438f395f8a03883545adb3a606",
+          "sha256": "c0748ee419886b07b91ac8d7275795e04235160b5895d286afef23b3c86f1677",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/src/G.CETResolver.App/ResolverSettings.cs",
+          "gitBlob": "51ff5d203cfd3803857bcbd84b91fb3505ee14d2",
+          "sha256": "bfb397205b396aec0780dd99ea93bfc9ff0c11db151c317da27a168d3e8d0158",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ActionRouterAfterPhaseLuaContract.lua",
+          "gitBlob": "cc0e66e2e3cf95096e08dcc3648dc3081e6c1ed7",
+          "sha256": "048a0075a07f310f4fc267e6a4671d8de4a7a83c8587a9cda21de52f0b1239d1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ActionRouterDormancyLuaContract.lua",
+          "gitBlob": "98ab2a08c607a7f04caf0e8a64a6a303469e3b66",
+          "sha256": "87c33b5c5acb2e638e983669233e619909a477c7db11200e3bd74131a5127f1f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/AdaptiveProfilerUpdateContract/AdaptiveProfilerUpdateContract.csproj",
+          "gitBlob": "1882b9d56358c27eeaf41a0eaf2ee121f2f8ecd2",
+          "sha256": "336b349833e65df1802c081893b62b392c0c3abc0ff015421cd7c85ff1f70540",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/AdaptiveProfilerUpdateContract/Execute.lua",
+          "gitBlob": "10131ac44f2169474ef3afb032203f88a5f8b524",
+          "sha256": "9318be9f6f093105921aba255e260e5ea9a3f82c1e4736272f0e750ef4df2d87",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/AdaptiveProfilerUpdateContract/ExecuteNativeShutdown.lua",
+          "gitBlob": "b7b95ea1575f832f90431ce2bad2efa0554579b5",
+          "sha256": "0335e071595b461764f33f70c4f328371518250c96ec26b7dbf76c3ecce4b74b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/AdaptiveProfilerUpdateContract/NativeLocationShutdownContract.cs",
+          "gitBlob": "f49ea96b97e18f1c967ddf3c628ec32a71e81bd4",
+          "sha256": "534c5c9c1437d95fa527b5dcd9ce13e1f6af0b05d748037e995c4b8a3feeb71d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/AdaptiveProfilerUpdateContract/Program.cs",
+          "gitBlob": "70b89586ef210845248f89be05566d188868ea81",
+          "sha256": "4749bc94ca7105f8714316fbfa284d5c066ae1c79d04a56c80e52ee6dacd6af3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/AirBackFlipDormancyContract.ps1",
+          "gitBlob": "4a43cf3a2c0f3d3d92b606714c10268b8bf2e11e",
+          "sha256": "2f4fdfed9b91ba7d0a435cd8e8eccaffd05903f4316bb5a8e2fe5ed119244066",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/AppearanceMenuModSqueezeContract.ps1",
+          "gitBlob": "367beae2ab83f648ce91036f48a7a7500530abae",
+          "sha256": "5fce5168219c663e06d233fd64a8463859366922163f885dff70e5dd766ceb31",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/AutoLootF80hAllocationContract.ps1",
+          "gitBlob": "963f307e5ccf123f70b93d67597350fcfe9d8b64",
+          "sha256": "8bb24e7ae9b7599ff7e0ddb33376968fd50917d5fae015d6d63cd5c5e3558119",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/AutoLootGcSemanticContract.ps1",
+          "gitBlob": "c02624022a84d34bada43917c2f37b231c9482c6",
+          "sha256": "57854536c7eb327d905178c7c249f5dbd3cb96565ad561c7d41f8b40285e0580",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/BlackboardPsmStageAContract/BlackboardPsmStageAContract.csproj",
+          "gitBlob": "3a48291d0723d0124b267f16c567f611e640f3ad",
+          "sha256": "f458d6294199943aaa4c9683c481ac8ff5f1aa4e24169384f13c4289ef0b60d3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/BlackboardPsmStageAContract/Program.cs",
+          "gitBlob": "f42bc199e443fa87416831cfc047fc27f2db3955",
+          "sha256": "c25be51d39fba53a6ccdacbd2c453cf942026855e65406d8c6564c9aea52cb72",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/BurstMaterialityContract.ps1",
+          "gitBlob": "229b1b5fa57a5126245e6ab8933666f5c53ea4ce",
+          "sha256": "39fe622e6366387c77aac3bf29e8b7252d8a1d9bc77242f52bc3bd995a1a6820",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/CallListPristineSourceContract.ps1",
+          "gitBlob": "c03e2988190e97f301a350700d2ba76117dc308e",
+          "sha256": "0fdbee1e96a6fa5a91e7c30051cb124b09157613ebf8f7b6b97b05c24da5f9d5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/CallbackAllocatorPressureReportContract.ps1",
+          "gitBlob": "95f7281cd77006eea43fb6a87e02ff2e2003daf1",
+          "sha256": "36483f7276dc65e03ad4ba38785933025f39fe36c67e2d7a052337f06c473f77",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/CallbackAllocatorResolverContract.ps1",
+          "gitBlob": "8c73ceaf0dbc741b19a985458abf556129e4a06d",
+          "sha256": "f929ed0fabc9af732733951170e4f31bcd3660cfe8b4f656a531631288bdb301",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/CallbackResolverContract.ps1",
+          "gitBlob": "4f4c15f71a17076c18a834277c5391683da4d383",
+          "sha256": "13ec0d10eefae0280f49858c6ddf1b46eebf1558dc060f3a2cfc3d5caf8867ec",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/CardCollectionNativeWorkerContract.ps1",
+          "gitBlob": "ce64e98659b3c62e546234bcb3bd6d930aa44a29",
+          "sha256": "647584ba4ce9e8558a4d9ca386fd974f8cd84f468ae18bdbaa73b16b72c7cdf8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/CurrentStackDormancyBatchContract.ps1",
+          "gitBlob": "4c37148b38b7acc18c90db5d5d23eda2057b301b",
+          "sha256": "c5dcfe594c82452f63ee85f488a4111dfa499be985ae0c94c229ec20be67c591",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/CyberStuntsNativeLocationContract.ps1",
+          "gitBlob": "6af73c830f25c8df8fa2f154d8baacc52ab7a210",
+          "sha256": "9acd1641f9fd81f919b54546dd5a18723eb869d128702f457705c2431af52a98",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/CyberStuntsNativeWorkerContract.ps1",
+          "gitBlob": "a341eb6058992a620bb96d65f7fe78d0a9314ba8",
+          "sha256": "b050c62a8e5e9b2214be7950ee95474ca2cc9a12fe91299ae8291a105ec64800",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/CyberTrialsSemanticCompositionContract.ps1",
+          "gitBlob": "b9daff07b43d255ba06d57dc9b939f95ea9f5d19",
+          "sha256": "b9dfe32a05187717f3d13b855547d52dbf1f50b035ddb68f0fccb41e4c326739",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/CyberpsychosPristineOnePassContract.ps1",
+          "gitBlob": "f71b96b9d1665de112f6b5cf59c5fb099caf18c2",
+          "sha256": "6e5d0a0b8c33bcadf5531ed866f085b0ec07803431c383fa279e996676a5dd9f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/CyberpsychosWorkerCompletionContract.ps1",
+          "gitBlob": "a7093636b03c7bdde505457b587dc2fad7ea9edf",
+          "sha256": "0173976f1416242fe98ab188d60079bb190a295d2da2a218a4e0213a156bfd7c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/DedkaNativeWorkerContract.ps1",
+          "gitBlob": "5115c67fdc2723babdeac46bce3731a159735160",
+          "sha256": "7e55125a7ee6640d06c92dccc618ee2832f0a9b3fdafa4837ac2abf1afc72d28",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/DedraThirdPersonCombatWakeContract.ps1",
+          "gitBlob": "009fc07724a1dcc9f256696b04f61b79999ab898",
+          "sha256": "fca777f668d6abdd6e7a9177df4a9012560979c31d0d4efd6108eb63b9c6b531",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/DedraThirdPersonCombatWakeLuaContract.lua",
+          "gitBlob": "540b0f1ac32f92b7532cc1d214b1565fa1b8b7a5",
+          "sha256": "04391e2e9c83e66f0351a55778aa4fc4fd04656b421a448756dcf3ee60b443f6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/DeepReuseReportContract.ps1",
+          "gitBlob": "74677950829b41c27d7d0db4fb6b52237b74ddef",
+          "sha256": "1660a7ca6fbde1664396acad013086b100802ede339307dd621bf6d14833fd56",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/DriveBusPartialSemanticContract.ps1",
+          "gitBlob": "9194ed61d20fbe9fdd2c09b53630c450deef08ec",
+          "sha256": "079e9823b45c80a2e6904d4f3e32600e2a47f573cef77ab4c4892e8341e6281c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ElmImmersiveWayIdleGcContract.ps1",
+          "gitBlob": "a2d9b2e16b7983f5a00841dc1e5a98db1f5d0a3e",
+          "sha256": "9da95e5af20b2f2315d1c7101f2dcd98e1a97cccaece41b9de8505665fdffdba",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/F80hNativeWakeContract.ps1",
+          "gitBlob": "2391c3c3ac703dd040913c2cab02162dc176c4b1",
+          "sha256": "b087f73fcb8190269a829ab919c854ff75d38b92eee15ddc90da33840b56e164",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/FourthStackSemanticCompositionContract.ps1",
+          "gitBlob": "0b0bb9dc3e00c4f662e8a12a74eba9588beddef2",
+          "sha256": "a3aa3a6de799776e97bc9c6b578539867d18595c24f5dbf9d2d6a99d80981ef4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/GenericHardDormantGuardContract.ps1",
+          "gitBlob": "4081922e54c3462c4c038a8c5250c3ff53bb47b5",
+          "sha256": "07e39bfafbda3125024495fd45a6588da29ac53c916642e1989e40b0e12006a4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/GenericUiSequenceContract.ps1",
+          "gitBlob": "6e9640461c8515c29b1576c657ba967977796665",
+          "sha256": "fa67800ad6fad06552cc4a9d482196159aa6e987d7384778a0a0291f5b6d8861",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/GgcCaptureCalibrationContract/GgcCaptureCalibrationContract.csproj",
+          "gitBlob": "3a48291d0723d0124b267f16c567f611e640f3ad",
+          "sha256": "f458d6294199943aaa4c9683c481ac8ff5f1aa4e24169384f13c4289ef0b60d3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/GgcCaptureCalibrationContract/Program.cs",
+          "gitBlob": "434f6b5098e20a4775f4a7605dcbce32d189793c",
+          "sha256": "c9bc9809e5a2484c9e20a0719c9e332fd7dac65192c09d515cd36bc7eaebcd71",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/GgcRuntimeLuaContract.lua",
+          "gitBlob": "bcafdd53d6b9d1200a69de7f789d7eee85805c8f",
+          "sha256": "6d6911045493d09bc46a9c7cfe5ae43905b98f40733da86d3113fabe7fe9cfac",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/GigCorePauseGuardOnePassContract.ps1",
+          "gitBlob": "63039960c79f5fe6b0749469bb69dca6f3fae45a",
+          "sha256": "170e362a0a06120ff7a90f044ebf74069f89f9b4d8780b748b29863a9d73fe90",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/GigCoreSpecterSourceContract.ps1",
+          "gitBlob": "169c63692f32149902f3c12df15a4b89cd01aadb",
+          "sha256": "368854b0e94ec563b18082aac2a81e551744059da8290d24b127f9e914fd8a60",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/HitchPressureContract.ps1",
+          "gitBlob": "c0ba904508273137baa38590674ffeaa9ee13360",
+          "sha256": "ddf1f45cd61bd253a806651b267740915aa57403c41986d5ddcb6d40124e4c2f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/HotModGcFastpathsContract.ps1",
+          "gitBlob": "4b58909e8ba72cb91e569e2e555958cc6c335952",
+          "sha256": "6c321c487ea6b35803f623ef9cde516b1508e50ac2ab15c68eac5d704f185cbe",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/HotscenesDavActionSourceContract.ps1",
+          "gitBlob": "6d81215081aa8ba215cd8b8d558debf33a3f84f1",
+          "sha256": "855dfb28e8713ae99a1b0c8f3f2c59a7ffb83b1899bb602dd019008f18194912",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/HotscenesEnglishOnlySourceContract.ps1",
+          "gitBlob": "a21c521d74f5e71e1e9fe1600bd416a94f19e594",
+          "sha256": "ea0386456f8aa907bc4fdc5f7b7bd77b9dce5a33f3d446fbe2ba9c8616a20a15",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/IllegalMechanicNativeWorkerContract.ps1",
+          "gitBlob": "97bd7a8fc12d4f6742391a4b23600c61af15700e",
+          "sha256": "745d992173886c22bdd48e4f1d555f8b2fbd85179d01863554b88ea121f766ae",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ImmersiveCameraAllocationContract.ps1",
+          "gitBlob": "3e27f54bd970707f7bae01d927f63ad605ca9854",
+          "sha256": "40c4aced76b7900e5bae621936c0c02a109519fba832c61c0e0a549793b13c18",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ImmersiveThirdPersonActionRoutingContract.ps1",
+          "gitBlob": "5285f787405a35a1f53f2cca67d1265312133cc7",
+          "sha256": "e74208767cda595bfd1f3974e945c4dfc4b6dac0ef8ca531f65b1e0eec50f808",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ImmersiveThirdPersonDormancyLuaContract.lua",
+          "gitBlob": "1a8e100a5009b7ce8ce7ad2773d698b93df68f7b",
+          "sha256": "0910c8e6c6aa3fc4054d2d4963759558890bab8f0b16c1119fac6d4d9f7a1559",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ImmersiveThirdPersonDormancyStagedContract.ps1",
+          "gitBlob": "2821469afd713b656b2eba135325fb2e2087c5e5",
+          "sha256": "4aec0abe3980d467915af20e6791937e5600b4d5a3f48f44eabd94dcc6749726",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ImmersiveThirdPersonUpstream20261016Contract.ps1",
+          "gitBlob": "a19e9f03a03b14ce458150981d269c81f6755836",
+          "sha256": "3302d6b0ba0e855a61e3bbc77345a3f82267da71b6436770baf016804c22e77f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/JoytoysSemanticCompositionContract.ps1",
+          "gitBlob": "4d2300511d330953b5751c979295d44ef3e567d5",
+          "sha256": "52ff1ec1a0ec6940cdba138e0269c281c1c7fa64180d852bac8d716c02e8daea",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/MarmurBankBlacklistContract.ps1",
+          "gitBlob": "4456a0d52fe150ef0ad1be8d16a45522439d0ec5",
+          "sha256": "57bb73cc2ba2450728888102d1322656673843672afa2d81898929d0fd0caa4c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/MarmurBankModernInputWorkerContract.ps1",
+          "gitBlob": "2f9a9337f02d673bacc209049ea5195b3891335d",
+          "sha256": "051cf1a3333e8624202ed5541cedf8a5d2b7e192ec3fe15b0e5b8879d9f5d599",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/MarmurBankNativeWorkerContract.ps1",
+          "gitBlob": "678cb35d1b71ff3e8a068a8e2ec19581c64c7254",
+          "sha256": "626b1c8d38b6ca174d897381a60c57f121c3b9c327fd82bf28f1e93c7f2d1522",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/MinimapProfileIdCacheContract.ps1",
+          "gitBlob": "43dfc4f86a19b9b5ae9a0340ecd8655741e18200",
+          "sha256": "495d4260cd04489954fafcf0bac448b93da80daa5ceda5e3ffcee04ac2275a3c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/MinimapStealthWidgetLocalityContract.ps1",
+          "gitBlob": "509536943fdcf76de59454af46583475a5c80112",
+          "sha256": "2a916e79af5359ab473ffc3a638030c9412c08196cb7f3018b78ee386fdeb81d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/NativeDispatchZeroLuaCostContract.ps1",
+          "gitBlob": "8fe7c0ca22395a5507a9b9607009e8c88858d918",
+          "sha256": "f6884dd61d7d4cd7607efee22aeae688da982d768098e39084c2dcc81616aa09",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/NativeExtractedWorkerCompletionContract.ps1",
+          "gitBlob": "b712578dd645bb6aa2146fd9bbd90ab492a6f628",
+          "sha256": "36e48af2a5efa43d8d45ce0ab82e20b994ce87734d05d220d9cbe242fa969315",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/NativeHandoffSemanticSourceContract.ps1",
+          "gitBlob": "f451b14a36edb5297cc3218065a181f98812e8e2",
+          "sha256": "dfae24af0cbf25cafc23d9de622187a3e76e4f1332b65f3c885e22a49063ef9a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/NativeInteractionsWorkerStructureContract.ps1",
+          "gitBlob": "f24ff947ddf7de566aeffc01d933f06fae55e78d",
+          "sha256": "d9df5fd49d29adb1228bb21069f7dc12c43ac01d1155a95778d6f2b6f0061316",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/NativeLocationAdditionalOwnerContract.ps1",
+          "gitBlob": "712d3199c66aaa77a922586b851fddded6df4c48",
+          "sha256": "253306e28bb2f17f346df68dedac22d48be98dfddcc0c8f0557e3c1bc0281af2",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/NativeLocationFourOwnersLuaContract.lua",
+          "gitBlob": "99e7ceaa91f00c2f10598666f1bfed8693a6de70",
+          "sha256": "e47afc420ea7ed9403b77dbf01c29706c5551aeeb87eabd6a0d4b1628f8b8d0b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/NativeLocationV2UpgradeContract.ps1",
+          "gitBlob": "736ee89393b42a3bf0f730e0e9ccfee4200a6db8",
+          "sha256": "f77f9dce89494fc604744a32f55c4696476b83184c45ba4bddc1dd38ff3052d6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/NativeMarshallingResolverContract.ps1",
+          "gitBlob": "868f4633d7d7270fb5399362850476c1f631142c",
+          "sha256": "1a84a5f0f019349d2b8410cf28e10534d502e0d149a5d4a90f93128c80344c4c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/NativeReadReuseContract/NativeReadReuseContract.csproj",
+          "gitBlob": "3a48291d0723d0124b267f16c567f611e640f3ad",
+          "sha256": "f458d6294199943aaa4c9683c481ac8ff5f1aa4e24169384f13c4289ef0b60d3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/NativeReadReuseContract/Program.cs",
+          "gitBlob": "9707b32d64e6102311cfd7be27e6d3ed6529ee31",
+          "sha256": "457af9f2706b187e195be544f8a25b99ba746f7ae0a3102e174cca72cb26ed18",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/NpcOutfitManagerSemanticContract.ps1",
+          "gitBlob": "e3fd991af456e1209e68d8042d335ef614b213bd",
+          "sha256": "9d2dcd5de764b7aa46267a70b3c5ce9fcf82dec72eed1703a3c850ee1b9ba0f3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/OptimizationClassCountContract.ps1",
+          "gitBlob": "df543018dfcce6b694e01a0a679ed6c8d465ebbd",
+          "sha256": "7392bf722be52d7ea1b5748e20b301c53fa5a297eaefbea5f9f2ab7e7e4e7351",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/OriginalSourceSecondPassContract.ps1",
+          "gitBlob": "8462f2461b849066956762cd7db4ecba7e964f07",
+          "sha256": "5d38b2d87555e23518831d0e117d7e18ccb8d6895b36a30d10d830f28d98d62a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/PassGenerationOutcomeContract.ps1",
+          "gitBlob": "92761f901c4cec77fd6b80bf663e4ddb2f15ba79",
+          "sha256": "e4c3c941761288ae99d726804359567f23189bf2c8b80a32bcb2e885696cc6a3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/Phase3SchedulerAllocationReportContract.ps1",
+          "gitBlob": "07d15d96951dc1a63939846a28dd5f4cfb0d56f1",
+          "sha256": "c2d60da2781c32fb5cc6403614c539a9adb5df1020b47db4d291ceaf903d7dd9",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/PokerHudInvisibleIdleContract.ps1",
+          "gitBlob": "1b400b3887b624fe0a4c76fdff63134f21049ffc",
+          "sha256": "6c5e7de8cbb9de0911d0d0bc1c22354b75bf47cbc64596529b79e09b2ad170fa",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/PokerNativeWorkerContract.ps1",
+          "gitBlob": "cd70a65f65c764d4053a53ce3d54b3871273e486",
+          "sha256": "cf503edb10fc72b269dda6972fa71cda4c9f78bda05a9cf239aa8401be801499",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/PokerPass4SourceGenerationContract.ps1",
+          "gitBlob": "802ad1f5a76d2cf41f9bd50a135921a6e29c94ca",
+          "sha256": "ae1ff0354daab190386237db71ae2dbac731d5a14843fbda465e991a8ef5f146",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ProfilerTimedCaptureLuaContract.lua",
+          "gitBlob": "ef23f46d4e0138b08c97044fa71759453616a79a",
+          "sha256": "66bbbfc4e6e7186c54f1f8cece8ae8000f4e61a09c4e7f4e93a029ce9a611227",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/QuestRunnerEngineWorkerContract.ps1",
+          "gitBlob": "4e939b8e8fc1df7aa4659fd8a5ae5eb8064f8c28",
+          "sha256": "50ad7449ceada2155dc82bf67dee09b2c2a9c16672e3cffa71b34a7b5ee7eaaa",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/QuestRunnerPristineWorkerContract.ps1",
+          "gitBlob": "8df7b90b591252586e64d96a48ebc2c6b2999940",
+          "sha256": "f78184faa564007fdad7f6ea983a482e468bb7ed1f6fac95ddef5956a792221e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/RemainingCetSourceStagesContract.ps1",
+          "gitBlob": "19512a24bdb606b4513c04c5e9190da8ed48be19",
+          "sha256": "40e6206c36eba59ad74a92913ce0013d0addb1102d92858ee5f6b961210676c1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ReportPhase12FinalAudit.cjs",
+          "gitBlob": "f4120f71bab66742239117f064b980f3a54208c8",
+          "sha256": "c336a02c9fa9b4ae7e6d9790062f5b479c3f14ee2cff36db2f47edcd866dc15f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ResidualDormancySemanticContract.ps1",
+          "gitBlob": "d78ffa68fbbc969e6050abbc8a141eb9dd87ad0b",
+          "sha256": "0d3f3b49334589662f3087853894838dc6cbed3524e5b8f747596981674d8379",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ResolverAccuracySemanticCompositionContract.ps1",
+          "gitBlob": "9b7df7a893aa9cd789c3f319e42269978ce947dc",
+          "sha256": "549aa9313ef1f33eb4ba708c891111aa88eea1ea499a4e19cc90212dd4b16f7f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ResolverHandoffContract.ps1",
+          "gitBlob": "7dfb890d740db9ee627ffa3886e34330b4db3f56",
+          "sha256": "4c88f631c544f53f04eb027cb7471d7d8cb81319caf72a14237157dcbf5c941a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/RicaEngineWorkerContract.ps1",
+          "gitBlob": "50ab0055f8114a10acffa277f1063c77d026ed65",
+          "sha256": "3357c7dfaf7e11579d83f68f9e72782a604c26865467b98876cb186c58541418",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/RuntimeMissingObserverContract.ps1",
+          "gitBlob": "38477dd43212b784b49317457141f93b2a6a3db7",
+          "sha256": "d845974216ab99d5569b6f3a5da7fd4c14e6138dc57fe8b31f686cfda6870b03",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ScalarObservationReportContract.ps1",
+          "gitBlob": "a48267d088ddbe68801ad112f5d2154df2e4d87b",
+          "sha256": "8db41a1efcd24090606f829796cb1817885ebda403aef6c2e6800bb893f14e34",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/SecondStackSemanticCompositionContract.ps1",
+          "gitBlob": "833d5bd092038c2022fc6a8007bde443a18b63fa",
+          "sha256": "1a3b2d8ab0f797a912ace5ca156bd75a8fe3c6565b87b9193198a73655360737",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/SemanticLibraryContract.ps1",
+          "gitBlob": "496f888743a3a864f56759d063867776f81bb533",
+          "sha256": "aa59a3612100fb71a7a4ba97c2f7c540ae5741b2a8f1741502cc120b2605767f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/SemanticModPassOwnershipContract.ps1",
+          "gitBlob": "3c2cef2fbc6b31e85cd7b46994a1ad08244ce5a6",
+          "sha256": "ac3773e80851817f150b971b39f3cce968211ff5a2b13536b79632792d10c649",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/SemanticWorkerSourceAdmissionContract.ps1",
+          "gitBlob": "a642ea881b731f810179425e2011d9fef9ce4916",
+          "sha256": "6c461db9cac0256999a55b2d80950b67dfe87dbaa118d463195bd73214a9bffc",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/SitAnywhereEngineWorkerContract.ps1",
+          "gitBlob": "47125e505dec9c0d962f1a4ab12b7d853328c455",
+          "sha256": "7f102461cd3a51fb67e51df0c78d0ebbca7d822989a65c96a44180f621009a28",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/SitAnywherePristineOnePassContract.ps1",
+          "gitBlob": "cfd2aa14cf49e0886719be1a1aa417458504f7e0",
+          "sha256": "b1565177f82686efc26c9ba979dbcd458d669da8f47fb722cfa152f3785ee439",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/SixthStackResidualSemanticCompositionContract.ps1",
+          "gitBlob": "761ba808111738a5553816aa102da4ac5031dabc",
+          "sha256": "985f9e528754d05d88ef0713e018a5ed0135a4bfd59c46b806c0404faba64138",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/SixthStackSemanticCompositionContract.ps1",
+          "gitBlob": "3aa7fdb725556d402c1a260ba11b667e5ea06e5f",
+          "sha256": "d3987fa3654cd3575c17290550a01d6fac12e94951788c686340a1dc8d19e7e3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/SpecterRecoveryColdGcContract.ps1",
+          "gitBlob": "fc027ee23c0fd7ffe1b3d5f0c0f406dda92586bc",
+          "sha256": "2d802c01a3ba8f94be566ffb437b8f962b61491fe2cdb838a70337100b1c754f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ThirdStackSemanticCompositionContract.ps1",
+          "gitBlob": "5be29414c813285cbd255605528244f759ac919b",
+          "sha256": "d262f6839f60ad6802502ef34f6d7a0156fd795f53a7513f3490ed17cdb1d8af",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/TimelineMemoryContract.ps1",
+          "gitBlob": "fe65ab25aa85e087a61c51a194f731b398170b07",
+          "sha256": "8e975634f735af1c019d444c226fb4730382688754ddc80c10bbff420cb19d53",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/TunnelNativeWorkerContract.ps1",
+          "gitBlob": "244d1ef0de000b6e528c6f760533206cd3d567d2",
+          "sha256": "e6e646bedadc454b295537c6692457369d2954002df07a70e85081e104960263",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/UnscopedAttributionReportContract.ps1",
+          "gitBlob": "64baff4c6fc1e2f158b7f98eb0b9cfe97ad099ce",
+          "sha256": "54bde260ae2b243eaa027a56e22c1f3064dbd2faa432fe2bb6cf584e19a6fd1a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ValidateGeneratedLuaInvariants.cjs",
+          "gitBlob": "e4764549d102de311d82c1aea87fc871b0146eba",
+          "sha256": "b2b953b590f96ad04a65412ba15a7a97ca9f4d4aed9b8c72f9fa941a120ad6a8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ValidateGeneratedLuaInvariantsContract.cjs",
+          "gitBlob": "61f01aeb81132298312a61db95b07c4c982a1cc1",
+          "sha256": "8f7d75dee588e73e0af960db4c5e713bcf0a26892fa9337d3a4c53d3d85682aa",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ValidateOriginalStackPass.cjs",
+          "gitBlob": "04593e086c3ed16a420c4d265117207fa6d3680f",
+          "sha256": "de88f12f647ef103598c41bd22af34f625abbc9bb27ee85a52cc6f11bed3ddad",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/VehicleMileageCoordinatorContract.ps1",
+          "gitBlob": "a66cd8c7e2e49ec826a2956e6bd74871a9e1a617",
+          "sha256": "aef9fcb3b3dcca7c5f1767ab6bbb631b94a0c34bd80b7319d345d0557afd871d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/VirtualRuntimeProjectionContract/Program.cs",
+          "gitBlob": "ea47ece148df0b041649633028ee11dd4ea480fc",
+          "sha256": "eaf83d7f3f2b55c7fd28fb153d19c1e859bf88b7aecba4bf52674c9db9f110cb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/VirtualRuntimeProjectionContract/VirtualRuntimeProjectionContract.csproj",
+          "gitBlob": "3a48291d0723d0124b267f16c567f611e640f3ad",
+          "sha256": "f458d6294199943aaa4c9683c481ac8ff5f1aa4e24169384f13c4289ef0b60d3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/YaibaApartmentDormancyContract.ps1",
+          "gitBlob": "bebb161b25cb92f93960e24fd7fceb327dc74eaa",
+          "sha256": "13c53d12351e10f77a83007093b64bccbe7f036b7fe951e9575797704e526afa",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/YaibaNativeWorkerContract.ps1",
+          "gitBlob": "ad4ea6c133d370a76fd5112e5ca75271fe424959",
+          "sha256": "9b39705883969442aa71682385dc4ec3902de4b3cb8224d5513506f984f91fcf",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineAllocationBatchContract/Program.cs",
+          "gitBlob": "004d6e88b3b836511d901138f6239c81c2763aa5",
+          "sha256": "1f3534ac3c3ea52f5e8b149c2a8b6736ec45b419285a26022bdbb9201c205685",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineAllocationBatchContract/ZeroEngineAllocationBatchContract.csproj",
+          "gitBlob": "3a48291d0723d0124b267f16c567f611e640f3ad",
+          "sha256": "f458d6294199943aaa4c9683c481ac8ff5f1aa4e24169384f13c4289ef0b60d3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/CadencedDerivedFixture.lua",
+          "gitBlob": "d485eb37220367d8f062cbf364a49d2a17123646",
+          "sha256": "4ebf5a8c64ab09a43cc19b62019a47b6dde1fd251c596438974ac3e050825b91",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/CronFixture.lua",
+          "gitBlob": "48beecf166ac450a07893171040659c8effdf3bc",
+          "sha256": "2fa1c1ed46d94db24371a19a2c67b6d2c528ef8d334fec960a803211f81e801d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/CronHostFixture.lua",
+          "gitBlob": "11df9c97f2c332b6f8e4ce181e39464591bd69e0",
+          "sha256": "7afd8a25c75288437e3b5a52b4d3b2db441d2d056149945e94e89614d9693d99",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/DerivedFixture.lua",
+          "gitBlob": "95cd4d894171af43dc4efaf6239a2356c887fedd",
+          "sha256": "becb8f94789e8c4de4ae90c37668f8305d1ad715b111e8c0d6f13ea5bdcf50db",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/DerivedHostFixture.lua",
+          "gitBlob": "c2c49cfe419741bef40dd4055ec871335f35e882",
+          "sha256": "d695563c0c2249bb1bbe3f6c9d78414cf19384c1d8df36bd8e7b52732af0d287",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/Execute.lua",
+          "gitBlob": "84ed91c0a848343da097583aad9f38193a763c4c",
+          "sha256": "0f31842685730f0d6a68a42eda7878a7cf66cfd74325a32d72dcba536ee843ca",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteAfterRouter.lua",
+          "gitBlob": "b25ec5d25cd53690ddd3d7e47d86cf11c07ad021",
+          "sha256": "2cd1755b2132b955f888a30b0f801cfb4399784ddd7a09751b7f4294ea110910",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteCadencedDerived.lua",
+          "gitBlob": "a4f87a47b55e72ce4ec0a921351c33a54db7e40a",
+          "sha256": "dbc051f233fbc3b611706f585659e3ab638918219472ebadd281acb049d6ce5f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteCron.lua",
+          "gitBlob": "cff03982397e89d873dfc9b4c9658a899540e4dd",
+          "sha256": "0d9a8b18188d34b36390a53cd8d76c798863feaa9c25f77e85ae301df287c3d5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteDerived.lua",
+          "gitBlob": "a10999d64c5be07eff2b64316d1267c4807bd0f1",
+          "sha256": "5dee7f5e54ecb6485408ae23312e4f0ba3c50bf145c516fe7ef2d421e81501aa",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteDirectGuard.lua",
+          "gitBlob": "2682d3741f611981ff7aee4eac48c0ece7dbf8e8",
+          "sha256": "aaca26a03efdd02f85aee2a9920362e25ad2c007f18ae7367abb392da057f24b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteFrameEmitters.lua",
+          "gitBlob": "12905e2fde2611001960ec59fa5d14c4456f5205",
+          "sha256": "0332dfc51c89c99545fb74cbb19dd164303147c8c7ce72531469597e02ca3957",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteIdle.lua",
+          "gitBlob": "dea2ec4024533976dbd22ee3673888dd556c8ba5",
+          "sha256": "dd78bca576b00078765579745838c32b1dce27867cc96c207aa3f903186472bf",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteLazyRouter.lua",
+          "gitBlob": "be630a27dbfd6d60945c6def55bacf3f73c19fdc",
+          "sha256": "0b73831782a90b4f27bbc57ac2e1500a0619b4453f9988263b9f52f8fb718ebe",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteLegacyPlayerAction.lua",
+          "gitBlob": "9debd350c30e2d3461e81e1c24138d3d6c595c91",
+          "sha256": "d69b404b9c40ffd14e614baff725cacad8997b86fec42bc046abbc75ab1a3978",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteMultipleObservers.lua",
+          "gitBlob": "930bfe7db32f2a9536f35c13a30a61712bede671",
+          "sha256": "586242302b3a442db4c8a3bcea7dfc7458dd7228b6d4c799dac18ee62afae5b8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteObserver.lua",
+          "gitBlob": "f1c50bb3c17a1865f60aa9f370708f7619486a46",
+          "sha256": "ebed420ed5d7da4aa68b260bd86b84c995367ba69d9dbeacfa79fb03ec22631b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteObserverSchedule.lua",
+          "gitBlob": "85a0c8399048020cc50b2869c3768c4e1c7fdff1",
+          "sha256": "ac84f4ac06685bc1a8ce7a3bb3e487b046a9b684e76399bc2dd54b5025c49e30",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecutePlayerLifecycle.lua",
+          "gitBlob": "cdc528198e9b69e57450432a00f52ea7dff3a9e8",
+          "sha256": "d896ab7a27ae6cb38ec3db92038e140ce17fd31e5bd5d8266624b9e33f86d4ed",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecutePose.lua",
+          "gitBlob": "ec6967e84fb23c1cde57441643df69e955f93b96",
+          "sha256": "12b2f8f77277a91430541e61ca8d7d1d6a08dfcf131c979869d59104fdd362da",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteProviderLifecycle.lua",
+          "gitBlob": "98ce513241e7c12e8671261b670e4394ed6279dd",
+          "sha256": "fb0d87c4fba1f5da1b2c0c12be5f6ca3a40380bb2b28a7ba509fa2f4c87520cc",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteScalarGuard.lua",
+          "gitBlob": "f285b58a1e8f90df97c54b6a699ee90982172d96",
+          "sha256": "0247314a8d21225b8e2d478c4238bbea52481410c46c0bdba6ad140d55d37c01",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ExecuteSharedDerived.lua",
+          "gitBlob": "b60c5b3f6da7d68f9f413dca7247e207b142ada4",
+          "sha256": "1c9001ff5090a53eaf235673442331c4f4c616d9968c388fb3da799153c95afe",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/FixedZeroEngineBuild.cs",
+          "gitBlob": "d77b52704ae4731a6bca0fbcbac7daa19b648c9a",
+          "sha256": "5ca18f9746c27e6cf2d98e14b564f6a44e3251960e4cee189579e5c110fce2a0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/IdleHostFixture.lua",
+          "gitBlob": "16b69912e97b271aedc0e7e2e399142dfe39b8f1",
+          "sha256": "d2ab19b531217f96a2ae4550210648c736f57e98943b3291588bc8d4fa42eb3a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/LegacyPlayerActionEmitterFixture.lua",
+          "gitBlob": "85a02151350782730072b81f659274ebfd0ec329",
+          "sha256": "33d47eef034c4fd203ad30e421a35b7639a99f204f6b93d28fc632c161fd991f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/LegacyPlayerActionFixture.lua",
+          "gitBlob": "fced1cb828420a26ec0cd4ab4d8662ef22e463e2",
+          "sha256": "8d434fa84d53a7f7c9cf84e659fbe69d2401d35ef5ea4e7dd1f2d35371606bdd",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/LifecycleFixture.lua",
+          "gitBlob": "bb559471f0a8b87213f24c52fc770c8dd23db9ea",
+          "sha256": "a5e69a00e7d88d1a72f243463dbd4623888a227cd6924d0dd25403d3eb4e6990",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/PlayerLifecycleFixture.lua",
+          "gitBlob": "663efb17e7765fb37ea9b1ce17ca2f7a479786d5",
+          "sha256": "cc59435f1d34c87452ed44317c4af92d3cccbfb6c953fb89e2aaad330468eaef",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/PlayerLifecycleHostFixture.lua",
+          "gitBlob": "62008fbd62e407032f031f2b4b6013a5256cd560",
+          "sha256": "76e37d604fe6c98be7a23a1e97402e3b1fa23b4e01bd616caf723be97e7f1f4e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/Program.cs",
+          "gitBlob": "54a0fb9d9470efda6819af523c04df987425edbf",
+          "sha256": "d432f732ee32886566910fe93bfd1234c022a5ef23ea9f736d353f583ff9efb9",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineDemandContract/ZeroEngineDemandContract.csproj",
+          "gitBlob": "8797ce649141929b53069941d951bb198a0a7160",
+          "sha256": "dd6330eb080d68880bd1ad0bcdc176bcb5cf85ac72852af25e62fb27ef4aabee",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineMethodLookupContract/Program.cs",
+          "gitBlob": "a68d2c498f113906710a1a46642f703776dc64ef",
+          "sha256": "ab881c776a0ad37631997366c5c74f237ffcfd1653726942f23116a53bedde91",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineMethodLookupContract/ZeroEngineMethodLookupContract.csproj",
+          "gitBlob": "a65db2397f5a2a39142f9d94c58194637a00c129",
+          "sha256": "61a2fd512a035a1812ff0aa053481851df06855412c9bf1e285dbf8b18834fe5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZeroEngineWorkloadLuaContract.lua",
+          "gitBlob": "a55465fbb48bb0f60daf40bd353fca68ff48012b",
+          "sha256": "e56d8ce9371eafae22bbcb43e0e60c7f9b16c99404638cc5f4222a7beeda94f9",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZiggyNativeWorkerContract.ps1",
+          "gitBlob": "0717246aebd5c226685f88b65ed607779f0531f3",
+          "sha256": "627557a22db7058bce6daa359ce2898ae4af59c80f858e6b7706f4241bb9247a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/ZiggyProtectedUpdateGcContract.ps1",
+          "gitBlob": "a350e843c0413c09ca269c23b327f108e9a818e6",
+          "sha256": "cbe12e99c386769657a69da9a82617d99ed5b618518086561229de4ae5b01cdf",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/fixtures/0Engine-legacy-GCETWorkQueue.lua",
+          "gitBlob": "ab1448901a380c9637724680fd849edb654c0566",
+          "sha256": "63f752dcab1377bfc73757133034d938e2bb2580684dff40d2274eebc3bb46b6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/semantic-reference/gcet-only/Combat.patch",
+          "gitBlob": "fa03ed05446cf6bf85776ddb3e9226468e9c5e5d",
+          "sha256": "f19b55348fc9904d0e88f1b44f1921f47718598c9d2712986e668ea3ee13469c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/semantic-reference/gcet-only/GameEntityExaminerTool.patch",
+          "gitBlob": "612c3b90deff154e571dc2afce7a1f3f8bef083c",
+          "sha256": "27e52b293847fe170af71be870159af48551854819c3481dab4c06e124b1ff37",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/semantic-reference/gcet-only/NPCD_Hotline.patch",
+          "gitBlob": "32a18bd275d16cf5c196e93f63dd9737392da3a8",
+          "sha256": "85c47a83ac4e74747c7c4a9d1aafda3a32ffd7beed52215d3073ab09f9f6defa",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/semantic-reference/gcet-only/README.md",
+          "gitBlob": "5e9157b326245eb4f0f1839373610632e7ecdda3",
+          "sha256": "d6cd2eb763731e092f7ecc64575c2b3153a3ce8e75206b11fe20ee66d8d94b7d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/semantic-reference/gcet-only/Shift.patch",
+          "gitBlob": "073085f3322cd566d2beecd21f62209a08e658dd",
+          "sha256": "94c29a99af1c16cd80f01167ee7357cafb153df2e2ae2fa2b689dc1eb1d085d5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/semantic-reference/mod-collection/README.md",
+          "gitBlob": "1b1b853cb22699af628b32013e94a8b790edbcfe",
+          "sha256": "aa40ed516d1a037665b6dca650e12aac858cb7ab111eddc8cbabe75d8385ec74",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/semantic-reference/ziggy-navigation-v1.lua",
+          "gitBlob": "3f180dfd140f4cab64d2963db7eea07d07d8c23e",
+          "sha256": "5052e2fa922b618606a9ca359fefe74b1bf87e1ce0ccc7c12a1b665d073cee79",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/test_deep_reuse_candidates.py",
+          "gitBlob": "c952d92fa9987d40e81f62fa6e731f8241a9e777",
+          "sha256": "cd852dcbb64eb3c85369852df284aec8066fd2f08abe1900e5e91059ef36b2fb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tests/test_native_zeroengine_source.py",
+          "gitBlob": "03673095dd6f23f663dadc73b2f140480e58ecd1",
+          "sha256": "cdb15e6990a7b021f52b4be3d101554bf235a4402bcd51f26e42986d99922817",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/tools/deep_reuse_candidates.py",
+          "gitBlob": "7dbe213ebcffd6883fb32e183d2ece968586635d",
+          "sha256": "301e88fa21a8217016337e545f39f2adfd22d3042aae65b25eb8e748b98270cb",
+          "mode": "100644"
+        }
+      ]
+    },
+    {
+      "component": "g-engine",
+      "repository": "giorgioherma/G-CET_Runtime_Profiler",
+      "commit": "a4c576e4bb9009dfd9e61c7eeb0f1c20b5ce019a",
+      "excluded": [],
+      "files": [
+        {
+          "path": "components/cet/native-static-locations/CMakeLists.txt",
+          "gitBlob": "ca55fa5716e23de162746d5703692a24e78f5e85",
+          "sha256": "9b4f22908311f2e7467c47c5dcc099cbe1f15963810f4e64a6d545cdb06a99c4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/PAYLOAD-README.md",
+          "gitBlob": "272c6515fd4be709f1aea3a4d365ea07e3b5143c",
+          "sha256": "e6581c5002b3e5a335682e6549a91bdd6c18c756bc5d1b1453093248e077ed23",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/README.md",
+          "gitBlob": "36abaa5dea215b37f14c8e40412585e0fe13f84a",
+          "sha256": "9ae98a4cc3b9801fdc2734ee6fe76f279dd5dbc0e3b5c7d7caf2c3158a5ff863",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/CETAnchorSetGate.lua",
+          "gitBlob": "18eeff6e1bcd1153b26c0693f6fb4e419ed308f9",
+          "sha256": "d08f166a3a3ff6ac281d9d070b93f686fd9d120d3e4c9b37247f98378725a8e1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/CETLookupCacheModEntry.lua",
+          "gitBlob": "ce07710ec0be4d44dc29665d31113dc39e625904",
+          "sha256": "183e865e8ba961855c79313895a710d2490010f4e434bd2ceb38fcd3a9c201d9",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/CETNativeJobGate.lua",
+          "gitBlob": "187de9cc25eaa4f0bef6c61c30801b62127ded75",
+          "sha256": "e970145401f3f0bd5f27b494c1f38e241c06e3167e60e4523c0419f2a6463964",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/CETNativeWakeBootstrap.lua",
+          "gitBlob": "dc0e57c451d86147a11686f556204281159c8b1e",
+          "sha256": "0efbec646646f2d61d27f7c1bc935e8913129f594de6b75271700325d525d215",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/CETNativeWakeHost.lua",
+          "gitBlob": "a3954d17c71547c2d5b323087da184aeb7b129ba",
+          "sha256": "08b265e2be0e7d1ee0efddb7719f326eb95676d07e0657dcf5c3242a9ed815de",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/CETPlayerSnapshotHub.lua",
+          "gitBlob": "6e414ddf7d432b72c93032a3d5f754a39db4b6ac",
+          "sha256": "5e9d089f33c9a44baa9d3704dab5f934f8b64e98a4ecf76f35104d15f58e362e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/CETSourceAnchorLifecycle.lua",
+          "gitBlob": "0738475fed5054a31a7ef9daf5e908c73272339b",
+          "sha256": "39ff29ab8fe6cc012f89f332efc104ddbdbf6a22d68191a6c44a36817bd213db",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/CETSourceWakeBinding.lua",
+          "gitBlob": "f40451f8076006b2672fbf5e7c23c13d57d44649",
+          "sha256": "cd88705a71ad9f5ae37eb85e6e690ec7fd9723f134e8c290832c11a0d1a3393f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/CETStaticLocationConsumer.lua",
+          "gitBlob": "7bbf8162031ee498e48cab4b2e3977ce6126d2af",
+          "sha256": "f109b2f5608f76baf345a70d422d5f2574cb38ab6d42635ddb94ce44f11cba4e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/GRedStaticLocationHub.reds",
+          "gitBlob": "4fec3747cb8e37f116f292f1a63bfc637b06e013",
+          "sha256": "db630ca528555c81d3650b91f8c452032eb1aaab8423e26ee0e7a64f836424e7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/LegacyR4NativeCacheBridge.lua",
+          "gitBlob": "fa45581e14abc60796ad680903798e095460873e",
+          "sha256": "7f957289684f5613316b113fb84bec53f0eaf9277e32af5840183e2711028e34",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/adapters/README.md",
+          "gitBlob": "cbd5971866b576bc3459a8b82ce520890db17777",
+          "sha256": "9e1a5de3695bc54290bdec99bf80ed94b234595369d753a345c39aaf49f4bb60",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/docs/DEMAND-PLAYER-STATE.md",
+          "gitBlob": "4d4661ea85daa54004fd72956c1a6a67526c257b",
+          "sha256": "fb63ac6c3166f1e3292ea014a5fb3d0e265115a29fc7272b7dba1df783f5ef41",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/docs/PLAYER-SNAPSHOT-INTEGRATION.md",
+          "gitBlob": "518b7e72f1b83be73a3a517d71b9a090f1bb6eef",
+          "sha256": "03412fdcb73c9fba60731c2a839d59595817060b18c5bb4b6f319279837a9db3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/docs/PLAYER-VECTOR4-HANDOFF.md",
+          "gitBlob": "373cfd6628c830b60d0378537e623d6b711354c1",
+          "sha256": "2a730bedce040076489603db7d297d8bf8e58d78c48e8d69cf8d81c243a96018",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/docs/STREAM-AND-METRICS.md",
+          "gitBlob": "4580beb013e0729adcefb1aae87471fcee145e23",
+          "sha256": "2b235f8d7a7098c9f52b26c4ae278cb19cfa0fc4918b52d3154128e843de6f7b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/examples/G-CET-StaticLocations.reds",
+          "gitBlob": "7d06f152ebb91dbfe958e57cea8f53b1a482086f",
+          "sha256": "1217162f9644bbf9cb7ba8998664da431294724b407d144e78cdca9fed05c607",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/examples/sample-installed-only.json",
+          "gitBlob": "e8285bbbf6a2b746d26d85446e0f5602bd9cbd0f",
+          "sha256": "fc638a87a12c7761efdc29e5ea1373390b7ffe3d5929d73d07eb9197fd984248",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/CETCompletedUnwind.hpp",
+          "gitBlob": "f77ae6ddb8251824fa18c2dfe8bf7bab5a439bf3",
+          "sha256": "5fc3a725088ac932a33265df2ed5c2e8359b9c971190a12ba1dcba30a99ba622",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/CETDispatchIdentity.hpp",
+          "gitBlob": "c474444c392e2f0bbabb90374238dd7c45195501",
+          "sha256": "c4d65d803e24e8ac09165eb3e06fb7bc8e8eeaffc2dc4fdf6eb0e8519f6014eb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/CETExistingMutex.hpp",
+          "gitBlob": "3944635fb4f009cdd6787ff68831f8d85c7c6530",
+          "sha256": "41c399b66a150e676d26ec1f0b466b47cf08e2aa4c3766848eb7a03fcb378590",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/CETGuardTransaction.hpp",
+          "gitBlob": "b20a73c480d3b77cdde5c8ba622abb87ab19b21e",
+          "sha256": "91bbebc9803ddf88cf47bb6d539c2915632ab24f0fef1d887cb46fdfa25bdd76",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/CETLiveObserver.hpp",
+          "gitBlob": "4c4e325b380fefe8a89cf656b925e53c7514309f",
+          "sha256": "1aad9348f647a99ec19253931aad3f1f8ec8509629ddd9704258adc702204c9b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/CETObserverBinding.hpp",
+          "gitBlob": "106088105f9c7b04a49b29f9f96ac29c088653f8",
+          "sha256": "bbba45f756b66197d81a7096f3b860b826bbde517e4685b5effba760cc55cb94",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/CETObserverInvocation.hpp",
+          "gitBlob": "40ca78598824917a0937a38f9a3ba387e6a43120",
+          "sha256": "bc2465012b60a6316a3ec041db15b636001a06d43a878115081bd65c71105365",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/CETObserverIslands.hpp",
+          "gitBlob": "c394935a11e58b19f4787071b0086bec71560670",
+          "sha256": "89e9f86c2c921baa54a81ba74e1799d7105cb31a3d39df458dfc23782e53e677",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/CETObserverRequests.hpp",
+          "gitBlob": "8925cd08cd8b81dff6cf99c81044919e62ffb851",
+          "sha256": "2a90f9757bd7471a75d78e300337b555158adca6b3a0636a17cb72e7b52107cb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/CETStacklessGate.hpp",
+          "gitBlob": "a82c6585c6193980849f22d758b76d262ce0e353",
+          "sha256": "7b42756ca73d3b3ca794fc07d48a2f6c7eec46e0cb261f8f12bc203b279bd489",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/DemandFrameCache.hpp",
+          "gitBlob": "76f97613d372d3088d9ddf1f68e1dcacc7869481",
+          "sha256": "5955f9d4150e26af54795a8c4bb11f0b75f397f3303f1bf96e6d3638534f2fdb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/DiagnosticProbe.hpp",
+          "gitBlob": "94c8db7ea34f6fbf9356a7203141739cbd39fead",
+          "sha256": "7c491698b08fedc9b997181c4b776f7b71121843c3468425453a9a82c8ad3da6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/MethodSlot.hpp",
+          "gitBlob": "e5e954f858a4f23615160ff0825f39e2bbccb7b1",
+          "sha256": "4b06648cc61fbcf4a9427d33757d22e86e313dbe7f7d2cb9359eea26c14bb233",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/NativeDiagnostics.hpp",
+          "gitBlob": "3a82331a1f15f61a25a87ed0680c942b3a91ce23",
+          "sha256": "a4996c8aeab8ab354ffb1eaecdc1171400fbb57bcb2350e09f7d197a5b0b09df",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/OrderedProducerRead.hpp",
+          "gitBlob": "df19de3d59069d03ea689305a9a85f8abe732755",
+          "sha256": "f4d21b420b4fb1458e78ec7c77b3ec33a26b50bbab3b6d01106257996c9e4261",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/PlayerSnapshot.hpp",
+          "gitBlob": "4e01f479481f4a435f9ddbfb8b60e67d8e13c2dc",
+          "sha256": "c6c3c543758eb349c61739dd12fd35f9fe1e044bbf61eb2df87472260c78eba1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/PositionCoordinator.hpp",
+          "gitBlob": "2e2008898ce4efc70904a705fa3948f1d4a20a06",
+          "sha256": "cb337634be93309ed30987715655ba7d1f273b14e5d06571603fa8ac74977776",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/ProducerReads.hpp",
+          "gitBlob": "bbdd8a885c7019e09347cacfffca737b5f32906d",
+          "sha256": "7ec9cc785f48a1378e0b2f0fafba029c1380725ce81c6aefa9ad5e75f4ff4224",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/RegisteredBoardHandle.hpp",
+          "gitBlob": "2f14394488985f6f16d7b6c590e573f81f8e397b",
+          "sha256": "72eb9ef3d3b7904dd469dae41c0128f8d05370fef7d73302894b63138ec823ae",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/StaticIndex.hpp",
+          "gitBlob": "eb11149c576656b0acddc6ec3d9ea7e02d59466a",
+          "sha256": "ae34104119cdc308837793c07e2ba706badb0529f164cefcb288ed693d424bfd",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/TransitionJournal.hpp",
+          "gitBlob": "fd895a7b906ffb1947282c8bd0f2e14d38eb8eb9",
+          "sha256": "b513db31fa4ed4a1b8e1bdea87e8532c34981fa21d7aebcc0a55bc3245050d03",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/include/TypedProducerResult.hpp",
+          "gitBlob": "dbbadc597d54d07a0f3fdfb9303a4c12cf73c553",
+          "sha256": "692b62672f22cbfc2ad9ae6c76a73533e0a102568a6617104a3c21cede1bcb1c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/research/CMakeLists.txt",
+          "gitBlob": "ec6f5a111b8f3256053a8bd8c8e40424588004e2",
+          "sha256": "757fc87114ee00f87f9550415adbf2206aeb12006e71f06f55f6217ce29fabaf",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/research/EntryLifecycleProof.cpp",
+          "gitBlob": "a2db4e55869cc7824d97b4cd79243968e1f12346",
+          "sha256": "79d2724b10e12fecd561072a1b46871cdb9826df3487673ce449ed12cab6af9c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/research/FH4LifecycleProof.cpp",
+          "gitBlob": "cfaf48ec7c6491c33ac9ebb029f247e963907617",
+          "sha256": "c2dc51da5fc0a567b17a454a64c7c626f3415cd507680044840bd69d8cde5d81",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/research/GuardAttachment.hpp",
+          "gitBlob": "ecfee4271579dcc1cdc3946c9500ec1653bf5a1d",
+          "sha256": "4a3dddae3b7623e64baa1329501b70be0adc84bf9440cc5654695d24aa0888b8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/research/GuardRedirectProof.hpp",
+          "gitBlob": "4aae1455040dbead8f4f8a1a025fb6f45279381d",
+          "sha256": "40312b817f868144454cc7e9a006fb73604645aca0dd8e689a3516620bf24246",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/research/GuardUnwindProof.hpp",
+          "gitBlob": "8b58408250b4b9e92dc1f396398daac697041121",
+          "sha256": "809509bc24653d5a48f78011322a798da0e1957d5098bbaf02168029d503e7a3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/research/LiveLifecycleProof.cpp",
+          "gitBlob": "5410c80fa94b10ad72c29f6abdc9a15f276d0662",
+          "sha256": "6adc5a023631256065d57f3a7984f246c80d6fbdbc60153246cebba9ddfed5d7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/research/ObserverBindingProof.cpp",
+          "gitBlob": "80e7c4d9c6809abb8c0ccbcb6a83f8f9e7abaf09",
+          "sha256": "3e770ce3f9f391627d8b28f0ce23fc7a25db6510d2cb3e9d7ad046bd823270d1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/research/StacklessGateProof.cpp",
+          "gitBlob": "5b58a947b1f1a1e274ae25e065d95d8b17471e2f",
+          "sha256": "de7a00db8b961356e7be9fad5fc3a53639efdd01964fd0bd0d09c282b48f6242",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/research/inspect_cet_dispatch.py",
+          "gitBlob": "dd4b375de14a94465e882a04636eab70318f313d",
+          "sha256": "35e7893405af77db8ec7042151e0c48d93f93544e304d5f28e604e45ed5a5886",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/research/inspect_pinned_profiler_dispatch.py",
+          "gitBlob": "8fbd4deace79c119ab7fc0cd65d82338a79f0077",
+          "sha256": "1ffb322127846a8f50b49251b80b7897300f33374ab4a4729f5ca073ede23b82",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/src/CETDispatchIdentity.cpp",
+          "gitBlob": "e61f928a17b422879daa765a09a0153742523829",
+          "sha256": "d7173ca8c38020f37a79cf327421ce98d8fe6151da0d25badc14232472b728fe",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/src/CETLiveObserver.cpp",
+          "gitBlob": "590ba754a34f6f59d0fa390bbd121e6e2ac7da2b",
+          "sha256": "b51825ea50b0529e9339ecb77a9d5b3d54d49d66981fed3a4e96e64aee0454f9",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/src/DiagnosticProbe.cpp",
+          "gitBlob": "92a7a59205b45e88ddaaf22182caa4f8874203c3",
+          "sha256": "d9c2cb54b1065bf97310c8430ee67bc1d9e57c648cf0a24ee46a7bab22cb219c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/src/Plugin.cpp",
+          "gitBlob": "c92666709ceaebda0f207eef2ad369978f6eeed5",
+          "sha256": "89c142dafcd0f03c904543b4986a4a5993a843786d9172ce19a4f2f4e6ee4b1e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/src/PositionCoordinator.cpp",
+          "gitBlob": "25acf3e3ebc43964bfb9c1e7ea24a361e59fccd6",
+          "sha256": "42ac72d80399a92a9e9ab69eb6d5e733250b5ac778d53449ee6b8767867d0d9e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/src/ProducerReads.cpp",
+          "gitBlob": "2e896093415eb7a7d56dec5315b0e2f6e4578bbd",
+          "sha256": "569e37d8996348ba178d5ed58251df4f12f2166deb537bfdc1f7598297784975",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/src/StaticIndex.cpp",
+          "gitBlob": "0af99f91eccbdd1478cf7dac9c36f163a2c9cb67",
+          "sha256": "4c086608ec39b1bb64febc54859a83b1a4c43ae4fd92d1fe770ae8258586b0aa",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/src/TransitionJournal.cpp",
+          "gitBlob": "67874ec22a0354a9b64366231cbd7070da861229",
+          "sha256": "f63fb52ee41ddeba56986d732f9291c7ebc6dc197d3f1dc4321b51357725a25d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETAnchorSetGateTests.lua",
+          "gitBlob": "ea0291dea5e0e68196a223655ad1681c3bb76cbd",
+          "sha256": "81c9e34d52a86062a6674866dbee9c3e2a78dfd0f33a5eca1f172c69743317a3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETDispatchIdentityTests.cpp",
+          "gitBlob": "1441332fdf2fbdc81fa3b66d043acab2abae9f57",
+          "sha256": "93ef04e43ca1ceb004abf726da9a245f36d68e7ad1e115f6f1ace6711831c0f1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETLookupCacheModEntryTests.lua",
+          "gitBlob": "ec04fab10d6f1ae851dbc25775840f71940851e1",
+          "sha256": "07a075d6cc5a144eb4f1e52ea377a80e5fb615f652a3b2570d71d863378739c0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETNativeJobGateTests.lua",
+          "gitBlob": "03a9307a7ca275036cc0fb78ef4139d794a57a75",
+          "sha256": "8e96396a0a824dcace4588913ab0174417bbf06d81bbe4ff83bedcfef5c47d0c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETNativeJobRetirementTests.lua",
+          "gitBlob": "f0cd5c9fb345f36abbfda37fe18935e3d125d3f5",
+          "sha256": "a59740af7c0df6eef7a40085ce94ba06791b3719f889aa8aab0d9572432f1e26",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETNativeWakeBootstrapTests.lua",
+          "gitBlob": "06ee8aeb7cf0c84e6bca42a023ba77f970c4337f",
+          "sha256": "c0bd6ac655178c32113754a86af969d563247eeca6e50ab7257f733156c77b14",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETNativeWakeHostTests.lua",
+          "gitBlob": "842f47ba08534814303df28ec6dae251d6dcad61",
+          "sha256": "169c8c4ee453c24776b3283194761d51ecb8611655cc4f4056341a732615bd29",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETObserverDemandTests.cpp",
+          "gitBlob": "574ac253b6ffac7a4e2878512bdfefe96666be7d",
+          "sha256": "53ad31efbfe9ea6e4a587d614d945b8873f2794733a5f346304248e8bbb57ebc",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETPlayerSnapshotAutoTests.lua",
+          "gitBlob": "1d6a44d3c8d3be47de5e27b053c5e443bbc648bf",
+          "sha256": "9e6973d4fa3e14e9e555c8e8f45b67ea4c3c1af3cf0b1372e03843561cf6946c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETPlayerSnapshotHubTests.lua",
+          "gitBlob": "84d73c5805b34673cda7240579af5b8cce76f04a",
+          "sha256": "d44feba645b9069e6b5492b48fc18b9abcd399a0b991086a9f09e4c96166565b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETSourceAnchorLifecycleTests.lua",
+          "gitBlob": "2561b878f60b1201600e3b2f421ecd84d14abf92",
+          "sha256": "7bad1d08f7f455afbca642e287ec30ff97ee3b59559ed6ca53ba39b431403d79",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETSourceWakeBindingTests.lua",
+          "gitBlob": "c8aa72e9b6cca2220229d8b7f996ff0ee62471c7",
+          "sha256": "7db0c1d63a84926453c2bc80bcd1062a5a7de101681c460292cf94ef301ec2bf",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/CETStaticLocationConsumerTests.lua",
+          "gitBlob": "beec8ec3678d20d6c50e155baecf8d93e3063d4e",
+          "sha256": "cd56ce41b6d716f335cfdc8102dde82db208c97f5d58f2695a4c004a6a4a5187",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/DemandFrameCacheTests.cpp",
+          "gitBlob": "240ed6af57878ef83456e916c0af332d034b4875",
+          "sha256": "dee8a429f95175b0fb156f8729aabd872d0cbd5dbfbeae2e9d381c6441a7699f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/LegacyR4NativeCacheBridgeTests.lua",
+          "gitBlob": "4c7ab944126dfd783cd603519b1c3913968f1930",
+          "sha256": "1b336dec3e52837a78ee4256768b9f945cd0f3372a62550e34889d81fd358226",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/MethodSlotTests.cpp",
+          "gitBlob": "5d257b1e33e84f9a6a4b30964c9b7e58f957ac75",
+          "sha256": "73df1b123551cc1ebdddb84656495fe91f9ad6ee524234f8cc818f3b7de7747a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/NativeDiagnosticsTests.cpp",
+          "gitBlob": "9c1728e6c46c9474d0896aac97d62933848c8b32",
+          "sha256": "d268096fc4af76c4e6c8e1ce5a58705ba54e724fb2fc6b894b02fd2f292ad9a7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/OrderedProducerReadTests.cpp",
+          "gitBlob": "69e22b028cd491de78d54b15e219061a837be34b",
+          "sha256": "e982d011bc2dad4f41647c87fa94a8b294e4eed76cbeb0081d9e7b47477f53c8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/PlayerSnapshotTests.cpp",
+          "gitBlob": "10bc43b4bc1b208201a10cf702f6a0a01f803bae",
+          "sha256": "cd039f44ccec0bfb13f9e7cfa6a21a791cc00a73c99866d1f34b97dfe8b88df3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/StaticIndexTests.cpp",
+          "gitBlob": "ededf73085a76fb552c9f4f68bb6f5224a734935",
+          "sha256": "e2a4f199ed87887abb637640c3039cc63c6fcc8f9ea7c6412a4ca582b1952f4f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tests/test_compiler.py",
+          "gitBlob": "d2e5a70b66ca7000753cdf47e5ed70c1d723a8b6",
+          "sha256": "0f4df0e0a048b341912c1e3510d54f2fadb8f8fa207811db745682d48a644556",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tools/compile_locations.py",
+          "gitBlob": "7bc0e89b6ef76ac748569182b551a1849c22f35b",
+          "sha256": "f69cfa5700a4107bb86dab8043366d8ab4825c9f64a8dfff1092fc82bed2cf6e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/cet/native-static-locations/tools/discover_live_locations.py",
+          "gitBlob": "b758d78d611463b046a3254402ee1f30a0c50b99",
+          "sha256": "0050812b2e4800697e4ec000e82457244bdf515ec86bdc5e65c9e96d3c6894a6",
+          "mode": "100644"
+        }
+      ]
+    },
+    {
+      "component": "grsp",
+      "repository": "giorgioherma/GRSP-G-REDscript-Profiler",
+      "commit": "07d30b401cdf30660db9230a13c64affeea2c623",
+      "excluded": [],
+      "files": [
+        {
+          "path": "docs/reference/cp25-donors/grsp/.github/workflows/build.yml",
+          "gitBlob": "493ebbe1fa4bf7f867848c28b1969a4347155b0a",
+          "sha256": "742ca588c29479a3ae8363e4f2db0e64775dfd796eb05a38b54fe29a60cc2bb5",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/grsp/.github/workflows/cp25-native-port.yml",
+          "gitBlob": "b2800ca84a2cf1609ee7e57f39c2ca5deedd096d",
+          "sha256": "462c1115910bd5e34f2a3f74175e1d67441cd784514eb109953932db48a4bff3",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/grsp/.github/workflows/native-instrumentation.yml",
+          "gitBlob": "34d2150d54ef86c4269c24308f3fc0c23698e962",
+          "sha256": "99274b7577bf963db2ffbf4197698d96b33177390af80c7a5f2a28bb6b73861a",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/grsp/AGENTS.md",
+          "gitBlob": "65d5c7dc7c65350879dde90be9df167441e2e7b5",
+          "sha256": "29c7e74c83d2518820cd7ee2f9880c8580734639a786e08656c7f9376203f12c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/BUILDING.md",
+          "gitBlob": "16c7d345acf4bb7d3f92df0afdf4fe9fe671c334",
+          "sha256": "8edbf1b489a486e031123cb3961cdfc10ae379a52e3c312201494d4209e4cd2c",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/BUILD_WINDOWS.ps1",
+          "gitBlob": "18892ae8721d93b2e0ea04be8535727fb8d11e09",
+          "sha256": "9f96dc25929e8c7ceef6edc656f16620fcc982460b86b538a6ac1a9ba5f81bee",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/BUILD_YAML_REPLACEMENT.yml",
+          "gitBlob": "340749f3b8a19d83d3edd76b4212fa1550c53cd3",
+          "sha256": "7d120446b408f1d64edb281c8c417a3c7d90f1b06b4c5c0e36cc325ad36f0d49",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/CHANGELOG.md",
+          "gitBlob": "9c5044c671fdb768e936339b565452ca39109bfe",
+          "sha256": "a70d2255328148f63ebbe34901f156c5b9a6060563594fddff86908c93b1b3e0",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/grsp/CI-CP25.txt",
+          "gitBlob": "ff69e16eb3165e842d12dc3475fc4538bcfb63c0",
+          "sha256": "ce8660c562ab3275c6967a796ba4a22e44c100b8f683b2121f4fb1245e2a8191",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/CaptureTitle.txt",
+          "gitBlob": "b1b534263010738e477cf4aaa649a18147c14f8f",
+          "sha256": "87c59102bb211af633fa7230c96dbc850a275b47ce5f617039894e2119e29aa5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/Cargo.toml",
+          "gitBlob": "1361a50a0e9cf67cf90039eb08d0a75de72f4e82",
+          "sha256": "91418a9a7b7b6dcccda79621c18a6e8af7037843362439e04683a805636819f7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/FRAMEWORK_AUTHOR_GUIDE.md",
+          "gitBlob": "ca590c12bc98a64904027d44ddd51e4e6b06cd28",
+          "sha256": "37a778b8b218e33bd4a641988e73abf6a9f79092f512af39dbcea34914bda5fb",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/INSTALL_BUILT_ALPHA.ps1",
+          "gitBlob": "1b743d45cce11ffcdb3b801caa69181223cefb2f",
+          "sha256": "4fcc4bd822ce930ab4155aa131db8ee3f4fba33404789e095e1bbd465c830253",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/INSTALL_BUILT_GRSP.ps1",
+          "gitBlob": "d67a4d218df2c856adfe72d767b30c18b8a40f47",
+          "sha256": "963e410cf09d90f361e51a2a86b43c553d42e8ebeb05df67f97c1508f30548bd",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/Install_Instructions.html",
+          "gitBlob": "eaa8178d50d507b2daa140a58bc53c02dc882a8a",
+          "sha256": "f44cf5a6f686153b5809f969cdbf57cb77e512af84b237e62a74765b2aec8ab7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/Install_Instructions.template.html",
+          "gitBlob": "eaa8178d50d507b2daa140a58bc53c02dc882a8a",
+          "sha256": "f44cf5a6f686153b5809f969cdbf57cb77e512af84b237e62a74765b2aec8ab7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/MANIFEST.json",
+          "gitBlob": "eae09a4d78ec8c2699b025b4cd169fab0eb30ee3",
+          "sha256": "fbc5fec813bf5acb227c9c69cd6fd4cb0af98cf73e17ac5f634902c7fb3cad78",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/OPTIONAL_PROBE/r6/scripts/RSP-PROBE-A-7F2A/RSPTicketProbeA_7F2A.reds",
+          "gitBlob": "eb54dbc166b109f21ca48f4dd1e508b2ee748284",
+          "sha256": "e8418b5d78865d815ef9d75e790e03a042ac088e3e1e717e72d96b45ac3544b6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/OPTIONAL_PROBE/r6/scripts/RSP-PROBE-B-91C4/RSPTicketProbeB_91C4.reds",
+          "gitBlob": "c99cc07c40904ccf4095924b6d50cb550fc2659b",
+          "sha256": "f992e053be64b9f1823c2d0ecb3100a2b49a6e72f950957f71cafd9d64a152fe",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/OPTIONAL_PROBE/r6/scripts/RSP-PROBE-C-D3E8/RSPTicketProbeC_D3E8.reds",
+          "gitBlob": "2ad4228f343986caab659371ea4871592e3b2ef8",
+          "sha256": "81962f5be09849531466d812e70317e3508153f8fd1cf36a95eee95af0e82c63",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/OUTPUT_SCHEMA.md",
+          "gitBlob": "69253a71e6f1f994fbfa23ae1d865cb35a472f97",
+          "sha256": "156add2166d82ec41f92e102073eb622d4d5cadbb0d45bc619b3b99b5084abae",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/PUBLIC_RELEASE_NOTES.md",
+          "gitBlob": "e6c07fc4d65a7145d8286a052fdc1f0e1d73eb16",
+          "sha256": "161d98b43ed9daddb71cb361c560ce983db574a8feb2f14c450e34455963ecd5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/README.md",
+          "gitBlob": "c0e9418dfa4a508893b5de759afe2d328f166ad3",
+          "sha256": "7a179b0111a0bc918dd22434543afc9c270e7c06936fade30acfa7e53df317fa",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/SCENARIO_MATRIX_PLAN.md",
+          "gitBlob": "3315eb39b0ed1f0f813a734cd4876fdce6f7233e",
+          "sha256": "7f772b2283785eb1e6d09d63e1586e55ab5a52e6f21cd9bb45eef0f6498d75a0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/SECURITY.md",
+          "gitBlob": "630a68b3925b24ebd6d777bfe761a14ba22bf182",
+          "sha256": "b19dc336ebe848ed30ceaab4d696c86f0547f8217cf8452d1a23037f01367eb7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/THIRD_PARTY_NOTICE.txt",
+          "gitBlob": "1f2e2c0b39c0a3f449103bfe34a81494bb6446ff",
+          "sha256": "6405f7df7b9aa39914c7df6ed19497b4b9cf90cd402d2c102a6f750aa260f469",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/VERSION.txt",
+          "gitBlob": "3eefcb9dd5b38e2c1dc061052455dd97bcd51e6c",
+          "sha256": "59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/assets/g-red-app-icon.ico",
+          "gitBlob": "3f928a0284b0fa66516853884ba43bad07793d27",
+          "sha256": "095fe5819418c4fcbb0425acea020713e2db93fc33cb1116c514b0b0db4cd7ba",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/assets/g-red-icon.png",
+          "gitBlob": "2059744342efb5dbc2aaa315e37ddb5ba55e109e",
+          "sha256": "bb943017c74bf733e6cf3ce53d28e20bc4357957ab5442762e98905258547b37",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/assets/g-red-logo.svg",
+          "gitBlob": "a1a133e103a68c8c7493c801f374e5662613648f",
+          "sha256": "56de580b4a4e3254430b920c2dd1b9c9c4e0ac65788d80461e191d269b507b91",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/docs/CP25-NATIVE-PORT.md",
+          "gitBlob": "e6d06ef18b15cb126b80dc25038e5bd7ecf3018c",
+          "sha256": "4227d92e8f1ee824957d9d25a899a4a874235f77268ca5878f16c13a0eab7f35",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/docs/LATEST-WORK.md",
+          "gitBlob": "a81b13922c16e8fbda3ac5289bc15d97565b4f1d",
+          "sha256": "6b770af8ad69458c00d4ee90949990a20ece539b160cff69c5023aeea3fc41ba",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/docs/MEASURED-GENERIC-OPPORTUNITIES-2026-11-15.md",
+          "gitBlob": "1f638e294b704c7e0edfc2b4d2595ee76d81a235",
+          "sha256": "990f5bfe8aefd3e34a3f584f6daf9ac11d8513e26df5b16366ea60cdd5f4e895",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/docs/PROFILER_SUMMARY_INTEROP_CONTRACT.md",
+          "gitBlob": "dafe657f308162cdd5d2f9cdaddb8349fcdc2ce2",
+          "sha256": "efa39926115cd07fec77209cc320ef871b951b67474f6e1b1b29c26d8468d50e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/docs/TOTAL_INTEGRATION_CONTRACT.md",
+          "gitBlob": "0af09b6368aee964cf02cf26604317ca352701ef",
+          "sha256": "87fd8edcfe363c7dec21f265dc30857fbf818f8ae744e4b6e3b8614729c25bd7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/AppSettings.cs",
+          "gitBlob": "325b4cf974dc4b6787995d67613cfb9c82ddb9d2",
+          "sha256": "4056a73f2f60e506748f213c28f6bcaa90d032ce0ced002130c8b67635122667",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/CompanionProfilerService.cs",
+          "gitBlob": "ba9d9bace4c20ab076d6e73090942d60558b5f7d",
+          "sha256": "0f77e327164347c1946262e290040add308492dc1dc2759b1824e7f26f6c6902",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/GRedscriptProfiler.Manager.csproj",
+          "gitBlob": "5d3265378bd977db83248d103dcfa785e65338f8",
+          "sha256": "e35524e2406f63f22245ef40676cca69c7f7d713393b0f480a2297f8db38f1b3",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/MainForm.cs",
+          "gitBlob": "74aab0a9640e103ab476c1518f6ee9c77a517727",
+          "sha256": "75e12be6351f1da13983b662e187b891ea31f8643186562cc6c102c294528212",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/ManagerServices.cs",
+          "gitBlob": "0f1128b0a2417b872a1f42a816d24bb74ca976bb",
+          "sha256": "3c32116c7581b02923347f1a2a59fdd603245088450bb1d184ae4adb2d82f925",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/PackagePaths.cs",
+          "gitBlob": "09cdaf1cc4d489a73db7a4c0cae6b3cfea1d00b1",
+          "sha256": "f86484d846b6afb1eeb8e53f8003e299077f9708dda64ce9ca1fe08cf772a57e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/Program.cs",
+          "gitBlob": "5dcf2ce2914da0510609b9ceeb17c499b50efd83",
+          "sha256": "05347bd9120cf825842bd3f148de0387e0694fca6586d21d76daeb63246e6d43",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/ResultReportService.FrameTime.cs",
+          "gitBlob": "9bd1c66f56b376a8a6e8d3abe54daf99b939ea37",
+          "sha256": "4d88649d00ca6d2ead8bbdbb12718c81d52fbd8768f88ff1e5c1ee2a4c3ab6f9",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/ResultReportService.Html.cs",
+          "gitBlob": "2fdde91c811d47bbd342370b9c8d2334bcc79928",
+          "sha256": "ca7201a75a18531655f039e2b6d49c11a86e5a7c54ea4bf505f48fc4b657397b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/ResultReportService.Source.cs",
+          "gitBlob": "5dfd450310c9ef9258f2fe9b493f2e41293f8909",
+          "sha256": "692467a354f1cbced28e82a1688b03a51801b0db7c4d53da3f221371dee456f5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/ResultReportService.cs",
+          "gitBlob": "5c0980f8b35d1d5568803d97f78ceab755c80fdc",
+          "sha256": "aaa2950c026156dc2d3d4257fc1f3a36235dd80372a87a178008b8860993f2c4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/ThemedDialog.cs",
+          "gitBlob": "d8071d07b97ba8875049b454b687681325f15b1d",
+          "sha256": "8780bb01bebd608a4d82a04099398d5b0debccd710868870ea8005664b9a8c63",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/launcher.c",
+          "gitBlob": "0376dbce7b07818648bdaa0acb307de9b925c17b",
+          "sha256": "b4b0ceee97e4acd77fdf5f5ace23d35576b01f8ddd8b528bc05c68b0ea0aaf85",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/manager/launcher.rc",
+          "gitBlob": "999dbf2412d53f10ca042e1e72eadd9c50147bbb",
+          "sha256": "4011d3702b6e8443652255f2d650f2f34b65f1375f6316817cd19811595a9067",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/src/callback_pressure.rs",
+          "gitBlob": "f7574750e57d6b2f6f3c46d7496b1b542c28916e",
+          "sha256": "982b9c7fa680d19bee059b27867ad023b4791585c79fb1baa937fd1f3ba9f731",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/src/cp25_compat.rs",
+          "gitBlob": "9f25450c0dca2de970d3c8ef9e8f07fcfa09edad",
+          "sha256": "f900e6526de736965c1dcb18674339c07646e7aa97b3c39fc01d85253d0b20da",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/src/lib.rs",
+          "gitBlob": "2780dadfc18a604cce15d07c3286cfc27275780c",
+          "sha256": "e55685cb28c11b35b17f24ab93b4d850555128fea9438726ef094de8f0dd7d26",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/src/proxy_attribution.rs",
+          "gitBlob": "12e875155d1a9ba238d57599ec6c6f0dd1c9e84d",
+          "sha256": "be466dcc0b9179a1d40f68ec1fe1c348ecce6ff10d94548975473a50c387078a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/tests/test_callback_instrumentation_contract.py",
+          "gitBlob": "f965efb7af543b45ae38a1a81b5b4b7b85fcf886",
+          "sha256": "3db635cfd56041bbe4919e6d417b74c77ed099acb59b3005c349e6c648520f08",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/tests/test_cp25_capture_contract.py",
+          "gitBlob": "7666e2f8e0d36f17b82af5cc43c818c291763638",
+          "sha256": "38b708da32d2ac8595801758a3746519b17d5e231543c2223589796e7353c9d8",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/tests/test_cp25_port_contract.py",
+          "gitBlob": "cb65f887339ecce1d694d056be24883fd95e8e1c",
+          "sha256": "7be35977cf1299bee0ab4f23e53a780380d1897e23e2c5df4fe2e711c41b1be1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/tests/test_proxy_attribution_contract.py",
+          "gitBlob": "e20638a55deb381c140836df92174d87da8ca780",
+          "sha256": "b3fc8370ddc60167b65ba026b8143330019c7c715bd68dbc28d955a1b65a4b60",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/tools/Build-InstallInstructions.ps1",
+          "gitBlob": "1a286749f3662beedf30e32537fdef9dff9a2809",
+          "sha256": "1e3c6a1ba97645e074ef6a8e43602612a48faf6679831e6e56976726aa743dfd",
+          "mode": "100644"
+        },
+        {
+          "path": "components/grsp/tools/validate_cp25_capture.py",
+          "gitBlob": "b5574cbd5a67fa309d0682369ae7fea2d42a65a3",
+          "sha256": "1ce96c25038f0b8eec4c97b621fbe94c1a82961f28a0c17dee63b25110f20ff9",
+          "mode": "100644"
+        }
+      ]
+    },
+    {
+      "component": "redruntime",
+      "repository": "giorgioherma/G-REDruntime_Framework",
+      "commit": "15cfd870077218d70d17b1b123b853324e6e24a1",
+      "excluded": [],
+      "files": [
+        {
+          "path": "docs/reference/cp25-donors/redruntime/.github/workflows/framework-contracts.yml",
+          "gitBlob": "7d903ddadc60bbcb0376738957656363c366e23c",
+          "sha256": "347b8d36f7327112893d3ff4a96bdf957f59173a270f327e300a54240f46b9b5",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/redruntime/AGENTS.md",
+          "gitBlob": "684c477771a81024dba9977d69ccc6bb5f8310e4",
+          "sha256": "48d8c670eea1b94bbd789193c5e6d14b4b8d04e6761f89f18ff1eab6eb442777",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/CHANGELOG.md",
+          "gitBlob": "207448df9d5eb164a6c40efc627a494d73ae7c80",
+          "sha256": "3a436955efba9932da7c2c602188abdb757ca2659fc41bd701d58fb9545d60a7",
+          "mode": "100644"
+        },
+        {
+          "path": "docs/reference/cp25-donors/redruntime/CURRENT-TASK.md",
+          "gitBlob": "861e6e5de40c70672c50852d6614f140ce836059",
+          "sha256": "62fb992e3c6708bbc3769895236981113bacc03830876e83acf9065f22fd2f8e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/README.md",
+          "gitBlob": "4b63b8b084fa61103480f51627bd702643e352a2",
+          "sha256": "d97770ff2174c3f01d97864d3e623feb808ac9fb585fe95afe8625a3ae018ff6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/docs/ARCHITECTURE.md",
+          "gitBlob": "7be4c24b3bfea98b698181b7b27515453a26596d",
+          "sha256": "c309a552c26cebd3248fbc399a90a7d2fcdcf63602bf5b2d93de1b8b55b6302b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/docs/BUILD-PROVENANCE.md",
+          "gitBlob": "8d78f63ebbed679c307dca3954c2d0b77867702a",
+          "sha256": "3aff89be0e72b2119790772abc4cbfd72fdaf2ea3d8effac30baaaa1f6546f43",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/docs/LATEST-WORK.md",
+          "gitBlob": "53e287b67c1ab5eea901c46516aa3ef2b1e2af18",
+          "sha256": "03bc7c4d723787c76fec28e521fa788d3fbceb8c3e028a85bc1adf6d94a7dba0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/docs/README.md",
+          "gitBlob": "0b55f3502858bbf4df95ce1665905dfd959bffdd",
+          "sha256": "f6c787ca7eb38c2dd0d82227390689d655191e01fe4b65c69b6fedfaddf0b77b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/documentation/COMPATIBILITY_CONTRACT.md",
+          "gitBlob": "0ea4587a426a2237acccdf89ac599d70ade2cd89",
+          "sha256": "685eff145606a2fb7d4513797dfcb2b6ec8a731d1a7f585fa3b52e4f5f643149",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/documentation/G-RedRuntime_ADAPTER_API_EXAMPLE.txt",
+          "gitBlob": "b351f89028befe912e8ef995ca52e7e38eae735f",
+          "sha256": "ae75ec36488034dca41126b17ee246ef853fa8317cc89105378cf911281c731d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/documentation/G-RedRuntime_MANIFEST.json",
+          "gitBlob": "f690117e44be0fe602d0a6cd2fce6465ccf7a6d5",
+          "sha256": "3107cd5b75fb933d5dc0beaa20cc65db7a70edba1c80391f7556246f1835781f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/documentation/INTEGRATION_OVERLAY_MODEL.md",
+          "gitBlob": "a800af0f5477f2e299c4250bf9c9cf2961e68dfa",
+          "sha256": "6de5620df1a25a3554fddb4a88440338060e3ad39197d1256fd3124f27c21a69",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/documentation/NATIVE_LOCATION_SIGNAL_CONTRACT.md",
+          "gitBlob": "cd620a82c0f91c4f10d0166023482bab957c3027",
+          "sha256": "c1ddebf540c8e2ab64b1b34750154d2f579d4368418953699c1ed69d45ff97e0",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/documentation/PLAYER_STATE_SIGNAL_CONTRACT.md",
+          "gitBlob": "9dc5b1b60e15e1249de06652019af8c7ef00cfd3",
+          "sha256": "e5b3733fa5bf1c6795f9252e810a062ac97ffd9c019d133440f2f9475b4e8c53",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/documentation/PROJECT_LAYOUT.txt",
+          "gitBlob": "9b6744de70230f139e065db311d23b3860b01966",
+          "sha256": "7b141b2f398d44ce82017c1a2e33afffc2a946f4a3fe8771c189dab6078c28c4",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/documentation/QUEST_FACT_SIGNAL_CONTRACT.md",
+          "gitBlob": "42e9c99203df0425caf766ba5bb95621d2a44f4b",
+          "sha256": "3c9001f32b37071f5f018d5a7a227fa8caaf4f43df19fabdc6e8bbab17b1c4b6",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/documentation/text.txt",
+          "gitBlob": "8b137891791fe96927ad78e64b0aad7bded08bdc",
+          "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/optional-native/r6/scripts/G-RedRuntime/Native/GCETNativeLocationBackend.reds",
+          "gitBlob": "8b35ccd0ce624ab44e63f4c7a3680259c965fbf6",
+          "sha256": "a202f94b274ddffc6155f998869698b1e8a3050256119e31574a7dc55a202cca",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/Context/ContextService.reds",
+          "gitBlob": "876d788ca5e0bf96b58605ff42c4ba93ef8e1a23",
+          "sha256": "800750c654103ea2bf80e23a90c49120f46bbc33a9a476621b2041e9a35c2fe5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/Core/Runtime.reds",
+          "gitBlob": "864f0a5e1411619748e9d785dbb5e7b24dcedabb",
+          "sha256": "57fb3b956e5770584d7c06d8d7a9707f173f177cd0bdcea0db8756d4034b89e7",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/Diagnostics/Diagnostics.reds",
+          "gitBlob": "c0c966ce1ab73b9b1b3ec7e54d49e8ba968104ba",
+          "sha256": "425ac4fe3f6f28f5e93e34b7790caccccc99db2d18c72c3a0b59343e4ca31fb1",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/Events/DirtyFlags.reds",
+          "gitBlob": "4df34f6f07e5bf23a638db6e260d788e9172f68f",
+          "sha256": "670811448ba0dd3d5b54404d7652ae543eae6b14e902e29aa8f54a2c60ff479d",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/Events/EventBus.reds",
+          "gitBlob": "3992091b4ef91e6ae7a29dd212aed9091d19413f",
+          "sha256": "bf86d521755ba8358fdbf5601cdad3030c9f94f20b54029da5cb192a0dd7737e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/Events/QuestFactSignals.reds",
+          "gitBlob": "2b20f2532b5d071c86bf88e5b6e5baad61c94218",
+          "sha256": "7efff85c6aa32d12bff671afd90629572e04a6388d29e910b6e4be4d5996fbd5",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/Hooks/HookBus.reds",
+          "gitBlob": "b5349c2ede186b6ec518284c1dbaf1ad55d1eaad",
+          "sha256": "948e851d2c355d6a3e8a7bb0236ce5ebe778d4d109dfcb1b08d978104e2f3052",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/Input/InputHub.reds",
+          "gitBlob": "14cecaf6b9f44aabce5251798b185edd153d4a93",
+          "sha256": "8b61e201a50f7815396840bb05fa547a576be3d290cb876f44cf51a4bf8ac476",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/Input/PlayerExtensions.reds",
+          "gitBlob": "55b1ee9c33b90f2c0bad3b3b01425e810bf462d9",
+          "sha256": "df96c244b10ce8b24746d33ec55a6f3418f159172ba8e1c9313bc9b917ddb36e",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/Location/NativeLocationSignals.reds",
+          "gitBlob": "83ad70dc43f0f17d38fb65919c223ec1610d625b",
+          "sha256": "759c6462af7d90b595c9f7e7544dc1d193837098fd7038952c2bc711a64c5df9",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/Scheduler/Scheduler.reds",
+          "gitBlob": "67fc4eb8f6a8ef9dbbce8f9ce122059180f94f0b",
+          "sha256": "2801599833061764775adf67e3fc0350e7db80d32b0e76bba85f257a6abcd69f",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/r6/scripts/G-RedRuntime/State/StateCache.reds",
+          "gitBlob": "e43c50c28e052329188dae9f9bd4c2f88cfb9efd",
+          "sha256": "a9a9fe4805df77bf4498ff69808790fe0f8171151ecd7d0583ad93321772b10a",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/release-request.json",
+          "gitBlob": "5432f563e7b3a9e03d55df0aa4db26e55340adad",
+          "sha256": "001d7a7f0c0208bbdfd542b7638d86a6c952252f9e56be30f221214e7d504429",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/tests/test_native_location_contract.py",
+          "gitBlob": "b3f74b01a5b638511b758e3493962812df8af696",
+          "sha256": "15d02c0ab31f573b01731004cfe4b03793e2ea3ef092b4cdff761d1c82192de2",
+          "mode": "100644"
+        },
+        {
+          "path": "components/redruntime/tests/test_standalone_diagnostics.py",
+          "gitBlob": "3c22e2d4b2059ad8c0d927a7e0fcffe08560edcd",
+          "sha256": "ebe5d349f834150534fa6261accd4067be32b7bd2e17855dad256475279430e0",
+          "mode": "100644"
+        }
+      ]
+    }
+  ]
+}

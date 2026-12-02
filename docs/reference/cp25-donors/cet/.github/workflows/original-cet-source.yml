@@ -1,0 +1,590 @@
+name: Original CET Source Generation
+
+on:
+  workflow_call:
+    secrets:
+      GCET_STACK_SOURCES_TOKEN:
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  original-source-pass:
+    name: Generate from untouched CET sources
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Resolver
+        uses: actions/checkout@v5
+
+      - name: Enable long paths for Windows Git fixture checkout
+        shell: pwsh
+        run: |
+          git config --global core.longpaths true
+          if ($LASTEXITCODE -ne 0 -or (git config --global --get core.longpaths).Trim() -ne 'true') {
+            throw 'Windows Git long-path support could not be enabled.'
+          }
+
+      - name: Checkout private untouched stack
+        uses: actions/checkout@v5
+        with:
+          repository: giorgioherma/original_cet_source
+          ref: main
+          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
+          persist-credentials: false
+          path: ci-private-stack
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Verify adaptive profiler composition on private untouched host
+        shell: pwsh
+        run: |
+          $engine = Join-Path $env:GITHUB_WORKSPACE 'ci-private-stack/bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine/init.lua'
+          dotnet run --project tests/AdaptiveProfilerUpdateContract/AdaptiveProfilerUpdateContract.csproj -c Release -- --stock $engine
+          if ($LASTEXITCODE -ne 0) { throw 'Adaptive profiler original-source composition failed.' }
+
+      - name: Verify central demand generation on actual untouched 0-Engine
+        shell: pwsh
+        run: |
+          $engine = Join-Path $env:GITHUB_WORKSPACE 'ci-private-stack/bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine'
+          dotnet run --project tests/ZeroEngineDemandContract/ZeroEngineDemandContract.csproj -c Release -- --stock $engine
+          if ($LASTEXITCODE -ne 0) { throw 'Central demand original-source generation failed.' }
+          dotnet run --project tests/BlackboardPsmStageAContract/BlackboardPsmStageAContract.csproj -c Release -- --stock $engine
+          if ($LASTEXITCODE -ne 0) { throw 'PSM definition-cache original-source generation failed.' }
+
+      - name: Generated Lua structural checker fixture contract
+        run: node tests/ValidateGeneratedLuaInvariantsContract.cjs
+
+      - name: Build actual Resolver
+        shell: pwsh
+        run: dotnet publish src/G.CETResolver.App/G.CETResolver.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o ci-resolver
+
+      - name: Import the main build's verified native location service
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Same pinned native service and checksum contract as build.yml.
+          # Read the authoritative existing packaged native pin; do not let
+          # this independent original-stack job silently test an older ABI.
+          $buildWorkflow = Get-Content -Raw -LiteralPath '.github/workflows/build.yml'
+          $pins = [regex]::Matches($buildWorkflow, '(?m)^[ \t]*[$]sourceSha[ \t]*=[ \t]*''([0-9a-f]{40})''[ \t]*\r?$')
+          if ($pins.Count -ne 1) { throw 'NATIVE_RUNTIME_PIN_AMBIGUOUS: packaged native source pin' }
+          $sourceSha = $pins[0].Groups[1].Value
+          $endpoint = 'repos/${{ github.repository }}/actions/workflows/native-static-locations.yml/runs?branch=dev%2Fnative-fixed-cache-player-state&per_page=100'
+          $runs = (& gh api $endpoint | ConvertFrom-Json).workflow_runs
+          if ($LASTEXITCODE -ne 0) { throw 'NATIVE_RUNTIME_INPUT_MISSING: cannot query pinned service CI runs' }
+          $matched = @($runs | Where-Object {
+            $_.head_sha -eq $sourceSha -and $_.status -eq 'completed' -and $_.conclusion -eq 'success'
+          } | Sort-Object run_started_at -Descending)
+          if ($matched.Count -lt 1) { throw 'NATIVE_RUNTIME_INPUT_MISSING: pinned native service CI run not available' }
+          $runId = [string]$matched[0].id
+          gh run download $runId --repo ${{ github.repository }} --name gcet-static-native-experimental --dir native-location-from-ci
+          if ($LASTEXITCODE -ne 0) { throw 'NATIVE_RUNTIME_INPUT_MISSING: cannot download native service artifact' }
+          $root = 'native-location-from-ci/red4ext/plugins/G-CET-StaticLocations'
+          $dll = Join-Path $root 'GCETStaticLocations.dll'
+          $sidecar = Join-Path $root 'SHA256.txt'
+          if (!(Test-Path $dll -PathType Leaf) -or !(Test-Path $sidecar -PathType Leaf)) {
+            throw 'NATIVE_RUNTIME_INPUT_MISSING: pinned DLL or checksum missing'
+          }
+          $actual = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = (Get-Content $sidecar -Raw).Trim().ToLowerInvariant()
+          if (!$expected.StartsWith("$actual ")) { throw 'NATIVE_RUNTIME_HASH_MISMATCH' }
+          $dest = 'ci-resolver/runtime/native'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item $dll (Join-Path $dest 'GCETStaticLocations.dll')
+
+      - name: Generate one complete pass from original CET
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stack = Join-Path $env:GITHUB_WORKSPACE 'ci-private-stack'
+          $mods = Join-Path $stack 'bin/x64/plugins/cyber_engine_tweaks/mods'
+          $capture = Join-Path $stack 'capture'
+          $engine = Join-Path $mods '0-Engine/init.lua'
+          $handoff = Join-Path $capture 'CET_Resolver_Input.json'
+          if (!(Test-Path -LiteralPath $engine)) {
+            throw "MISSING_REQUIRED_ORIGINAL: bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine/init.lua"
+          }
+          if (!(Test-Path -LiteralPath $handoff)) {
+            throw 'BASE_CAPTURE_MISSING: capture/CET_Resolver_Input.json'
+          }
+          $zip = Join-Path $env:RUNNER_TEMP 'gcet-original-pass.zip'
+          $manifest = Join-Path $env:RUNNER_TEMP 'gcet-original-pass.json'
+          # Capture the machine-readable Resolver failure reason for CI triage.
+          # No private source code or full capture file is uploaded or displayed.
+          $result = Join-Path $env:RUNNER_TEMP 'gcet-original-run.json'
+          & './ci-resolver/G-CET-Resolver.exe' --capture $capture --mods $mods --generate-pass --pass-output $zip --json *> $result
+          if ($LASTEXITCODE -ne 0) {
+            $diagnosis = 'Resolver exited without a parseable error reason.'
+            foreach ($line in @(Get-Content -LiteralPath $result -ErrorAction SilentlyContinue)) {
+              try {
+                $record = $line | ConvertFrom-Json -ErrorAction Stop
+                if ($record.ok -eq $false -and ![string]::IsNullOrWhiteSpace([string]$record.error)) {
+                  $diagnosis = [string]$record.error
+                  break
+                }
+              } catch { }
+            }
+            # Keep public Actions diagnostics small; do not emit private source excerpts.
+            $diagnosis = ($diagnosis -replace '[\r\n]+', ' ' -replace '::', ':').Trim()
+            if ($diagnosis.Length -gt 400) { $diagnosis = $diagnosis.Substring(0, 400) + '...' }
+            Write-Host "::error title=Resolver original-source generation failed::$diagnosis"
+            @(
+              '### Original CET generation — Resolver failure'
+              ''
+              'Stage: **production Resolver generation**'
+              ''
+              'Reason: ' + $diagnosis
+              ''
+              'Next: inspect the existing generating stage using the reported failure reason; do not add a repair-only semantic.'
+            ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+            throw 'RESOLVER_ORIGINAL_GENERATION_FAILED: see specific reason above'
+          }
+          if (!(Test-Path -LiteralPath $zip) -or !(Test-Path -LiteralPath $manifest)) {
+            throw 'RESOLVER_OUTPUT_MISSING: expected generated ZIP and manifest'
+          }
+          $output = Join-Path $env:RUNNER_TEMP 'gcet-original-overlay'
+          Expand-Archive -LiteralPath $zip -DestinationPath $output -Force
+          node tests/ValidateOriginalStackPass.cjs $mods $output $manifest
+          if ($LASTEXITCODE -ne 0) {
+            throw 'ORIGINAL_STACK_OUTPUT_CHECK_FAILED: see precise CI errors above'
+          }
+          node tests/ValidateGeneratedLuaInvariants.cjs $output
+          if ($LASTEXITCODE -ne 0) {
+            throw 'ORIGINAL_STACK_LUA_INVARIANT_FAILED: see precise CI errors above'
+          }
+
+          # Verify the actual production-composed central host and canonical
+          # scheduler, not just the isolated source transformation fixture.
+          $generatedEngine = Join-Path $output 'bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine'
+          $idleHost = Get-Content -Raw -LiteralPath (Join-Path $generatedEngine 'init.lua')
+          $idleScheduler = Get-Content -Raw -LiteralPath (Join-Path $generatedEngine 'modules/G-CET/Scheduler.lua')
+          if (([regex]::Matches($idleHost, 'function\(frame, dt, now\)')).Count -lt 1 -or
+              ([regex]::Matches($idleHost, '-- G-CET scheduler idle host v1')).Count -ne 1 -or
+              ([regex]::Matches($idleScheduler, '-- G-CET scheduler active-work demand v1')).Count -ne 1 -or
+              !$idleScheduler.Contains('function Scheduler.TryIdleFrame(')) {
+            throw 'CENTRAL_IDLE_PRODUCTION_MISSING: composed known host and scheduler must share idle context demand'
+          }
+          Write-Host 'Production central idle context integration verified'
+          if (([regex]::Matches($idleHost, '-- G-CET shared provider session lifetime v1')).Count -ne 1 -or
+              ([regex]::Matches($idleHost, 'function Engine\.__gcetResetSharedProviderCaches\(')).Count -ne 1 -or
+              !$idleHost.Contains('Engine.__gcetObserveProviderSession(loaded)') -or
+              !$idleHost.Contains('Engine.__gcetObserveProviderSession(sessionState.isLoaded)') -or
+              !$idleHost.Contains('values == __gcetSharedProviderValues')) {
+            throw 'SHARED_PROVIDER_LIFETIME_PRODUCTION_MISSING: generated host must invalidate on existing session transitions'
+          }
+          if ($idleHost.Contains('-- G-CET host compatibility bridge v1') -and
+              ([regex]::Matches($idleHost, 'function __gcetApi\.__gcetResetSharedProviderCaches\(')).Count -ne 1) {
+            throw 'SHARED_PROVIDER_ADAPTER_LIFETIME_MISSING'
+          }
+          Write-Host 'Production shared provider session lifetime verified'
+
+          # This stack has the proven legacy PlayerAction emitter. Assert
+          # actual output using the same native ABI as the packaged Resolver.
+          if (([regex]::Matches($idleHost, '-- G-CET legacy PlayerAction demand v1')).Count -ne 1 -or
+              ([regex]::Matches($idleScheduler, '-- G-CET native observer demand v1')).Count -ne 1 -or
+              !$idleHost.Contains('if __gcetLegacyEnter then __gcetLegacyEnter() end') -or
+              !$idleHost.Contains('if eventName == "PlayerAction" then return __gcetLegacySubscribe(proxy, fn, source) end') -or
+              !$idleHost.Contains('Events.PlayerAction:trigger(action)') -or
+              !$idleHost.Contains('__gcetLegacyLane.SetActive(next(Events.PlayerAction.listeners) ~= nil)') -or
+              !$idleScheduler.Contains('function demand.OwnObserver(klass, method, setEntry, schedule, phase)') -or
+              !$idleScheduler.Contains('phase = phase or "before"') -or
+              !$idleScheduler.Contains('if phase == "after" then return native.prepareAfterLane(targetClass, targetMethod) end')) {
+            throw 'LEGACY_OBSERVER_PRODUCTION_MISSING: actual generated host and Scheduler must share source-proven native demand'
+          }
+          Write-Host 'Production legacy PlayerAction native demand integration verified'
+
+          # Check the real composed source behavior without exposing private Lua.
+          $minimapAuthor = Join-Path $mods 'Minimap Widgets/init.lua'
+          if (Test-Path -LiteralPath $minimapAuthor -PathType Leaf) {
+            $authorText = Get-Content -LiteralPath $minimapAuthor -Raw
+            if ($authorText.Contains('CreateMappinUIProfile') -and
+                $authorText.Contains("TweakDBID.new('MinimapMappinUIProfile.Default')")) {
+              $minimapOutput = Join-Path $output 'bin/x64/plugins/cyber_engine_tweaks/mods/Minimap Widgets/init.lua'
+              if (!(Test-Path -LiteralPath $minimapOutput -PathType Leaf)) {
+                throw 'MINIMAP_PROFILE_OUTPUT_MISSING: untouched source has no generated profile stage'
+              }
+              $produced = Get-Content -LiteralPath $minimapOutput -Raw
+              if (([regex]::Matches($produced, 'local __gcetMinimapProfileIdsV1 = \{\}')).Count -ne 1 -or
+                  ([regex]::Matches($produced, 'local function __gcetMinimapProfileIdV1\(')).Count -ne 1 -or
+                  !$produced.Contains("__gcetMinimapProfileIdV1('MinimapMappinUIProfile.Default')") -or
+                  !$produced.Contains('MappinUIProfile.Create') -or
+                  !$produced.Contains("Enum.new('gamedataMappinVariant'") -or
+                  $produced.Contains("local defaultRuntimeProfile = TweakDBID.new('MinimapMappinUIProfile.Default')")) {
+                throw 'MINIMAP_PROFILE_STAGE_INCOMPLETE: ID reuse, pin constructors or variant checks lost'
+              }
+              Write-Host 'Minimap profile IDs and pin constructors preserved from untouched source'
+            }
+          }
+
+          # Verify actual produced source for both camera owners. No private
+          # original content is published or included in workflow artifacts.
+          $ifpAuthor = Join-Path $mods 'ImmersiveFirstPerson/Modules/CameraCore.lua'
+          if (Test-Path -LiteralPath $ifpAuthor -PathType Leaf) {
+            $author = Get-Content -LiteralPath $ifpAuthor -Raw
+            if ($author.Contains('function CameraCore.EvaluateBody(nativePitch, crouching)') -and
+                $author.Contains('local freeOffset = {')) {
+              $outputCamera = Join-Path $output 'bin/x64/plugins/cyber_engine_tweaks/mods/ImmersiveFirstPerson/Modules/CameraCore.lua'
+              if (!(Test-Path -LiteralPath $outputCamera)) {
+                throw 'IFP_CAMERA_SCRATCH_OUTPUT_MISSING: original realtime camera not generated'
+              }
+              $actual = Get-Content -LiteralPath $outputCamera -Raw
+              if (!$actual.Contains('local __gcetIfpBodyScratchV1 = {}') -or
+                  !$actual.Contains('local __gcetIfpNeutralFreeV1 = {') -or
+                  !$actual.Contains('function CameraCore.EvaluateBody(nativePitch, crouching, out)') -or
+                  !$actual.Contains('out = out or {}') -or
+                  !$actual.Contains('local freeOffset = __gcetIfpNeutralFreeV1') -or
+                  !$actual.Contains('freeOffset = CameraCore.EvaluateFreeLook(')) {
+                throw 'IFP_CAMERA_SCRATCH_INCOMPLETE: public API or active FreeLook path changed'
+              }
+              Write-Host 'IFP original camera source: private arithmetic reuse and active FreeLook path verified'
+            }
+          }
+          $itpAuthor = Join-Path $mods 'immersive_third_person/init.lua'
+          if (Test-Path -LiteralPath $itpAuthor -PathType Leaf) {
+            $author = Get-Content -LiteralPath $itpAuthor -Raw
+            if ($author.Contains('local function makeTweakDBID(value)') -and
+                $author.Contains('mod.pluginHeartbeat(delta)') -and
+                $author.Contains('makeTweakDBID("AttachmentSlots.TppHead")')) {
+              $outputCamera = Join-Path $output 'bin/x64/plugins/cyber_engine_tweaks/mods/immersive_third_person/init.lua'
+              if (!(Test-Path -LiteralPath $outputCamera)) {
+                throw 'ITP_LITERAL_IDS_OUTPUT_MISSING: original updated camera was not generated'
+              }
+              $actual = (Get-Content -LiteralPath $outputCamera -Raw).Replace("`r`n","`n")
+              if (!$actual.Contains('local __gcetItppLiteralTweakIdsV1 = {}') -or
+                  !$actual.Contains('local __gcetItppLiteralKeySetV1 = {') -or
+                  !$actual.Contains('if __gcetItppLiteralKeySetV1[value] then') -or
+                  !$actual.Contains('return TweakDBID.new(value)') -or
+                  !$actual.Contains('return value') -or
+                  !$actual.Contains('mod.pluginHeartbeat(delta)') -or
+                  !$actual.Contains('mod.updateMove360Step, delta')) {
+                throw 'ITP_LITERAL_IDS_INCOMPLETE: native constructor fallback or update paths changed'
+              }
+              if ($author.Contains('mod.nativeSettingsSaveTick = function(delta)') -and
+                  $author.Contains('mod.pollNativeToggle = function(delta)') -and
+                  $author.Contains('mod.applyConsumableTiming("FPP", "init")')) {
+                $worker = Join-Path $output 'bin/x64/plugins/cyber_engine_tweaks/mods/immersive_third_person/GCET_Semantic/itp_frame_dormancy.lua'
+                if (!(Test-Path -LiteralPath $worker)) { throw 'ITP_IDLE_WORKER_MISSING: untouched source must create pausable owner' }
+                $code = Get-Content -LiteralPath $worker -Raw
+                if (!$actual.Contains('__gcetItppDormantFrameV1') -or
+                    !$actual.Contains('local function __gcetItppFrameStepV1(delta)') -or
+                    !$actual.Contains('mod.__gcetItppDormancyV1.Start()') -or
+                    !$actual.Contains('mod.__gcetItppDormancyV1.Stop()') -or
+                    !$actual.Contains('mod.__gcetItppDormancyV1.Signal("toggle")') -or
+                    !$actual.Contains('if not mod.__gcetItppDormancyV1 then') -or
+                    !$code.Contains('handle.Pause()') -or
+                    !$code.Contains('handle.Resume()') -or
+                    !$code.Contains('nativeKeyFallback = hasNativeBindings()') -or
+                    !$code.Contains('id="itp.frame"') -or
+                    !$code.Contains('function M.Register()') -or
+                    !$code.Contains('active=false') -or
+                    !$actual.Contains('pcall(controller.Register)') -or
+                    !$actual.Contains('  if mod.__gcetItppDormancyV1 then mod.__gcetItppDormancyV1.Start() end' + "`n" + 'end)') -or
+                    $actual.IndexOf('pcall(controller.Register)',[StringComparison]::Ordinal) -lt
+                      $actual.IndexOf('  if mod.__gcetItppDormancyV1 then mod.__gcetItppDormancyV1.Start() end' + "`n" + 'end)',[StringComparison]::Ordinal) -or
+                    $actual.IndexOf('pcall(controller.Register)',[StringComparison]::Ordinal) -gt
+                      $actual.IndexOf('local UI = {',[StringComparison]::Ordinal) -or
+                    $code.Contains('handle.Cancel()') -or
+                    $code.Contains('schedule.Every(')) {
+                  $state = [ordered]@{
+                    marker=$actual.Contains('__gcetItppDormantFrameV1')
+                    frameBody=$actual.Contains('local function __gcetItppFrameStepV1(delta)')
+                    start=$actual.Contains('mod.__gcetItppDormancyV1.Start()')
+                    stop=$actual.Contains('mod.__gcetItppDormancyV1.Stop()')
+                    toggle=$actual.Contains('mod.__gcetItppDormancyV1.Signal("toggle")')
+                    fallback=$actual.Contains('if not mod.__gcetItppDormancyV1 then')
+                    pause=$code.Contains('handle.Pause()')
+                    resume=$code.Contains('handle.Resume()')
+                    nativeFallback=$code.Contains('nativeKeyFallback = hasNativeBindings()')
+                    frameJob=$code.Contains('id="itp.frame"')
+                    register=$code.Contains('function M.Register()')
+                    inactive=$code.Contains('active=false')
+                    fileLoadRegister=$actual.Contains('pcall(controller.Register)')
+                    startBody=$actual.Contains('  if mod.__gcetItppDormancyV1 then mod.__gcetItppDormancyV1.Start() end' + "`n" + 'end)')
+                    afterOnInit=$actual.IndexOf('pcall(controller.Register)',[StringComparison]::Ordinal) -gt
+                        $actual.IndexOf('  if mod.__gcetItppDormancyV1 then mod.__gcetItppDormancyV1.Start() end' + "`n" + 'end)',[StringComparison]::Ordinal)
+                    beforeUi=$actual.IndexOf('pcall(controller.Register)',[StringComparison]::Ordinal) -lt
+                        $actual.IndexOf('local UI = {',[StringComparison]::Ordinal)
+                    noCancel=!$code.Contains('handle.Cancel()')
+                    noTimedJob=!$code.Contains('schedule.Every(')
+                  }
+                  Write-Host ('ITP_OUTPUT_PROOF_FLAGS: ' + ($state|ConvertTo-Json -Compress))
+                  throw 'ITP_IDLE_WORKER_INCOMPLETE: active frame, direct wake or native fallback lost'
+                }
+                Write-Host 'ITP untouched original: one pausable frame job, direct CET wake and native-key fail-open PASS'
+              }
+              Write-Host 'ITP original camera source: literal ID cache and original per-frame work verified'
+            }
+          }
+
+          # Phase 3: assert the same original-source producers are optimized
+          # by the existing AutoLoot and f80h rules, not by a repair layer.
+          $lootOriginal = Join-Path $mods 'AutoLoot/modules/logic.lua'
+          if (Test-Path -LiteralPath $lootOriginal) {
+            $original = Get-Content -LiteralPath $lootOriginal -Raw
+            if ($original.Contains('pcall(function() gameObjOwner = gameObj:GetOwner() end)')) {
+              $file = Join-Path $output 'bin/x64/plugins/cyber_engine_tweaks/mods/AutoLoot/modules/logic.lua'
+              if (!(Test-Path -LiteralPath $file)) {
+                throw 'AUTOLOOT_GC_OUTPUT_MISSING: pristine protected owner path not generated'
+              }
+              $lua = Get-Content -LiteralPath $file -Raw
+              if (!$lua.Contains('local function __gcetAutoLootProtectedOwnerV1(obj)') -or
+                  !$lua.Contains('pcall(__gcetAutoLootProtectedOwnerV1, gameObj)') -or
+                  !$lua.Contains('if __gcetOwnerOk then gameObjOwner = __gcetOwnerValue end') -or
+                  $lua.Contains('pcall(function() gameObjOwner = gameObj:GetOwner() end)') -or
+                  !$lua.Contains('transactionSystem:GetItemList(gameObjOwner)')) {
+                throw 'AUTOLOOT_GC_OUTPUT_INCOMPLETE: lost protected native owner fallback or original inventory query'
+              }
+              Write-Host 'AutoLoot pristine: protected native owner lookup allocation and inventory semantics verified'
+            }
+          }
+          $f80hOriginal = Join-Path $mods 'f80h_aroused_expressions/init.lua'
+          if (Test-Path -LiteralPath $f80hOriginal) {
+            $original = Get-Content -LiteralPath $f80hOriginal -Raw
+            if ($original.Contains('local rule = resolveAllowRule(app, anchor)') -and
+                $original.Contains('local p = safeGetPos(self)')) {
+              $file = Join-Path $output 'bin/x64/plugins/cyber_engine_tweaks/mods/f80h_aroused_expressions/init.lua'
+              if (!(Test-Path -LiteralPath $file)) {
+                throw 'F80H_LOCATION_GC_OUTPUT_MISSING: pristine NPC anchor registration not generated'
+              }
+              $lua = Get-Content -LiteralPath $file -Raw
+              if (!$lua.Contains('__gcetF80hAnchorPositionV1') -or
+                  !$lua.Contains('local __gcetAnchorDistSquared = distSq(p, anchor)') -or
+                  !$lua.Contains('and resolveAllowRule(app, anchor) or nil') -or
+                  !$lua.Contains('pending[id.hash] = { npc = self, anchor = anchor, since = 0 }') -or
+                  !$lua.Contains('startTrackingNPC(self, anchor, rule)') -or
+                  !$lua.Contains('__gcetF80hCanSkipNew()') -or
+                  !$lua.Contains('__gcetVarianceDispose') -or
+                  $lua.Contains('local at   = isAtAnchor(self, anchor)')) {
+                throw 'F80H_LOCATION_GC_OUTPUT_INCOMPLETE: native wake, pending, tracked or safe local matching lost'
+              }
+              Write-Host 'f80h pristine: native FAR bridge, active-GC and NPC-local anchor check preserved'
+            }
+          }
+
+          # SPECTER is a campaign plus persistent interceptor; the M10
+          # recovery sidecar must keep every-frame story handoff but skip
+          # unnecessary unrelated owner/PhoneSystem lookups when inactive.
+          $specterOriginal = Join-Path $mods 'SpecterM11RecoveryDev/init.lua'
+          if (Test-Path -LiteralPath $specterOriginal) {
+            $author = Get-Content -LiteralPath $specterOriginal -Raw
+            if ($author.Contains('local function metricGet(ns,key,default)') -and
+                $author.Contains('local seq=metricGet(STORY_NS,"specter_story_sequence",0)')) {
+              $emittedPath = Join-Path $output 'bin/x64/plugins/cyber_engine_tweaks/mods/SpecterM11RecoveryDev/init.lua'
+              if (!(Test-Path -LiteralPath $emittedPath)) {
+                throw 'SPECTER_RECOVERY_GC_OUTPUT_MISSING: expected untouched recovery source transformation'
+              }
+              $produced = Get-Content -LiteralPath $emittedPath -Raw
+              if (!$produced.Contains('__gcetSpecterMetricCoreOnlyV1') -or
+                  !$produced.Contains('pcall(core.State.get,ns,key,default)') -or
+                  !$produced.Contains('pcall(core.Bus.getMetric,ns,key,default)') -or
+                  !$produced.Contains('if seq==9 and rainbowDone==1 and recoveryDone==0 then') -or
+                  !$produced.Contains('refresh()') -or
+                  !$produced.Contains('autoStartClock>=0.75') -or
+                  $produced.Contains('pcall(function() return core.State.get(ns,key,default) end)')) {
+                throw 'SPECTER_RECOVERY_GC_INCOMPLETE: core metric shortcut or same-frame M9 handoff lost'
+              }
+              $musicOriginal = Join-Path $mods 'SpecterM11RecoveryDev/specter_mission_music.lua'
+              if (Test-Path -LiteralPath $musicOriginal) {
+                $originalMusic = Get-Content -LiteralPath $musicOriginal -Raw
+                if ($originalMusic.Contains('pending={}') -and
+                    $originalMusic.Contains('local function flush(bus)') -and
+                    $originalMusic.Contains('if M.owner then M.stop(bus) else flush(bus) end')) {
+                  if (!$produced.Contains('__gcetSpecterIdleMusicBusV1') -or
+                      !$produced.Contains('next(Music.pending) ~= nil) and phoneBus() or nil')) {
+                    throw 'SPECTER_MUSIC_WAKE_INCOMPLETE: active or pending music no longer proven'
+                  }
+                }
+              }
+              Write-Host 'SPECTER source-owned core-only metric read, active handoff and pending music bus proof PASS'
+            }
+          }
+
+
+          # Phase 3 targeted source proof: archive inventory is not enough.
+          # Verify this combined pass emitted all source-owned hotpath stages
+          # directly from the private original stack, never an optimized input.
+          $ziggyOriginal = Join-Path $mods 'ziggy_last_play/init.lua'
+          if (Test-Path -LiteralPath $ziggyOriginal) {
+            $author = Get-Content -LiteralPath $ziggyOriginal -Raw
+            if ($author.Contains('xpcall(function()update(dt)end,function(e)return tostring(e)end)')) {
+              $file = Join-Path $output 'bin/x64/plugins/cyber_engine_tweaks/mods/ziggy_last_play/init.lua'
+              if (!(Test-Path -LiteralPath $file)) { throw 'ZIGGY_GC_OUTPUT_MISSING' }
+              $lua = Get-Content -LiteralPath $file -Raw
+              if (!$lua.Contains('G-CET semantic:ziggy-no-frame-closure-v7') -or
+                  !$lua.Contains('local ok,err=pcall(update,dt)') -or
+                  !$lua.Contains('if not ok then err=tostring(err) end') -or
+                  !$lua.Contains('__gcetZiggyOfferedFarAcc') -or
+                  !$lua.Contains('__gcetZiggyNativeOfferedFar') -or
+                  $lua.Contains('xpcall(function()update(dt)end')) {
+                throw 'ZIGGY_GC_OUTPUT_INCOMPLETE: author error recovery or native wake lost'
+              }
+              Write-Host 'Ziggy pristine: native offered-far wake and no-frame-closure error handling PASS'
+            }
+          }
+          $npcOriginal = Join-Path $mods 'NPC Outfit Manager/init.lua'
+          if (Test-Path -LiteralPath $npcOriginal) {
+            $author = Get-Content -LiteralPath $npcOriginal -Raw
+            if ($author.Contains('local function ProcessRadarOutfits()') -and
+                $author.Contains('activeNPCs[entId] = self')) {
+              $file = Join-Path $output 'bin/x64/plugins/cyber_engine_tweaks/mods/NPC Outfit Manager/init.lua'
+              if (!(Test-Path -LiteralPath $file)) { throw 'NPC_OUTFIT_RADAR_OUTPUT_MISSING' }
+              $lua = Get-Content -LiteralPath $file -Raw
+              if (!$lua.Contains('local __gcetNpcRadarQueueV2 = {}') -or
+                  !$lua.Contains('local scan = fullSweep and activeNPCs or __gcetNpcRadarQueueV2') -or
+                  !$lua.Contains('__gcetNpcRadarSweepV2 >= 10.0') -or
+                  !$lua.Contains('__gcetNpcRadarRulesChangedV2()') -or
+                  !$lua.Contains('__gcetNpcRadarQueueV2[entId] = self') -or
+                  !$lua.Contains('__gcetNpcRadarQueueV2[entId] = nil') -or
+                  !$lua.Contains('ProcessRadarOutfits()') -or
+                  !$lua.Contains('ApplyLookByIndex(npc, lookupId, slotStr, true)')) {
+                throw 'NPC_OUTFIT_RADAR_INCOMPLETE: event/rule wake or outfit application lost'
+              }
+              Write-Host 'NPC Outfit Manager pristine: candidate queue, rule mutation, fallback and application PASS'
+            }
+          }
+          $elmOriginal = Join-Path $mods 'ELM_ImmersiveWay/init.lua'
+          if (Test-Path -LiteralPath $elmOriginal) {
+            $author = Get-Content -LiteralPath $elmOriginal -Raw
+            if ($author.Contains('    SceneInteraction.Update()') -and
+                $author.Contains('    safeCall("DarkFuture TickScene"')) {
+              $base = Join-Path $output 'bin/x64/plugins/cyber_engine_tweaks/mods/ELM_ImmersiveWay'
+              $generatedInit = Join-Path $base 'init.lua'
+              $generatedScene = Join-Path $base 'elm_scene_interaction.lua'
+              $generatedXp = Join-Path $base 'elm_earnxp.lua'
+              foreach ($file in @($generatedInit,$generatedScene,$generatedXp)) {
+                if (!(Test-Path -LiteralPath $file)) { throw 'ELM_GC_OUTPUT_MISSING: incomplete owned 3-file emission' }
+              }
+              $main = Get-Content -LiteralPath $generatedInit -Raw
+              $scene = Get-Content -LiteralPath $generatedScene -Raw
+              $xp = Get-Content -LiteralPath $generatedXp -Raw
+              if (!$main.Contains('G-CET semantic:elm-immersiveway-idle-gc-v1') -or
+                  !$main.Contains('SceneInteraction.GCET_IsUiActive()') -or
+                  !$main.Contains('EarnXP.GCET_IsActive()') -or
+                  !$main.Contains('    SceneInteraction.Update()') -or
+                  !$scene.Contains('return shown or ui.hubShown or ui.refreshPending or ui.input') -or
+                  !$scene.Contains('function SceneInteraction.Show(choiceUniqueID)') -or
+                  !$scene.Contains('function SceneInteraction.Hide()') -or
+                  !$xp.Contains('function EarnXP.GCET_IsActive()') -or
+                  !$xp.Contains('function EarnXP.Tick(delta)')) {
+                throw 'ELM_GC_OUTPUT_INCOMPLETE: native choices, active UI or XP timer path lost'
+              }
+              Write-Host 'ELM pristine: active custom interaction and earned timers plus idle fast path PASS'
+            }
+          }
+
+          # Use the ACTUAL generated current-source ITP, not a stock-only
+          # synthetic marker fixture, to verify idempotence, missing-worker
+          # recovery and unsafe drift handling.
+          ./tests/ImmersiveThirdPersonDormancyStagedContract.ps1 -ResolverExe './ci-resolver/G-CET-Resolver.exe' -OriginalMods $mods -Capture $capture -GeneratedRoot $output
+
+      - name: Verify actual repeated pass and newly installed source-first mod
+        shell: pwsh
+        run: |
+          $stack = Join-Path $env:GITHUB_WORKSPACE 'ci-private-stack'
+          $mods = Join-Path $stack 'bin/x64/plugins/cyber_engine_tweaks/mods'
+          $capture = Join-Path $stack 'capture'
+          $overlay = Join-Path $env:RUNNER_TEMP 'gcet-original-overlay'
+          ./tests/OriginalSourceSecondPassContract.ps1 -ResolverExe './ci-resolver/G-CET-Resolver.exe' -OriginalMods $mods -Capture $capture -FirstOverlayRoot $overlay
+
+      - name: Verify Hotscenes opted-in first-pass capacity from originals
+        shell: pwsh
+        run: |
+          $stack = Join-Path $env:GITHUB_WORKSPACE 'ci-private-stack'
+          $mods = Join-Path $stack 'bin/x64/plugins/cyber_engine_tweaks/mods'
+          $capture = Join-Path $stack 'capture'
+          $zip = Join-Path $env:RUNNER_TEMP 'gcet-hotscenes-optin.zip'
+          $result = (& './ci-resolver/G-CET-Resolver.exe' --capture $capture --mods $mods --generate-pass --hotscenes-english-only --pass-output $zip --json | ConvertFrom-Json)
+          if ($LASTEXITCODE -ne 0 -or !$result.ok -or !$result.pass) { throw 'HOTSCENES_OPTIN_GENERATION_FAILED' }
+          $manifest = Get-Content -LiteralPath $result.pass.ManifestPath -Raw | ConvertFrom-Json
+          if (@($manifest.skipped | Where-Object { $_.type -eq 'LUA_LOCAL_LIMIT' -and $_.file -eq 'hotscenes/init.lua' }).Count -ne 0) {
+            throw 'HOTSCENES_OPTIN_200_LOCAL_LIMIT_STILL_DEFERRED'
+          }
+          if (@($manifest.transforms | Where-Object { $_.type -eq 'PERSONAL_HOTSCENES_ENGLISH_ONLY' -and $_.file -eq 'hotscenes/init.lua' }).Count -ne 1) {
+            throw 'HOTSCENES_OPTIN_ENGLISH_CAPACITY_NOT_GENERATED'
+          }
+          $resolver = Get-Content -LiteralPath (Join-Path $capture 'G-CET_Resolver.json') -Raw | ConvertFrom-Json
+          $expected = @($resolver.callbackFamilies | ForEach-Object { $_.topConsumers } | Where-Object {
+            $_.owner -eq 'hotscenes' -and $_.generic.Automatable -and
+            @($_.generic.RecipeFamilies) -contains 'FRAME_DISPATCH_CONSOLIDATION' -and
+            $_.source.RelativeFile -eq 'hotscenes/init.lua'
+          })
+          $generated = @($manifest.transforms | Where-Object {
+            $_.owner -eq 'hotscenes' -and $_.type -eq 'FRAME_DISPATCH_CONSOLIDATION' -and
+            $_.file -eq 'hotscenes/init.lua'
+          })
+          if ($generated.Count -ne $expected.Count) {
+            throw "HOTSCENES_OPTIN_FIRST_PASS_FRAME_MISMATCH: expected=$($expected.Count) actual=$($generated.Count)"
+          }
+          Write-Host ('Hotscenes real original opt-in first-pass: '+$generated.Count+' frame stages; no local limit')
+      - name: Verify experimental shared producer against the complete untouched stack
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Development-only fixture, not the production runtime pin. Never publish this copy.
+          $run = 46376850877
+          $meta = (& gh run view $run --repo ${{ github.repository }} --json headSha,status,conclusion | ConvertFrom-Json)
+          if ($LASTEXITCODE -ne 0 -or $meta.headSha -ne '8720c5234a4e347ac237a2684bffba7b7a093cbe' -or $meta.status -ne 'completed' -or $meta.conclusion -ne 'success') { throw 'EXPERIMENTAL_NATIVE_PROVENANCE' }
+          $temp = Join-Path $env:RUNNER_TEMP 'gcet-experimental-native'
+          $runtime = Join-Path $temp 'resolver'
+          New-Item -ItemType Directory -Force -Path $runtime | Out-Null
+          try {
+            Copy-Item 'ci-resolver/*' $runtime -Recurse -Force
+            gh run download $run --repo ${{ github.repository }} --name gcet-static-native-experimental --dir (Join-Path $temp 'artifact')
+            if ($LASTEXITCODE -ne 0) { throw 'EXPERIMENTAL_NATIVE_DOWNLOAD' }
+            $dll = Join-Path $temp 'artifact/red4ext/plugins/G-NativeRuntime/G-Engine.dll'
+            $expected = 'dcac93d1ea1cc06b02d0fcc26a50074301eb8781e4e723080a6494d183ee33d5'
+            if ((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'EXPERIMENTAL_NATIVE_HASH' }
+            Remove-Item -LiteralPath (Join-Path $runtime 'runtime/native/GCETStaticLocations.dll')
+            Copy-Item $dll (Join-Path $runtime 'runtime/native/G-Engine.dll') -Force
+            $exe = Join-Path $runtime 'G-CET-Resolver.exe'
+            $mods = Join-Path $env:GITHUB_WORKSPACE 'ci-private-stack/bin/x64/plugins/cyber_engine_tweaks/mods'
+            $capture = Join-Path $env:GITHUB_WORKSPACE 'ci-private-stack/capture'
+            $zip = Join-Path $temp 'experimental.zip'
+            $result = (& $exe --capture $capture --mods $mods --generate-pass --pass-output $zip --json | ConvertFrom-Json)
+            if ($LASTEXITCODE -ne 0 -or !$result.ok -or !$result.pass) { throw 'EXPERIMENTAL_STACK_GENERATION_FAILED' }
+            $manifest = $result.pass.ManifestPath
+            $m = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+            $pose = @($m.transforms | Where-Object { $_.type -eq 'NATIVE_EXACT_POSITION_EULER' })
+            $psm = @($m.transforms | Where-Object { $_.type -eq 'NATIVE_PSM_ORDERED_READS' })
+            if ($pose.Count -lt 2 -or $psm.Count -ne 0) { throw "EXPERIMENTAL_PRODUCER_COVERAGE: pose=$($pose.Count), unsafe PSM batches=$($psm.Count)" }
+            $overlay = Join-Path $temp 'overlay'
+            Expand-Archive -LiteralPath $zip -DestinationPath $overlay
+            $board = Get-Content -Raw -LiteralPath (Join-Path $overlay 'bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine/modules/BlackboardCache2.lua')
+            if ($board.Contains('__gcetReadPsmBatch') -or ([regex]::Matches($board,'playerBB:GetInt\(')).Count -ne 11 -or ([regex]::Matches($board,'playerBB:GetBool\(')).Count -ne 1 -or !$board.Contains('__gcetPsmFields.Weapon')) { throw 'EXPERIMENTAL_PSM_EXACT_RECEIVER_REQUIRED' }
+            $emitted = Join-Path $overlay 'red4ext/plugins/G-NativeRuntime/G-Engine.dll'
+            $data = Join-Path $overlay 'red4ext/plugins/G-NativeRuntime/G-Native.locations'
+            if (!(Test-Path -LiteralPath $data -PathType Leaf) -or
+                (Test-Path -LiteralPath (Join-Path $overlay 'red4ext/plugins/G-CET-StaticLocations'))) { throw 'EXPERIMENTAL_CANONICAL_NATIVE_LAYOUT' }
+            if ($m.nativeRuntime.gameRootPath -ne 'red4ext/plugins/G-NativeRuntime/G-Engine.dll' -or
+                $m.nativeRuntime.locationFilePath -ne 'red4ext/plugins/G-NativeRuntime/G-Native.locations') { throw 'EXPERIMENTAL_NATIVE_MANIFEST_PATHS' }
+            if ((Get-FileHash -LiteralPath $emitted -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'EXPERIMENTAL_OUTPUT_DLL_HASH' }
+            node tests/ValidateOriginalStackPass.cjs $mods $overlay $manifest
+            if ($LASTEXITCODE -ne 0) { throw 'EXPERIMENTAL_ORIGINAL_STACK_OUTPUT_CHECK' }
+            node tests/ValidateGeneratedLuaInvariants.cjs $overlay
+            if ($LASTEXITCODE -ne 0) { throw 'EXPERIMENTAL_LUA_INVARIANTS' }
+            Write-Host "Experimental generation: transforms=$($m.transforms.Count), files=$($m.files.Count), ordered pose=$($pose.Count), PSM exact reentrant path (12 reads), unsafe batches=$($psm.Count)"
+            $winningOverlay = Join-Path $overlay 'bin/x64/plugins/cyber_engine_tweaks/mods'
+            dotnet run --project tests/ZeroEngineDemandContract/ZeroEngineDemandContract.csproj -c Release -- --execution-ownership $mods $winningOverlay
+            if ($LASTEXITCODE -ne 0) { throw 'EXECUTION_OWNERSHIP_AUDIT_FAILED' }
+            ./tests/OriginalSourceSecondPassContract.ps1 -ResolverExe $exe -OriginalMods $mods -Capture $capture -FirstOverlayRoot $overlay
+          } finally {
+            Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+          }
+      - name: Remove temporary private source
+        if: always()
+        shell: pwsh
+        run: Remove-Item -LiteralPath 'ci-private-stack' -Recurse -Force -ErrorAction SilentlyContinue
