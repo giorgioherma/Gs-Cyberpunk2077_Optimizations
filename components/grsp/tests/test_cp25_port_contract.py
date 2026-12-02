@@ -9,7 +9,7 @@ class CP25PortContract(unittest.TestCase):
         cls.src = (ROOT / "src/lib.rs").read_text(encoding="utf-8")
         cls.guard = (ROOT / "src/cp25_compat.rs").read_text(encoding="utf-8")
         cls.cargo = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
-        cls.ci = (ROOT / ".github/workflows/cp25-native-port.yml").read_text(encoding="utf-8")
+        cls.ci = (ROOT.parents[1] / ".github/workflows/cp25-grsp-native.yml").read_text(encoding="utf-8")
 
     def test_exact_pins_and_typed_callbacks(self):
         self.assertIn("1ea91e760c0626245449f21e184e9f860b943c48", self.cargo)
@@ -57,9 +57,9 @@ class CP25PortContract(unittest.TestCase):
 
     def test_explicit_ci_request_only(self):
         trigger = self.ci.split("on:\n", 1)[1].split("\npermissions:", 1)[0]
-        self.assertIn("branches: [ 'dev/cp25-native-port' ]", trigger)
+        self.assertIn("branches: [ 'dev/cp25-compatibility' ]", trigger)
         self.assertEqual([x.strip() for x in trigger.splitlines() if x.strip().startswith("- ")],
-                         ["- 'CI-CP25.txt'"])
+                         ["- '.ci/checkpoints/cp25-grsp.txt'"])
         self.assertNotIn("workflow_dispatch:", trigger)
         self.assertIn("needs.source-contracts.outputs.mode == 'build'", self.ci)
         self.assertIn("runs-on: ubuntu-latest", self.ci)
@@ -81,8 +81,10 @@ class CP25PortContract(unittest.TestCase):
         self.assertIn('I_ACCEPT_UNVERIFIED_CP25_ABI', self.guard)
 
     def test_isolated_ci_and_honest_provenance(self):
-        self.assertIn("dev/cp25-native-port", self.ci)
+        self.assertIn("dev/cp25-compatibility", self.ci)
         self.assertIn("GRSP-CP25-EXPERIMENTAL-", self.ci)
+        self.assertIn("sourcePath='components/grsp'", self.ci)
+        self.assertIn("working-directory: components/grsp", self.ci)
         self.assertIn("runtimeValidated=$false", self.ci)
         self.assertIn("privateBindLayoutVerified=$false", self.ci)
         self.assertIn("--features gco_explicit_f11", self.ci)

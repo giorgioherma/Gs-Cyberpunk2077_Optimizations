@@ -11,7 +11,7 @@ class ProxyAttributionContract(unittest.TestCase):
         cls.native = (ROOT / "src" / "lib.rs").read_text(encoding="utf-8")
         cls.proxy = (ROOT / "src" / "proxy_attribution.rs").read_text(encoding="utf-8")
         cls.workflow = (
-            ROOT / ".github" / "workflows" / "native-instrumentation.yml"
+            ROOT.parents[1] / ".github" / "workflows" / "cp25-grsp-native.yml"
         ).read_text(encoding="utf-8")
 
     def test_f11_developer_output_uses_existing_owner_native_writer(self):
@@ -96,8 +96,10 @@ class ProxyAttributionContract(unittest.TestCase):
         self.assertIn("if dump_ok && play_stop_signal", self.native)
 
     def test_native_ci_builds_and_validates_exact_owned_output(self):
-        self.assertIn("'src/proxy_attribution.rs'", self.workflow)
-        self.assertIn("'tests/test_proxy_attribution_contract.py'", self.workflow)
+        self.assertIn("- '.ci/checkpoints/cp25-grsp.txt'", self.workflow)
+        self.assertIn("python -m unittest discover -s tests -p 'test_*.py' -v", self.workflow)
+        self.assertIn("working-directory: components/grsp", self.workflow)
+        self.assertIn("needs.source-contracts.outputs.mode == 'build'", self.workflow)
         self.assertIn("'RSP_ProxyAttribution.csv'", self.workflow)
         self.assertIn("'RSP_ProxyChildren.csv'", self.workflow)
         self.assertIn("cargo test --lib --locked", self.workflow)

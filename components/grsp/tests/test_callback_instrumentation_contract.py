@@ -13,7 +13,7 @@ class CallbackInstrumentationContract(unittest.TestCase):
     def setUpClass(cls):
         cls.native = (ROOT / "src" / "lib.rs").read_text(encoding="utf-8")
         cls.callback = (ROOT / "src" / "callback_pressure.rs").read_text(encoding="utf-8")
-        cls.workflow = (ROOT / ".github" / "workflows" / "native-instrumentation.yml").read_text(encoding="utf-8")
+        cls.workflow = (ROOT.parents[1] / ".github" / "workflows" / "cp25-grsp-native.yml").read_text(encoding="utf-8")
 
     def test_callback_csv_written_by_native_after_stop(self):
         body = self.native.split("fn dump_results()", 1)[1].split("#[derive", 1)[0]
@@ -52,8 +52,9 @@ class CallbackInstrumentationContract(unittest.TestCase):
         self.assertIn('callback_frame_distribution', self.callback.replace('fn frame_pressure', 'callback_frame_distribution'))
 
     def test_native_package_requires_independent_owner_ci(self):
-        self.assertIn('workflow_dispatch:', self.workflow)
-        self.assertIn("if: github.ref == 'refs/heads/dev/native-instrumentation'", self.workflow)
+        self.assertIn("- '.ci/checkpoints/cp25-grsp.txt'", self.workflow)
+        self.assertNotIn('workflow_dispatch:', self.workflow)
+        self.assertIn("if: github.ref == 'refs/heads/dev/cp25-compatibility'", self.workflow)
         self.assertIn("needs: source-contracts", self.workflow)
         self.assertIn("cargo test --lib --locked", self.workflow)
         self.assertIn("cargo build --release --locked", self.workflow)
@@ -61,8 +62,10 @@ class CallbackInstrumentationContract(unittest.TestCase):
         self.assertIn("--features gco_explicit_f11", self.workflow)
         self.assertIn("strictF11StopOnly=$true", self.workflow)
         self.assertIn("provenance.json", self.workflow)
-        self.assertIn("GRSP-native-callback-instrumentation-", self.workflow)
+        self.assertIn("GRSP-CP25-EXPERIMENTAL-", self.workflow)
         self.assertNotIn('GCO_', self.workflow)
+        self.assertIn("sourcePath='components/grsp'", self.workflow)
+        self.assertIn("needs.source-contracts.outputs.mode == 'build'", self.workflow)
 
 if __name__ == "__main__":
     unittest.main()
