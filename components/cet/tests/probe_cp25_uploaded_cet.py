@@ -205,6 +205,17 @@ def run_case(owner, name, mods, cap, overlay=False):
         for t in manifest.get("skipped",[]) if t.get("RuleId") in expected]
     archive = info.get("ZipPath")
     require(not applied or archive, owner + ":SEMANTIC_OUTPUT_MISSING")
+    # This workflow intentionally publishes only the managed resolver. Do not
+    # fabricate a DLL or admit native-only rewrites into its Lua-only output.
+    require(not any(t.get("type") in (
+        "NATIVE_PLAYER_VECTOR_LIVE", "NATIVE_PLAYER_POSITION_FRAME_DISPLAY",
+        "NATIVE_EXACT_POSITION_EULER") for t in manifest.get("transforms", [])),
+        owner + ":NATIVE_REWRITE_WITHOUT_PACKAGED_BACKEND")
+    if manifest:
+        require(manifest.get("nativeRuntime", {}).get("included") is False,
+                owner + ":UNEXPECTED_NATIVE_PAYLOAD")
+        require(manifest.get("nativeRuntime", {}).get("requiredByGeneratedSource") is False,
+                owner + ":UNSATISFIED_NATIVE_DEPENDENCY")
     if archive:
         seen = set()
         syntax_failures = []

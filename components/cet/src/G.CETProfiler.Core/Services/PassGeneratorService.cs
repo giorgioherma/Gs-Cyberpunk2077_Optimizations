@@ -240,10 +240,20 @@ public static class PassGeneratorService
         // typed native forced-live getter plus original fail-open fallback.
         // Runs BEFORE generic GetPlayer shared-read replacement, otherwise
         // the direct chain would be hidden inside __gcetGetPlayer().
-        var nativePlayerVectorCount=NativePlayerVectorStage.TryStageWithCapabilities(
-            modsRoot,staged,appliedTransformsByFile,
-            transformManifest,skipped,effectiveRuntime.Native?.HasTypedPositionEuler == true,
-            out var orderedPoseTransforms);
+        // Source identity alone is not backend availability. A Lua-only
+        // package must not introduce a new native getter dependency and then
+        // refuse every independent optimization at the final ZIP boundary.
+        // Leave the original getter for the downstream generic Lua stage.
+        var orderedPoseTransforms = 0;
+        var nativePlayerVectorCount = effectiveRuntime.HasNative
+            ? NativePlayerVectorStage.TryStageWithCapabilities(
+                modsRoot,staged,appliedTransformsByFile,
+                transformManifest,skipped,effectiveRuntime.Native?.HasTypedPositionEuler == true,
+                out orderedPoseTransforms)
+            : 0;
+        if (!effectiveRuntime.HasNative)
+            skipped.Add(new { type = "NATIVE_PLAYER_VECTOR_LIVE",
+                reason = "PACKAGED_NATIVE_RUNTIME_UNAVAILABLE; original Lua getter retained" });
 
         // Hotscenes personal opt-in was already applied before captured generic
         // dispatch, so local capacity is available on the FIRST generation.
