@@ -36,6 +36,7 @@ internal static class Program
                 ?? (parsed.Has("install") ? "install" : null)
                 ?? (parsed.Has("restore") || parsed.Has("uninstall") ? "restore" : null)
                 ?? (parsed.Has("collect") ? "collect" : null)
+                ?? (parsed.Has("discard-live") ? "discard-live" : null)
                 ?? (parsed.Has("report") ? "report" : null)
                 ?? (parsed.Has("title") ? "title" : null)
                 ?? (parsed.Has("scenario") ? "title" : null)
@@ -51,6 +52,7 @@ internal static class Program
                 "install" => ManagerServices.Install(gameRoot),
                 "restore" or "uninstall" => new { message = ManagerServices.Restore(gameRoot) },
                 "collect" => CollectWithReport(gameRoot),
+                "discard-live" => new { discarded = ManagerServices.DiscardLive(gameRoot) },
                 "report" => BuildReport(
                     parsed.Get("capture") ??
                     throw new ArgumentException("--capture <folder> is required for --report.")),

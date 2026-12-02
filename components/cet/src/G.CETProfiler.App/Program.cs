@@ -50,6 +50,7 @@ internal static class Program
                 case "--install": command = "install"; break;
                 case "--collect": command = "collect"; break;
                 case "--reset": command = "reset"; break;
+                case "--discard-live": command = "discard-live"; break;
                 case "--restore": command = "restore"; break;
                 case "--emergency-restore": command = "emergency-restore"; break;
                 case "--report": command = "report"; break;
@@ -92,7 +93,7 @@ internal static class Program
         if (string.IsNullOrWhiteSpace(game))
             throw new ArgumentException("Specify --game <Cyberpunk 2077 root>.");
 
-        IProfilerService service = new ProfilerService();
+        var service = new ProfilerService();
 
         object result = command switch
         {
@@ -110,6 +111,7 @@ internal static class Program
                 archived = service.ResetLive(game),
                 status = service.GetStatus(game)
             },
+            "discard-live" => new { ok = true, discarded = service.DiscardLive(game), status = service.GetStatus(game) },
             "restore" => new
             {
                 ok = true,

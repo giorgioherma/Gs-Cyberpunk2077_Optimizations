@@ -22,6 +22,8 @@
         GameExecutableSha256 = 'd36e74c47592e9c656ae250078cb40b2be63c782af5bfbeff2280d43e653fab4'
         CetVersion = '1.38.1'
         CetOfficialSha256 = 'f0acdad154bd0033583e0f6e675ea18b4bdb60cda28133d792a4674e6d7f228a'
+        CetOfficialArchiveUrl = 'https://github.com/maximegmd/CyberEngineTweaks/releases/download/v1.38.1/cet_1_38_1.zip'
+        CetOfficialArchiveSha256 = '2e52be4ed431fad787e64ecbf75db346b4224577d2b89894912bc3f159020e73'
         CetOwnerBranch = 'dev/cp25-gco-profiler'
         CetOwnerSource = '0bee73aa31f1e4f5b68cf6cdf228d26d0c90ae96'
         CetNativeRun = 46802161939
@@ -41,6 +43,7 @@
         GrspNativeArtifact = 15502940319
         GrspNativeArtifactName = 'GRSP-CP25-EXPERIMENTAL-78b7a041022189079acc75c30f4cb0d09606e5a2'
         GrspNativeArchiveSha256 = 'de6bcdd0906e9e5129ad8a09f267c0c51b1814d62badf9f82ea298b086ada15c'
+        GrspNativeDllSha256 = '5cc9d84a28f3248c8839a28b5c37a4012554e771a91e23c7f833bb9141c14fcb'
         Red4extVersion = '1.31.0'
         RedscriptVersion = '0.5.32'
         # G-Engine 2.5 and optional REDruntime owner payloads not yet admitted.

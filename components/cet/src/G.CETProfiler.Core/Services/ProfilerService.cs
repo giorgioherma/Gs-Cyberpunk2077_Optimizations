@@ -30,7 +30,7 @@ public sealed class ProfilerService : IProfilerService
     {
         this.packageRoot = Path.GetFullPath(packageRoot ?? PackageRootLocator.Resolve());
         payloadRoot = Path.Combine(this.packageRoot, "payload");
-        resultsRoot = Path.Combine(this.packageRoot, "RESULTS");
+        resultsRoot = Environment.GetEnvironmentVariable("GCO_COMPONENT_RESULTS_ROOT") ?? Path.Combine(this.packageRoot, "RESULTS");
 
         var manifestPath = Path.Combine(this.packageRoot, "MANIFEST.json");
         if (!File.Exists(manifestPath))
@@ -145,26 +145,13 @@ public sealed class ProfilerService : IProfilerService
         if (Directory.Exists(paths.StateRoot))
             throw new InvalidOperationException("Profiler manager state already exists. Restore/clean the previous managed install first.");
 
-        var preInstallLive = GetLiveResults(paths);
-        if (preInstallLive.Count > 0)
-        {
-            if (HasCompletedCapture(paths))
-                throw new InvalidOperationException(
-                    "A completed CET capture already exists in the live CET folder. Use COLLECT RESULTS / CLEAR LIVE before installing again.");
-
-            // Legacy/native scratch CSV shells are not a capture. Never let them trap
-            // the user outside INSTALL: clear only profiler-owned live-result patterns
-            // and continue with the normal transaction.
-            ArchiveCompletedCaptureOrClearTemplates(paths);
-        }
-
         var officialHash = manifest.TargetCet.OfficialSha256.ToLowerInvariant();
         var profilerHash = manifest.TargetCet.ProfilerSha256.ToLowerInvariant();
         var liveHash = FileSystemService.Sha256(paths.LiveAsi)!;
 
-        if (!HashEquals(liveHash, officialHash) && !HashEquals(liveHash, profilerHash))
+        if (!HashEquals(liveHash, officialHash))
             throw new InvalidOperationException(
-                $"Installed CET ASI is neither the exact supported official CET {manifest.TargetCet.Version} binary nor this profiler binary. No files were changed.");
+                $"Installed CET ASI is not the exact supported official CET {manifest.TargetCet.Version} binary. Preexisting unmanaged profiler or unknown CET refused. No files were changed.");
 
         var profilerSource = Path.Combine(payloadRoot, manifest.TargetCet.ProfilerPackageFile);
         // One canonical packaged source. Legacy integrated/adaptive modes may
@@ -184,6 +171,19 @@ public sealed class ProfilerService : IProfilerService
             throw new InvalidOperationException(
                 "0-Engine was found, but its init.lua structure is not recognized as safe for adaptive Scheduler injection. " +
                 "Check 'Core profiler only - leave 0-Engine untouched' and install again.");
+
+        var preInstallLive = GetLiveResults(paths);
+        if (preInstallLive.Count > 0)
+        {
+            if (HasCompletedCapture(paths))
+                throw new InvalidOperationException(
+                    "A completed CET capture already exists in the live CET folder. Use COLLECT RESULTS / CLEAR LIVE before installing again.");
+
+            // Legacy/native scratch CSV shells are not a capture. Never let them trap
+            // the user outside INSTALL: clear only profiler-owned live-result patterns
+            // and continue with the normal transaction.
+            ArchiveCompletedCaptureOrClearTemplates(paths);
+        }
 
         var controlsPresentBefore = Directory.Exists(paths.Controls);
         var state = new ProfilerState
@@ -383,6 +383,25 @@ public sealed class ProfilerService : IProfilerService
         return ArchiveCompletedCaptureOrClearTemplates(paths);
     }
 
+    public int DiscardLive(string gameRoot)
+    {
+        AssertGameClosed();
+        var paths = GetValidatedPaths(gameRoot);
+        _ = ReadState(paths, allowMissing: false) ??
+            throw new InvalidOperationException("CET managed installation required for discard.");
+        if (Directory.Exists(paths.CetRoot) &&
+            (File.GetAttributes(paths.CetRoot) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("Linked CET results directory refused.");
+        var live = GetLiveResults(paths);
+        foreach (var file in live)
+            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Linked CET result refused.");
+        foreach (var file in live) FileSystemService.DeleteFileIfExists(file);
+        if (GetLiveResults(paths).Count != 0)
+            throw new IOException("CET live results still present.");
+        return live.Count;
+    }
+
     public string? Restore(string gameRoot)
     {
         AssertGameClosed();
@@ -394,7 +413,7 @@ public sealed class ProfilerService : IProfilerService
 
         // A real completed capture is archived. Header/template files created merely
         // by loading the profiler are profiler-owned scratch output and are cleared.
-        var archived = ArchiveCompletedCaptureOrClearTemplates(paths);
+        DiscardLive(gameRoot); string? archived = null;
 
         RestoreAsi(paths, state);
         RestoreZeroEngine(paths, state);

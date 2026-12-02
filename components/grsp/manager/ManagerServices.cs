@@ -27,7 +27,7 @@ internal static class ManagerServices
     public static string PayloadDirectory => Path.Combine(PackageRoot, "payload");
     public static string PayloadDll => Path.Combine(PayloadDirectory, PluginFileName);
     public static string PayloadCaptureTitle => Path.Combine(PayloadDirectory, CaptureTitleFileName);
-    public static string ArchiveResultsDirectory => Path.Combine(PackageRoot, "RESULTS");
+    public static string ArchiveResultsDirectory => Environment.GetEnvironmentVariable("GCO_COMPONENT_RESULTS_ROOT") ?? Path.Combine(PackageRoot, "RESULTS");
 
     public static bool IsGameRunning()
     {
@@ -266,6 +266,39 @@ internal static class ManagerServices
     public static string SaveScenario(string gameRoot, string scenario) =>
         SaveCaptureTitle(gameRoot, scenario);
 
+    // The original owner state FILE is the restore ownership marker even if its
+    // JSON is damaged. Reject linked paths before deleting any managed data.
+    private static void AssertUnlinkedManagedTree(string directory)
+    {
+        if (!Directory.Exists(directory)) return;
+        if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("Linked GRSP managed directory refused.");
+        foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+        {
+            if ((File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Linked GRSP managed entry refused.");
+            if (Directory.Exists(entry)) AssertUnlinkedManagedTree(entry);
+        }
+    }
+
+    // GCO-only: discard explicitly uncollected output, not DLLs or manager state.
+    public static int DiscardLive(string gameRoot)
+    {
+        EnsureValidRoot(gameRoot);
+        if (IsGameRunning()) throw new InvalidOperationException("Close Cyberpunk before discarding results.");
+        if (!File.Exists(StatePath(gameRoot)))
+            throw new InvalidOperationException("GRSP ownership marker is missing.");
+        _ = LoadState(StatePath(gameRoot));
+        var results = NativeResultsPath(gameRoot);
+        if (!Directory.Exists(results)) return 0;
+        AssertUnlinkedManagedTree(DataDirectory(gameRoot));
+        var count = Directory.EnumerateFileSystemEntries(results).Count();
+        DeleteDirectoryContentsForce(results);
+        if (Directory.EnumerateFileSystemEntries(results).Any())
+            throw new IOException("GRSP live output still present.");
+        return count;
+    }
+
     public static string Restore(string gameRoot)
     {
         EnsureValidRoot(gameRoot);
@@ -281,37 +314,11 @@ internal static class ManagerServices
         // so once this marker exists the DLL path and data folder are G-REDscript's
         // managed scope. Restore uses that ownership marker to clean the files
         // installed and created inside the managed GRSP scope.
+        // RESTORE already owns the entire managed data directory through the
+        // original marker. Capture-discard JSON validation must not gate it.
+        AssertUnlinkedManagedTree(DataDirectory(gameRoot));
         string? archived = null;
         string? archiveWarning = null;
-
-        try
-        {
-            archived = CollectLiveResultsInternal(gameRoot, requireCompletedCapture: false);
-        }
-        catch (Exception ex)
-        {
-            archiveWarning = ex.Message;
-
-            // Best-effort preservation of the whole managed data folder before
-            // cleanup. Failure here is reported, but it does not block restore.
-            try
-            {
-                var dataDir = DataDirectory(gameRoot);
-                if (DirectoryHasEntries(dataDir))
-                {
-                    Directory.CreateDirectory(ArchiveResultsDirectory);
-                    var recovery = UniqueDirectory(
-                        ArchiveResultsDirectory,
-                        $"RestoreRecovery_{DateTime.Now:yyyyMMdd-HHmmss}");
-                    CopyDirectoryVerified(dataDir, recovery);
-                    archived = recovery;
-                }
-            }
-            catch (Exception recoveryEx)
-            {
-                archiveWarning += " Recovery copy also failed: " + recoveryEx.Message;
-            }
-        }
 
         var target = TargetDll(gameRoot);
         DeleteFileForce(target);
@@ -345,6 +352,8 @@ internal static class ManagerServices
         EnsureValidRoot(gameRoot);
         if (IsGameRunning())
             throw new InvalidOperationException("Close Cyberpunk 2077 before collecting results so the live profiler folder can be moved cleanly.");
+        if (!File.Exists(StatePath(gameRoot)) || !HasCp25Admission(gameRoot))
+            throw new InvalidOperationException("Managed CP2.5 admission required for collection.");
         return CollectLiveResultsInternal(gameRoot, requireCompletedCapture: true)
             ?? throw new InvalidOperationException("No completed G-REDscript Profiler capture was found.");
     }
@@ -369,43 +378,9 @@ internal static class ManagerServices
         if (captures.Count == 0 && requireCompletedCapture)
             throw new InvalidOperationException("No completed G-REDscript Profiler capture was found. Live files were left untouched.");
 
-        string? latestDestination = null;
-        foreach (var source in captures)
-            latestDestination = ArchiveDirectoryAndRemoveSource(source);
-
-        var leftovers = Directory.EnumerateFileSystemEntries(results).ToList();
-        if (leftovers.Count > 0)
-        {
-            if (latestDestination is null)
-            {
-                latestDestination = UniqueDirectory(
-                    ArchiveResultsDirectory,
-                    $"RecoveredLiveOutput_{DateTime.Now:yyyyMMdd-HHmmss}");
-                Directory.CreateDirectory(latestDestination);
-            }
-
-            var metadataRoot = Path.Combine(latestDestination, "Data", "Metadata");
-            Directory.CreateDirectory(metadataRoot);
-
-            foreach (var entry in leftovers)
-            {
-                var target = UniquePath(metadataRoot, Path.GetFileName(entry));
-                if (File.Exists(entry))
-                {
-                    CopyFileVerified(entry, target);
-                    File.Delete(entry);
-                }
-                else if (Directory.Exists(entry))
-                {
-                    CopyDirectoryVerified(entry, target);
-                    Directory.Delete(entry, true);
-                }
-            }
-        }
-
-        if (Directory.Exists(results) && !Directory.EnumerateFileSystemEntries(results).Any())
-            Directory.Delete(results);
-
+        string? latestDestination = captures.Count == 0
+            ? null : ArchiveDirectoryAndRemoveSource(captures[^1]);
+        _ = DiscardLive(gameRoot);
         return latestDestination;
     }
 
@@ -602,7 +577,9 @@ internal static class ManagerServices
     private static bool IsCompletedCapture(string path) =>
         Directory.Exists(path) &&
         File.Exists(Path.Combine(path, "GRSP_Summary.csv")) &&
-        File.Exists(Path.Combine(path, "GRSP_Status.txt"));
+        File.Exists(Path.Combine(path, "GRSP_Status.txt")) &&
+        File.Exists(Path.Combine(path, "GCO-F11-Complete.flag")) &&
+        File.ReadAllText(Path.Combine(path, "GCO-F11-Complete.flag")).Trim() == "F11_STOP";
 
     private static void EnsureInstallPreconditions(string gameRoot)
     {
@@ -613,6 +590,13 @@ internal static class ManagerServices
             throw new FileNotFoundException("Packaged G-REDscript-Profiler.dll is missing.", PayloadDll);
         if (!File.Exists(PayloadCaptureTitle))
             throw new FileNotFoundException("Packaged CaptureTitle.txt is missing.", PayloadCaptureTitle);
+        // The CP2.5 package is staged from the independently verified native artifact.
+        // Never journal or install an unpinned or tampered replacement.
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(PackageRoot, "MANIFEST.json")));
+        if (!manifest.RootElement.TryGetProperty("gco_native_sha256", out var pin) ||
+            pin.ValueKind != JsonValueKind.String ||
+            !string.Equals(pin.GetString(), Sha256(PayloadDll), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Packaged CP2.5 GRSP native hash does not match the manifest.");
     }
 
     private static void EnsureValidRoot(string gameRoot)

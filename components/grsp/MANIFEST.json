@@ -23,7 +23,7 @@
   "default_state": "PAUSED",
   "hotkey": "F11",
   "hotkey_poll_ms": 2,
-  "shutdown_behavior": "if the game closes while recording, shutdown acts as implicit STOP and exports the capture accumulated so far",
+  "shutdown_behavior": "GCO: incomplete captures discarded; explicit F11 stop required",
   "sampling": false,
   "timing_clock": "QueryPerformanceCounter",
   "public_timeline_bucket_ms": 50,
@@ -79,7 +79,7 @@
       "launcher": "G-REDscript-Profiler.exe",
       "app_dir": "app",
       "app_executable": "app/G-REDscript-Profiler.App.exe",
-      "manager_runtime": ".NET 8 self-contained win-x64",
+      "manager_runtime": ".NET 10 framework-dependent win-x64 (GCO shared runtime)",
       "payload_dir": "payload",
       "capture_engine": "payload/G-REDscript-Profiler.dll",
       "capture_title_seed": "payload/CaptureTitle.txt",
@@ -99,8 +99,8 @@
   },
   "total_profiler_contract": {
     "standalone_first": true,
-    "consume_exact_release_unchanged": true,
-    "total_specific_profiler_variant": false,
+    "consume_exact_release_unchanged": false,
+    "total_specific_profiler_variant": true,
     "orchestration_and_correlation_belong_to_total": true
   },
   "release_channel": "experimental-cp25",
@@ -121,5 +121,7 @@
     "executable_sha256": "d36e74c47592e9c656ae250078cb40b2be63c782af5bfbeff2280d43e653fab4",
     "address_map_sha256": "eab304f38074145ab5ef53e2aa741576ba00674138761fafff23252005948fd4",
     "private_bind_layout_static_proof": true
-  }
+  },
+  "gco_native_sha256": "",
+  "gco_native_staging_required": true
 }
