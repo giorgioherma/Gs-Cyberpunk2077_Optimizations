@@ -13,7 +13,7 @@ internal static class ChipwareSourceOwner
     internal const string AcceptedOwners = Historical + "|" + Current;
 
     internal static string[] Roots(string scripts) =>
-        Directory.EnumerateDirectories(scripts)
+        Directory.EnumerateDirectories(scripts, "*", SearchOption.AllDirectories)
             .Where(p => Path.GetFileName(p).Equals(Historical, StringComparison.OrdinalIgnoreCase) ||
                         Path.GetFileName(p).Equals(Current, StringComparison.OrdinalIgnoreCase))
             .Where(p => Directory.EnumerateFiles(p, "*.reds", SearchOption.AllDirectories).Any())

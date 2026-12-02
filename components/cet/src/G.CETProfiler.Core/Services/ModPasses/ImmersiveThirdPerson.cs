@@ -409,34 +409,14 @@ internal static partial class SemanticInjectors
     private static SemanticInjectionResult ApplyImmersiveThirdPersonUpdatedLoop(
         SemanticPatchContext context, SemanticTextFile file)
     {
-        var text = file.Text;
+        var original = file.Text;
+        bool crlf = original.Contains("\r\n", StringComparison.Ordinal);
+        var text = crlf ? original.Replace("\r\n", "\n", StringComparison.Ordinal) : original;
         const string stage = "__gcetItppUpdatedPendingGatesV3";
-        if (text.Contains(stage, StringComparison.Ordinal))
-        {
-            if (!text.Contains("if state.pendingFppCleanup then", StringComparison.Ordinal) ||
-                !text.Contains("if state.pendingTppRepReassert then", StringComparison.Ordinal) ||
-                !text.Contains("if state.pendingMirrorHeadVerify then", StringComparison.Ordinal) ||
-                !text.Contains("if state.pendingFacialMute then", StringComparison.Ordinal) ||
-                !text.Contains("if state.pendingTppAnimPoke then", StringComparison.Ordinal) ||
-                !text.Contains("if state.pendingFppRestore then", StringComparison.Ordinal))
-                throw new InvalidOperationException(
-                    "Updated third-person pending-state gates are incomplete.");
-            var upgraded = ApplyImmersiveThirdPersonDetachedDormancy(context,
-                ReuseImmersiveThirdPersonLatches(
-                    ReuseImmersiveThirdPersonLiteralIds(
-                        AddImmersiveThirdPersonFppFastpaths(text))), out var recoveredWorker);
-            if (upgraded == text && !recoveredWorker)
-                return SemanticInjectionResult.Skip(
-                    "Current ITP pending-state and first-person fastpaths already applied.");
-            // When only the external worker is missing, generate only that
-            // worker; the already-proven author bridge is left byte-identical.
-            if (upgraded != text)
-                context.Write(file, upgraded);
-            return SemanticInjectionResult.Success(
-                recoveredWorker && upgraded == text
-                    ? "Recovered missing ITP frame worker, preserving the completed author source."
-                    : "Upgraded existing ITP source with safe first-person no-work call guards.");
-        }
+        const string marker = "-- " + stage + ": author-verified absent-state fast guards only\n";
+        if (text.Contains(stage, StringComparison.Ordinal) &&
+            text.Split(marker, StringSplitOptions.None).Length != 2)
+            throw new InvalidOperationException("Updated third-person pending guard owner marker drifted.");
 
         if (!text.Contains("mod.move360CaptureNamed = function", StringComparison.Ordinal) ||
             !text.Contains("mod.apiTick, delta", StringComparison.Ordinal) ||
@@ -480,7 +460,7 @@ internal static partial class SemanticInjectors
                           "    guardStep(\"" + gate.Function + "\", " +
                           gate.Function + ", delta)\n" +
                           "  end\n";
-            text = ReplaceOnce(text, oldCall, newCall,
+            text = CompleteItppFrameGuard(text, oldCall, newCall,
                 "Updated third-person " + gate.Function + " source guard");
         }
 
@@ -488,25 +468,29 @@ internal static partial class SemanticInjectors
         // author registrar into __gcetRegisterEvent_<registrationId>. That
         // changes the entrypoint name, NOT the owned heartbeat/body. Accept
         // exactly one verified original or generated event registration.
-        var updateOwners = Regex.Matches(text,
-            @"(?m)^[ \t]*(?<registrar>registerForEvent|__gcetRegisterEvent_[0-9]+)\((?<quote>['""])onUpdate\k<quote>,[ \t]*function\(delta\)\r?\n[ \t]*mod\.pluginHeartbeat\(delta\)",
-            RegexOptions.CultureInvariant);
-        if(updateOwners.Count!=1)
-            throw new InvalidOperationException(
-                "Updated third-person onUpdate owner marker: expected one author/generic frame entrypoint.");
-        var owner=updateOwners[0].Groups["registrar"].Value;
-        if(owner.StartsWith("__gcetRegisterEvent_",StringComparison.Ordinal) &&
-           !text.Contains("local "+owner+" = registerForEvent",StringComparison.Ordinal))
-            throw new InvalidOperationException(
-                "Updated third-person generic registrar has no source-owned fallback.");
-        text = text.Insert(updateOwners[0].Index,
-            "-- " + stage + ": author-verified absent-state fast guards only\n");
-
+        if (!text.Contains(marker, StringComparison.Ordinal))
+        {
+            var updateOwners = Regex.Matches(text,
+                @"(?m)^[ \t]*(?<registrar>registerForEvent|registerRuntimeEvent|__gcetRegisterEvent_[0-9]+)\((?<quote>['""])onUpdate\k<quote>,[ \t]*function\(delta\)\n[ \t]*mod\.pluginHeartbeat\(delta\)",
+                RegexOptions.CultureInvariant);
+            if(updateOwners.Count!=1)
+                throw new InvalidOperationException(
+                    "Updated third-person onUpdate owner marker: expected one author/generic frame entrypoint.");
+            var owner=updateOwners[0].Groups["registrar"].Value;
+            if(owner.StartsWith("__gcetRegisterEvent_",StringComparison.Ordinal) &&
+               !text.Contains("local "+owner+" = registerForEvent",StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "Updated third-person generic registrar has no source-owned fallback.");
+            text = text.Insert(updateOwners[0].Index, marker);
+        }
         text = ApplyImmersiveThirdPersonDetachedDormancy(context,
             ReuseImmersiveThirdPersonLatches(
                 ReuseImmersiveThirdPersonLiteralIds(
-                    AddImmersiveThirdPersonFppFastpaths(text))), out _);
-        context.Write(file, text);
+                    AddImmersiveThirdPersonFppFastpaths(text))), out var recoveredWorker);
+        if (crlf) text = text.Replace("\n", "\r\n", StringComparison.Ordinal);
+        if (text == original && !recoveredWorker)
+            return SemanticInjectionResult.Skip("Current ITP pending-state and first-person fastpaths already applied.");
+        if (text != original) context.Write(file, text);
         return SemanticInjectionResult.Success(
             "Current ITP API, movement, camera, heartbeat, native toggle and " +
             "TPP maintenance remain original per-frame work. Six pending " +
@@ -648,6 +632,19 @@ internal static partial class SemanticInjectors
     // immediately return under EXACTLY the same source-owned conditions.
     // Input, movement, API, native toggle, auto-perspective and cleanup stay
     // on their original clock and preserve all wake responsibilities.
+    // Anchor complete and original statements at their actual line starts.
+    // A guard's indented inner call is not a second unguarded callback.
+    private static string CompleteItppFrameGuard(string text, string original, string guarded, string label)
+    {
+        var before = Regex.Matches(text, "(?m)^" + Regex.Escape(original));
+        var after = Regex.Matches(text, "(?m)^" + Regex.Escape(guarded));
+        if (before.Count == 0 && after.Count == 1) return text;
+        if (before.Count != 1 || after.Count != 0)
+            throw new InvalidOperationException(label + ": source ownership is ambiguous.");
+        var hit = before[0];
+        return text[..hit.Index] + guarded + text[(hit.Index + hit.Length)..];
+    }
+
     private static string AddImmersiveThirdPersonFppFastpaths(string text)
     {
         const string stage = "__gcetItppFppFastpathsV4";
@@ -680,36 +677,22 @@ internal static partial class SemanticInjectors
             )
         };
         const string marker = "-- " + stage + ": source-proven no-work guards only\n";
-        if (text.Contains(stage, StringComparison.Ordinal))
-        {
-            if (text.Split(marker, StringSplitOptions.None).Length != 2)
-                throw new InvalidOperationException("ITP FPP fastpath marker drifted.");
-            foreach (var gate in gates)
-            {
-                var indentation = Regex.Match(gate.Call, @"^\s*").Value;
-                var guarded = indentation + "if " + gate.Guard + " then\n" +
-                              indentation + "  " + gate.Call.TrimStart() +
-                              indentation + "end\n";
-                if (!text.Contains(gate.Proof, StringComparison.Ordinal) ||
-                    text.Split(guarded, StringSplitOptions.None).Length != 2)
-                    throw new InvalidOperationException("ITP FPP fastpath partial or author drift: " + gate.Guard);
-            }
-            return text;
-        }
+        bool marked = text.Contains(stage, StringComparison.Ordinal);
+        if (marked && text.Split(marker, StringSplitOptions.None).Length != 2)
+            throw new InvalidOperationException("ITP FPP fastpath marker drifted.");
         foreach (var gate in gates)
         {
-            if (!text.Contains(gate.Proof, StringComparison.Ordinal) ||
-                text.Split(gate.Call, StringSplitOptions.None).Length != 2)
+            if (!text.Contains(gate.Proof, StringComparison.Ordinal))
                 throw new InvalidOperationException("ITP FPP fastpath source drift: " + gate.Guard);
-            var indent = Regex.Match(gate.Call, @"^\s*").Value;
+            var indent = Regex.Match(gate.Call, @"^[ \t]*").Value;
             var guarded = indent + "if " + gate.Guard + " then\n" +
                           indent + "  " + gate.Call.TrimStart() + indent + "end\n";
-            text = text.Replace(gate.Call, guarded, StringComparison.Ordinal);
+            text = CompleteItppFrameGuard(text, gate.Call, guarded, "ITP FPP " + gate.Guard);
         }
         const string owner = "-- __gcetItppUpdatedPendingGatesV3: author-verified absent-state fast guards only\n";
         if (text.Split(owner, StringSplitOptions.None).Length != 2)
             throw new InvalidOperationException("ITP update owner marker drift; refuse fastpath.");
-        return text.Replace(owner, owner + marker, StringComparison.Ordinal);
+        return marked ? text : text.Replace(owner, owner + marker, StringComparison.Ordinal);
     }
 
     // Updated upstream action handler explicitly services game-camera movement

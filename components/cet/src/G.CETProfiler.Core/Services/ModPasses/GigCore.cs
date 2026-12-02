@@ -24,59 +24,50 @@ internal static partial class SemanticInjectors
         var pauseScope = SemanticScopedStages.RequireFunction(
             text, "_rawMenuOrPhotoPaused");
         var body = pauseScope.Text;
-        bool uiDone = Regex.IsMatch(body,
-            @"local\s+ui\s*=\s*__gcetGigBoards\s*:\s*Get\s*\(\s*defs\.UI_System\s*\)",
+        var nl = body.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        string GetterPattern(string name, string definition, bool cached) =>
+            @"(?m)^(?<indent>[ \t]*)local\s+" + name + @"\s*=\s*" +
+            (cached ? @"__gcetGigBoards" :
+                @"(?<getter>(?:Game\.GetBlackboardSystem|__gcetGetBlackboardSystem)\s*\(\s*\))") +
+            @"\s*:\s*Get\s*\(\s*defs\." + definition + @"\s*\)[ \t]*(?=\r?$)";
+        var uiDirect = Regex.Matches(body, GetterPattern("ui", "UI_System", false));
+        var uiCached = Regex.Matches(body, GetterPattern("ui", "UI_System", true));
+        var pmDirect = Regex.Matches(body, GetterPattern("pm", "PhotoMode", false));
+        var pmCached = Regex.Matches(body, GetterPattern("pm", "PhotoMode", true));
+        var cache = Regex.Matches(body,
+            @"(?m)^(?<indent>[ \t]*)local\s+__gcetGigBoards\s*=\s*(?<getter>(?:Game\.GetBlackboardSystem|__gcetGetBlackboardSystem)\s*\(\s*\))[ \t]*(?=\r?$)",
             RegexOptions.CultureInvariant);
-        bool pmDone = Regex.IsMatch(body,
-            @"local\s+pm\s*=\s*__gcetGigBoards\s*:\s*Get\s*\(\s*defs\.PhotoMode\s*\)",
-            RegexOptions.CultureInvariant);
-        if (uiDone || pmDone)
+        if (uiDirect.Count + uiCached.Count != 1 || pmDirect.Count + pmCached.Count != 1 ||
+            cache.Count > 1 || !(body.Contains("Game.GetAllBlackboardDefs()", StringComparison.Ordinal) ||
+                                 body.Contains("__gcetGetAllBlackboardDefs()", StringComparison.Ordinal)))
+            throw new InvalidOperationException("GigCore original/shared-provider UI and PhotoMode getters are not uniquely proven.");
+        var ui = uiDirect.Count == 1 ? uiDirect[0] : uiCached[0];
+        var pm = pmDirect.Count == 1 ? pmDirect[0] : pmCached[0];
+        if (ui.Index >= pm.Index)
+            throw new InvalidOperationException("GigCore board read order drifted.");
+        // No cache may be moved across an author side effect. A valid
+        // invocation-local cache already preceding UI can complete either
+        // missing getter. A manually omitted declaration can be restored
+        // only if all existing uses are exactly the two reviewed reads.
+        var cacheUses = Regex.Matches(body, @"\b__gcetGigBoards\b").Count;
+        if (cacheUses != cache.Count + uiCached.Count + pmCached.Count ||
+            (cache.Count == 1 && cache[0].Index >= ui.Index))
+            throw new InvalidOperationException("GigCore shared board ownership or lifetime drifted.");
+        string getter = cache.Count == 1 ? cache[0].Groups["getter"].Value :
+            (uiDirect.Count == 1 && uiDirect[0].Groups["getter"].Value.Contains("__gcetGetBlackboardSystem", StringComparison.Ordinal) ||
+             pmDirect.Count == 1 && pmDirect[0].Groups["getter"].Value.Contains("__gcetGetBlackboardSystem", StringComparison.Ordinal)
+                ? "__gcetGetBlackboardSystem()" : PreserveGenericGetters(text, "Game.GetBlackboardSystem()"));
+        if (pmDirect.Count == 1)
+            body = body[..pm.Index] + pm.Groups["indent"].Value +
+                "local pm = __gcetGigBoards:Get(defs.PhotoMode)" + body[(pm.Index + pm.Length)..];
+        if (uiDirect.Count == 1 || cache.Count == 0)
         {
-            if (!uiDone || !pmDone ||
-                !Regex.IsMatch(body,
-                    @"local\s+__gcetGigBoards\s*=\s*(?:Game\.GetBlackboardSystem|__gcetGetBlackboardSystem)\s*\(\s*\)",
-                    RegexOptions.CultureInvariant))
-                throw new InvalidOperationException(
-                    "GigCore existing shared board source stage is incomplete.");
+            string replacement = (cache.Count == 0 ? ui.Groups["indent"].Value +
+                "local __gcetGigBoards = " + getter + nl : "") +
+                ui.Groups["indent"].Value + "local ui = __gcetGigBoards:Get(defs.UI_System)";
+            body = body[..ui.Index] + replacement + body[(ui.Index + ui.Length)..];
         }
-        else
-        {
-            var ui = new Regex(
-                @"(?m)^(?<indent>[ \t]*)local\s+ui\s*=\s*" +
-                @"(?<getter>(?:Game\.GetBlackboardSystem|__gcetGetBlackboardSystem)\s*\(\s*\))" +
-                @"\s*:\s*Get\s*\(\s*defs\.UI_System\s*\)[ \t]*$",
-                RegexOptions.CultureInvariant);
-            var pm = new Regex(
-                @"(?m)^(?<indent>[ \t]*)local\s+pm\s*=\s*" +
-                @"(?<getter>(?:Game\.GetBlackboardSystem|__gcetGetBlackboardSystem)\s*\(\s*\))" +
-                @"\s*:\s*Get\s*\(\s*defs\.PhotoMode\s*\)[ \t]*$",
-                RegexOptions.CultureInvariant);
-            var uiMatches = ui.Matches(body);
-            var pmMatches = pm.Matches(body);
-            if (uiMatches.Count != 1 || pmMatches.Count != 1 ||
-                uiMatches[0].Index >= pmMatches[0].Index ||
-                !(body.Contains("Game.GetAllBlackboardDefs()", StringComparison.Ordinal) ||
-                  body.Contains("__gcetGetAllBlackboardDefs()", StringComparison.Ordinal)))
-                throw new InvalidOperationException(
-                    "GigCore original/shared-provider UI and PhotoMode getters are not uniquely proven.");
-            var u = uiMatches[0];
-            var p = pmMatches[0];
-            var helper = u.Groups["getter"].Value.Contains("__gcetGetBlackboardSystem",
-                             StringComparison.Ordinal) ||
-                         p.Groups["getter"].Value.Contains("__gcetGetBlackboardSystem",
-                             StringComparison.Ordinal)
-                ? "__gcetGetBlackboardSystem()" : "Game.GetBlackboardSystem()";
-            var uiIndent = u.Groups["indent"].Value;
-            var pmIndent = p.Groups["indent"].Value;
-            var replacementPm = pmIndent +
-                "local pm = __gcetGigBoards:Get(defs.PhotoMode)";
-            body = body[..p.Index] + replacementPm + body[(p.Index + p.Length)..];
-            var replacementUi =
-                uiIndent + "local __gcetGigBoards = " + helper + "\n" +
-                uiIndent + "local ui = __gcetGigBoards:Get(defs.UI_System)";
-            body = body[..u.Index] + replacementUi + body[(u.Index + u.Length)..];
-            text = text[..pauseScope.Start] + body + text[pauseScope.End..];
-        }
+        text = text[..pauseScope.Start] + body + text[pauseScope.End..];
 
         var stableFunction = new Regex(
             @"(?m)^\s*local\s+function\s+__gcetGigCoreRefreshPausedFrame\s*\(",
