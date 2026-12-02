@@ -67,7 +67,10 @@ Console.WriteLine("PASS managed SCC version/header admission contracts; no nativ
 // mutation is allowed based on synthetic evidence.
 var legacy = new GameFrameworkEvidence(new(true, "2.31"), new(true, "1.37.1"),
     new(true, null), new(true, "1.30.0"), new(true, "0.5.31"));
-var cp25 = new GameFrameworkEvidence(new(true, "2.5"), new(true, "1.38.1"),
+var cp25 = new GameFrameworkEvidence(
+    new FrameworkEvidence(true, "2.5") { Sha256 = FrameworkPreflight.Cp25GameSha256,
+        FileVersion = FrameworkPreflight.Cp25GameFileVersion },
+    new FrameworkEvidence(true, "1.38.1") { Sha256 = FrameworkPreflight.Cp25CetSha256 },
     new(true, null), new(true, "1.31.0"), new(true, "0.5.32"));
 Require(FrameworkPreflight.Evaluate(legacy).Ready, "Existing 2.31 profile");
 Require(!FrameworkPreflight.Evaluate(cp25).Ready, "Current package remains closed to 2.5");
@@ -79,3 +82,38 @@ Require(!FrameworkPreflight.Evaluate(cp25 with { Redscript = legacy.Redscript },
 Require(!FrameworkPreflight.Evaluate(cp25 with { ZeroEngine = new(false, null) }, FrameworkTarget.Cyberpunk25).Ready, "Missing 0-Engine");
 Require(!FrameworkPreflight.Evaluate(cp25 with { Redscript = new(true, null, true, "mismatched library") }, FrameworkTarget.Cyberpunk25).Ready, "Compiler diagnostic");
 Console.WriteLine("PASS explicit version-profile gates; existing app remains on 2.31 admission");
+
+Require(FrameworkPreflight.Evaluate(cp25 with { Game = cp25.Game with { Version = "3.0.88.46235" } },
+    FrameworkTarget.Cyberpunk25).Ready, "Verified PE build maps to 2.5");
+Require(!FrameworkPreflight.Evaluate(cp25 with { Game = cp25.Game with { Sha256 = null } },
+    FrameworkTarget.Cyberpunk25).Ready, "Missing exact game identity");
+Require(!FrameworkPreflight.Evaluate(cp25 with { Game = cp25.Game with { FileVersion = "3.0.88.46236" } },
+    FrameworkTarget.Cyberpunk25).Ready, "Wrong game PE file version despite matching label");
+Require(!FrameworkPreflight.Evaluate(cp25 with { Cet = cp25.Cet with { Sha256 = new string('0',64) } },
+    FrameworkTarget.Cyberpunk25).Ready, "Wrong CET bytes despite matching version");
+var refused = FrameworkPreflight.Evaluate(cp25 with { Cet = cp25.Cet with { Sha256 = null } },
+    FrameworkTarget.Cyberpunk25);
+Require(!refused.Ready && !refused.Gates.Single(g => g.Name == "CET").Ready,
+    "Same CET identity gate for UI and admission");
+Require(FrameworkPreflight.Evaluate(legacy).Ready, "Legacy profile does not require new hashes");
+string fixture = Path.Combine(Path.GetTempPath(), "gco-cp25-inspect-" + Guid.NewGuid().ToString("N"));
+try
+{
+    string fakeGame = Path.Combine(fixture,"bin","x64","Cyberpunk2077.exe");
+    string fakeCet = Path.Combine(fixture,"bin","x64","plugins","cyber_engine_tweaks.asi");
+    Directory.CreateDirectory(Path.GetDirectoryName(fakeCet)!);
+    byte[] original = [1,2,3,4,5];
+    File.WriteAllBytes(fakeGame, original);
+    File.WriteAllBytes(fakeCet, original);
+    var result = FrameworkPreflight.Inspect(fixture, FrameworkTarget.Cyberpunk25);
+    Require(!result.Ready && result.Target == FrameworkTarget.Cyberpunk25 &&
+        result.Issues.Any(x => x.Contains("executable identity")) &&
+        result.Issues.Any(x => x.Contains("original binary identity")),
+        "Read-only CP2.5 disk inspection refuses inert executable and CET");
+    Require(File.ReadAllBytes(fakeGame).SequenceEqual(original) &&
+        File.ReadAllBytes(fakeCet).SequenceEqual(original), "Read-only input bytes");
+    Require(FrameworkPreflight.Inspect(fixture).Target == FrameworkTarget.Cyberpunk231,
+        "Legacy public inspection default unchanged");
+}
+finally { Directory.Delete(fixture, recursive: true); }
+Console.WriteLine("PASS CP2.5 exact binary identity, PE mapping and read-only inspection");

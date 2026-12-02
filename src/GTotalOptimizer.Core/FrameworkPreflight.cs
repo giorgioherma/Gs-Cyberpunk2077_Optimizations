@@ -5,7 +5,12 @@ using System.Text.RegularExpressions;
 namespace GTotalOptimizer.Core;
 
 public sealed record FrameworkEvidence(bool Present, string? Version, bool StructureCompatible = true,
-    string? Diagnostic = null);
+    string? Diagnostic = null)
+{
+    // Exact binary identity is required only by the explicit CP2.5 profile.
+    public string? Sha256 { get; init; }
+    public string? FileVersion { get; init; }
+}
 public enum FrameworkTarget { Cyberpunk231, Cyberpunk25 }
 
 public sealed record GameFrameworkEvidence(
@@ -64,6 +69,11 @@ public static class RedscriptCompilerFingerprints
 // Source-based admission: a folder alone is never proof of framework compatibility.
 public static class FrameworkPreflight
 {
+    // CP2.5 ABI provenance: integrations/three-profiler-test/Cet-PackagePins.psd1
+    // Known official game and CET bytes, NOT a mod source-version allowlist.
+    public const string Cp25GameFileVersion = "3.0.88.46235";
+    public const string Cp25GameSha256 = "D36E74C47592E9C656AE250078CB40B2BE63C782AF5BFBEFF2280D43E653FAB4";
+    public const string Cp25CetSha256 = "F0ACDAD154BD0033583E0F6E675EA18B4BDB60CDA28133D792A4674E6D7F228A";
     private static readonly Regex Token = new(
         @"(?<![0-9])v?(?<number>[0-9]+\.[0-9]+(?:\.[0-9]+){0,2})(?![0-9])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
@@ -136,13 +146,29 @@ public static class FrameworkPreflight
             _ => throw new ArgumentOutOfRangeException(nameof(target))
         };
         var problems = new List<string>();
-        Check(installed.Game, "Cyberpunk 2077", versions.Game, problems, game: true);
+        var gameEvidence = installed.Game;
+        if (target == FrameworkTarget.Cyberpunk25 && gameEvidence.Present)
+        {
+            // Product version strings alone do not prove an executable ABI.
+            // Map the verified PE file version and exact digest to the game
+            // profile even when the publisher's ProductVersion is not "2.5".
+            if (!string.Equals(gameEvidence.Sha256, Cp25GameSha256, StringComparison.OrdinalIgnoreCase) ||
+                Parts(gameEvidence.FileVersion) is not { } actual ||
+                Compare(actual, Parts(Cp25GameFileVersion)!) != 0)
+                problems.Add("Cyberpunk 2.5 executable identity could not be verified against the supported build.");
+            else
+                gameEvidence = gameEvidence with { Version = versions.Game };
+        }
+        Check(gameEvidence, "Cyberpunk 2077", versions.Game, problems, game: true);
 
         // Evaluate each gate exactly once against the existing admission logic.
         // Measure whether the SAME check added an issue; do not parse error
         // strings or invent a separate UI compatibility decision.
         var count = problems.Count;
         Check(installed.Cet, "CET", versions.Cet, problems);
+        if (target == FrameworkTarget.Cyberpunk25 && installed.Cet.Present &&
+            !string.Equals(installed.Cet.Sha256, Cp25CetSha256, StringComparison.OrdinalIgnoreCase))
+            problems.Add("CET 1.38.1 original binary identity could not be verified against the official release.");
         var cet = new FrameworkGateStatus("CET", versions.Cet,
             installed.Cet.Present, installed.Cet.Version, problems.Count == count);
 
@@ -180,18 +206,45 @@ public static class FrameworkPreflight
     }
 
     // Bounded, read-only SHA-256 fingerprinting; never invokes the compiler.
-    private static string? FileSha256(string path)
+    private static string? FileSha256(string path, long maximumBytes = 16L * 1024 * 1024)
     {
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (file.Length == 0 || file.Length > 16 * 1024 * 1024) return null;
+            if (file.Length == 0 || file.Length > maximumBytes) return null;
             return Convert.ToHexString(SHA256.HashData(file));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
         }
+    }
+
+    private static FrameworkEvidence InspectGame(string path, FrameworkTarget target)
+    {
+        var present = File.Exists(path);
+        var evidence = new FrameworkEvidence(present, PeVersion(path, productOnly: true));
+        if (!present || target != FrameworkTarget.Cyberpunk25) return evidence;
+        try
+        {
+            return evidence with
+            {
+                Sha256 = FileSha256(path, 2L * 1024 * 1024 * 1024),
+                FileVersion = FileVersionInfo.GetVersionInfo(path).FileVersion
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return evidence with { Diagnostic = "Cyberpunk 2.5 executable metadata could not be read." };
+        }
+    }
+
+    private static FrameworkEvidence InspectCet(string path, FrameworkTarget target)
+    {
+        var evidence = new FrameworkEvidence(File.Exists(path), PeVersion(path));
+        return target == FrameworkTarget.Cyberpunk25 && evidence.Present
+            ? evidence with { Sha256 = FileSha256(path, 128L * 1024 * 1024) }
+            : evidence;
     }
 
     // GCO's 0-Engine gate is intentionally limited to folder+init.lua existence.
@@ -251,10 +304,17 @@ public static class FrameworkPreflight
     // Same compatibility rules, but use the selected profile's winning
     // loose-file bytes. Runtime native loading remains a separate test.
     public static FrameworkPreflightResult InspectMo2(string gameRoot, Mo2Stack stack) =>
-        InspectMo2(gameRoot, stack, null);
+        InspectMo2(gameRoot, stack, null, FrameworkTarget.Cyberpunk231);
+
+    public static FrameworkPreflightResult InspectMo2(string gameRoot, Mo2Stack stack,
+        FrameworkTarget target) => InspectMo2(gameRoot, stack, null, target);
 
     internal static FrameworkPreflightResult InspectMo2(string gameRoot, Mo2Stack stack,
-        string? verifiedOriginalCet)
+        string? verifiedOriginalCet) =>
+        InspectMo2(gameRoot, stack, verifiedOriginalCet, FrameworkTarget.Cyberpunk231);
+
+    internal static FrameworkPreflightResult InspectMo2(string gameRoot, Mo2Stack stack,
+        string? verifiedOriginalCet, FrameworkTarget target)
     {
         if (!stack.Ready || !stack.ProfileVerified || stack.GameOnlyFallback)
             throw new InvalidDataException("MO2 selected-profile framework inventory is unverified.");
@@ -263,25 +323,28 @@ public static class FrameworkPreflight
         var cet = verifiedOriginalCet ?? Winner("bin/x64/plugins/cyber_engine_tweaks.asi");
         var red4 = Winner("red4ext/RED4ext.dll");
         return Evaluate(new(
-            new(File.Exists(exe), PeVersion(exe, productOnly: true)),
-            new(File.Exists(cet), PeVersion(cet)),
+            InspectGame(exe, target),
+            InspectCet(cet, target),
             new(File.Exists(Winner("bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine/init.lua")), null),
             new(File.Exists(red4), PeVersion(red4)),
             InspectRedscriptFiles(Winner("engine/tools/scc.exe"),
                 Winner("engine/tools/scc_lib.dll"), Winner("engine/tools/scc.dll"),
-                Winner("engine/config/base/scripts.ini"))));
+                Winner("engine/config/base/scripts.ini"))), target);
     }
 
-    public static FrameworkPreflightResult Inspect(string gameRoot)
+    public static FrameworkPreflightResult Inspect(string gameRoot) =>
+        Inspect(gameRoot, FrameworkTarget.Cyberpunk231);
+
+    public static FrameworkPreflightResult Inspect(string gameRoot, FrameworkTarget target)
     {
         var exe = Path.Combine(gameRoot, "bin", "x64", "Cyberpunk2077.exe");
         var cet = Path.Combine(gameRoot, "bin", "x64", "plugins", "cyber_engine_tweaks.asi");
         var red4 = Path.Combine(gameRoot, "red4ext", "RED4ext.dll");
         return Evaluate(new(
-            new(File.Exists(exe), PeVersion(exe, productOnly: true)),
-            new(File.Exists(cet), PeVersion(cet)),
+            InspectGame(exe, target),
+            InspectCet(cet, target),
             InspectZeroEngine(gameRoot),
             new(File.Exists(red4), PeVersion(red4)),
-            InspectRedscript(gameRoot)));
+            InspectRedscript(gameRoot)), target);
     }
 }
