@@ -32,7 +32,6 @@ public static class Pass8ChipwareCombatCachePass
         new("MeleeLeapDecisions", "EnterCondition", "flash")
     ];
 
-    private const string CacheFile = "r6/scripts/zzy_bChipwareExpansion/chipsScripts/GRedHotpathCache.reds";
     private const string CacheSource = """
 public class GRedChipwareHotpathCache extends IScriptable {
     private let m_nextRefresh: Float;
@@ -296,13 +295,17 @@ public final func GRedChipwareHotpathCache() -> ref<GRedChipwareHotpathCache> {
         _=admission.AuditAll();
         string fingerprint=admission.SourceStackSha256 ??
             throw new InvalidDataException("PASS8_CHIPWARE_SOURCE_HASH_MISSING");
-        var folder=Path.Combine(scripts,"zzy_bChipwareExpansion");
+        var owners=ChipwareSourceOwner.Roots(scripts);
         var staged=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var changed=new SortedSet<string>(StringComparer.Ordinal);
         var refusals=new List<string>();
         int applied=0,complete=0;
-        if(Directory.Exists(folder))
+        if(owners.Length>1)
+            refusals.Add("chipware-owner:CHIPWARE_DUPLICATE_OWNER_ROOTS");
+        if(owners.Length==1)
         {
+            string folder=owners[0];
+            string cacheFile=ChipwareSourceOwner.HelperRelativePath(scripts,folder);
             var files=Directory.EnumerateFiles(folder,"*.reds",SearchOption.AllDirectories).ToArray();
             foreach(var op in Operations)
             {
@@ -350,18 +353,16 @@ public final func GRedChipwareHotpathCache() -> ref<GRedChipwareHotpathCache> {
             }
             if(applied>0||complete>0)
             {
-                var existing=files.Where(f=>ReadEffective(f,"r6/scripts/"+
-                    Path.GetRelativePath(scripts,f).Replace('\\','/'),
-                    baseOverlayRoot).Contains("class GRedChipwareHotpathCache",
-                        StringComparison.Ordinal)).ToArray();
+                var existing=ChipwareSourceOwner.HelperPaths(scripts,folder,baseOverlayRoot);
                 if(existing.Length==0)
                 {
-                    if(File.Exists(Path.Combine(folder,"chipsScripts","GRedHotpathCache.reds")))
+                    if(File.Exists(Path.Combine(game,cacheFile.Replace('/',Path.DirectorySeparatorChar))) ||
+                       (baseOverlayRoot is not null && File.Exists(Path.Combine(baseOverlayRoot,cacheFile.Replace('/',Path.DirectorySeparatorChar)))))
                         refusals.Add("chipware-helper:PASS8_CHIPWARE_HELPER_FILENAME_OCCUPIED");
                     else
                     {
-                        staged[CacheFile]=CacheSource;
-                        changed.Add(CacheFile);
+                        staged[cacheFile]=CacheSource;
+                        changed.Add(cacheFile);
                         applied++;
                     }
                 }
@@ -369,9 +370,8 @@ public final func GRedChipwareHotpathCache() -> ref<GRedChipwareHotpathCache> {
                     refusals.Add("chipware-helper:PASS8_CHIPWARE_DUPLICATE_HELPERS");
                 else
                 {
-                    string helper=ReadEffective(existing[0],"r6/scripts/"+
-                        Path.GetRelativePath(scripts,existing[0]).Replace('\\','/'),
-                        baseOverlayRoot);
+                    string helper=ReadEffective(Path.Combine(game,existing[0].Replace('/',Path.DirectorySeparatorChar)),
+                        existing[0],baseOverlayRoot);
                     if(new[]{"HasKerenzikov(","HasWreckingBall(",
                         "HasFlashAndThunderclap(","GRedChipwareHotpathCache()"}
                         .Any(name=>!helper.Contains(name,StringComparison.Ordinal)))

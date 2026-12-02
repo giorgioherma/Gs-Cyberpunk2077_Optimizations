@@ -127,6 +127,26 @@ class ChipwareMemoContracts(unittest.TestCase):
         self.assertEqual(files, {})
         self.assertTrue(any("PLAYER_SETUP_UNPROVEN" in s for s in r["refusals"]))
 
+    def test_cp25_renamed_owner_and_relocated_helper_complete_in_place(self):
+        perk = PERK_PATH.replace("zzy_bChipwareExpansion", "ChipwareExpansion")
+        helper = HELPER_PATH.replace("zzy_bChipwareExpansion", "ChipwareExpansion").replace(
+            "chipsScripts/GRedHotpathCache.reds", "custom/ExistingCache.reds")
+        r, files = self.generate({perk: PERK, helper: HELPER})
+        self.assertEqual(r["status"], "APPLIED", r)
+        self.assertEqual(set(files), {perk, helper})
+        self.assertTrue(all("zzy_bChipwareExpansion" not in p for p in files))
+        again, output = self.generate(files)
+        self.assertEqual(again["status"], "COMPLETE", again)
+        self.assertEqual(output, {})
+
+    def test_duplicate_chipware_owner_roots_refuse_without_output(self):
+        r, files = self.generate({
+            PERK_PATH: PERK, HELPER_PATH: HELPER,
+            PERK_PATH.replace("zzy_bChipwareExpansion", "ChipwareExpansion"): PERK})
+        self.assertEqual(r["status"], "REFUSED", r)
+        self.assertIn("chipware-owner:CHIPWARE_DUPLICATE_OWNER_ROOTS", r["refusals"])
+        self.assertEqual(files, {})
+
     def test_missing_helper_refuses_without_broken_output(self):
         r, files = self.generate({PERK_PATH: PERK})
         self.assertEqual(r["status"], "REFUSED", r)

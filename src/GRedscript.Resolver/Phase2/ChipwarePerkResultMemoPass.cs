@@ -20,8 +20,6 @@ public static class ChipwarePerkResultMemoPass
     private sealed record Perk(string Name, int ReturnStart, int ReturnLength, string Level);
     private sealed record Edit(int Start, int Length, string Value);
     private sealed record Outcome(string Status, string? Text, int Edits, string? Reason);
-    private const string HelperFile =
-        "r6/scripts/zzy_bChipwareExpansion/chipsScripts/GRedHotpathCache.reds";
 
     private static readonly Regex PerkBranch = new(
         @"\bif\s*\(\s*Equals\s*\(\s*gamedataNewPerkType\s*\.\s*(?<name>[A-Za-z_]\w*)\s*,\s*perkType\s*\)\s*\)\s*\{",
@@ -316,9 +314,12 @@ public static class ChipwarePerkResultMemoPass
         var staged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var refusals = new List<string>();
         int edits = 0, complete = 0;
-        string owner = Path.Combine(scripts, "zzy_bChipwareExpansion");
-        if (Directory.Exists(owner))
+        var owners = ChipwareSourceOwner.Roots(scripts);
+        if (owners.Length > 1)
+            refusals.Add("chipware-owner:CHIPWARE_DUPLICATE_OWNER_ROOTS");
+        if (owners.Length == 1)
         {
+            string owner = owners[0];
             var files = Directory.EnumerateFiles(owner, "*.reds",
                 SearchOption.AllDirectories).ToArray();
             var methods = new List<(string Rel, string Text, Block Block)>();
@@ -352,22 +353,22 @@ public static class ChipwarePerkResultMemoPass
                     // cache; the declared helper is validated by SCC as-is.
                     if (count > 0)
                     {
-                        string helperFile = Path.Combine(scripts, HelperFile["r6/scripts/".Length..]
-                            .Replace('/', Path.DirectorySeparatorChar));
-                        if (!File.Exists(helperFile) &&
-                            (baseOverlayRoot is null ||
-                             !File.Exists(Path.Combine(baseOverlayRoot,
-                                HelperFile.Replace('/', Path.DirectorySeparatorChar)))))
-                            refusals.Add("chipware-helper:CHIPWARE_MEMO_REQUIRED_HELPER_MISSING");
+                        var helpers = ChipwareSourceOwner.HelperPaths(scripts, owner, baseOverlayRoot);
+                        if (helpers.Length != 1)
+                            refusals.Add("chipware-helper:" + (helpers.Length == 0
+                                ? "CHIPWARE_MEMO_REQUIRED_HELPER_MISSING"
+                                : "CHIPWARE_MEMO_DUPLICATE_HELPERS"));
                         else
                         {
-                            string helper = Read(helperFile, HelperFile, baseOverlayRoot);
+                            string helperRelative = helpers[0];
+                            string helperFile = Path.Combine(game, helperRelative.Replace('/', Path.DirectorySeparatorChar));
+                            string helper = Read(helperFile, helperRelative, baseOverlayRoot);
                             var extended = ExtendHelper(helper, count);
                             if (extended.Status == "REFUSED")
                                 refusals.Add("chipware-helper:" + extended.Reason);
                             else if (extended.Status == "APPLIED")
                             {
-                                staged[HelperFile] = extended.Text!;
+                                staged[helperRelative] = extended.Text!;
                                 edits += extended.Edits;
                             }
                             else complete++;

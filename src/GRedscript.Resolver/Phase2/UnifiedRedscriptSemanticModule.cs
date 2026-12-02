@@ -137,7 +137,7 @@ internal static class UnifiedRedscriptSemanticModule
             });
 
         RedscriptSemanticStageComposer.Run(51, "chipware-perk-result-memo",
-            "zzy_bChipwareExpansion", game, output, final, completed, skipped,
+            ChipwareSourceOwner.AcceptedOwners, game, output, final, completed, skipped,
             ref files, ref expressions, (g, o, b) =>
             {
                 var r = ChipwarePerkResultMemoPass.Generate(g, o, b);

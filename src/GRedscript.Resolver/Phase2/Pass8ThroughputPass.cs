@@ -250,12 +250,13 @@ public static class Pass8ThroughputPass
         var touched = new SortedSet<string>(StringComparer.Ordinal);
         int applied = 0, complete = 0;
 
+        var owners = ChipwareSourceOwner.Roots(scripts);
+        if (owners.Length > 1)
+            refusals.Add("chipware-owner:CHIPWARE_DUPLICATE_OWNER_ROOTS");
         foreach (var op in Operations)
         {
-            string[] ownerFiles = files.Where(f =>
-                Path.GetRelativePath(scripts, f)
-                    .Split(Path.DirectorySeparatorChar)
-                    .Contains(op.Owner, StringComparer.OrdinalIgnoreCase)).ToArray();
+            if (owners.Length != 1) continue;
+            string[] ownerFiles = files.Where(f => Inside(f, owners[0])).ToArray();
             if (ownerFiles.Length == 0) continue; // absent mods: no ZIP file
             var candidates = new List<(string File, Method Span, string Source)>();
             foreach (string file in ownerFiles)

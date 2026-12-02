@@ -20,14 +20,14 @@ internal static class RedscriptSemanticStageComposer
         List<RedscriptGenerationPlan.SkippedRule> skipped,
         ref int files, ref int expressions, int firstOrder = 37)
     {
-        Run(firstOrder, "pass8-chipware-throughput", "zzy_bChipwareExpansion",
+        Run(firstOrder, "pass8-chipware-throughput", ChipwareSourceOwner.AcceptedOwners,
             game, output, final, completed, skipped, ref files, ref expressions,
             (g, o, b) =>
             {
                 var r = Pass8ThroughputPass.Generate(g, o, b);
                 return new(r.RuleId, r.Status, r.AppliedEdits, r.SourcePaths, r.Refusals);
             });
-        Run(firstOrder + 1, "pass8-chipware-combat-cache", "zzy_bChipwareExpansion",
+        Run(firstOrder + 1, "pass8-chipware-combat-cache", ChipwareSourceOwner.AcceptedOwners,
             game, output, final, completed, skipped, ref files, ref expressions,
             (g, o, b) =>
             {
