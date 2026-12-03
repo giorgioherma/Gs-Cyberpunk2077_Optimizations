@@ -38,17 +38,24 @@ inline void EmitDiscoveryTail(uint8_t* t,uintptr_t armed,uintptr_t names,
     WriteRelative(t+21,stock);WriteRelative(t+36,names);WriteRelative(t+42,stock);
     AbsoluteTail(t+46,scope);t[60]=0xe9;WriteRelative(t+61,original);
 }
-inline constexpr size_t LockedClearIslandSize=35;
+// Legacy size remains unchanged; CP2.5 exact replay spans are seven bytes.
+inline constexpr size_t LockedClearIslandSizeFor(size_t stockSize) noexcept {
+    return 30+stockSize;
+}
+inline constexpr size_t LockedClearIslandSize=LockedClearIslandSizeFor(5);
 // Only at the proven post-acquisition Clear instruction, under CET's
 // existing exclusive lock. Preserve FLAGS, registers, original instruction.
+template<size_t N>
 inline void EmitLockedClear(uint8_t* c,uintptr_t depth,uintptr_t armed,
-                            const std::array<uint8_t,5>& stock,uintptr_t resume){
+                            const std::array<uint8_t,N>& stock,uintptr_t resume){
+    static_assert(N>=5&&N<=11,"Clear replay must fit existing patch transaction");
     const uint8_t mark[]={0x48,0xc7,0x05,0,0,0,0,0xff,0xff,0xff,0xff};
     std::memcpy(c,mark,sizeof(mark));WriteRelative(c+3,depth,4);
     const uint8_t disarm[]={0xc6,0x05,0,0,0,0,0};
     std::memcpy(c+11,disarm,sizeof(disarm));WriteRelative(c+13,armed,1);
-    std::memcpy(c+18,stock.data(),5);
-    c[23]=0x0f;c[24]=0x84;WriteRelative(c+25,resume);
-    c[29]=0x0f;c[30]=0x85;WriteRelative(c+31,resume);
+    std::memcpy(c+18,stock.data(),N);
+    constexpr size_t tail=18+N;
+    c[tail]=0x0f;c[tail+1]=0x84;WriteRelative(c+tail+2,resume);
+    c[tail+6]=0x0f;c[tail+7]=0x85;WriteRelative(c+tail+8,resume);
 }
 }

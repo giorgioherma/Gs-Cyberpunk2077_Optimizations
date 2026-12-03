@@ -457,7 +457,74 @@ void Cp25IndividualGate(ObserverPhase phase){
     data->~MultiData();VirtualFree(p,0,MEM_RELEASE);
     std::cout<<"CP2.5 R14/RBP individual "<<(phase==ObserverPhase::Before?"Before":"After")<<" candidate machine replay PASS\n";
 }
+// Execute both actual CP2.5 seven-byte locked Clear replay candidates.
+// The caller owns a real SRW exclusive lock; the actual CET image is not used.
+void Cp25LockedClearReplay(){
+    auto* p=static_cast<uint8_t*>(VirtualAlloc(nullptr,65536,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+    Check(p!=nullptr,"CP2.5 locked Clear arena");
+    struct ClearData {MultiData multi;std::atomic<uint8_t> armed{1};};
+    auto* data=new(p+4096) ClearData;
+    auto emit=[](uint8_t* at,std::initializer_list<uint8_t> bytes){
+        std::copy(bytes.begin(),bytes.end(),at);return at+bytes.size();
+    };
+    auto jump=[&](uint8_t* at,uint8_t* dst){*at=0xe9;WriteRelative(at+1,reinterpret_cast<uintptr_t>(dst));};
+    using Call=int(*)(const void*,int);
+    std::array<Call,2> run{};
+    constexpr std::array<std::array<uint8_t,7>,2> replay{{
+        {{0x49,0x8b,0x9d,0x70,0x04,0,0}},
+        {{0x49,0x8b,0x9e,0xe8,0x02,0,0}}
+    }};
+    constexpr std::array<uint64_t,2> markers{0x1122334455667788ull,0x8877665544332211ull};
+    alignas(8) std::array<uint8_t,0x480> owner{};
+    std::memcpy(owner.data()+0x470,&markers[0],8);
+    std::memcpy(owner.data()+0x2e8,&markers[1],8);
+    for(size_t i=0;i<run.size();++i){
+        auto* entry=p+i*1024;auto* stock=entry+128;auto* fail=entry+256;auto* island=entry+384;
+        // Preserve nonvolatile RBX/R13/R14. Both stock candidate bases
+        // refer to the inert owner; EDX selects ZF, STC establishes CF.
+        auto* x=emit(entry,{0x53,0x41,0x55,0x41,0x56,0x49,0x89,0xcd,0x49,0x89,0xce,
+            0x83,0xfa,0x01,0xf9});
+        jump(x,island);
+        EmitLockedClear(island,reinterpret_cast<uintptr_t>(&data->multi.epoch.ClearDepthWord()),
+                        reinterpret_cast<uintptr_t>(&data->armed),replay[i],reinterpret_cast<uintptr_t>(stock));
+        Check(LockedClearIslandSizeFor(replay[i].size())==37,"CP2.5 Clear island span size");
+        // Verify both original arithmetic flags BEFORE modifying them.
+        x=emit(stock,{0x0f,0x94,0xc0,0x0f,0x92,0xc1,0x0f,0xb6,0xc0,0x39,0xd0,0x0f,0x85,0,0,0,0});
+        WriteRelative(x-4,reinterpret_cast<uintptr_t>(fail));
+        x=emit(x,{0x80,0xf9,0x01,0x0f,0x85,0,0,0,0});
+        WriteRelative(x-4,reinterpret_cast<uintptr_t>(fail));
+        x=emit(x,{0x48,0xb8});std::memcpy(x,&markers[i],8);x+=8;
+        x=emit(x,{0x48,0x39,0xc3,0x0f,0x85,0,0,0,0});
+        WriteRelative(x-4,reinterpret_cast<uintptr_t>(fail));
+        emit(x,{0xb8,1,0,0,0,0x41,0x5e,0x41,0x5d,0x5b,0xc3});
+        emit(fail,{0x31,0xc0,0x41,0x5e,0x41,0x5d,0x5b,0xc3});
+        run[i]=reinterpret_cast<Call>(entry);
+    }
+    DWORD old=0;Check(VirtualProtect(p,4096,PAGE_EXECUTE_READ,&old)!=0,"CP2.5 Clear RX");
+    Check(FlushInstructionCache(GetCurrentProcess(),p,4096)!=0,"CP2.5 Clear flush");
+    SRWLOCK lock=SRWLOCK_INIT;
+    auto& epoch=data->multi.epoch;auto& bindings=data->multi.bindings;
+    auto thread=GetCurrentThreadId();
+    const IndividualIdentity id{0x2000,0x4000,ObserverPhase::Before};
+    for(size_t i=0;i<run.size();++i){
+        for(int zf=0;zf<=1;++zf){
+            auto handle=bindings.Bind(thread,epoch.Current(),id);
+            Check(handle&&bindings.SetDemand(thread,handle,false)&&bindings.CanSkip(thread,id),"Clear fixture sleeper");
+            data->armed.store(1,std::memory_order_release);
+            AcquireSRWLockExclusive(&lock);
+            Check(run[i](owner.data(),zf)==1,"CP2.5 Clear exact stock replay/flags");
+            Check(epoch.ClearDepthWord().load()==DispatchEpoch::LockedClearSentinel&&
+                  data->armed.load()==0&&!epoch.Current()&&!bindings.CanSkip(thread,id),"CP2.5 Clear invalidates before reuse");
+            bindings.ResetAfterLockedClear();
+            Check(epoch.CompleteLockedClear()&&!bindings.SetDemand(thread,handle,false),"CP2.5 Clear stale handle");
+            ReleaseSRWLockExclusive(&lock);
+        }
+    }
+    data->~ClearData();VirtualFree(p,0,MEM_RELEASE);
+    std::cout<<"CP2.5 both seven-byte Clear candidates: exact stock register/flags, epoch, disarm and stale-handle replay PASS\n";
+}
 int main(){
+    Cp25LockedClearReplay();
     Cp25IndividualGate(ObserverPhase::Before);
     Cp25IndividualGate(ObserverPhase::After);
     Cp25BiasedChainGate();

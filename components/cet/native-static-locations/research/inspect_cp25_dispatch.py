@@ -525,6 +525,16 @@ def clear_inline_candidates(pe, pdb, inline, layouts, owner_data):
                         arrivals.add(held)
                         continue
                     ins=graph[address]
+                    # MSVC emits a real non-returning imported throw followed
+                    # by INT3. There is no normal successor after that call.
+                    # Never treat arbitrary traps/unknown calls as harmless.
+                    if calls.get(address) in (
+                        "MSVCP140.dll!?_Throw_Cpp_error@std@@YAXH@Z",
+                        "MSVCP140.dll!?_Xbad_function_call@std@@YAXXZ"):
+                        following=graph.get(address+ins.size)
+                        require(following is not None and following.mnemonic=="int3",
+                                f"Unproven nonreturning throw boundary at {address:#x}")
+                        continue
                     if calls.get(address)=="KERNEL32.dll!AcquireSRWLockExclusive":
                         held=True
                     elif calls.get(address)=="KERNEL32.dll!ReleaseSRWLockExclusive":
