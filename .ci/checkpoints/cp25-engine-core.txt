@@ -1,1 +1,3 @@
 2026-12-02-cp25-node-chain-rax-preservation
+
+2026-12-03 CP2.5 individual R14/RBP candidate machine replay
