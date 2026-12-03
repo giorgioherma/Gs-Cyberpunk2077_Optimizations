@@ -11,3 +11,5 @@
 2026-12-04 exact both-image unwind and profiled gate candidate replay
 
 2026-12-04 dual-Clear transaction, owner layout, profiled replay and compiled invocation-frame proof
+
+2026-12-04 exact aggregate dispatch lock evidence and independently proven getter input
