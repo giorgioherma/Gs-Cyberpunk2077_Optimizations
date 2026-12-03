@@ -391,6 +391,158 @@ def individual_candidate_evidence(pe, matches):
     return result
 
 
+
+def compiled_cold_frame_evidence(pe, obj, profiled):
+    """Actual linked code evidence: first argument save, stable direct
+    stack slot, iterator and protected-call return sites. No guessed
+    PDB type, no EH cleanup or arbitrary callee alias claim.
+    """
+    from capstone import CS_AC_WRITE, CS_GRP_CALL, CS_GRP_JUMP
+    from capstone.x86_const import X86_OP_MEM, X86_OP_REG, X86_OP_IMM, X86_REG_RSP, X86_REG_RBP
+    start, end = [int(x, 16) for x in obj["extent"]]
+    record = (start, end, int(obj["unwind"],16))
+    _, graph = instruction_graph(pe,[record])
+    ordered = list(graph.values())
+    phases = (("Before",0x123556,0x1236e4,0x18),("After",0x123d40,0x123ec4,0x30)) if profiled else (
+              ("Before",0x11dd30,0x11de5f,0x18),("After",0x11e470,0x11e596,0x30))
+    expected_base, expected_disp = ("rsp",0x68) if profiled else ("rbp",-0x68)
+    out={"frame":[hex(start),hex(end)],"unwind":obj["unwind"],"stages":{}}
+    # Derive the frame alias from the actual prologue rather than
+    # assuming the frame-register nibble in UNWIND_INFO identifies RBP.
+    sp,bp=0,None
+    aliases={"rcx"}
+    saved=[]
+    prefix=[]
+    def parent(name):
+        for r, group in {
+            "rax":("rax","eax","ax","al","ah"),"rbx":("rbx","ebx","bx","bl","bh"),
+            "rcx":("rcx","ecx","cx","cl","ch"),"rdx":("rdx","edx","dx","dl","dh"),
+            "rsi":("rsi","esi","si","sil"),"rdi":("rdi","edi","di","dil"),
+            "rbp":("rbp","ebp","bp","bpl"),"rsp":("rsp","esp","sp","spl")}.items():
+            if name in group:return r
+        for i in range(8,16):
+            if name in (f"r{i}",f"r{i}d",f"r{i}w",f"r{i}b"):return f"r{i}"
+        return name
+    def absolute_slot(ins, op, sp, bp):
+        if op.type!=X86_OP_MEM or op.mem.index:return None
+        name=ins.reg_name(op.mem.base)
+        if name=="rsp":return sp+op.mem.disp
+        if name=="rbp" and bp is not None:return bp+op.mem.disp
+        return None
+    def prefix_proof():
+        nonlocal sp,bp,aliases
+        for ins in ordered[:100]:
+            if ins.group(CS_GRP_JUMP):break
+            prefix.append({"rva":hex(ins.address),"instruction":ins.mnemonic+" "+ins.op_str})
+            ops=ins.operands
+            old=set(aliases)
+            writes={parent(ins.reg_name(x)) for x in ins.regs_access()[1]}
+            aliases-=writes
+            if ins.mnemonic=="push":
+                sp-=8
+            elif ins.mnemonic=="sub" and len(ops)==2 and ops[0].type==X86_OP_REG and ins.reg_name(ops[0].reg)=="rsp":
+                require(ops[1].type==X86_OP_IMM,"unresolved dynamic ExecuteChain frame")
+                sp-=ops[1].imm
+            elif ins.mnemonic=="lea" and len(ops)==2 and ops[0].type==X86_OP_REG and ins.reg_name(ops[0].reg)=="rbp":
+                bp=absolute_slot(ins,ops[1],sp,bp)
+                require(bp is not None,"unresolved RBP frame origin")
+            else:
+                require("rsp" not in writes or ins.group(CS_GRP_CALL),"unexpected stack change in prologue")
+                require("rbp" not in writes,"unexpected RBP change in prologue")
+            if ins.group(CS_GRP_CALL):
+                aliases-={"rax","rcx","rdx","r8","r9","r10","r11"}
+            if ins.mnemonic=="mov" and len(ops)==2 and ops[1].type==X86_OP_REG and ins.reg_name(ops[1].reg) in old:
+                dst=ops[0]
+                if dst.type==X86_OP_REG and dst.size==8:
+                    aliases.add(ins.reg_name(dst.reg))
+                elif dst.type==X86_OP_MEM and dst.size==8:
+                    slot=absolute_slot(ins,dst,sp,bp)
+                    if slot is not None:saved.append((ins.address,slot,ins.op_str))
+        require(bp is not None,"RBP frame alias unavailable")
+        target=sp+expected_disp if expected_base=="rsp" else bp+expected_disp
+        out["frameBaseDelta"]=bp-sp
+        out["firstArgumentSaves"]=[{"rva":hex(at),"rspOffset":hex(slot-sp),"instruction":op} for at,slot,op in saved]
+        witnesses=[x for x in saved if x[1]==target]
+        require(len(witnesses)==1,"candidate slot is not uniquely the original RCX chain argument")
+        return {"save":hex(witnesses[0][0]),"rspOffset":hex(target-sp),"slot":expected_base+":"+hex(expected_disp)}
+    origin=stage(out,"chainArgumentOrigin",prefix_proof)
+    out["entry"]=prefix
+    out["phases"]={}
+    for phase,guard,advance,member in phases:
+        item={"guard":hex(guard),"advance":hex(advance),"stages":{}}
+        out["phases"][phase]=item
+        require(guard in graph and advance in graph,"phase instruction boundary missing")
+        body=[x for x in ordered if guard<=x.address<advance]
+        prior=[x for x in ordered if x.address<guard][-45:]
+        item["iteratorCandidates"]=[{"rva":hex(x.address),"instruction":x.mnemonic+" "+x.op_str}
+            for x in prior if "r14" in {parent(x.reg_name(v)) for v in x.regs_access()[1]} or
+            any(o.type==X86_OP_MEM and o.mem.disp in (member,member+8) for o in x.operands)]
+        calls=[x for x in obj["calls"] if guard<=int(x["rva"],16)<advance and
+               any("protected_function" in n for n in x.get("symbols",[]))]
+        item["protectedCalls"]=calls
+        def phase_proof():
+            require(calls and len(calls)==(2 if profiled else 1),"protected callback count changed")
+            returns=[]
+            for call in calls:
+                addr=int(call["rva"],16)
+                ins=graph[addr]
+                require(ins.group(CS_GRP_CALL) and ins.operands[0].type==X86_OP_IMM,"unproven protected call boundary")
+                # Find the nearest RCX assignment, not a stale earlier
+                # Context from an unrelated callback path.
+                before=[x for x in body if x.address<addr]
+                source=next((x for x in reversed(before) if "rcx" in {parent(x.reg_name(v)) for v in x.regs_access()[1]} or x.group(CS_GRP_CALL)),None)
+                require(source is not None and source.bytes.hex()=="498b0e",
+                        "protected callback RCX not proven from R14 iterator")
+                returns.append(hex(ins.address+ins.size))
+            require(graph[advance].bytes.hex()=="4983c608","iterator stride changed")
+            for x in body:
+                writes={parent(x.reg_name(v)) for v in x.regs_access()[1]}
+                if x.group(CS_GRP_CALL):writes.discard("rsp")
+                require(not writes & {"r14","rsp","rbp"},f"phase frame/iterator clobber at {x.address:#x}")
+            return {"returns":returns,"iterator":"r14","stride":8,
+                    "scope":"compiled direct invocation boundaries and stable nonvolatile loop registers"}
+        stage(item,"protectedInvocation",phase_proof)
+        def slot_proof():
+            require(origin is not None,"chain argument origin unproven")
+            target=sp+int(origin["rspOffset"],16)
+            save=int(origin["save"],16)
+            # Inspect every decoded direct stack write from original
+            # first-argument save through this loop, including earlier
+            # branches. This intentionally refuses ambiguous aliases.
+            conflicts=[]
+            for x in ordered:
+                if not save<x.address<advance:continue
+                for op in x.operands:
+                    slot=absolute_slot(x,op,sp,bp)
+                    if slot is None:continue
+                    if op.access & CS_AC_WRITE and slot<target+8 and target<slot+op.size:
+                        conflicts.append({"rva":hex(x.address),"instruction":x.mnemonic+" "+x.op_str})
+                    elif x.mnemonic=="lea" and target<=slot<target+8:
+                        conflicts.append({"rva":hex(x.address),"instruction":x.mnemonic+" "+x.op_str,"addressTaken":True})
+            item["slotConflicts"]=conflicts
+            require(not conflicts,"original chain slot may be overwritten or exposed")
+            return "NO_DIRECT_STACK_ALIAS_WRITE_OR_ADDRESS_TAKEN"
+        stage(item,"chainSlotStability",slot_proof)
+    if profiled:
+        getter=0xaeaa0
+        records=set(struct.iter_unpack("<III",pe.read_rva(*pe.exception_directory)))
+        selected=[x for x in records if x[0]==getter]
+        def getter_proof():
+            require(len(selected)==1,"getter runtime extent unresolved")
+            _, getter_graph=instruction_graph(pe,selected)
+            return {"extent":extent_evidence(pe,selected[0],records),
+                    "registerInputs":{reg:normal_register_dead(getter_graph,getter,reg) for reg in ("rax","rcx","flags")}}
+        stage(out,"getterScratchInputs",getter_proof)
+        for phase,guard,advance,member in phases:
+            item=out["phases"][phase]
+            def edges(guard=guard,advance=advance):
+                require(graph[guard].group(CS_GRP_CALL) and graph[guard].operands[0].imm==getter,"getter target changed")
+                return {"activeFlags":normal_register_dead(graph,guard+5,"flags"),
+                        "skip":{reg:normal_register_dead(graph,advance,reg) for reg in ("rax","rcx","flags")}}
+            stage(item,"getterNormalEdges",edges)
+    return out
+
+
 def clear_inline_candidates(pe, pdb, inline, layouts, owner_data):
     """Derive both inlined Clear candidates independently from linked PDB
     owners. A split runtime extent is never replaced with a guessed range.
@@ -667,6 +819,8 @@ def main():
                 {"mutex":lock,"singleton_slot":hex(next(iter(slots)))},verify_stock_constants=False)
     if layouts:
         stage(report,"embeddedOwnerDataOnly",independent_owner)
+    if code and len(code["ExecuteChain"])==1:
+        stage(report,"compiledColdInvocation",lambda:compiled_cold_frame_evidence(pe,code["ExecuteChain"][0],False))
     stage(report, "individualNormalEdgeCandidates", lambda: individual_candidate_evidence(pe, matches))
     stage(report, "inlineClearCandidates", lambda: clear_inline_candidates(
         pe, pdb, inline, layouts, report["stages"].get("embeddedOwnerDataOnly", {}).get("result")))
@@ -743,7 +897,7 @@ def main():
     owner=report["stages"].get("embeddedOwnerDataOnly",{}).get("result")
     if owner:
         print("OWNER DATA",json.dumps({k:v for k,v in owner.items() if k!="lifetime_symbol_evidence"}),flush=True)
-    for name in ("individualNormalEdgeCandidates", "inlineClearCandidates"):
+    for name in ("individualNormalEdgeCandidates", "inlineClearCandidates", "compiledColdInvocation"):
         candidate = report["stages"].get(name, {}).get("result")
         if candidate:
             print("CANDIDATE", name, json.dumps(candidate), flush=True)

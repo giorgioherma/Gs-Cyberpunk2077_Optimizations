@@ -9,7 +9,7 @@ import subprocess
 import uuid
 import zipfile
 from inspect_cet_dispatch import PE, require, sha
-from inspect_cp25_dispatch import extent_evidence
+from inspect_cp25_dispatch import extent_evidence, compiled_cold_frame_evidence, stage, clear_inline_candidates
 
 REPO = "giorgioherma/Gs-Cyberpunk2077_Optimizations"
 RUN = 47218499873
@@ -104,8 +104,23 @@ def main():
                     if x.get("import")=="KERNEL32.dll!AcquireSRWLockExclusive"]
             result["candidates"][key].append(item)
         require(result["candidates"][key], "No decoded profiler candidate: "+key)
+    result["stages"]={}
+    if len(code["ExecuteChain"])==1:
+        stage(result,"compiledColdInvocation",lambda:compiled_cold_frame_evidence(pe,code["ExecuteChain"][0],True))
+    # Matched profiler PDB callback member evidence must actually exist.
+    # The independent exact PE lock-reference candidate is 0x764548,
+    # derived from both compiled acquisition sequences; do not infer root.
+    layouts=result["layouts"]
+    if layouts and layouts.get("status")=="EVIDENCE":
+        stage(result,"inlineClearCandidates",lambda:clear_inline_candidates(
+            pe,None,report["inlineSites"],layouts["result"],{"singleton_slot":"0x764548"}))
+    else:
+        result["stages"]["inlineClearCandidates"]={"status":"NOT_PROVEN","reason":"matched profiler PDB member layout absent"}
     result["verifiedInstructions"] = checked
     (args.work/"profiler-candidate-evidence.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print("PROFILER LAYOUT STATUS", json.dumps({k:v for k,v in (result["layouts"] or {}).items() if k!="result"}),flush=True)
+    for key, value in result["stages"].items():
+        print("PROFILER PROOF",key,json.dumps(value),flush=True)
     print("PROFILER MATCHED INSTRUCTIONS",checked,"nativeAdmission",result["nativeAdmission"],flush=True)
     for key, items in result["candidates"].items():
         for item in items:
