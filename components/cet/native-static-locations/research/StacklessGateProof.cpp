@@ -309,6 +309,13 @@ void Cp25ColdInvocationFrame(){
     a.frame.unwind=128;a.frame.chainStackOffset=0x98;
     Check(invoke(0x1000,0x4008,&a)==0&&a.result.status==BeforeFrameStatus::UnsupportedFrame,
           "CP2.5 below-current-frame slot refused");
+    // Same executed frame's RBP-0x68 aliases RSP+0x28. Exercise the
+    // independent RSP/R14 recovery path without using a fake context.
+    a.frame.shape=InvocationFrameShape::RspR14;a.frame.chainStackOffset=0x28;
+    Check(invoke(0x1000,0x4008,&a)==0x4008&&a.result.status==BeforeFrameStatus::Found,
+          "CP2.5 profiled RSP/R14 frame recovered");
+    Check(invoke(0x2000,0x4008,&a)==0&&a.result.status==BeforeFrameStatus::WrongChain,
+          "CP2.5 profiled wrong chain refused");
     Check(RtlDeleteFunctionTable(&function)!=0,"CP2.5 cold frame retirement");
     VirtualFree(p,0,MEM_RELEASE);
     std::cout<<"CP2.5 RBP/R14 cold invocation: real Windows stack unwind and identity refusals PASS\n";
@@ -350,7 +357,7 @@ void ObserverSiteTransaction(){
 // Actual 1.38.1 candidate node/frame shape in a disposable process.
 // Both stock successors require RAX == CallChain. Wrong saved frame
 // identity must never authorize sleep.
-void Cp25BiasedChainGate(){
+void Cp25BiasedChainGate(bool profiled=false){
     Arena a;Check(a.p!=nullptr,"CP2.5 node gate arena");
     auto* d=new(a.p+GuardArena::CodeBytes) Data;
     using Invoke=int(*)(const void*,const void*);
@@ -364,7 +371,7 @@ void Cp25BiasedChainGate(){
         auto* b=emit(entry,{0x53,0x55,0x48,0x83,0xec,0x40,
             0x48,0x8d,0x6c,0x24,0x28, // frame base
             0x48,0x8d,0x59,0xf8,       // node = chain-8
-            0x48,0x89,0x55,i==0?uint8_t{0xd8}:uint8_t{0}, // original saved chain
+            0x48,0x89,0x55,i==0?(profiled?uint8_t{0xe8}:uint8_t{0xd8}):uint8_t{0}, // original saved chain
             0x48,0x8d,0x43,0x08,       // live RAX
             0xe9,0,0,0,0});
         WriteRelative(b-4,reinterpret_cast<uintptr_t>(island));
@@ -385,7 +392,7 @@ void Cp25BiasedChainGate(){
         b=emit(b,{0x48,0x39,0xc8});b=requireEqual(b);
         b=emit(b,{0x48,0x8d,0x53,0x08,0x48,0x39,0xca});b=requireEqual(b);
         finish(b,2);finish(fail,0);
-        const auto shape=i==0?PreMarshallingShape::RbxNodeRbpMinus28:PreMarshallingShape::RbxNodeRbpZero;
+        const auto shape=i==0?(profiled?PreMarshallingShape::RbxNodeRbpMinus18:PreMarshallingShape::RbxNodeRbpMinus28):PreMarshallingShape::RbxNodeRbpZero;
         StacklessGate gate(reinterpret_cast<uintptr_t>(island),shape,d->binding.Guard(),d->epoch,
             reinterpret_cast<uintptr_t>(active),reinterpret_cast<uintptr_t>(empty),&d->individual.AggregateGuard());
         Check(gate.Code().size()<GuardArena::GateStride-224,"CP2.5 node gate capacity");
@@ -446,7 +453,7 @@ void Cp25BiasedChainGate(){
 }
 // Candidate-only exact official individual frame replay. This disposable
 // wrapper checks machine behavior, not actual CET liveness or attachment.
-void Cp25IndividualGate(ObserverPhase phase){
+void Cp25IndividualGate(ObserverPhase phase,bool profiled=false){
     auto* p=static_cast<uint8_t*>(VirtualAlloc(nullptr,65536,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
     Check(p!=nullptr,"CP2.5 individual arena");
     auto* data=new(p+4096) MultiData;
@@ -461,12 +468,15 @@ void Cp25IndividualGate(ObserverPhase phase){
         0x49,0x89,0xd6,0x41,0xbd,0x78,0x56,0x34,0x12,
         0x48,0xc7,0x44,0x24,0x50,0x21,0x43,0x65,0x07});
     jump(x,island);
+    auto* getter=p+1600;
+    if(profiled)emit(getter,{0xb8,0x21,0x43,0x65,0x07,0xb9,0x7c,0,0,0,0xc3});
     StacklessGate gate(reinterpret_cast<uintptr_t>(island),data->bindings,data->epoch,
-        reinterpret_cast<uintptr_t>(active),reinterpret_cast<uintptr_t>(skip),0x68,0,phase,
-        IndividualFrameShape::Cp25RbpR14);
-    Check(gate.Code().size()<1024&&!gate.RelocatedReturn(),"CP2.5 individual candidate capacity");
+        reinterpret_cast<uintptr_t>(active),reinterpret_cast<uintptr_t>(skip),0x68,
+        profiled?reinterpret_cast<uintptr_t>(getter):0,phase,
+        profiled?IndividualFrameShape::Cp25RspR14Getter:IndividualFrameShape::Cp25RbpR14);
+    Check(gate.Code().size()<1024&&bool(gate.RelocatedReturn())==profiled,"CP2.5 individual candidate capacity/relocated return");
     std::memcpy(island,gate.Code().data(),gate.Code().size());
-    if(phase==ObserverPhase::Before){
+    if(phase==ObserverPhase::Before&&!profiled){
         x=emit(active,{0x48,0x8d,0x45,0xa8,0x4c,0x3b,0xc0,0x0f,0x85,0,0,0,0});
         WriteRelative(x-4,reinterpret_cast<uintptr_t>(fail));
         x=emit(x,{0x4d,0x39,0x28,0x0f,0x85,0,0,0,0});
@@ -705,7 +715,10 @@ int main(int argc,char** argv){
     Cp25LockedClearReplay();
     Cp25IndividualGate(ObserverPhase::Before);
     Cp25IndividualGate(ObserverPhase::After);
+    Cp25IndividualGate(ObserverPhase::Before,true);
+    Cp25IndividualGate(ObserverPhase::After,true);
     Cp25BiasedChainGate();
+    Cp25BiasedChainGate(true);
     ObserverSiteTransaction();
     ColdInvocationFrame();
     Cp25ColdInvocationFrame();

@@ -14,10 +14,10 @@ namespace gcet::cet_dispatch {
 // RBX addresses a map node; the CallChain is at +8, and RAX carries
 // its address into the stock empty path.
 enum class PreMarshallingShape : uint8_t {
-    R14Chain, R15Chain, RbxNodeRbpMinus28, RbxNodeRbpZero
+    R14Chain, R15Chain, RbxNodeRbpMinus28, RbxNodeRbpZero, RbxNodeRbpMinus18
 };
 // Candidate-only individual loop shapes. No live descriptor selects CP2.5.
-enum class IndividualFrameShape : uint8_t { LegacyRspRsi, Cp25RbpR14 };
+enum class IndividualFrameShape : uint8_t { LegacyRspRsi, Cp25RbpR14, Cp25RspR14Getter };
 class StacklessGate {
     static_assert(sizeof(std::atomic<uint64_t>)==8&&std::atomic<uint64_t>::is_always_lock_free);
     uintptr_t base_;
@@ -44,9 +44,11 @@ class StacklessGate {
     void Exit(uint8_t condition,uintptr_t target){Bytes({0x0f,condition});Rip(target);}
     bool R15() const {return shape_==PreMarshallingShape::R15Chain;}
     bool BiasedNode() const {return shape_==PreMarshallingShape::RbxNodeRbpMinus28||
-                                  shape_==PreMarshallingShape::RbxNodeRbpZero;}
+                                  shape_==PreMarshallingShape::RbxNodeRbpZero||
+                                  shape_==PreMarshallingShape::RbxNodeRbpMinus18;}
     uint8_t SavedChainOffset() const {
-        return shape_==PreMarshallingShape::RbxNodeRbpMinus28?0xd8:0;
+        return shape_==PreMarshallingShape::RbxNodeRbpMinus28?0xd8:
+               shape_==PreMarshallingShape::RbxNodeRbpMinus18?0xe8:0;
     }
     uint8_t ModRM() const {return BiasedNode()?0x43:R15()?0x47:0x46;}
     uint8_t ChainRex() const {return BiasedNode()?0x48:0x49;}
@@ -263,7 +265,10 @@ public:
         const auto ep=reinterpret_cast<uintptr_t>(&epoch.EpochWord());
         const auto depth=reinterpret_cast<uintptr_t>(&epoch.ClearDepthWord());
         const bool cp25=frameShape==IndividualFrameShape::Cp25RbpR14;
-        if(cp25&&(originalGetter||chainStackOffset!=0x68))
+        const bool profiled25=frameShape==IndividualFrameShape::Cp25RspR14Getter;
+        const bool r14=cp25||profiled25;
+        if((cp25&&(originalGetter||chainStackOffset!=0x68))||
+           (profiled25&&(!originalGetter||chainStackOffset!=0x68)))
             throw std::invalid_argument("unsupported CP2.5 individual frame");
         auto loadChain=[&]{
             if(cp25)Bytes({0x48,0x8b,0x4d,0x98}); // [rbp-0x68]
@@ -283,12 +288,12 @@ public:
         Bytes({0x48,0x3b,0x41,0x68});Branch(0x87,fallback_);
         // Same direct-mapped index as IndividualObserverBindings::Index.
         // Phase is a compile-time island property, never a Lua predicate.
-        if(cp25)Bytes({0x49,0x8b,0x06});
+        if(r14)Bytes({0x49,0x8b,0x06});
         else if(originalGetter)Bytes({0x48,0x8b,0x06});
         else Bytes({0x48,0x89,0xf8});
         Bytes({0x48,0xc1,0xe8,4});
         loadChain();Bytes({0x48,0xc1,0xe9,4,0x48,0x31,0xc8});
-        if(cp25)Bytes({0x49,0x8b,0x0e});
+        if(r14)Bytes({0x49,0x8b,0x0e});
         else if(originalGetter)Bytes({0x48,0x8b,0x0e});
         else Bytes({0x48,0x89,0xf9});
         Bytes({0x48,0xc1,0xe9,13,0x48,0x31,0xc8});
@@ -300,7 +305,7 @@ public:
         Bytes({0x48,0x8d,0x0d});Rip(table);Bytes({0x48,0x01,0xc8});
         // Acquire-published sleep precedes any immutable identity read.
         Bytes({0x48,0x83,0x78,static_cast<uint8_t>(authorized),0});E();
-        if(cp25){
+        if(r14){
             Bytes({0x49,0x8b,0x0e,0x48,0x39,0x48,static_cast<uint8_t>(context)});NE();
         }else if(originalGetter){
             Bytes({0x48,0x8b,0x0e,0x48,0x39,0x48,static_cast<uint8_t>(context)});NE();

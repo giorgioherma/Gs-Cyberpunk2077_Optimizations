@@ -67,7 +67,7 @@ inline constexpr DispatchImageLayout PinnedProfilerImage{
 };
 // Matched ExecuteChain frame and actual protected Lua invocation return
 // sites. These are admission data for cold stack discovery, not skip edges.
-enum class InvocationFrameShape : uint8_t { LegacyRspRsi, RbpMinusR14 };
+enum class InvocationFrameShape : uint8_t { LegacyRspRsi, RbpMinusR14, RspR14 };
 struct BeforeInvocationFrame {
     uint32_t start,end,unwind,chainStackOffset;
     std::array<uint32_t,2> returns;
