@@ -40,7 +40,7 @@ struct Session {
     ExecuteFn execute=nullptr;
     std::unique_ptr<GuardArena> arena;
     Discovery* discovery=nullptr;
-    std::unique_ptr<GuardTransaction<7>> patches;
+    std::unique_ptr<GuardTransaction<8>> patches;
     std::atomic<unsigned> scopes{0},handlers{0};
     std::atomic<bool> retiring{false};
 };
@@ -78,7 +78,7 @@ bool Root(Session& s) noexcept {
 }
 template<class Identity>
 bool Target(Session& s,const Identity& id,uintptr_t& parent,uint64_t& name)noexcept {
-    if(!id||id.scripting!=s.root+OwnerLayout::ScriptingOffset)return false;
+    if(!s.layout||!id||id.scripting!=s.root+s.layout->owner.scripting)return false;
     return Read(id.trampoline+8,name)&&Read(id.trampoline+0xb0,parent)&&parent&&name;
 }
 // All request operations are cold and serialized; never hold this lock
@@ -253,8 +253,8 @@ bool PrepareCode(Session& s){
     s.arena=NearArena(base,layout.imageSize);if(!s.arena)return false;
     auto* p=s.arena->Base();const auto address=reinterpret_cast<uintptr_t>(p);
     s.discovery=new(p+GuardArena::DiscoveryOffset) Discovery;
-    std::array<RUNTIME_FUNCTION,5> functions{};
-    std::array<GuardEdit,7> edits{};
+    std::array<RUNTIME_FUNCTION,6> functions{};
+    std::array<GuardEdit,8> edits{};
     constexpr uint32_t Tail=2*GuardArena::GateStride;
     constexpr uint32_t BridgeThunk=Tail+1280,CallThunk=Tail+1024,ClearIsland=Tail,ClearInfo=Tail+768;
     AbsoluteTail(p+BridgeThunk,reinterpret_cast<uintptr_t>(&Bridge));
@@ -288,30 +288,38 @@ bool PrepareCode(Session& s){
         std::memcpy(edit.stock.data(),edit.address,5);
         edit.installed=Redirect(base+call,address+CallThunk);edit.installed[0]=0xe8;
     }
-    GuardRequire(std::memcmp(image+layout.clear,layout.clearStock.data(),5)==0,"CET Clear locked span changed");
-    EmitLockedClear(p+ClearIsland,reinterpret_cast<uintptr_t>(&s.arena->Epoch().ClearDepthWord()),
-                    reinterpret_cast<uintptr_t>(&s.discovery->armed),layout.clearStock,base+layout.clear+5);
-    auto clear=Original(base,layout.clear,layout.clearStart,layout.clearUnwind);
-    GuardRequire(clear.EndAddress>=layout.clear+5,"Clear locked span outside original function");
-    auto completed=Completed(base,clear,layout.clear,
-        layout.clearHandler?RVA(base,address+BridgeThunk):0,layout.clearHandler);
-    GuardRequire(completed.size()<128,"Clear completed unwind capacity");
-    std::memcpy(p+ClearInfo,completed.data(),completed.size());
-    functions[2]={RVA(base,address+ClearIsland),RVA(base,address+ClearIsland+LockedClearIslandSize),
-                  RVA(base,address+ClearInfo)};
-    // Preserve the profiler's original unwind-only FH4 cleanup.
-    if(layout.clearHandler){
-        auto& map=s.arena->Map(2);
-        const auto* info=reinterpret_cast<const uint8_t*>(base+clear.UnwindData);
-        const size_t end=4+2*((info[2]+1)&~1u);
-        map.imageBase=base;map.original=clear;map.island=functions[2];
-        map.originalPc=base+layout.clear;
-        map.originalHandler=reinterpret_cast<PEXCEPTION_ROUTINE>(base+layout.clearHandler);
-        map.originalHandlerData=const_cast<uint8_t*>(info+end+4);
-    }
-    edits[4].address=image+layout.clear;edits[4].length=5;
-    std::memcpy(edits[4].stock.data(),layout.clearStock.data(),5);
-    edits[4].installed=Redirect(base+layout.clear,address+ClearIsland);
+    auto attachClear=[&](const ClearSite& site,uint32_t code,uint32_t metadata,size_t mapIndex,size_t editIndex){
+        GuardRequire(site.guard&&site.length>=5&&site.length<=site.stock.size()&&
+                     site.guard<=layout.imageSize&&site.length<=layout.imageSize-site.guard,
+                     "Clear exact span unavailable");
+        GuardRequire(std::memcmp(image+site.guard,site.stock.data(),site.length)==0,"CET Clear locked span changed");
+        EmitLockedClearSpan(p+code,reinterpret_cast<uintptr_t>(&s.arena->Epoch().ClearDepthWord()),
+                    reinterpret_cast<uintptr_t>(&s.discovery->armed),
+                    std::span<const uint8_t>(site.stock.data(),site.length),base+site.guard+site.length);
+        auto clear=Original(base,site.guard,site.start,site.unwind);
+        GuardRequire(clear.EndAddress>=site.guard+site.length&&(!site.end||clear.EndAddress==site.end),
+                     "Clear locked span outside original function");
+        auto completed=Completed(base,clear,site.guard,
+            site.handler?RVA(base,address+BridgeThunk):0,site.handler);
+        GuardRequire(completed.size()<128,"Clear completed unwind capacity");
+        std::memcpy(p+metadata,completed.data(),completed.size());
+        functions[mapIndex]={RVA(base,address+code),RVA(base,address+code+LockedClearIslandSizeFor(site.length)),
+                              RVA(base,address+metadata)};
+        if(site.handler){
+            auto& map=s.arena->Map(mapIndex);
+            const auto* info=reinterpret_cast<const uint8_t*>(base+clear.UnwindData);
+            const size_t end=4+2*((info[2]+1)&~1u);
+            map.imageBase=base;map.original=clear;map.island=functions[mapIndex];
+            map.originalPc=base+site.guard;
+            map.originalHandler=reinterpret_cast<PEXCEPTION_ROUTINE>(base+site.handler);
+            map.originalHandlerData=const_cast<uint8_t*>(info+end+4);
+        }
+        auto& edit=edits[editIndex];
+        edit.address=image+site.guard;edit.length=site.length;
+        std::memcpy(edit.stock.data(),site.stock.data(),site.length);
+        edit.installed=Redirect(base+site.guard,address+code);
+    };
+    attachClear(layout.ClearAt(0),ClearIsland,ClearInfo,2,4);
     // Extend the same CET-exclusive transaction. The actual individual
     // Before loop has its own original completed frame, not a dispatcher
     // frame or a profiler-owned execution bridge.
@@ -354,8 +362,10 @@ bool PrepareCode(Session& s){
     };
     attachIndividual(ObserverPhase::Before,Tail+1536,Tail+896,3,5);
     attachIndividual(ObserverPhase::After,Tail+2304,Tail+1152,4,6);
-    s.patches=std::make_unique<GuardTransaction<7>>(s.mutex,s.cet.h,MEM_IMAGE,edits);
-    return s.arena->Seal(functions,5);
+    const bool twoClear=layout.ClearCount()==2;
+    if(twoClear)attachClear(layout.ClearAt(1),Tail+3072,Tail+1408,5,7);
+    s.patches=std::make_unique<GuardTransaction<8>>(s.mutex,s.cet.h,MEM_IMAGE,edits,twoClear?8:7);
+    return s.arena->Seal(functions,twoClear?6:5);
 }
 void Disable(Session& s)noexcept {
     s.retiring.store(true,std::memory_order_release);
@@ -419,7 +429,7 @@ static bool PrepareObserverImpl(uintptr_t parent,uint64_t fullName,bool ticketed
         // hold ordinary module references, not permanent Windows PINs.
         if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
               reinterpret_cast<LPCWSTR>(&PrepareObserver),&s->self.h))return Refuse("native-module-reference-failed");
-        s->mutex=reinterpret_cast<void*>(s->root+OwnerLayout::MutexOffset);
+        s->mutex=reinterpret_cast<void*>(s->root+s->layout->owner.mutex);
         s->execute=reinterpret_cast<ExecuteFn>(base+s->layout->execute);
         ExistingMutexLease lease(s->mutex);
         if(!lease)return Refuse("CET-exclusive-lock-busy");

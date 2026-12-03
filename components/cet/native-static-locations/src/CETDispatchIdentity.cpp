@@ -104,24 +104,33 @@ bool WritableOwnerRange(uintptr_t address,size_t size) noexcept {
 OwnerStatus InspectOwnerSnapshot(const void* verifiedImage,ImageKind kind) noexcept {
     auto* layout=ImageLayout(kind);
     if(!layout)return OwnerStatus::UnsupportedImage;
+    return InspectOwnerSnapshot(verifiedImage,*layout);
+}
+OwnerStatus InspectOwnerSnapshot(const void* verifiedImage,const DispatchImageLayout& layout) noexcept {
+    const auto& offsets=layout.owner;
+    if(!offsets.Valid()||layout.imageSize<sizeof(uintptr_t)||
+       layout.rootSlot>layout.imageSize-sizeof(uintptr_t)||
+       layout.overrideSlot>layout.imageSize-sizeof(uintptr_t)||
+       (layout.rootSlot&7)||(layout.overrideSlot&7)||layout.rootSlot==layout.overrideSlot)
+        return OwnerStatus::UnsupportedImage;
     const auto base=reinterpret_cast<uintptr_t>(verifiedImage);
-    if(!base||base>UINTPTR_MAX-layout->overrideSlot-sizeof(uintptr_t))return OwnerStatus::ReadFailure;
+    if(!base||base>UINTPTR_MAX-layout.imageSize)return OwnerStatus::ReadFailure;
     uintptr_t root=0,overrideOwner=0;
-    if(!ReadProcessValue(base+layout->rootSlot,root)||
-       !ReadProcessValue(base+layout->overrideSlot,overrideOwner))return OwnerStatus::ReadFailure;
+    if(!ReadProcessValue(base+layout.rootSlot,root)||
+       !ReadProcessValue(base+layout.overrideSlot,overrideOwner))return OwnerStatus::ReadFailure;
     if(!root||!overrideOwner)return OwnerStatus::NotInitialized;
-    if((root&7)||root>UINTPTR_MAX-OwnerLayout::CETSize||
-       overrideOwner!=root+OwnerLayout::OverrideOffset)return OwnerStatus::Inconsistent;
-    if(!WritableOwnerRange(root,OwnerLayout::CETSize))return OwnerStatus::ReadFailure;
+    if((root&7)||root>UINTPTR_MAX-offsets.size||
+       overrideOwner!=root+offsets.overrideOwner)return OwnerStatus::Inconsistent;
+    if(!WritableOwnerRange(root,offsets.size))return OwnerStatus::ReadFailure;
     uintptr_t scripting=0,rootAgain=0,overrideAgain=0;
     uint8_t initialized=0,initializedAgain=0;
-    if(!ReadProcessValue(overrideOwner+OwnerLayout::ScriptingBackPointer,scripting)||
-       !ReadProcessValue(root+OwnerLayout::StartupMarker,initialized)||
-       !ReadProcessValue(base+layout->rootSlot,rootAgain)||
-       !ReadProcessValue(base+layout->overrideSlot,overrideAgain)||
-       !ReadProcessValue(root+OwnerLayout::StartupMarker,initializedAgain))return OwnerStatus::ReadFailure;
+    if(!ReadProcessValue(overrideOwner+offsets.scriptingBackPointer,scripting)||
+       !ReadProcessValue(root+offsets.startup,initialized)||
+       !ReadProcessValue(base+layout.rootSlot,rootAgain)||
+       !ReadProcessValue(base+layout.overrideSlot,overrideAgain)||
+       !ReadProcessValue(root+offsets.startup,initializedAgain))return OwnerStatus::ReadFailure;
     if(root!=rootAgain||overrideOwner!=overrideAgain||initialized!=initializedAgain||
-       scripting!=root+OwnerLayout::ScriptingOffset||initialized>1)return OwnerStatus::Inconsistent;
+       scripting!=root+offsets.scripting||initialized>1)return OwnerStatus::Inconsistent;
     return initialized==1?OwnerStatus::ReadySnapshot:OwnerStatus::NotInitialized;
 }
 

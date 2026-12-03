@@ -321,38 +321,52 @@ void Cp25ColdInvocationFrame(){
     std::cout<<"CP2.5 RBP/R14 cold invocation: real Windows stack unwind and identity refusals PASS\n";
 }
 void ObserverSiteTransaction(){
-    auto* p=static_cast<uint8_t*>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
-    Check(p!=nullptr,"six-site transaction arena");
-    std::array<GuardEdit,7> edits{};
-    for(size_t i=0;i<edits.size();++i){
-        auto& edit=edits[i];
-        edit.address=p+32*i;
-        edit.stock={0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90};
-        edit.length=i<2?11:i>=5?6:5;
-        edit.installed=Redirect(reinterpret_cast<uintptr_t>(edit.address),reinterpret_cast<uintptr_t>(p+512));
-        std::memcpy(edit.address,edit.stock.data(),edit.stock.size());
+    // Same transaction type and capacity used by production. Exercise
+    // both actual active counts: legacy seven, CP2.5 dual Clear eight.
+    for(size_t count:{size_t{7},size_t{8}}){
+        auto* p=static_cast<uint8_t*>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+        Check(p!=nullptr,"observer transaction arena");
+        std::array<GuardEdit,8> edits{};
+        for(size_t i=0;i<count;++i){
+            auto& edit=edits[i];
+            edit.address=p+32*i;
+            edit.stock={0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90};
+            edit.length=i<2?11:i==4||i==7?(count==8?8:5):i>=5?6:5;
+            edit.installed=Redirect(reinterpret_cast<uintptr_t>(edit.address),reinterpret_cast<uintptr_t>(p+512));
+            std::memcpy(edit.address,edit.stock.data(),edit.stock.size());
+        }
+        p[512]=0xc3;p[32*7+16]=0xa5;
+        DWORD old=0;Check(VirtualProtect(p,4096,PAGE_EXECUTE_READ,&old)!=0,"observer transaction RX");
+        SRWLOCK owner=SRWLOCK_INIT;
+        GuardTransaction<8> tx(&owner,p,MEM_PRIVATE,edits,count);
+        auto all=[&](bool installed){
+            for(size_t i=0;i<count;++i){
+                const auto& edit=edits[i];
+                if(std::memcmp(edit.address,(installed?edit.installed:edit.stock).data(),edit.length)!=0)return false;
+            }
+            return p[32*7+16]==0xa5;
+        };
+        {
+            ExistingMutexLease lease(&owner);
+            Check(static_cast<bool>(lease),"existing CET-shaped lease");
+            GuardTransaction<8> empty(&owner,p,MEM_PRIVATE,edits,0),overflow(&owner,p,MEM_PRIVATE,edits,9);
+            Check(empty.Change(lease,true)==GuardResult::Refused&&overflow.Change(lease,true)==GuardResult::Refused&&all(false),
+                  "invalid transaction counts refused without writes");
+            for(size_t i=0;i<count;++i)
+                Check(tx.Change(lease,true,static_cast<int>(i))==GuardResult::RolledBack&&all(false),
+                      "attach rollback restores every prior edit");
+            Check(tx.Change(lease,true)==GuardResult::Success&&all(true),"complete observer install");
+            for(size_t i=0;i<count;++i)
+                Check(tx.Change(lease,false,static_cast<int>(i))==GuardResult::RolledBack&&all(true),
+                      "restore rollback retains complete transaction");
+            Check(tx.Change(lease,false)==GuardResult::Success&&all(false)&&!tx.MustRetain(),"exact restoration");
+            auto overlap=edits;overlap[count-1].address=overlap[0].address;
+            GuardTransaction<8> bad(&owner,p,MEM_PRIVATE,overlap,count);
+            Check(bad.Change(lease,true)==GuardResult::Refused&&all(false),"overlap refusal before writes");
+        }
+        VirtualFree(p,0,MEM_RELEASE);
+        std::cout<<count<<"-site original-owner transaction all-position rollback and exact restoration PASS\n";
     }
-    p[512]=0xc3;
-    DWORD old=0;Check(VirtualProtect(p,4096,PAGE_EXECUTE_READ,&old)!=0,"six-site RX");
-    SRWLOCK owner=SRWLOCK_INIT;
-    GuardTransaction<7> tx(&owner,p,MEM_PRIVATE,edits);
-    auto all=[&](bool installed){
-        for(const auto& edit:edits)
-            if(std::memcmp(edit.address,(installed?edit.installed:edit.stock).data(),edit.length)!=0)return false;
-        return true;
-    };
-    {
-        ExistingMutexLease lease(&owner);
-        Check(static_cast<bool>(lease),"six-site existing CET-shaped lease");
-        Check(tx.Change(lease,true,5)==GuardResult::RolledBack&&all(false),"sixth-site attach rollback restores prior five");
-        Check(tx.Change(lease,true,6)==GuardResult::RolledBack&&all(false),"seventh-site attach rollback restores prior six");
-        Check(tx.Change(lease,true)==GuardResult::Success&&all(true),"seven-site install");
-        Check(tx.Change(lease,false,5)==GuardResult::RolledBack&&all(true),"sixth-site restore rollback retains complete transaction");
-        Check(tx.Change(lease,false,6)==GuardResult::RolledBack&&all(true),"seventh-site restore rollback retains complete transaction");
-        Check(tx.Change(lease,false)==GuardResult::Success&&all(false)&&!tx.MustRetain(),"seven-site exact restoration");
-    }
-    VirtualFree(p,0,MEM_RELEASE);
-    std::cout<<"Seven-site original-owner transaction rollback and exact restoration PASS\\n";
 }
 // Actual 1.38.1 candidate node/frame shape in a disposable process.
 // Both stock successors require RAX == CallChain. Wrong saved frame

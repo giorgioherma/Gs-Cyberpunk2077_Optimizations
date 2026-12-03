@@ -62,6 +62,33 @@ static void CheckOwnerContract(){
     Check(VirtualProtect(data,OwnerLayout::CETSize,old,&unused)!=FALSE,"restore owner fixture");
     Check(InspectOwnerSnapshot(bytes)==OwnerStatus::ReadySnapshot,"restored owner rejected");
     std::cout<<"Owner snapshot absent/partial/startup/inconsistent/unreadable/coherent PASS\n";
+    // Independently matched official CP2.5 offsets, never an admitted image.
+    auto candidate=OfficialImage;
+    candidate.kind=ImageKind::Unknown;
+    candidate.imageSize=7811072;candidate.rootSlot=0x7105c8;candidate.overrideSlot=0x710600;
+    candidate.owner=Cp25OfficialOwnerOffsets;
+    Allocation image25{VirtualAlloc(nullptr,candidate.imageSize,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE)},
+      owner25{VirtualAlloc(nullptr,candidate.owner.size,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE)};
+    Check(image25.p&&owner25.p,"CP2.5 candidate owner fixture");
+    auto* b25=static_cast<uint8_t*>(image25.p);auto* d25=static_cast<uint8_t*>(owner25.p);
+    const auto root25=reinterpret_cast<uintptr_t>(d25);
+    word(b25+candidate.rootSlot,root25);
+    word(b25+candidate.overrideSlot,root25+candidate.owner.overrideOwner);
+    word(d25+candidate.owner.overrideOwner+candidate.owner.scriptingBackPointer,root25+candidate.owner.scripting);
+    d25[OwnerLayout::StartupMarker]=1;
+    Check(InspectOwnerSnapshot(b25,candidate)==OwnerStatus::NotInitialized,"legacy startup marker must not admit CP2.5");
+    d25[candidate.owner.startup]=1;
+    Check(InspectOwnerSnapshot(b25,candidate)==OwnerStatus::ReadySnapshot,"CP2.5 candidate offsets");
+    Check(InspectOwnerSnapshot(b25,ImageKind::Unknown)==OwnerStatus::UnsupportedImage,"candidate is not image admission");
+    auto bad=candidate;bad.owner.startup=bad.owner.size;
+    Check(InspectOwnerSnapshot(b25,bad)==OwnerStatus::UnsupportedImage,"invalid owner offsets refused");
+    bad=candidate;bad.owner.scriptingBackPointer=UINT32_MAX;
+    Check(InspectOwnerSnapshot(b25,bad)==OwnerStatus::UnsupportedImage,"overflow owner back pointer refused");
+    bad=candidate;bad.overrideSlot=bad.imageSize;
+    Check(InspectOwnerSnapshot(b25,bad)==OwnerStatus::UnsupportedImage,"invalid singleton slot refused");
+    d25[candidate.owner.startup]=2;
+    Check(InspectOwnerSnapshot(b25,candidate)==OwnerStatus::Inconsistent,"CP2.5 invalid startup flag");
+    std::cout<<"CP2.5 read-only owner layout and legacy marker refusal PASS\n";
 }
 int wmain(int argc,wchar_t** argv){
     try {

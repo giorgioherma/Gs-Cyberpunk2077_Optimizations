@@ -34,12 +34,41 @@ struct DispatchSite {
     bool r15;
     std::array<uint8_t,11> bytes;
 };
+struct OwnerOffsets {
+    uint32_t size=OwnerLayout::CETSize;
+    uint32_t scripting=OwnerLayout::ScriptingOffset;
+    uint32_t overrideOwner=OwnerLayout::OverrideOffset;
+    uint32_t mutex=OwnerLayout::MutexOffset;
+    uint32_t scriptingBackPointer=OwnerLayout::ScriptingBackPointer;
+    uint32_t startup=OwnerLayout::StartupMarker;
+    constexpr bool Valid() const noexcept {
+        return size>=8&&scripting<size&&overrideOwner<size&&mutex<=size-8&&
+            !(scripting&7)&&!(overrideOwner&7)&&!(mutex&7)&&!(scriptingBackPointer&7)&&
+            overrideOwner<=size-8&&scriptingBackPointer<=size-8-overrideOwner&&
+            startup<size&&scripting<=overrideOwner&&overrideOwner<=mutex;
+    }
+};
+inline constexpr OwnerOffsets Cp25OfficialOwnerOffsets{13384,11232,11928,12184,248,12328};
+static_assert(Cp25OfficialOwnerOffsets.Valid());
+struct ClearSite {
+    uint32_t guard=0,start=0,end=0,unwind=0,handler=0;
+    uint8_t length=0;
+    std::array<uint8_t,11> stock{};
+};
 struct DispatchImageLayout {
     ImageKind kind;
     const char* sha256;
     uint32_t imageSize,rootSlot,overrideSlot,execute,clear,clearStart,clearUnwind,clearHandler,personality;
-    std::array<uint8_t,5> clearStock;
+    std::array<uint8_t,11> clearStock;
     std::array<DispatchSite,2> sites;
+    OwnerOffsets owner{};
+    uint8_t clearLength=5;
+    ClearSite secondClear{};
+    constexpr ClearSite ClearAt(size_t i) const noexcept {
+        return i==0?ClearSite{clear,clearStart,0,clearUnwind,clearHandler,clearLength,clearStock}:
+            i==1?secondClear:ClearSite{};
+    }
+    constexpr size_t ClearCount() const noexcept {return secondClear.guard?2:1;}
 };
 inline constexpr DispatchImageLayout OfficialImage{
     ImageKind::Official,"43a7b94698979703f9dfa2b0950607c9a88f53b84bbf09a8e593c7e218d41059",
@@ -137,6 +166,8 @@ OwnerStatus CheckLoadedOwner() noexcept;
 // Inspect exact-layout owner storage. The caller must separately prove
 // image identity; this helper alone neither admits a module nor grants a lock.
 OwnerStatus InspectOwnerSnapshot(const void* verifiedImage, ImageKind kind=ImageKind::Official) noexcept;
+// Read-only candidate/fixture helper; cannot admit or attach any image.
+OwnerStatus InspectOwnerSnapshot(const void* verifiedImage,const DispatchImageLayout& layout) noexcept;
 
 // Explicit developer probe. No module load, no writes, no recurring work.
 Identity CheckLoadedCET() noexcept;

@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <cstdlib>
 #include <new>
+#include <span>
 namespace gcet::cet_dispatch {
 inline void GuardRequire(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
 using PatchBytes=std::array<uint8_t,11>;
@@ -46,10 +47,11 @@ template<size_t Count> class GuardTransaction {
     void* allocation_;
     DWORD type_;
     std::array<GuardEdit,Count> edits_;
+    size_t count_;
     bool installed_=false,unsafe_=false;
 public:
-    GuardTransaction(void* lock,void* allocation,DWORD type,std::array<GuardEdit,Count> edits)
-        :lock_(lock),allocation_(allocation),type_(type),edits_(edits){}
+    GuardTransaction(void* lock,void* allocation,DWORD type,std::array<GuardEdit,Count> edits,size_t count=Count)
+        :lock_(lock),allocation_(allocation),type_(type),edits_(edits),count_(count){}
     GuardTransaction(const GuardTransaction&)=delete;
     GuardTransaction& operator=(const GuardTransaction&)=delete;
     bool MustRetain()const noexcept{return installed_||unsafe_;}
@@ -57,6 +59,8 @@ public:
         if(unsafe_)return GuardResult::Unsafe;
         if(!lease.Owns(lock_))return GuardResult::Busy;
         if(install&&installed_)return GuardResult::Refused;
+        if(!count_||count_>Count)return GuardResult::Refused;
+        const std::span<GuardEdit> edits(edits_.data(),count_);
         SYSTEM_INFO info{};GetSystemInfo(&info);
         const auto pageSize=static_cast<uintptr_t>(info.dwPageSize);
         if(!pageSize)return GuardResult::Refused;
@@ -64,7 +68,7 @@ public:
         std::array<DWORD,Count> protections{};
         size_t pageCount=0;
         // Preflight BOTH sites and their complete pages before any mutation.
-        for(const auto& e:edits_){
+        for(const auto& e:edits){
             auto at=reinterpret_cast<uintptr_t>(e.address);
             if(!at||!e.length||e.length>e.stock.size()||at%pageSize+e.length>pageSize)return GuardResult::Refused;
             MEMORY_BASIC_INFORMATION mbi{};
@@ -76,7 +80,7 @@ public:
             bool seen=false;for(size_t i=0;i<pageCount;++i)if(pages[i]==page)seen=true;
             if(!seen)pages[pageCount++]=page;
         }
-        for(size_t i=0;i<Count;++i)for(size_t j=i+1;j<Count;++j){
+        for(size_t i=0;i<count_;++i)for(size_t j=i+1;j<count_;++j){
             const auto a=reinterpret_cast<uintptr_t>(edits_[i].address);
             const auto b=reinterpret_cast<uintptr_t>(edits_[j].address);
             if(a<=b?b-a<edits_[i].length:a-b<edits_[j].length)return GuardResult::Refused;
@@ -107,7 +111,7 @@ public:
         }
         size_t written=0;
         bool ok=true;
-        for(size_t i=0;i<edits_.size();++i){
+        for(size_t i=0;i<count_;++i){
             if(static_cast<int>(i)==failBefore){ok=false;break;}
             const auto& e=edits_[i];const auto& bytes=install?e.installed:e.stock;
             std::memcpy(e.address,bytes.data(),e.length);++written;
@@ -132,7 +136,7 @@ public:
         }
         if(!closePages()||!rollbackOK){unsafe_=true;return GuardResult::Unsafe;}
         if(ok)installed_=install;
-        for(const auto& e:edits_){
+        for(const auto& e:edits){
             MEMORY_BASIC_INFORMATION mbi{};
             if(std::memcmp(e.address,(installed_?e.installed:e.stock).data(),e.length)!=0||
                VirtualQuery(e.address,&mbi,sizeof(mbi))!=sizeof(mbi)||
@@ -161,8 +165,8 @@ private:
     };
     static_assert(sizeof(NativeData)<=28672,"observer discovery storage overlap");
     NativeData* data_=nullptr;
-    std::array<RUNTIME_FUNCTION,5> functions_{};
-    std::array<cet_dispatch::PersonalityMap,5> maps_{};
+    std::array<RUNTIME_FUNCTION,6> functions_{};
+    std::array<cet_dispatch::PersonalityMap,6> maps_{};
     size_t count_=0;
     bool registered_=false, uncertain_=false;
 public:

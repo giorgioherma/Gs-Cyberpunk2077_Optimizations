@@ -45,17 +45,22 @@ inline constexpr size_t LockedClearIslandSizeFor(size_t stockSize) noexcept {
 inline constexpr size_t LockedClearIslandSize=LockedClearIslandSizeFor(5);
 // Only at the proven post-acquisition Clear instruction, under CET's
 // existing exclusive lock. Preserve FLAGS, registers, original instruction.
-template<size_t N>
-inline void EmitLockedClear(uint8_t* c,uintptr_t depth,uintptr_t armed,
-                            const std::array<uint8_t,N>& stock,uintptr_t resume){
-    static_assert(N>=5&&N<=11,"Clear replay must fit existing patch transaction");
+inline void EmitLockedClearSpan(uint8_t* c,uintptr_t depth,uintptr_t armed,
+                            std::span<const uint8_t> stock,uintptr_t resume){
+    GuardRequire(stock.size()>=5&&stock.size()<=11,"Clear replay must fit existing patch transaction");
     const uint8_t mark[]={0x48,0xc7,0x05,0,0,0,0,0xff,0xff,0xff,0xff};
     std::memcpy(c,mark,sizeof(mark));WriteRelative(c+3,depth,4);
     const uint8_t disarm[]={0xc6,0x05,0,0,0,0,0};
     std::memcpy(c+11,disarm,sizeof(disarm));WriteRelative(c+13,armed,1);
-    std::memcpy(c+18,stock.data(),N);
-    constexpr size_t tail=18+N;
+    std::memcpy(c+18,stock.data(),stock.size());
+    const size_t tail=18+stock.size();
     c[tail]=0x0f;c[tail+1]=0x84;WriteRelative(c+tail+2,resume);
     c[tail+6]=0x0f;c[tail+7]=0x85;WriteRelative(c+tail+8,resume);
+}
+template<size_t N>
+inline void EmitLockedClear(uint8_t* c,uintptr_t depth,uintptr_t armed,
+                            const std::array<uint8_t,N>& stock,uintptr_t resume){
+    static_assert(N>=5&&N<=11,"Clear replay must fit existing patch transaction");
+    EmitLockedClearSpan(c,depth,armed,stock,resume);
 }
 }
