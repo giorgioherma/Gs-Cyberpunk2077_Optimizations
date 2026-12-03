@@ -1,0 +1,2 @@
+CP2.5 matching profiler PE/PDB evidence; no package pin promotion
+2026-12-03-profiler-pair-01
