@@ -3,3 +3,5 @@
 2026-12-03 CP2.5 individual R14/RBP candidate machine replay
 
 2026-12-03 CP2.5 exact normal-edge and inline Clear candidate proof
+
+2026-12-03 CP2.5 dual seven-byte locked Clear machine replay
