@@ -243,3 +243,5 @@ Extended existing cold stack walker with explicit RBP-minus/R14 candidate shape,
 ### Profile-specific candidate adapter source
 
 Added new saved-chain shape RBP-0x18 to existing aggregate emitter and RSP/R14 plus original getter to existing individual emitter/cold walker. Preserve exact stock getter replay/relocated return, existing phase/epoch/identity check and old official/legacy shapes. New machine replay fixtures for both profiled phases and aggregate saved pointer shape, and real Windows cold-frame recovery through RSP/R14. Still must establish actual profiler getter/edge/lifetime and actual profiler metadata proof; no live descriptor admitted. CI pending.
+
+- Expanded actual Windows PE unwind proof to six sites per image (aggregate, individual Before/After and both Clear paths), including independent profiler archive/DLL SHA checks and relocated original getter return PC translation. Uses original existing emitters and exact per-image metadata; no live patching or execution of CET handlers. Profiled Clear NOP+MOV spans replayed in the generated metadata proof; machine execution of those specific stock spans still separate. CI pending.

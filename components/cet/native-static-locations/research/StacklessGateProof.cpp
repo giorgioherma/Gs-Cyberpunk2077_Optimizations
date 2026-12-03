@@ -598,10 +598,13 @@ void Cp25ExactUnwind(const std::filesystem::path& path){
           size_t(dos->e_lfanew)+sizeof(IMAGE_NT_HEADERS64)<=disk.size(),"PE DOS identity");
     auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(disk.data()+dos->e_lfanew);
     const auto size=nt->OptionalHeader.SizeOfImage;
+    const bool profiled=size==21327872;
     Check(nt->Signature==IMAGE_NT_SIGNATURE&&nt->FileHeader.Machine==IMAGE_FILE_MACHINE_AMD64&&
-          size==7811072&&nt->OptionalHeader.SizeOfHeaders<=disk.size()&&
-          nt->OptionalHeader.SizeOfHeaders<=size,"exact official PE layout");
-    auto* image=static_cast<uint8_t*>(VirtualAlloc(nullptr,size+65536,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+          (size==7811072||profiled)&&nt->OptionalHeader.SizeOfHeaders<=disk.size()&&
+          nt->OptionalHeader.SizeOfHeaders<=size,"exact CP2.5 PE layout");
+    constexpr uint32_t stride=GuardArena::GateStride;
+    constexpr uint32_t siteBytes=6*stride;
+    auto* image=static_cast<uint8_t*>(VirtualAlloc(nullptr,size+siteBytes+65536,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
     Check(image!=nullptr,"private exact unwind image");
     std::memcpy(image,disk.data(),nt->OptionalHeader.SizeOfHeaders);
     auto* sections=IMAGE_FIRST_SECTION(nt);
@@ -616,51 +619,87 @@ void Cp25ExactUnwind(const std::filesystem::path& path){
     const auto dir=nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
     Check(dir.VirtualAddress<=size&&dir.Size<=size-dir.VirtualAddress,"PE exception extent");
     auto base=reinterpret_cast<uintptr_t>(image);
-    struct ProofData {MultiData multi;std::atomic<uint8_t> armed{1};};
-    auto* data=new(image+size+16384) ProofData;
+    struct ProofData {MultiData multi;Data aggregate;std::atomic<uint8_t> armed{1};};
+    static_assert(sizeof(ProofData)<=65536);
+    auto* data=new(image+size+siteBytes) ProofData;
     struct Site {uint32_t guard,active,next,start,end,unwind;uint8_t kind;};
-    constexpr Site sites[]={
+    constexpr std::array<Site,6> officialSites{{
         {0x11dd30,0x11dd38,0x11de5f,0x11dc30,0x11e76d,0x6b0bb0,0},
         {0x11e470,0x11e475,0x11e596,0x11dc30,0x11e76d,0x6b0bb0,1},
         {0x153034,0x15303b,0,0x152e60,0x1538e5,0x6b6244,2},
-        {0x152c4f,0x152c56,0,0x152b80,0x152c7e,0x6b6200,3}
-    };
+        {0x152c4f,0x152c56,0,0x152b80,0x152c7e,0x6b6200,3},
+        {0x11c97d,0x11c987,0,0x11c7c0,0x11cfac,0x6b0a00,4},
+        {0x11d238,0x11d242,0,0x11cfb0,0x11dc2a,0x6b0ad0,5}
+    }};
+    constexpr std::array<Site,6> profilerSites{{
+        {0x123556,0x12355b,0x1236e4,0x123470,0x124081,0x6fe950,0},
+        {0x123d40,0x123d45,0x123ec4,0x123470,0x124081,0x6fe950,1},
+        {0x15df9a,0x15dfa2,0,0x15ddc0,0x15e88a,0x704b4c,2},
+        {0x15db80,0x15db88,0,0x15dac0,0x15dd87,0x704b10,3},
+        {0x122097,0x1220a1,0,0x121ee0,0x1227b3,0x6fe78c,4},
+        {0x122976,0x122980,0,0x1227c0,0x123462,0x6fe864,5}
+    }};
+    const auto& sites=profiled?profilerSites:officialSites;
     constexpr std::array<uint8_t,8> before{0x4c,0x89,0x6d,0xa8,0x4c,0x8d,0x45,0xa8};
     constexpr std::array<uint8_t,5> after{0x48,0x8b,0x44,0x24,0x50};
     constexpr std::array<uint8_t,7> clear1{0x49,0x8b,0x9d,0x70,0x04,0,0};
     constexpr std::array<uint8_t,7> clear2{0x49,0x8b,0x9e,0xe8,0x02,0,0};
+    constexpr std::array<uint8_t,5> profBefore{0xe8,0x45,0xb5,0xf8,0xff};
+    constexpr std::array<uint8_t,5> profAfter{0xe8,0x5b,0xad,0xf8,0xff};
+    constexpr std::array<uint8_t,8> profClear1{0x90,0x4d,0x8b,0xbd,0x70,0x04,0,0};
+    constexpr std::array<uint8_t,8> profClear2{0x90,0x4c,0x8b,0xb5,0xe8,0x02,0,0};
     for(size_t i=0;i<std::size(sites);++i){
-        auto& s=sites[i];uint32_t island=size+static_cast<uint32_t>(i*2048),meta=island+1024;
+        auto& s=sites[i];uint32_t island=size+static_cast<uint32_t>(i*stride),meta=island+stride-512;
         auto original=FindRuntimeFunction(image,s.guard);
         Check(original.BeginAddress==s.start&&original.EndAddress==s.end&&original.UnwindData==s.unwind,
               "CP2.5 exact runtime extent drift");
         const auto* info=image+s.unwind;
         const auto flags=info[0]>>3;
-        Check((info[0]&7)==1&&(flags==3||flags==0)&&s.guard-s.start>info[1],"CP2.5 original completed frame");
+        Check((info[0]&7)==1&&(flags==3||flags==2||flags==0)&&s.guard-s.start>info[1],"CP2.5 original completed frame");
         const size_t padded=(info[2]+1)&~1u;
         const size_t infoSize=4+padded*2+(flags?4:0);
         std::vector<uint8_t> completed;
-        const uint32_t handlerRva=flags?island+1536:0;
+        const uint32_t handlerRva=flags?meta+256:0;
         Check(BuildCompletedFrameUnwind(std::span<const uint8_t>(info,infoSize),handlerRva,completed),
               "CP2.5 exact completed-frame generation");
         std::memcpy(image+meta,completed.data(),completed.size());
         size_t codeSize=0;
+        uintptr_t relocatedReturn=0;
         if(s.kind<2){
-            Check(s.kind==0?std::memcmp(image+s.guard,before.data(),before.size())==0:
-                           std::memcmp(image+s.guard,after.data(),after.size())==0,"exact individual replay bytes");
+            if(profiled){
+                const auto& stock=s.kind==0?profBefore:profAfter;
+                Check(std::memcmp(image+s.guard,stock.data(),stock.size())==0,"exact profiler getter replay");
+            }else Check(s.kind==0?std::memcmp(image+s.guard,before.data(),before.size())==0:
+                                 std::memcmp(image+s.guard,after.data(),after.size())==0,"exact individual replay bytes");
             StacklessGate gate(base+island,data->multi.bindings,data->multi.epoch,base+s.active,base+s.next,
-                               0x68,0,s.kind==0?ObserverPhase::Before:ObserverPhase::After,
-                               IndividualFrameShape::Cp25RbpR14);
+                               0x68,profiled?base+0xaeaa0:0,s.kind==0?ObserverPhase::Before:ObserverPhase::After,
+                               profiled?IndividualFrameShape::Cp25RspR14Getter:IndividualFrameShape::Cp25RbpR14);
+            codeSize=gate.Code().size();relocatedReturn=gate.RelocatedReturn();
+            std::memcpy(image+island,gate.Code().data(),codeSize);
+        }else if(s.kind<4){
+            auto clear=[&](const auto& stock){
+                Check(std::memcmp(image+s.guard,stock.data(),stock.size())==0,"exact Clear replay bytes");
+                EmitLockedClear(image+island,reinterpret_cast<uintptr_t>(&data->multi.epoch.ClearDepthWord()),
+                    reinterpret_cast<uintptr_t>(&data->armed),stock,base+s.active);
+                codeSize=LockedClearIslandSizeFor(stock.size());
+            };
+            if(profiled)clear(s.kind==2?profClear1:profClear2);
+            else clear(s.kind==2?clear1:clear2);
+        }else{
+            constexpr uint8_t prefix[]{0x80,0x7b,0x78,0,0x0f,0x85};
+            Check(std::memcmp(image+s.guard,prefix,sizeof(prefix))==0&&s.active==s.guard+10,
+                  "exact aggregate stock compare/branch");
+            int32_t delta=0;std::memcpy(&delta,image+s.guard+6,4);
+            const auto empty=static_cast<int64_t>(s.active)+delta;
+            Check(empty>=s.start&&empty<s.end,"aggregate empty edge outside original extent");
+            auto shape=s.kind==5?PreMarshallingShape::RbxNodeRbpZero:
+                profiled?PreMarshallingShape::RbxNodeRbpMinus18:PreMarshallingShape::RbxNodeRbpMinus28;
+            StacklessGate gate(base+island,shape,data->aggregate.binding.Guard(),data->aggregate.epoch,
+                base+s.active,base+static_cast<uintptr_t>(empty),&data->aggregate.individual.AggregateGuard());
             codeSize=gate.Code().size();
             std::memcpy(image+island,gate.Code().data(),codeSize);
-        }else{
-            const auto& stock=s.kind==2?clear1:clear2;
-            Check(std::memcmp(image+s.guard,stock.data(),stock.size())==0,"exact Clear replay bytes");
-            EmitLockedClear(image+island,reinterpret_cast<uintptr_t>(&data->multi.epoch.ClearDepthWord()),
-                reinterpret_cast<uintptr_t>(&data->armed),stock,base+s.active);
-            codeSize=LockedClearIslandSizeFor(stock.size());
         }
-        Check(codeSize<1024&&codeSize>=12,"exact candidate island extent");
+        Check(codeSize<stride-512&&codeSize>=12,"exact candidate island extent");
         RUNTIME_FUNCTION entry{island,island+static_cast<uint32_t>(codeSize),meta};
         Check(RtlAddFunctionTable(&entry,1,base)!=0,"register CP2.5 candidate metadata");
         alignas(16) std::array<uint64_t,8192> stack{};
@@ -675,7 +714,11 @@ void Cp25ExactUnwind(const std::filesystem::path& path){
         // instructions or language-specific handlers execute in this fixture.
         std::vector<uint32_t> pcs{island,island+static_cast<uint32_t>(codeSize)-6};
         if(s.kind>=2)pcs.push_back(island+static_cast<uint32_t>(codeSize)-12);
-        else pcs.push_back(island+static_cast<uint32_t>(codeSize)-(s.kind==0?17:14)-6);
+        if(s.kind>=4)pcs.push_back(island+static_cast<uint32_t>(codeSize)-26);
+        if(s.kind<2){
+            pcs.push_back(island+static_cast<uint32_t>(codeSize)-((!profiled&&s.kind==0)?17:14)-6);
+            if(relocatedReturn)pcs.push_back(static_cast<uint32_t>(relocatedReturn-base));
+        }
         for(DWORD kind:{DWORD{UNW_FLAG_NHANDLER},DWORD{UNW_FLAG_EHANDLER},DWORD{UNW_FLAG_UHANDLER}}){
             const auto expected=UnwindAt(image,original,s.guard,initial,kind);
             Check(expected.context.Rsp>initial.Rsp&&expected.context.Rsp<reinterpret_cast<DWORD64>(stack.data()+stack.size()),
@@ -694,18 +737,23 @@ void Cp25ExactUnwind(const std::filesystem::path& path){
                     map.imageBase=base;map.original=original;map.island=entry;
                     map.originalHandler=expected.handler;map.originalHandlerData=expected.handlerData;
                     map.originalPc=base+s.guard;
+                    if(relocatedReturn){
+                        map.mode=ControlPcMode::GuardWithRelocatedReturn;
+                        map.islandReturn=relocatedReturn;map.originalReturn=base+s.active;
+                    }
                     DISPATCHER_CONTEXT source{},mapped{};
                     source.ImageBase=base;source.ControlPc=base+pc;source.FunctionEntry=found;
                     source.LanguageHandler=actual.handler;source.HandlerData=actual.handlerData;
                     source.ScopeIndex=7;
-                    Check(map.Translate(source,mapped)&&mapped.ControlPc==base+s.guard&&
+                    const auto expectedPc=relocatedReturn==base+pc?base+s.active:base+s.guard;
+                    Check(map.Translate(source,mapped)&&mapped.ControlPc==expectedPc&&
                           mapped.HandlerData==expected.handlerData&&mapped.LanguageHandler==expected.handler&&
                           mapped.ScopeIndex==7,"candidate original personality translation");
                 }else Check(!actual.handler,"unexpected candidate handler");
             }
         }
         Check(RtlDeleteFunctionTable(&entry)!=0,"retire exact candidate metadata");
-        std::cout<<"CP2.5 exact official OS unwind/handler mapping site 0x"<<std::hex<<s.guard<<std::dec<<" PASS\n";
+        std::cout<<"CP2.5 exact "<<(profiled?"profiler":"official")<<" OS unwind/handler mapping site 0x"<<std::hex<<s.guard<<std::dec<<" PASS\n";
     }
     data->~ProofData();VirtualFree(image,0,MEM_RELEASE);
 }
