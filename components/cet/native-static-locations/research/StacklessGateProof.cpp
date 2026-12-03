@@ -266,6 +266,50 @@ void ColdInvocationFrame(){
     VirtualFree(p,0,MEM_RELEASE);
     std::cout<<"Cold real Windows unwind: exact iterator, chain, invocation and frame refusal PASS\n";
 }
+// Execute an RBP-relative chain slot and R14 iterator frame with real
+// Windows stack walking. The candidate descriptor is not in ImageLayout.
+void Cp25ColdInvocationFrame(){
+    auto* p=static_cast<uint8_t*>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+    Check(p!=nullptr,"CP2.5 cold frame arena");
+    // push rbp; push r14; sub rsp,0xa8; lea rbp,[rsp+0x90].
+    // RBP is a general nonvolatile register (not UNWIND_INFO frame reg).
+    // RCX=chain; RDX=iterator; R8=probe. Saved chain at RBP-0x68.
+    const uint8_t code[]={0x55,0x41,0x56,0x48,0x81,0xec,0xa8,0,0,0,
+        0x48,0x8d,0xac,0x24,0x90,0,0,0,0x49,0x89,0xd6,
+        0x48,0x89,0x4d,0x98,0x49,0x8b,0xc8,
+        0x48,0xb8,0,0,0,0,0,0,0,0,0xff,0xd0,
+        0x48,0x81,0xc4,0xa8,0,0,0,0x41,0x5e,0x5d,0xc3};
+    std::memcpy(p,code,sizeof(code));
+    const auto fn=reinterpret_cast<uintptr_t>(&ColdProbe);
+    std::memcpy(p+30,&fn,8);
+    // UWOP_ALLOC_LARGE 0xa8, PUSH_NONVOL R14 and RBP.
+    const uint8_t unwind[]={1,10,4,0,10,0x01,0x15,0,3,0xe0,1,0x50};
+    std::memcpy(p+128,unwind,sizeof(unwind));
+    RUNTIME_FUNCTION function{0,static_cast<DWORD>(sizeof(code)),128};
+    DWORD old=0;Check(VirtualProtect(p,4096,PAGE_EXECUTE_READ,&old)!=0,"CP2.5 cold frame RX");
+    Check(FlushInstructionCache(GetCurrentProcess(),p,4096)!=0,"CP2.5 cold frame flush");
+    Check(RtlAddFunctionTable(&function,1,reinterpret_cast<DWORD64>(p))!=0,"CP2.5 cold frame table");
+    using Invoke=uintptr_t(*)(uintptr_t,uintptr_t,ColdProbeArgs*);
+    auto invoke=reinterpret_cast<Invoke>(p);
+    ColdProbeArgs a{reinterpret_cast<uintptr_t>(p),0x1000,
+        {0,static_cast<uint32_t>(sizeof(code)),128,0x68,{40,40},InvocationFrameShape::RbpMinusR14}};
+    Check(invoke(0x1000,0x4008,&a)==0x4008&&a.result.status==BeforeFrameStatus::Found,
+          "CP2.5 real unwind recovers R14 and RBP slot");
+    Check(invoke(0x2000,0x4008,&a)==0&&a.result.status==BeforeFrameStatus::WrongChain,
+          "CP2.5 wrong chain refused");
+    a.frame.returns={41,41};
+    Check(invoke(0x1000,0x4008,&a)==0&&a.result.status==BeforeFrameStatus::WrongInvocation,
+          "CP2.5 wrong protected return refused");
+    a.frame.returns={40,40};a.frame.unwind=132;
+    Check(invoke(0x1000,0x4008,&a)==0&&a.result.status==BeforeFrameStatus::UnsupportedFrame,
+          "CP2.5 wrong unwind identity refused");
+    a.frame.unwind=128;a.frame.chainStackOffset=0x98;
+    Check(invoke(0x1000,0x4008,&a)==0&&a.result.status==BeforeFrameStatus::UnsupportedFrame,
+          "CP2.5 below-current-frame slot refused");
+    Check(RtlDeleteFunctionTable(&function)!=0,"CP2.5 cold frame retirement");
+    VirtualFree(p,0,MEM_RELEASE);
+    std::cout<<"CP2.5 RBP/R14 cold invocation: real Windows stack unwind and identity refusals PASS\n";
+}
 void ObserverSiteTransaction(){
     auto* p=static_cast<uint8_t*>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
     Check(p!=nullptr,"six-site transaction arena");
@@ -530,6 +574,7 @@ int main(){
     Cp25BiasedChainGate();
     ObserverSiteTransaction();
     ColdInvocationFrame();
+    Cp25ColdInvocationFrame();
     IndividualLoop();
     IndividualLoop(ObserverPhase::After);
     Check(__readgsqword(0x48)==GetCurrentThreadId(),"TEB owner thread identity");

@@ -47,12 +47,28 @@ inline __declspec(noinline) BeforeFrameResult CaptureBeforeInvocation(
                 const auto rva=pc-image;
                 if(rva!=target.returns[0]&&rva!=target.returns[1])
                     return {BeforeFrameStatus::WrongInvocation,0};
-                if(sp>UINTPTR_MAX-target.chainStackOffset)return {};
-                const auto slot=sp+target.chainStackOffset;
+                uintptr_t slot=0,iterator=0;
+                switch(target.shape){
+                case InvocationFrameShape::LegacyRspRsi:
+                    if(sp>UINTPTR_MAX-target.chainStackOffset)return {};
+                    slot=sp+target.chainStackOffset;
+                    iterator=static_cast<uintptr_t>(context.Rsi);
+                    break;
+                case InvocationFrameShape::RbpMinusR14:{
+                    const auto bp=static_cast<uintptr_t>(context.Rbp);
+                    if(!ObserverStackWord(bp,low,high)||bp<target.chainStackOffset)
+                        return {BeforeFrameStatus::UnsupportedFrame,0};
+                    slot=bp-target.chainStackOffset;
+                    if(slot<sp)return {BeforeFrameStatus::UnsupportedFrame,0};
+                    iterator=static_cast<uintptr_t>(context.R14);
+                    break;
+                }
+                default:return {BeforeFrameStatus::UnsupportedFrame,0};
+                }
                 if(!ObserverStackWord(slot,low,high))return {};
                 if(*reinterpret_cast<const uintptr_t*>(slot)!=chain)
                     return {BeforeFrameStatus::WrongChain,0};
-                return {BeforeFrameStatus::Found,static_cast<uintptr_t>(context.Rsi)};
+                return {BeforeFrameStatus::Found,iterator};
             }
             if(entry){
                 PVOID data=nullptr;DWORD64 establisher=0;
