@@ -9,7 +9,7 @@ import subprocess
 import uuid
 import zipfile
 from inspect_cet_dispatch import PE, require, sha
-from inspect_cp25_dispatch import extent_evidence, compiled_cold_frame_evidence, stage, clear_inline_candidates
+from inspect_cp25_dispatch import extent_evidence, compiled_cold_frame_evidence, stage, clear_inline_candidates, aggregate_dispatch_candidates
 
 REPO = "giorgioherma/Gs-Cyberpunk2077_Optimizations"
 RUN = 47218499873
@@ -112,10 +112,22 @@ def main():
     # derived from both compiled acquisition sequences; do not infer root.
     layouts=result["layouts"]
     if layouts and layouts.get("status")=="EVIDENCE":
+        stage(result,"aggregateDispatchCandidates",lambda:aggregate_dispatch_candidates(
+            pe,code,layouts["result"],{"singleton_slot":"0x764548"},True))
         stage(result,"inlineClearCandidates",lambda:clear_inline_candidates(
             pe,None,report["inlineSites"],layouts["result"],{"singleton_slot":"0x764548"}))
     else:
         result["stages"]["inlineClearCandidates"]={"status":"NOT_PROVEN","reason":"matched profiler PDB member layout absent"}
+    # Reuse matched linked public symbol references for possible root
+    # identity. A missing CET::Get call is not a guessed singleton address.
+    root_calls=[]
+    for items in code.values():
+        for obj in items:
+            for call in obj.get("calls",[]):
+                if any(n.startswith("?Get@CET@@") for n in call.get("symbols",[])):
+                    root_calls.append(call)
+    result["rootGetterCalls"]=root_calls
+    print("PROFILER ROOT GETTER CALLS",json.dumps(root_calls),flush=True)
     result["verifiedInstructions"] = checked
     (args.work/"profiler-candidate-evidence.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print("PROFILER LAYOUT STATUS", json.dumps({k:v for k,v in (result["layouts"] or {}).items() if k!="result"}),flush=True)
