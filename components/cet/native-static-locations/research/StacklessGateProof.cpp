@@ -13,6 +13,9 @@
 #include <algorithm>
 #include <chrono>
 #include "CETObserverIslands.hpp"
+#include "GuardUnwindProof.hpp"
+#include <filesystem>
+#include <fstream>
 #include <cstdlib>
 using namespace gcet::cet_dispatch;
 void Check(bool ok,const char* reason){if(!ok){std::cerr<<reason<<"\n";std::abort();}}
@@ -567,7 +570,138 @@ void Cp25LockedClearReplay(){
     data->~ClearData();VirtualFree(p,0,MEM_RELEASE);
     std::cout<<"CP2.5 both seven-byte Clear candidates: exact stock register/flags, epoch, disarm and stale-handle replay PASS\n";
 }
-int main(){
+// Compare Windows OS unwind against the actual, exact official image.
+// The PE stays unexecuted; only read its copied instructions and metadata.
+// Existing synthetic tests separately execute the emitted islands.
+void Cp25ExactUnwind(const std::filesystem::path& path){
+    using namespace gcet::research;
+    std::ifstream file(path,std::ios::binary|std::ios::ate);
+    Check(bool(file),"open exact CP2.5 ASI");
+    auto length=file.tellg();
+    Check(length>0&&length<64*1024*1024,"bounded CP2.5 PE");
+    std::vector<uint8_t> disk(static_cast<size_t>(length));
+    file.seekg(0);file.read(reinterpret_cast<char*>(disk.data()),disk.size());
+    Check(bool(file),"read exact CP2.5 ASI");
+    Check(disk.size()>=sizeof(IMAGE_DOS_HEADER),"PE DOS extent");
+    auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(disk.data());
+    Check(dos->e_magic==IMAGE_DOS_SIGNATURE&&dos->e_lfanew>=0&&
+          size_t(dos->e_lfanew)+sizeof(IMAGE_NT_HEADERS64)<=disk.size(),"PE DOS identity");
+    auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(disk.data()+dos->e_lfanew);
+    const auto size=nt->OptionalHeader.SizeOfImage;
+    Check(nt->Signature==IMAGE_NT_SIGNATURE&&nt->FileHeader.Machine==IMAGE_FILE_MACHINE_AMD64&&
+          size==7811072&&nt->OptionalHeader.SizeOfHeaders<=disk.size()&&
+          nt->OptionalHeader.SizeOfHeaders<=size,"exact official PE layout");
+    auto* image=static_cast<uint8_t*>(VirtualAlloc(nullptr,size+65536,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+    Check(image!=nullptr,"private exact unwind image");
+    std::memcpy(image,disk.data(),nt->OptionalHeader.SizeOfHeaders);
+    auto* sections=IMAGE_FIRST_SECTION(nt);
+    Check(reinterpret_cast<const uint8_t*>(sections+nt->FileHeader.NumberOfSections)<=disk.data()+disk.size(),
+          "PE section table extent");
+    for(unsigned i=0;i<nt->FileHeader.NumberOfSections;++i){
+        auto& s=sections[i];
+        Check(s.VirtualAddress<=size&&s.SizeOfRawData<=size-s.VirtualAddress&&
+              s.PointerToRawData<=disk.size()&&s.SizeOfRawData<=disk.size()-s.PointerToRawData,"PE section extent");
+        if(s.SizeOfRawData)std::memcpy(image+s.VirtualAddress,disk.data()+s.PointerToRawData,s.SizeOfRawData);
+    }
+    const auto dir=nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    Check(dir.VirtualAddress<=size&&dir.Size<=size-dir.VirtualAddress,"PE exception extent");
+    auto base=reinterpret_cast<uintptr_t>(image);
+    struct ProofData {MultiData multi;std::atomic<uint8_t> armed{1};};
+    auto* data=new(image+size+16384) ProofData;
+    struct Site {uint32_t guard,active,next,start,end,unwind;uint8_t kind;};
+    constexpr Site sites[]={
+        {0x11dd30,0x11dd38,0x11de5f,0x11dc30,0x11e76d,0x6b0bb0,0},
+        {0x11e470,0x11e475,0x11e596,0x11dc30,0x11e76d,0x6b0bb0,1},
+        {0x153034,0x15303b,0,0x152e60,0x1538e5,0x6b6244,2},
+        {0x152c4f,0x152c56,0,0x152b80,0x152c7e,0x6b6200,3}
+    };
+    constexpr std::array<uint8_t,8> before{0x4c,0x89,0x6d,0xa8,0x4c,0x8d,0x45,0xa8};
+    constexpr std::array<uint8_t,5> after{0x48,0x8b,0x44,0x24,0x50};
+    constexpr std::array<uint8_t,7> clear1{0x49,0x8b,0x9d,0x70,0x04,0,0};
+    constexpr std::array<uint8_t,7> clear2{0x49,0x8b,0x9e,0xe8,0x02,0,0};
+    for(size_t i=0;i<std::size(sites);++i){
+        auto& s=sites[i];uint32_t island=size+static_cast<uint32_t>(i*2048),meta=island+1024;
+        auto original=FindRuntimeFunction(image,s.guard);
+        Check(original.BeginAddress==s.start&&original.EndAddress==s.end&&original.UnwindData==s.unwind,
+              "CP2.5 exact runtime extent drift");
+        const auto* info=image+s.unwind;
+        const auto flags=info[0]>>3;
+        Check((info[0]&7)==1&&(flags==3||flags==0)&&s.guard-s.start>info[1],"CP2.5 original completed frame");
+        const size_t padded=(info[2]+1)&~1u;
+        const size_t infoSize=4+padded*2+(flags?4:0);
+        std::vector<uint8_t> completed;
+        const uint32_t handlerRva=flags?island+1536:0;
+        Check(BuildCompletedFrameUnwind(std::span<const uint8_t>(info,infoSize),handlerRva,completed),
+              "CP2.5 exact completed-frame generation");
+        std::memcpy(image+meta,completed.data(),completed.size());
+        size_t codeSize=0;
+        if(s.kind<2){
+            Check(s.kind==0?std::memcmp(image+s.guard,before.data(),before.size())==0:
+                           std::memcmp(image+s.guard,after.data(),after.size())==0,"exact individual replay bytes");
+            StacklessGate gate(base+island,data->multi.bindings,data->multi.epoch,base+s.active,base+s.next,
+                               0x68,0,s.kind==0?ObserverPhase::Before:ObserverPhase::After,
+                               IndividualFrameShape::Cp25RbpR14);
+            codeSize=gate.Code().size();
+            std::memcpy(image+island,gate.Code().data(),codeSize);
+        }else{
+            const auto& stock=s.kind==2?clear1:clear2;
+            Check(std::memcmp(image+s.guard,stock.data(),stock.size())==0,"exact Clear replay bytes");
+            EmitLockedClear(image+island,reinterpret_cast<uintptr_t>(&data->multi.epoch.ClearDepthWord()),
+                reinterpret_cast<uintptr_t>(&data->armed),stock,base+s.active);
+            codeSize=LockedClearIslandSizeFor(stock.size());
+        }
+        Check(codeSize<1024&&codeSize>=12,"exact candidate island extent");
+        RUNTIME_FUNCTION entry{island,island+static_cast<uint32_t>(codeSize),meta};
+        Check(RtlAddFunctionTable(&entry,1,base)!=0,"register CP2.5 candidate metadata");
+        alignas(16) std::array<uint64_t,8192> stack{};
+        for(size_t k=0;k<stack.size();++k)stack[k]=base+0x1000+k*8;
+        CONTEXT initial{};
+        initial.ContextFlags=CONTEXT_FULL;
+        initial.Rsp=reinterpret_cast<DWORD64>(stack.data()+64);
+        initial.Rbp=initial.Rsp+0x100;initial.Rbx=0x2233445566778899ull;
+        initial.Rsi=0x3333;initial.Rdi=0x4444;initial.R12=0x1212;
+        initial.R13=0x1313;initial.R14=0x1414;initial.R15=0x1515;
+        // Test actual island entry and conditional exits. No original CET
+        // instructions or language-specific handlers execute in this fixture.
+        std::vector<uint32_t> pcs{island,island+static_cast<uint32_t>(codeSize)-6};
+        if(s.kind>=2)pcs.push_back(island+static_cast<uint32_t>(codeSize)-12);
+        else pcs.push_back(island+static_cast<uint32_t>(codeSize)-(s.kind==0?17:14)-6);
+        for(DWORD kind:{DWORD{UNW_FLAG_NHANDLER},DWORD{UNW_FLAG_EHANDLER},DWORD{UNW_FLAG_UHANDLER}}){
+            const auto expected=UnwindAt(image,original,s.guard,initial,kind);
+            Check(expected.context.Rsp>initial.Rsp&&expected.context.Rsp<reinterpret_cast<DWORD64>(stack.data()+stack.size()),
+                  "exact original reference unwind stack");
+            for(auto pc:pcs){
+                DWORD64 foundBase=0;
+                auto* found=RtlLookupFunctionEntry(base+pc,&foundBase,nullptr);
+                Check(found&&foundBase==base&&found->BeginAddress==entry.BeginAddress&&
+                      found->EndAddress==entry.EndAddress,"candidate runtime lookup");
+                auto actual=UnwindAt(image,*found,pc,initial,kind);
+                Check(SameFrame(expected,actual),"CP2.5 exact-image OS unwind frame mismatch");
+                if(kind&&expected.handler){
+                    Check(actual.handler==reinterpret_cast<PEXCEPTION_ROUTINE>(base+handlerRva)&&
+                          expected.handlerData&&actual.handlerData,"candidate handler identity");
+                    PersonalityMap map;
+                    map.imageBase=base;map.original=original;map.island=entry;
+                    map.originalHandler=expected.handler;map.originalHandlerData=expected.handlerData;
+                    map.originalPc=base+s.guard;
+                    DISPATCHER_CONTEXT source{},mapped{};
+                    source.ImageBase=base;source.ControlPc=base+pc;source.FunctionEntry=found;
+                    source.LanguageHandler=actual.handler;source.HandlerData=actual.handlerData;
+                    source.ScopeIndex=7;
+                    Check(map.Translate(source,mapped)&&mapped.ControlPc==base+s.guard&&
+                          mapped.HandlerData==expected.handlerData&&mapped.LanguageHandler==expected.handler&&
+                          mapped.ScopeIndex==7,"candidate original personality translation");
+                }else Check(!actual.handler,"unexpected candidate handler");
+            }
+        }
+        Check(RtlDeleteFunctionTable(&entry)!=0,"retire exact candidate metadata");
+        std::cout<<"CP2.5 exact official OS unwind/handler mapping site 0x"<<std::hex<<s.guard<<std::dec<<" PASS\n";
+    }
+    data->~ProofData();VirtualFree(image,0,MEM_RELEASE);
+}
+int main(int argc,char** argv){
+    if(argc==2){Cp25ExactUnwind(std::filesystem::path(argv[1]));return 0;}
+    Check(argc==1,"unexpected proof arguments");
     Cp25LockedClearReplay();
     Cp25IndividualGate(ObserverPhase::Before);
     Cp25IndividualGate(ObserverPhase::After);
