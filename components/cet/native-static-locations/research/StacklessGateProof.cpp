@@ -530,7 +530,7 @@ void Cp25IndividualGate(ObserverPhase phase,bool profiled=false){
 }
 // Execute both actual CP2.5 seven-byte locked Clear replay candidates.
 // The caller owns a real SRW exclusive lock; the actual CET image is not used.
-void Cp25LockedClearReplay(){
+void Cp25LockedClearReplay(bool profiled=false){
     auto* p=static_cast<uint8_t*>(VirtualAlloc(nullptr,65536,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
     Check(p!=nullptr,"CP2.5 locked Clear arena");
     struct ClearData {MultiData multi;std::atomic<uint8_t> armed{1};};
@@ -545,6 +545,10 @@ void Cp25LockedClearReplay(){
         {{0x49,0x8b,0x9d,0x70,0x04,0,0}},
         {{0x49,0x8b,0x9e,0xe8,0x02,0,0}}
     }};
+    constexpr std::array<std::array<uint8_t,8>,2> profReplay{{
+        {{0x90,0x4d,0x8b,0xbd,0x70,0x04,0,0}},
+        {{0x90,0x4c,0x8b,0xb5,0xe8,0x02,0,0}}
+    }};
     constexpr std::array<uint64_t,2> markers{0x1122334455667788ull,0x8877665544332211ull};
     alignas(8) std::array<uint8_t,0x480> owner{};
     std::memcpy(owner.data()+0x470,&markers[0],8);
@@ -553,22 +557,24 @@ void Cp25LockedClearReplay(){
         auto* entry=p+i*1024;auto* stock=entry+128;auto* fail=entry+256;auto* island=entry+384;
         // Preserve nonvolatile RBX/R13/R14. Both stock candidate bases
         // refer to the inert owner; EDX selects ZF, STC establishes CF.
-        auto* x=emit(entry,{0x53,0x41,0x55,0x41,0x56,0x49,0x89,0xcd,0x49,0x89,0xce,
-            0x83,0xfa,0x01,0xf9});
+        auto* x=emit(entry,{0x53,0x55,0x41,0x55,0x41,0x56,0x41,0x57,
+            0x48,0x89,0xcd,0x49,0x89,0xcd,0x49,0x89,0xce,0x83,0xfa,0x01,0xf9});
         jump(x,island);
-        EmitLockedClear(island,reinterpret_cast<uintptr_t>(&data->multi.epoch.ClearDepthWord()),
-                        reinterpret_cast<uintptr_t>(&data->armed),replay[i],reinterpret_cast<uintptr_t>(stock));
-        Check(LockedClearIslandSizeFor(replay[i].size())==37,"CP2.5 Clear island span size");
+        const auto bytes=profiled?std::span<const uint8_t>(profReplay[i]):std::span<const uint8_t>(replay[i]);
+        EmitLockedClearSpan(island,reinterpret_cast<uintptr_t>(&data->multi.epoch.ClearDepthWord()),
+                            reinterpret_cast<uintptr_t>(&data->armed),bytes,reinterpret_cast<uintptr_t>(stock));
+        Check(LockedClearIslandSizeFor(bytes.size())==(profiled?38:37),"CP2.5 Clear island span size");
         // Verify both original arithmetic flags BEFORE modifying them.
         x=emit(stock,{0x0f,0x94,0xc0,0x0f,0x92,0xc1,0x0f,0xb6,0xc0,0x39,0xd0,0x0f,0x85,0,0,0,0});
         WriteRelative(x-4,reinterpret_cast<uintptr_t>(fail));
         x=emit(x,{0x80,0xf9,0x01,0x0f,0x85,0,0,0,0});
         WriteRelative(x-4,reinterpret_cast<uintptr_t>(fail));
         x=emit(x,{0x48,0xb8});std::memcpy(x,&markers[i],8);x+=8;
-        x=emit(x,{0x48,0x39,0xc3,0x0f,0x85,0,0,0,0});
+        if(profiled)x=emit(x,{0x49,0x39,i==0?uint8_t{0xc7}:uint8_t{0xc6},0x0f,0x85,0,0,0,0});
+        else x=emit(x,{0x48,0x39,0xc3,0x0f,0x85,0,0,0,0});
         WriteRelative(x-4,reinterpret_cast<uintptr_t>(fail));
-        emit(x,{0xb8,1,0,0,0,0x41,0x5e,0x41,0x5d,0x5b,0xc3});
-        emit(fail,{0x31,0xc0,0x41,0x5e,0x41,0x5d,0x5b,0xc3});
+        emit(x,{0xb8,1,0,0,0,0x41,0x5f,0x41,0x5e,0x41,0x5d,0x5d,0x5b,0xc3});
+        emit(fail,{0x31,0xc0,0x41,0x5f,0x41,0x5e,0x41,0x5d,0x5d,0x5b,0xc3});
         run[i]=reinterpret_cast<Call>(entry);
     }
     DWORD old=0;Check(VirtualProtect(p,4096,PAGE_EXECUTE_READ,&old)!=0,"CP2.5 Clear RX");
@@ -592,7 +598,36 @@ void Cp25LockedClearReplay(){
         }
     }
     data->~ClearData();VirtualFree(p,0,MEM_RELEASE);
-    std::cout<<"CP2.5 both seven-byte Clear candidates: exact stock register/flags, epoch, disarm and stale-handle replay PASS\n";
+    std::cout<<"CP2.5 "<<(profiled?"profiler eight-byte":"official seven-byte")<<" both Clear candidates: exact stock register/flags, epoch, disarm and stale-handle replay PASS\n";
+}
+// Same arena implementation used by the production transaction. Register
+// six sorted runtime functions, including the second Clear map; reject an
+// overlapping plan before publication and prove actual OS retirement.
+void DualClearArena(){
+    GuardArena a;
+    Check(a.Base()!=nullptr,"six-map arena");
+    auto* p=a.Base();
+    std::array<RUNTIME_FUNCTION,6> records{};
+    const auto base=reinterpret_cast<DWORD64>(p);
+    for(size_t i=0;i<records.size();++i){
+        const auto offset=static_cast<uint32_t>(i*64);
+        p[offset]=0xc3; // never executed
+        const uint8_t unwind[]{1,0,0,0};
+        std::memcpy(p+offset+32,unwind,sizeof(unwind));
+        records[i]={offset,offset+1,offset+32};
+    }
+    auto bad=records;bad[5].BeginAddress=bad[4].BeginAddress;
+    Check(!a.Seal(bad,6)&&!a.Registered(),"overlapping six-map plan refused");
+    Check(!a.Seal(records,7)&&!a.Registered(),"oversized runtime table refused");
+    Check(a.Seal(records,6)&&a.Registered(),"six-map registration");
+    for(auto& record:records){
+        DWORD64 foundBase=0;
+        auto* found=RtlLookupFunctionEntry(base+record.BeginAddress,&foundBase,nullptr);
+        Check(found&&foundBase==base&&found->BeginAddress==record.BeginAddress&&
+              found->UnwindData==record.UnwindData,"six-map actual runtime lookup");
+    }
+    Check(a.ReclaimMetadataAfterDrain()&&!a.MustRetain(),"six-map OS retirement");
+    std::cout<<"Six-map arena: actual runtime registration, overlap refusal and retirement PASS\n";
 }
 // Compare Windows OS unwind against the actual, exact official image.
 // The PE stays unexecuted; only read its copied instructions and metadata.
@@ -775,6 +810,8 @@ int main(int argc,char** argv){
     if(argc==2){Cp25ExactUnwind(std::filesystem::path(argv[1]));return 0;}
     Check(argc==1,"unexpected proof arguments");
     Cp25LockedClearReplay();
+    Cp25LockedClearReplay(true);
+    DualClearArena();
     Cp25IndividualGate(ObserverPhase::Before);
     Cp25IndividualGate(ObserverPhase::After);
     Cp25IndividualGate(ObserverPhase::Before,true);
