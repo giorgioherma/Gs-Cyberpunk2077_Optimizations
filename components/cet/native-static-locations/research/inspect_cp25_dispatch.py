@@ -244,6 +244,300 @@ def compiled_code_evidence(pe, pdb, matches, inline, layouts):
         result[key]=list(entries.values())
     return result
 
+
+def extent_evidence(pe, record, records):
+    """Report exact unwind records, including chained parent identity.
+    This is metadata inspection, not Windows unwinding/handler equivalence.
+    """
+    seen, out = set(), []
+    while record:
+        begin, end, unwind = record
+        require(record not in seen and len(out) < 8, "Cyclic or excessive unwind chain")
+        seen.add(record)
+        require(record in records, "Unwind chain parent not in PE exception directory")
+        version_flags, prologue, count, frame = pe.read_rva(unwind, 4)
+        version, flags = version_flags & 7, version_flags >> 3
+        require(version in (1, 2), "Unknown unwind version")
+        tail = unwind + 4 + 2 * ((count + 1) & ~1)
+        item = {"extent": [hex(begin), hex(end)], "unwind": hex(unwind),
+                "version": version, "flags": flags, "prologue": prologue,
+                "frameRegister": frame & 15, "frameOffset": (frame >> 4) * 16,
+                "unwindCodes": pe.read_rva(unwind + 4, count * 2).hex()}
+        out.append(item)
+        if flags & 4:
+            require(not flags & 3, "Chained unwind unexpectedly has own handler")
+            record = unpack("<III", pe.read_rva(tail, 12), 0)
+        else:
+            if flags & 3:
+                item["handler"] = hex(unpack("<I", pe.read_rva(tail, 4), 0)[0])
+                item["handlerData"] = hex(tail + 4)
+            record = None
+    return out
+
+
+def instruction_graph(pe, records):
+    from capstone import Cs, CS_ARCH_X86, CS_MODE_64
+    cs = Cs(CS_ARCH_X86, CS_MODE_64)
+    cs.detail = True
+    result = {}
+    for start, end, unwind in sorted(records):
+        require(0 < end-start <= 65536, "Runtime extent outside diagnostic bound")
+        decoded = list(cs.disasm(pe.read_rva(start, end-start), start))
+        require(decoded and decoded[-1].address+decoded[-1].size == end, "Incomplete runtime extent decode")
+        for ins in decoded:
+            require(ins.address not in result, "Overlapping runtime extents")
+            result[ins.address] = ins
+    return cs, result
+
+
+def direct_successors(ins):
+    from capstone import CS_GRP_JUMP, CS_GRP_RET
+    from capstone.x86_const import X86_OP_IMM
+    if ins.group(CS_GRP_RET):
+        return []
+    if ins.group(CS_GRP_JUMP):
+        require(ins.operands and ins.operands[0].type == X86_OP_IMM,
+                f"Indirect branch at {ins.address:#x}")
+        target = ins.operands[0].imm
+        return [target] if ins.mnemonic == "jmp" else [target, ins.address+ins.size]
+    require(ins.mnemonic not in ("int3", "ud2"), f"Trap/padding at {ins.address:#x}")
+    return [ins.address+ins.size]
+
+
+def normal_register_dead(graph, entry, reg):
+    """Bounded normal-edge read-before-overwrite check.
+    Calls use Win64 volatile conventions; an indirect operand still reads
+    its real register. This does not cover exception-handler state.
+    """
+    from capstone import CS_GRP_CALL, CS_GRP_RET
+    from capstone.x86_const import X86_OP_REG
+    aliases = {"rax": {"rax", "eax", "ax", "al", "ah"},
+               "rcx": {"rcx", "ecx", "cx", "cl", "ch"},
+               "flags": {"rflags", "eflags"}}
+    full = {"rax": {"rax", "eax"}, "rcx": {"rcx", "ecx"},
+            "flags": {"rflags", "eflags"}}
+    pending, seen, kills = [entry], set(), set()
+    while pending:
+        at = pending.pop()
+        if at in seen:
+            continue
+        seen.add(at)
+        require(len(seen) <= 8192 and at in graph, f"Unresolved edge {at:#x} for {reg}")
+        ins = graph[at]
+        reads, writes = ins.regs_access()
+        read = set(ins.reg_name(x) for x in reads) & aliases[reg]
+        write = set(ins.reg_name(x) for x in writes) & full[reg]
+        # XOR reg,reg zero-idiom has no input dependency on that register.
+        if (reg != "flags" and ins.mnemonic == "xor" and len(ins.operands)==2
+                and all(o.type==X86_OP_REG for o in ins.operands)
+                and ins.operands[0].reg==ins.operands[1].reg
+                and ins.reg_name(ins.operands[0].reg) in full[reg]):
+            read = set()
+        require(not read, f"{reg} read before overwrite at {at:#x}: {ins.mnemonic} {ins.op_str}")
+        if ins.group(CS_GRP_CALL):
+            require(reg != "rcx", f"RCX argument used before overwrite at {at:#x}")
+            kills.add(at)
+            continue
+        if ins.group(CS_GRP_RET):
+            require(reg != "rax", f"RAX return used before overwrite at {at:#x}")
+            kills.add(at)
+            continue
+        # A partial flag writer such as INC/DEC does not kill every flag.
+        if write and (reg != "flags" or ins.mnemonic in ("cmp", "test", "add", "sub", "xor", "and", "or")):
+            kills.add(at)
+            continue
+        pending.extend(direct_successors(ins))
+    return {"visited": len(seen), "overwriteOrExit": [hex(x) for x in sorted(kills)]}
+
+
+def individual_candidate_evidence(pe, matches):
+    """Exact official 1.38.1 replay boundaries and normal scratch liveness.
+    No descriptor is installed; skipped stack-object lifetime/EH remain
+    separately required. Refuse rather than borrow coordinates for a profiler.
+    """
+    require(sha(pe.data) == ASI_HASH, "Individual official candidate image mismatch")
+    require(len(matches["ExecuteChain"]) == 1, "ExecuteChain ambiguous")
+    start = int(matches["ExecuteChain"][0]["rva"], 16)
+    records = set(struct.iter_unpack("<III", pe.read_rva(*pe.exception_directory)))
+    selected = [x for x in records if x[0] == start]
+    require(len(selected) == 1, "ExecuteChain runtime extent ambiguous")
+    _, graph = instruction_graph(pe, selected)
+    result = {}
+    for phase, guard, stock, next_edge in (
+        ("Before", 0x11dd30, "4c896da84c8d45a8", 0x11de5f),
+        ("After", 0x11e470, "488b442450", 0x11e596)):
+        active = guard + len(bytes.fromhex(stock))
+        require(pe.read_rva(guard, active-guard).hex() == stock, phase + " stock replay mismatch")
+        require(guard in graph and active in graph and next_edge in graph, phase + " boundary missing")
+        require(graph[next_edge].bytes.hex() == "4983c608", phase + " iterator advance changed")
+        item = {"guard": hex(guard), "stock": stock, "active": hex(active), "next": hex(next_edge),
+                "unwind": extent_evidence(pe, selected[0], records), "stages": {}}
+        result[phase] = item
+        # Only the existing instruction boundary and normal scratch proof;
+        # flags on both edges, RCX on both, RAX restored by After replay.
+        for edge, regs in ((active, ("rcx", "flags", "rax") if phase=="Before" else ("rcx", "flags")),
+                           (next_edge, ("rax", "rcx", "flags"))):
+            for reg in regs:
+                stage(item, hex(edge)+"-"+reg, lambda edge=edge, reg=reg: normal_register_dead(graph, edge, reg))
+        for ins in graph.values():
+            if ins.address >= guard and ins.address < active:
+                continue
+            try:
+                successors = direct_successors(ins)
+            except ValueError:
+                continue
+            require(not any(guard < x < active for x in successors),
+                    phase + " incoming branch into replay span")
+    return result
+
+
+def clear_inline_candidates(pe, pdb, inline, layouts, owner_data):
+    """Derive both inlined Clear candidates independently from linked PDB
+    owners. A split runtime extent is never replaced with a guessed range.
+    """
+    from capstone import CS_GRP_CALL, CS_GRP_JUMP
+    from capstone.x86_const import X86_OP_REG, X86_OP_MEM, X86_OP_IMM, X86_REG_RIP
+    require(layouts and owner_data, "Clear owner layout unavailable")
+    field = layouts["FunctionOverride"]["fields"]["m_lock"]["offset"]
+    slot = int(owner_data["singleton_slot"], 16)
+    records = set(struct.iter_unpack("<III", pe.read_rva(*pe.exception_directory)))
+    imports = pe.imports()
+    owners = {x["containingProcedure"]["rva"]: x["containingProcedure"] for x in inline["Clear"]}
+    require(len(owners) == 2, "Expected two actual linked Clear inline owners")
+    result = {}
+    for key, proc in owners.items():
+        item = {"owner": proc["name"], "stages": {}}
+        result[key] = item
+
+        def proof():
+            start, end = int(key, 16), int(key, 16)+proc["size"]
+            selected = sorted(x for x in records if start <= x[0] < end and x[1] <= end)
+            require(selected and selected[0][0] == start, "No linked primary runtime extent")
+            cs, graph = instruction_graph(pe, selected)
+            ordered = list(graph.values())
+            item["runtimeExtents"] = [extent_evidence(pe, x, records) for x in selected]
+
+            def imported(ins):
+                if not ins.group(CS_GRP_CALL) or not ins.operands:
+                    return None
+                op = ins.operands[0]
+                if op.type == X86_OP_IMM:
+                    try:
+                        thunk = next(cs.disasm(pe.read_rva(op.imm, 15), op.imm), None)
+                    except ValueError:
+                        return None
+                    if not thunk or thunk.mnemonic != "jmp" or not thunk.operands:
+                        return None
+                    op = thunk.operands[0]
+                    ins = thunk
+                if op.type == X86_OP_MEM and op.mem.base == X86_REG_RIP:
+                    return imports.get(ins.address+ins.size+op.mem.disp)
+                return None
+
+            calls = {x.address: imported(x) for x in ordered if x.group(CS_GRP_CALL)}
+            acquires = [x for x in ordered if calls.get(x.address) == "KERNEL32.dll!AcquireSRWLockExclusive"]
+            require(len(acquires)==1, "Clear exclusive acquisition not unique")
+            acquire = acquires[0]
+            patch = acquire.address + acquire.size
+            item["acquire"], item["patchCandidate"] = hex(acquire.address), hex(patch)
+            item["acquireContext"] = [
+                {"rva": hex(x.address), "instruction": x.mnemonic+" "+x.op_str}
+                for x in ordered[max(0, ordered.index(acquire)-24):ordered.index(acquire)+8]]
+            # Candidate replay bytes are whole non-relative ordinary moves
+            # or address calculations. No control transfer or frame change.
+            span, at = [], patch
+            while at-patch < 5:
+                require(at in graph, "Clear candidate crosses missing extent")
+                ins = graph[at]
+                span.append(ins)
+                at += ins.size
+            item["stockCandidate"] = pe.read_rva(patch, at-patch).hex()
+            item["resumeCandidate"] = hex(at)
+            containing = [x for x in selected if x[0]<=patch and at<=x[1]]
+            require(len(containing)==1, "Clear span crosses runtime extents")
+            item["candidateUnwind"] = extent_evidence(pe, containing[0], records)
+
+            def span_proof():
+                require(at-patch<=11, "Clear span exceeds existing transaction capacity")
+                for ins in span:
+                    require(ins.mnemonic in ("mov","lea","nop","movaps","movups","movdqa","movdqu"),
+                            f"Unsupported Clear replay instruction {ins.mnemonic} at {ins.address:#x}")
+                    require(not any(o.type==X86_OP_MEM and o.mem.base==X86_REG_RIP for o in ins.operands),
+                            "RIP-relative Clear replay")
+                    writes = {ins.reg_name(x) for x in ins.regs_access()[1]}
+                    require(not writes & {"rsp","esp","rbp","ebp","rflags","eflags"}, "Clear replay changes frame/flags")
+                for ins in ordered:
+                    if patch<=ins.address<at:
+                        continue
+                    if ins.group(CS_GRP_JUMP) and ins.operands and ins.operands[0].type==X86_OP_IMM:
+                        require(not patch<ins.operands[0].imm<at, "Incoming branch into Clear span")
+                return "WHOLE_POSITION_INDEPENDENT_INSTRUCTIONS"
+            stage(item, "stockReplay", span_proof)
+
+            def lock_origin():
+                # Trace RCX through only straight-line moves/LEAs/adds to
+                # the exact singleton and verified m_lock member. Unknown
+                # writes, branches or calls stop the proof.
+                reg, offset = "rcx", 0
+                witness = []
+                index = ordered.index(acquire)
+                expected_next = acquire.address
+                for ins in reversed(ordered[max(0,index-48):index]):
+                    require(ins.address+ins.size==expected_next, "Lock origin crosses extent gap")
+                    expected_next=ins.address
+                    require(not ins.group(CS_GRP_JUMP) and not ins.group(CS_GRP_CALL),
+                            f"Lock origin crosses control flow at {ins.address:#x}")
+                    if reg not in {ins.reg_name(x) for x in ins.regs_access()[1]}:
+                        continue
+                    require(len(ins.operands)==2 and ins.operands[0].type==X86_OP_REG
+                            and ins.reg_name(ins.operands[0].reg)==reg, "Unknown lock argument write")
+                    src=ins.operands[1]
+                    witness.append(hex(ins.address))
+                    if ins.mnemonic=="mov" and src.type==X86_OP_REG:
+                        reg=ins.reg_name(src.reg)
+                    elif ins.mnemonic=="lea" and src.type==X86_OP_MEM and not src.mem.index:
+                        offset+=src.mem.disp
+                        reg=ins.reg_name(src.mem.base)
+                    elif ins.mnemonic=="add" and src.type==X86_OP_IMM:
+                        offset+=src.imm
+                    elif ins.mnemonic=="mov" and src.type==X86_OP_MEM and src.mem.base==X86_REG_RIP and not src.mem.index:
+                        require(ins.address+ins.size+src.mem.disp==slot and offset==field,
+                                "Lock is not exact override singleton member")
+                        first=ins.address
+                        require(not any(x.group(CS_GRP_JUMP) and x.operands and x.operands[0].type==X86_OP_IMM
+                                        and first<x.operands[0].imm<=acquire.address
+                                        for x in ordered), "Control flow can bypass lock origin")
+                        return {"singleton":hex(slot),"memberOffset":field,"witness":witness}
+                    else:
+                        raise ValueError(f"Unproven lock argument write at {ins.address:#x}")
+                raise ValueError("Lock origin not resolved in bounded straight-line slice")
+            stage(item, "lockArgument", lock_origin)
+
+            def locked_paths():
+                todo, seen, arrivals = [(start,False)], set(), set()
+                while todo:
+                    address, held = todo.pop()
+                    if (address,held) in seen:
+                        continue
+                    seen.add((address,held))
+                    require(len(seen)<=16384 and address in graph, f"Unresolved normal Clear edge {address:#x}")
+                    if address==patch:
+                        arrivals.add(held)
+                        continue
+                    ins=graph[address]
+                    if calls.get(address)=="KERNEL32.dll!AcquireSRWLockExclusive":
+                        held=True
+                    elif calls.get(address)=="KERNEL32.dll!ReleaseSRWLockExclusive":
+                        held=False
+                    todo.extend((x,held) for x in direct_successors(ins))
+                require(arrivals=={True}, f"Clear patch not dominated by exclusive lock: {arrivals}")
+                return {"normalArrivalsHeld":True,"visited":len(seen)}
+            stage(item, "normalLockedPaths", locked_paths)
+            return "CANDIDATE_EVIDENCE_ONLY"
+        stage(item, "compiledCandidate", proof)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--work", type=Path, required=True)
@@ -363,6 +657,9 @@ def main():
                 {"mutex":lock,"singleton_slot":hex(next(iter(slots)))},verify_stock_constants=False)
     if layouts:
         stage(report,"embeddedOwnerDataOnly",independent_owner)
+    stage(report, "individualNormalEdgeCandidates", lambda: individual_candidate_evidence(pe, matches))
+    stage(report, "inlineClearCandidates", lambda: clear_inline_candidates(
+        pe, pdb, inline, layouts, report["stages"].get("embeddedOwnerDataOnly", {}).get("result")))
     branches = stage(report, "preMarshallingEdges", lambda: branch_proof(pe, matches, layouts)) if layouts else None
     if branches:
         locks = stage(report, "sharedDispatchAndClearLock", lambda: lock_proof(
@@ -436,6 +733,10 @@ def main():
     owner=report["stages"].get("embeddedOwnerDataOnly",{}).get("result")
     if owner:
         print("OWNER DATA",json.dumps({k:v for k,v in owner.items() if k!="lifetime_symbol_evidence"}),flush=True)
+    for name in ("individualNormalEdgeCandidates", "inlineClearCandidates"):
+        candidate = report["stages"].get(name, {}).get("result")
+        if candidate:
+            print("CANDIDATE", name, json.dumps(candidate), flush=True)
     print("READ-ONLY official image evidence; no attachment or profiler ABI authorization", flush=True)
 
 if __name__ == "__main__":
