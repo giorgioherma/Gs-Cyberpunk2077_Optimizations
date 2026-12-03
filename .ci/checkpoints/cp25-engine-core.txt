@@ -9,3 +9,5 @@
 2026-12-04 exact PE OS unwind, RBP/R14 cold frame, both Clear paths and matched profiler evidence
 
 2026-12-04 exact both-image unwind and profiled gate candidate replay
+
+2026-12-04 dual-Clear transaction, owner layout, profiled replay and compiled invocation-frame proof
