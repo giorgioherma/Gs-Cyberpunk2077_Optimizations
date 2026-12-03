@@ -20,6 +20,21 @@ jobs:
       - name: Build exact upstream CET 1.38.1 with current profiler instrumentation
         shell: pwsh
         run: ./native-profiler-build/v2.11.0/Build-Profiler.ps1 -WorkRoot "$env:RUNNER_TEMP/gcet-cp25"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify matching profiler PDB and derive dispatch evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install capstone==5.0.6
+          if ($LASTEXITCODE -ne 0) { throw 'Capstone installation failed' }
+          $output = 'native-profiler-build/v2.11.0/BUILD_OUTPUT'
+          $pdbutil = Get-Command llvm-pdbutil.exe -ErrorAction SilentlyContinue
+          $extra = @()
+          if ($pdbutil) { $extra = @('--pdbutil', $pdbutil.Source) }
+          python native-static-locations/research/inspect_cp25_profiler_pair.py --image "$output/cyber_engine_tweaks.PROFILER.asi" --pdb "$output/cyber_engine_tweaks.PROFILER.pdb" --output "$env:RUNNER_TEMP/cp25-profiler-dispatch.json" @extra
+          if ($LASTEXITCODE -ne 0) { throw 'Profiler dispatch evidence failed' }
       - name: Verify native artifact and required current evidence writers
         shell: pwsh
         run: |
@@ -59,3 +74,16 @@ jobs:
           path: components/cet/cp25-native/
           if-no-files-found: error
           retention-days: 90
+      - name: Retain derived profiler evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CP25-profiler-dispatch-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/cp25-profiler-dispatch.json
+          if-no-files-found: warn
+      - name: Remove raw debug databases from runner
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item -LiteralPath 'native-profiler-build/v2.11.0/BUILD_OUTPUT' -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath "$env:RUNNER_TEMP/gcet-cp25" -Recurse -Force -ErrorAction SilentlyContinue
