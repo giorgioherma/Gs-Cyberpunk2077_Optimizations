@@ -397,7 +397,69 @@ void Cp25BiasedChainGate(){
     d->~Data();
     std::cout<<"CP2.5 RBX node/RBP frame candidate guards: actual machine code, live RAX/flags, sleep/wake, append, Clear PASS\n";
 }
+// Candidate-only exact official individual frame replay. This disposable
+// wrapper checks machine behavior, not actual CET liveness or attachment.
+void Cp25IndividualGate(ObserverPhase phase){
+    auto* p=static_cast<uint8_t*>(VirtualAlloc(nullptr,65536,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+    Check(p!=nullptr,"CP2.5 individual arena");
+    auto* data=new(p+4096) MultiData;
+    auto emit=[](uint8_t* at,std::initializer_list<uint8_t> bytes){
+        std::copy(bytes.begin(),bytes.end(),at);return at+bytes.size();
+    };
+    auto jump=[&](uint8_t* at,uint8_t* dst){*at=0xe9;WriteRelative(at+1,reinterpret_cast<uintptr_t>(dst));};
+    auto* entry=p;auto* active=p+128;auto* skip=p+256;auto* fail=p+320;auto* island=p+512;
+    // RBP = RSP+0xd0, saved chain at RBP-0x68. R14 is the iterator.
+    auto* x=emit(entry,{0x55,0x41,0x56,0x41,0x55,0x48,0x81,0xec,0xe0,0,0,0,
+        0x48,0x8d,0xac,0x24,0xd0,0,0,0,0x48,0x89,0x4d,0x98,
+        0x49,0x89,0xd6,0x41,0xbd,0x78,0x56,0x34,0x12,
+        0x48,0xc7,0x44,0x24,0x50,0x21,0x43,0x65,0x07});
+    jump(x,island);
+    StacklessGate gate(reinterpret_cast<uintptr_t>(island),data->bindings,data->epoch,
+        reinterpret_cast<uintptr_t>(active),reinterpret_cast<uintptr_t>(skip),0x68,0,phase,
+        IndividualFrameShape::Cp25RbpR14);
+    Check(gate.Code().size()<1024&&!gate.RelocatedReturn(),"CP2.5 individual candidate capacity");
+    std::memcpy(island,gate.Code().data(),gate.Code().size());
+    if(phase==ObserverPhase::Before){
+        x=emit(active,{0x48,0x8d,0x45,0xa8,0x4c,0x3b,0xc0,0x0f,0x85,0,0,0,0});
+        WriteRelative(x-4,reinterpret_cast<uintptr_t>(fail));
+        x=emit(x,{0x4d,0x39,0x28,0x0f,0x85,0,0,0,0});
+        WriteRelative(x-4,reinterpret_cast<uintptr_t>(fail));
+    }else{
+        x=emit(active,{0x48,0x3d,0x21,0x43,0x65,0x07,0x0f,0x85,0,0,0,0});
+        WriteRelative(x-4,reinterpret_cast<uintptr_t>(fail));
+    }
+    auto finish=[&](uint8_t* at,uint8_t value){
+        emit(at,{0xb8,value,0,0,0,0x48,0x81,0xc4,0xe0,0,0,0,0x41,0x5d,0x41,0x5e,0x5d,0xc3});
+    };
+    finish(x,1);finish(skip,2);finish(fail,3);
+    DWORD old=0;Check(VirtualProtect(p,4096,PAGE_EXECUTE_READ,&old)!=0,"CP2.5 individual RX");
+    Check(FlushInstructionCache(GetCurrentProcess(),p,4096)!=0,"CP2.5 individual flush");
+    using Dispatch=int(*)(uintptr_t,uintptr_t*);
+    auto run=reinterpret_cast<Dispatch>(entry);
+    alignas(8) Chain chain,foreign;
+    alignas(16) FakeContext context,unbound;
+    uintptr_t member=reinterpret_cast<uintptr_t>(&context),other=reinterpret_cast<uintptr_t>(&unbound);
+    auto id=reinterpret_cast<uintptr_t>(chain.bytes.data());
+    auto foreignId=reinterpret_cast<uintptr_t>(foreign.bytes.data());
+    auto thread=GetCurrentThreadId();
+    auto handle=data->bindings.Bind(thread,data->epoch.Current(),{id,member,phase});
+    Check(handle&&run(id,&member)==1,"CP2.5 individual awake exact stock replay");
+    Check(data->bindings.SetDemand(thread,handle,false)&&run(id,&member)==2,"CP2.5 individual dormant skip");
+    Check(run(id,&other)==1&&run(foreignId,&member)==1,"CP2.5 individual unknown identity stock");
+    chain.bytes[CompiledChainView::GC]=std::byte{1};
+    Check(run(id,&member)==1,"CP2.5 individual GC stock");chain.bytes[CompiledChainView::GC]=std::byte{0};
+    chain.Vector(80,0x8000,0x8008,0x8010);
+    Check(run(id,&member)==1,"CP2.5 individual Override stock");chain.Vector(80,0,0,0);
+    Check(data->bindings.SetDemand(thread,handle,true)&&run(id,&member)==1,"CP2.5 individual wake replay");
+    Check(data->bindings.SetDemand(thread,handle,false)&&run(id,&member)==2,"CP2.5 individual sleep again");
+    {DispatchEpoch::Invalidation clear(data->epoch);Check(run(id,&member)==1,"CP2.5 individual Clear stock");}
+    Check(run(id,&member)==1,"CP2.5 individual stale authorization refused");
+    data->~MultiData();VirtualFree(p,0,MEM_RELEASE);
+    std::cout<<"CP2.5 R14/RBP individual "<<(phase==ObserverPhase::Before?"Before":"After")<<" candidate machine replay PASS\n";
+}
 int main(){
+    Cp25IndividualGate(ObserverPhase::Before);
+    Cp25IndividualGate(ObserverPhase::After);
     Cp25BiasedChainGate();
     ObserverSiteTransaction();
     ColdInvocationFrame();

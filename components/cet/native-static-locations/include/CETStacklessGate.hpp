@@ -16,6 +16,8 @@ namespace gcet::cet_dispatch {
 enum class PreMarshallingShape : uint8_t {
     R14Chain, R15Chain, RbxNodeRbpMinus28, RbxNodeRbpZero
 };
+// Candidate-only individual loop shapes. No live descriptor selects CP2.5.
+enum class IndividualFrameShape : uint8_t { LegacyRspRsi, Cp25RbpR14 };
 class StacklessGate {
     static_assert(sizeof(std::atomic<uint64_t>)==8&&std::atomic<uint64_t>::is_always_lock_free);
     uintptr_t base_;
@@ -245,7 +247,8 @@ public:
     StacklessGate(uintptr_t base,const IndividualObserverBindings<Capacity>& bindings,
                   const DispatchEpoch& epoch,uintptr_t activeEdge,uintptr_t nextEdge,
                   uint8_t chainStackOffset=0x68,uintptr_t originalGetter=0,
-                  ObserverPhase observerPhase=ObserverPhase::Before)
+                  ObserverPhase observerPhase=ObserverPhase::Before,
+                  IndividualFrameShape frameShape=IndividualFrameShape::LegacyRspRsi)
         :base_(base),shape_(PreMarshallingShape::R14Chain){
         using Entry=typename IndividualObserverBindings<Capacity>::Entry;
         static_assert(std::is_standard_layout_v<Entry> && sizeof(Entry)<=127 && Capacity<=0x7fffffff);
@@ -259,25 +262,34 @@ public:
         const auto table=reinterpret_cast<uintptr_t>(bindings.Entries().data());
         const auto ep=reinterpret_cast<uintptr_t>(&epoch.EpochWord());
         const auto depth=reinterpret_cast<uintptr_t>(&epoch.ClearDepthWord());
+        const bool cp25=frameShape==IndividualFrameShape::Cp25RbpR14;
+        if(cp25&&(originalGetter||chainStackOffset!=0x68))
+            throw std::invalid_argument("unsupported CP2.5 individual frame");
+        auto loadChain=[&]{
+            if(cp25)Bytes({0x48,0x8b,0x4d,0x98}); // [rbp-0x68]
+            else Bytes({0x48,0x8b,0x4c,0x24,chainStackOffset});
+        };
         // Official CET loads the Context into RDI. The profiler uses RDI
         // for original lifetime flags: never overwrite it on that image.
-        if(!originalGetter)Bytes({0x48,0x8b,0x3e});
+        if(!originalGetter&&!cp25)Bytes({0x48,0x8b,0x3e});
         CmpZero(sleeping,true);E();
         CmpZero(depth,true);NE();
         // Actual current chain is protected by the original CET lease.
         // A late GC/Override obligation must retain the complete stock loop.
-        Bytes({0x48,0x8b,0x4c,0x24,chainStackOffset});
+        loadChain();
         Bytes({0x48,0x85,0xc9});E();
         Bytes({0x80,0x79,0x71,0});NE();
         Bytes({0x48,0x8b,0x41,0x58,0x48,0x3b,0x41,0x60});NE();
         Bytes({0x48,0x3b,0x41,0x68});Branch(0x87,fallback_);
         // Same direct-mapped index as IndividualObserverBindings::Index.
         // Phase is a compile-time island property, never a Lua predicate.
-        if(originalGetter)Bytes({0x48,0x8b,0x06});
+        if(cp25)Bytes({0x49,0x8b,0x06});
+        else if(originalGetter)Bytes({0x48,0x8b,0x06});
         else Bytes({0x48,0x89,0xf8});
         Bytes({0x48,0xc1,0xe8,4});
-        Bytes({0x48,0x8b,0x4c,0x24,chainStackOffset,0x48,0xc1,0xe9,4,0x48,0x31,0xc8});
-        if(originalGetter)Bytes({0x48,0x8b,0x0e});
+        loadChain();Bytes({0x48,0xc1,0xe9,4,0x48,0x31,0xc8});
+        if(cp25)Bytes({0x49,0x8b,0x0e});
+        else if(originalGetter)Bytes({0x48,0x8b,0x0e});
         else Bytes({0x48,0x89,0xf9});
         Bytes({0x48,0xc1,0xe9,13,0x48,0x31,0xc8});
         if(observerPhase==ObserverPhase::After){
@@ -288,12 +300,14 @@ public:
         Bytes({0x48,0x8d,0x0d});Rip(table);Bytes({0x48,0x01,0xc8});
         // Acquire-published sleep precedes any immutable identity read.
         Bytes({0x48,0x83,0x78,static_cast<uint8_t>(authorized),0});E();
-        if(originalGetter){
+        if(cp25){
+            Bytes({0x49,0x8b,0x0e,0x48,0x39,0x48,static_cast<uint8_t>(context)});NE();
+        }else if(originalGetter){
             Bytes({0x48,0x8b,0x0e,0x48,0x39,0x48,static_cast<uint8_t>(context)});NE();
         }else{
             Bytes({0x48,0x39,0x78,static_cast<uint8_t>(context)});NE();
         }
-        Bytes({0x48,0x8b,0x4c,0x24,chainStackOffset});
+        loadChain();
         Bytes({0x48,0x39,0x48,static_cast<uint8_t>(chain)});NE();
         Bytes({0x80,0x78,static_cast<uint8_t>(phase),static_cast<uint8_t>(observerPhase)});NE();
         Bytes({0x48,0x8b,0x0d});Rip(ep);
@@ -307,7 +321,15 @@ public:
         // avoid the Windows x64 epilogue interpretation of a bare JMP.
         Bytes({0x39,0xc0});Exit(0x84,nextEdge);
         const auto fallback=base_+code_.size();
-        if(originalGetter){
+        if(cp25){
+            // Exact whole-instruction candidates from official 1.38.1:
+            // Before 0x11dd30: mov [rbp-0x58],r13; lea r8,[rbp-0x58].
+            // After 0x11e470: mov rax,[rsp+0x50].
+            // Scratch/edge liveness and EH admission are separate proofs.
+            if(observerPhase==ObserverPhase::Before)
+                Bytes({0x4c,0x89,0x6d,0xa8,0x4c,0x8d,0x45,0xa8});
+            else Bytes({0x48,0x8b,0x44,0x24,0x50});
+        }else if(originalGetter){
             // Replay the actual no-argument getter, including its returned
             // RAX and original call ABI. The exception adapter maps this
             // relocated return PC back to the original CET call return.
