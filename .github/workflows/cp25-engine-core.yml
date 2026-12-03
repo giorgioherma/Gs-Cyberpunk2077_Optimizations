@@ -68,16 +68,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python components/cet/native-static-locations/research/inspect_cp25_dispatch.py --work "${{ runner.temp }}/cp25-dispatch" --pdbutil "$(command -v llvm-pdbutil)"
+      - name: Reuse completed matched profiler artifact and prove candidate bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python components/cet/native-static-locations/research/inspect_cp25_profiler_artifact.py --work "${{ runner.temp }}/cp25-profiler-evidence"
       - name: Retain derived evidence only
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: CP25-official-dispatch-evidence-${{ github.sha }}
-          path: ${{ runner.temp }}/cp25-dispatch/dispatch-evidence.json
+          path: |
+            ${{ runner.temp }}/cp25-dispatch/dispatch-evidence.json
+            ${{ runner.temp }}/cp25-profiler-evidence/profiler-candidate-evidence.json
           if-no-files-found: warn
       - name: Clean original binary and debug inputs
         if: always()
-        run: rm -rf "${{ runner.temp }}/cp25-dispatch"
+        run: rm -rf "${{ runner.temp }}/cp25-dispatch" "${{ runner.temp }}/cp25-profiler-evidence"
   windows-dispatch-regression:
     runs-on: windows-latest
     timeout-minutes: 12
