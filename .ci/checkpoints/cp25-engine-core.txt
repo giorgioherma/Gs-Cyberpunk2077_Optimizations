@@ -5,3 +5,5 @@
 2026-12-03 CP2.5 exact normal-edge and inline Clear candidate proof
 
 2026-12-03 CP2.5 dual seven-byte locked Clear machine replay
+
+2026-12-04 exact PE OS unwind, RBP/R14 cold frame, both Clear paths and matched profiler evidence
