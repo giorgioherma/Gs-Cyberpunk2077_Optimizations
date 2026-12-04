@@ -1,0 +1,21 @@
+name: Prepare verified CP2.5 SCC and managed Resolver
+description: Shared exact-input preparation after the caller's pinned private checkout
+inputs:
+  work:
+    description: Fresh isolated SCC workspace
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Verify and stage exact private fixture and official compiler
+      shell: pwsh
+      env:
+        CP25_SCC_WORK: ${{ inputs.work }}
+      run: |
+        python scripts/cp25/check-private-scc-inputs.py .cp25-private/Compiler_2.5 "$env:CP25_SCC_WORK"
+        if ($LASTEXITCODE -ne 0) { throw 'CP2.5 fixture admission failed' }
+    - name: Build existing managed Resolver
+      shell: pwsh
+      run: |
+        dotnet build src/GRedscript.Resolver/GRSP.Resolver.csproj -c Release
+        if ($LASTEXITCODE -ne 0) { throw 'CP2.5 managed Resolver build failed' }

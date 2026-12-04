@@ -1,16 +1,40 @@
-name: GCO | CP2.5 verified profiler inputs and owner lifecycle
+name: GCO | CP2.5 Full integration
+# Explicit requests only; actual changed files route independent jobs.
 on:
   push:
-    branches: [dev/cp25-compatibility]
-    paths: ['.ci/checkpoints/cp25-profiler-inputs.txt']
+    branches: [ 'dev/cp25-compatibility' ]
+    paths:
+      - '.ci/checkpoints/cp25-profiler-inputs.txt'
 permissions:
   contents: read
-  actions: read
-concurrency:
-  group: cp25-profiler-inputs
-  cancel-in-progress: false
 jobs:
+  route:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      owner: ${{ steps.select.outputs.owner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify independent checkpoint routing
+        run: python -m unittest discover -s tests/cp25 -p test_workflow_routing.py -v
+      - name: Select jobs from actual push range
+        id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python scripts/cp25/ci/route_checkpoints.py --before "$BEFORE" --after "$GITHUB_SHA"
+
   owner-lifecycle:
+    needs: route
+    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.owner == 'true'
+    concurrency:
+      group: cp25-owner-lifecycle-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -28,11 +52,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $ErrorActionPreference='Stop'
-          $pins=(Import-PowerShellDataFile 'integrations/three-profiler-test/Cet-PackagePins.psd1').Cp25
-          $pins | ConvertTo-Json -Depth 10 | Set-Content "$env:RUNNER_TEMP/cp25-pins.json" -Encoding UTF8
-          python scripts/cp25/stage-profiler-inputs.py --pins "$env:RUNNER_TEMP/cp25-pins.json" --work "$env:RUNNER_TEMP/cp25-owner"
-          if ($LASTEXITCODE -ne 0) { throw 'CP2.5 verified profiler staging failed' }
+          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/owner-lifecycle-1.ps1"
       - name: Execute actual owner-manager lifecycle on disposable inert fixture
         shell: pwsh
         run: ./tests/GTotalOptimizer.Core.Tests/Verify-Cp25OwnerLifecycle.ps1 -Work "$env:RUNNER_TEMP/cp25-owner"

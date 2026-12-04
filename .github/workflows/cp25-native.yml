@@ -1,0 +1,289 @@
+name: GCO | CP2.5 Native components
+# Explicit requests only; actual changed files route independent jobs.
+on:
+  push:
+    branches: [ 'dev/cp25-compatibility' ]
+    paths:
+      - '.ci/checkpoints/cp25-cet-native.txt'
+      - '.ci/checkpoints/cp25-grsp.txt'
+      - '.ci/checkpoints/cp25-engine-core.txt'
+      - '.ci/checkpoints/cp25-engine-sdk.txt'
+permissions:
+  contents: read
+jobs:
+  route:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cet: ${{ steps.select.outputs.cet }}
+      grsp: ${{ steps.select.outputs.grsp }}
+      core: ${{ steps.select.outputs.core }}
+      dispatch: ${{ steps.select.outputs.dispatch }}
+      sdk: ${{ steps.select.outputs.sdk }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify independent checkpoint routing
+        run: python -m unittest discover -s tests/cp25 -p test_workflow_routing.py -v
+      - name: Select jobs from actual push range
+        id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python scripts/cp25/ci/route_checkpoints.py --before "$BEFORE" --after "$GITHUB_SHA"
+
+  cet-profiler:
+    needs: route
+    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.cet == 'true'
+    concurrency:
+      group: cp25-cet-profiler-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: components/cet
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build exact upstream CET 1.38.1 with current profiler instrumentation
+        shell: pwsh
+        run: ./native-profiler-build/v2.11.0/Build-Profiler.ps1 -WorkRoot "$env:RUNNER_TEMP/gcet-cp25"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify matching profiler PDB and derive dispatch evidence
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/cet-profiler-1.ps1"
+      - name: Verify native artifact and required current evidence writers
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/cet-profiler-2.ps1"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GCET-CP25-GCO-native-${{ github.sha }}
+          path: components/cet/cp25-native/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Retain derived profiler evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CP25-profiler-dispatch-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/cp25-profiler-dispatch.json
+          if-no-files-found: warn
+      - name: Remove raw debug databases from runner
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item -LiteralPath 'native-profiler-build/v2.11.0/BUILD_OUTPUT' -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath "$env:RUNNER_TEMP/gcet-cp25" -Recurse -Force -ErrorAction SilentlyContinue
+
+  source-contracts:
+    needs: route
+    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.grsp == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.request.outputs.mode }}
+    defaults:
+      run:
+        working-directory: components/grsp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Read explicit request (test or build)
+        id: request
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          lines = Path("../../.ci/checkpoints/cp25-grsp.txt").read_text(encoding="utf-8").splitlines()
+          if len(lines) != 2 or lines[0] not in ("test", "build") or not lines[1].strip():
+              raise SystemExit(".ci/checkpoints/cp25-grsp.txt must contain mode test or build, then a unique request ID")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print("mode=" + lines[0], file=out)
+          PY
+      - name: Source and capture integrity regression contracts
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+
+  native-instrumentation:
+    needs: [route, source-contracts]
+    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.grsp == 'true' && needs.source-contracts.outputs.mode == 'build'
+    concurrency:
+      group: cp25-native-instrumentation-${{ github.ref }}
+      cancel-in-progress: false
+    # Full native proof and release build in one Windows job. No repeated
+    # dependency resolution on another runner, no packaging in test mode.
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: components/grsp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve source dependencies once
+        run: cargo generate-lockfile
+      - name: Standard Rust tests and check
+        run: |
+          cargo test --lib --locked
+          cargo check --locked
+      - name: Strict-F11 Rust tests and check
+        run: |
+          cargo test --lib --locked --features gco_explicit_f11
+          cargo check --locked --features gco_explicit_f11
+      - name: Build only source-owner native profiler DLL
+        run: cargo build --release --locked --features gco_explicit_f11
+      - name: Verify PE DLL, callback evidence outputs and package provenance
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/native-instrumentation-1.ps1"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GRSP-CP25-EXPERIMENTAL-${{ github.sha }}
+          path: components/grsp/instrumentation-native-artifact/
+          if-no-files-found: error
+          retention-days: 30
+
+  native-core-linux:
+    needs: route
+    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: components/cet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate manifest compiler
+        run: python -m unittest discover -s native-static-locations/tests -p 'test_*.py' -v
+      - name: Exercise source-independent CET native consumer bridge
+        run: bash "$GITHUB_WORKSPACE/scripts/cp25/ci/native-core-linux-1.sh"
+      - name: Compile deterministic sample data
+        run: python native-static-locations/tools/compile_locations.py native-static-locations/examples/sample-installed-only.json ${{ runner.temp }}/G-Native.locations
+      - name: Build and execute allocation-bounded spatial index tests
+        run: |
+          cmake -S native-static-locations -B build/static-locations -DCMAKE_BUILD_TYPE=Release -DGCET_BUILD_PLUGIN=OFF
+          cmake --build build/static-locations --parallel 2
+          ctest --test-dir build/static-locations --output-on-failure
+          build/static-locations/gcet_static_core_test '${{ runner.temp }}/G-Native.locations'
+
+
+  # Exact official 1.38.1 symbol analysis. No native payload build or game
+  # execution; failure to prove a new offset cannot open the identity gate.
+
+  official-cp25-dispatch-evidence:
+    needs: route
+    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.dispatch == 'true'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing offline proof dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq llvm
+          python -m pip install capstone==5.0.6
+      - name: Inspect exact official CET PE and matching PDB
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python components/cet/native-static-locations/research/inspect_cp25_dispatch.py --work "${{ runner.temp }}/cp25-dispatch" --pdbutil "$(command -v llvm-pdbutil)"
+      - name: Reuse completed matched profiler artifact and prove candidate bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python components/cet/native-static-locations/research/inspect_cp25_profiler_artifact.py --work "${{ runner.temp }}/cp25-profiler-evidence"
+      - name: Retain derived evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CP25-official-dispatch-evidence-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/cp25-dispatch/dispatch-evidence.json
+            ${{ runner.temp }}/cp25-profiler-evidence/profiler-candidate-evidence.json
+          if-no-files-found: warn
+      - name: Clean original binary and debug inputs
+        if: always()
+        run: rm -rf "${{ runner.temp }}/cp25-dispatch" "${{ runner.temp }}/cp25-profiler-evidence"
+
+  windows-dispatch-regression:
+    needs: route
+    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.dispatch == 'true'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: components/cet
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute existing emitted x64 guards and exact-image refusal contracts
+        run: |
+          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/windows-dispatch-regression-1.ps1"
+      - name: Verify actual official PE and execute exact candidate OS unwind
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/windows-dispatch-regression-2.ps1"
+      - name: Verify completed profiler artifact and execute exact candidate OS unwind
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/windows-dispatch-regression-3.ps1"
+      - name: Remove official and profiler unwind fixtures
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item -LiteralPath "$env:RUNNER_TEMP/cp25-official-unwind.zip","$env:RUNNER_TEMP/cp25-official-unwind","$env:RUNNER_TEMP/cp25-profiler-unwind.zip","$env:RUNNER_TEMP/cp25-profiler-unwind" -Recurse -Force -ErrorAction SilentlyContinue
+
+  plugin-windows:
+    needs: route
+    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.sdk == 'true'
+    concurrency:
+      group: cp25-plugin-windows-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: components/cet
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Compile actual G-Engine against exact RED4ext 1.31.0 SDK
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/plugin-windows-1.ps1"
+      - name: Verify actual DLL API, quiet build and exact candidate provenance
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/plugin-windows-2.ps1"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GCO-CP25-G-Engine-SDK-candidate-${{ github.sha }}
+          path: components/cet/build/cp25-sdk-candidate/
+          if-no-files-found: error
+          retention-days: 90

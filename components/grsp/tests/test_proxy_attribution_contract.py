@@ -11,8 +11,13 @@ class ProxyAttributionContract(unittest.TestCase):
         cls.native = (ROOT / "src" / "lib.rs").read_text(encoding="utf-8")
         cls.proxy = (ROOT / "src" / "proxy_attribution.rs").read_text(encoding="utf-8")
         cls.workflow = (
-            ROOT.parents[1] / ".github" / "workflows" / "cp25-grsp-native.yml"
+            ROOT.parents[1] / ".github" / "workflows" / "cp25-native.yml"
         ).read_text(encoding="utf-8")
+        # Inspect the consolidated header and the two GRSP owner jobs only.
+        full = cls.workflow
+        cls.workflow = full.split("jobs:\n", 1)[0] + "jobs:\n" + full.split("  source-contracts:\n", 1)[1].split("  native-core-linux:\n", 1)[0]
+        cls.workflow = cls.workflow.replace("jobs:\n", "jobs:\n  source-contracts:\n", 1)
+        cls.workflow += "\n" + (ROOT.parents[1] / "scripts/cp25/ci/native-instrumentation-1.ps1").read_text(encoding="utf-8")
 
     def test_f11_developer_output_uses_existing_owner_native_writer(self):
         result_body = self.native.split("fn dump_results()", 1)[1].split(

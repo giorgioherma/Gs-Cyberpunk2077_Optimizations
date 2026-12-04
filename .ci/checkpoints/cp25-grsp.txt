@@ -1,2 +1,2 @@
-build
-2026-12-04 native review: validate private header before fields; fail-inert startup
+test
+2026-12-04-consolidated-native-source-routing-01

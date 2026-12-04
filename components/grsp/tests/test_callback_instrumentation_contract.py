@@ -13,7 +13,12 @@ class CallbackInstrumentationContract(unittest.TestCase):
     def setUpClass(cls):
         cls.native = (ROOT / "src" / "lib.rs").read_text(encoding="utf-8")
         cls.callback = (ROOT / "src" / "callback_pressure.rs").read_text(encoding="utf-8")
-        cls.workflow = (ROOT.parents[1] / ".github" / "workflows" / "cp25-grsp-native.yml").read_text(encoding="utf-8")
+        cls.workflow = (ROOT.parents[1] / ".github" / "workflows" / "cp25-native.yml").read_text(encoding="utf-8")
+        # Inspect the consolidated header and the two GRSP owner jobs only.
+        full = cls.workflow
+        cls.workflow = full.split("jobs:\n", 1)[0] + "jobs:\n" + full.split("  source-contracts:\n", 1)[1].split("  native-core-linux:\n", 1)[0]
+        cls.workflow = cls.workflow.replace("jobs:\n", "jobs:\n  source-contracts:\n", 1)
+        cls.workflow += "\n" + (ROOT.parents[1] / "scripts/cp25/ci/native-instrumentation-1.ps1").read_text(encoding="utf-8")
 
     def test_callback_csv_written_by_native_after_stop(self):
         body = self.native.split("fn dump_results()", 1)[1].split("#[derive", 1)[0]
@@ -55,7 +60,7 @@ class CallbackInstrumentationContract(unittest.TestCase):
         self.assertIn("- '.ci/checkpoints/cp25-grsp.txt'", self.workflow)
         self.assertNotIn('workflow_dispatch:', self.workflow)
         self.assertIn("if: github.ref == 'refs/heads/dev/cp25-compatibility'", self.workflow)
-        self.assertIn("needs: source-contracts", self.workflow)
+        self.assertIn("needs: [route, source-contracts]", self.workflow)
         self.assertIn("cargo test --lib --locked", self.workflow)
         self.assertIn("cargo build --release --locked", self.workflow)
         self.assertIn("SHA256.txt", self.workflow)
