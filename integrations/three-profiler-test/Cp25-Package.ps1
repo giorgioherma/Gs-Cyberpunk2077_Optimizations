@@ -5,7 +5,7 @@ function Initialize-Cp25OwnerInputs([hashtable]$Pin,[string]$Work) {
   $pinFile="$Work-pins.json"
   $Pin | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $pinFile -Encoding utf8
   try {
-    python scripts/cp25/stage-profiler-inputs.py --pins $pinFile --work $Work --include-engine
+    python scripts/cp25/stage-profiler-inputs.py --pins $pinFile --work $Work --include-engine | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'CP2.5 verified component input staging failed' }
     $proof=Get-Content -LiteralPath "$Work/verified-inputs.json" -Raw | ConvertFrom-Json
     $source=(git rev-parse HEAD).Trim()
