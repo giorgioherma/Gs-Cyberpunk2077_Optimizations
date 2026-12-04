@@ -1,6 +1,8 @@
 param([switch]$DevelopmentSnapshot)
 $ErrorActionPreference='Stop'
 if ($DevelopmentSnapshot) {
+    & dotnet run --project components/cet/tests/GgcCaptureCalibrationContract/GgcCaptureCalibrationContract.csproj -c Release
+    if ($LASTEXITCODE -ne 0) { throw 'G-GC generation and calibration contract failed' }
     & ./integrations/three-profiler-test/Build-Test.ps1 -Integrated -Target Cp25 -DevelopmentSnapshot
     if ($LASTEXITCODE -ne 0) { throw 'CP2.5 developer snapshot build failed' }
     # Keep the actual downloadable package pristine. All owner mutations and
