@@ -223,8 +223,12 @@ internal static class FixedZeroEngineRuntime
         var router = ReconcileHostModule(liveRoot, HostActionRouterModule, routerTemplate);
         // A missing capability in an unrecognized installed router is not a
         // reason to replace user source. Its existing decoded path is safe.
-        var routerSource = Encoding.UTF8.GetString(router);
-        if (TryEnableRawWildcardRouting(routerSource, out var rawRouter))
+        bool routerHasBom = router.Length >= 3 && router[0] == 0xEF &&
+            router[1] == 0xBB && router[2] == 0xBF;
+        var routerSource = Encoding.UTF8.GetString(router, routerHasBom ? 3 : 0,
+            router.Length - (routerHasBom ? 3 : 0));
+        if (TryEnableRawWildcardRouting(routerSource, out var rawRouter) &&
+            rawRouter != routerSource)
             router = EncodeLikeOriginal(router, rawRouter, normalizeNewlines: false);
         const string schedulePath = "modules/G-CET/Scheduler.lua";
         var scheduler = ReconcileHostModule(liveRoot, schedulePath,
@@ -695,7 +699,20 @@ internal static class FixedZeroEngineRuntime
         // Refuse a different cancellation writer or public escape rather than
         // treating a matching version or file identity as proof.
         var mask = NativeSourceLexicalProof.MaskNonCode(original);
-        if (Regex.Matches(mask, @"\bentry\s*\.\s*cancelled\s*=(?!=)").Count != 1 ||
+        int NameUses(string start, string end)
+        {
+            if (Count(mask, start) != 1 || Count(mask, end) != 1) return -1;
+            int a = mask.IndexOf(start, StringComparison.Ordinal);
+            int b = mask.IndexOf(end, StringComparison.Ordinal);
+            return b > a ? Regex.Matches(mask[a..b], @"\bname\b").Count : -1;
+        }
+        // The raw contract is valid only when the derived name is used
+        // solely for routing and callback arguments, not custom logging,
+        // mutation or control flow in the affected dispatch paths.
+        if (NameUses("local function invokeBucket(", "function ActionRouter.Init(") != 3 ||
+            NameUses("function ActionRouter.Dispatch(", "function ActionRouter.DispatchAfter(") != 5 ||
+            NameUses("function ActionRouter.DispatchAfter(", "function ActionRouter.GetInfo(") != 5 ||
+            Regex.Matches(mask, @"\bentry\s*\.\s*cancelled\s*=(?!=)").Count != 1 ||
             Regex.IsMatch(mask, @"\breturn\s+entry\b|\b(?:ActionRouter|handle)\s*\.\s*\w+\s*=\s*entry\b"))
             return false;
         var candidate = original;

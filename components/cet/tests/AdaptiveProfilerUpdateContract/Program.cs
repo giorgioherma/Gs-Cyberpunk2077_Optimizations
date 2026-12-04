@@ -8,6 +8,61 @@ static void Check(bool condition, string reason)
     if (!condition) throw new InvalidOperationException(reason);
 }
 
+if (args.Length == 2 && args[0] == "--router-name-demand")
+{
+    var template = Encoding.UTF8.GetString(Convert.FromBase64String(File.ReadAllText(args[1])));
+    Check(FixedZeroEngineRuntime.TryEnableRawWildcardRouting(template, out var complete) &&
+          complete != template, "Stock router did not gain raw wildcard capability");
+    Check(FixedZeroEngineRuntime.TryEnableRawWildcardRouting(complete, out var repeated) &&
+          repeated == complete, "Completed raw router is not idempotent");
+    string[] fragments =
+    [
+        "local __gcetNameSubscribers = { before = 0, after = 0 }\n",
+        "    local __gcetNeedsName = config.decodeName ~= false or #actions ~= 1 or actions[1] ~= \"*\"\n",
+        "    if __gcetNeedsName then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] + 1 end\n",
+        "        if __gcetNeedsName then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] - 1 end\n"
+    ];
+    foreach (var fragment in fragments)
+    {
+        Check(complete.Contains(fragment, StringComparison.Ordinal), "Missing canonical router stage");
+        var partial = complete.Replace(fragment, "", StringComparison.Ordinal);
+        Check(FixedZeroEngineRuntime.TryEnableRawWildcardRouting(partial, out var repaired) &&
+            repaired == complete, "Recognized partial router did not converge");
+    }
+    foreach (var phase in new[] {"before", "after"})
+    {
+        var next = "    local name = nil\n    if __gcetNameSubscribers." + phase + " > 0 then\n" +
+            "        name = actionName(action)\n        if not name then return end\n    elseif not action then return end";
+        var old = "    local name = actionName(action)\n    if not name then return end";
+        Check(complete.Contains(next, StringComparison.Ordinal), "Missing phase name gate");
+        var partial = complete.Replace(next, old, StringComparison.Ordinal);
+        Check(FixedZeroEngineRuntime.TryEnableRawWildcardRouting(partial, out var repaired) &&
+            repaired == complete, "Partial phase name gate did not converge");
+    }
+    var comment = "-- user-owned independent router annotation\n";
+    var customized = template.Replace("local Logger = nil", comment + "local Logger = nil",
+        StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal);
+    var expected = complete.Replace("local Logger = nil", comment + "local Logger = nil",
+        StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal);
+    Check(FixedZeroEngineRuntime.TryEnableRawWildcardRouting(customized, out var customResult) &&
+        customResult == expected, "Compatible custom router/CRLF not preserved");
+    foreach (var drift in new[]
+    {
+        template.Replace("local exactBucket = exact[name]", "local exactBucket = customMatch(name)", StringComparison.Ordinal),
+        template.Replace("local n = #bucket\n    for i = 1, n do",
+            "local n = #bucket + 1\n    for i = 1, n do", StringComparison.Ordinal),
+        template.Replace("local exactBucket = exact[name]", "CustomObserve(name)\n    local exactBucket = exact[name]", StringComparison.Ordinal),
+        template.Replace("entry.cancelled = true", "entry.cancelled = true\n        entry.cancelled = true", StringComparison.Ordinal)
+    })
+    {
+        Check(drift != template &&
+            !FixedZeroEngineRuntime.TryEnableRawWildcardRouting(drift, out var refused) &&
+            refused == drift, "Unproven custom router was rewritten");
+    }
+    Console.WriteLine("PASS raw wildcard generator stock, six partial stages, repeat, custom CRLF and incompatible source refusal");
+    return;
+}
+
 var root = Path.Combine(Path.GetTempPath(), "gcet-adaptive-update-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 try
