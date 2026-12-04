@@ -1,10 +1,43 @@
 #include "PlayerSnapshot.hpp"
+#include "NativeServiceAdmission.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <limits>
 using namespace gcet::static_locations;
 #define CHECK(c) do{if(!(c)){std::cerr<<"FAIL "<<#c<<" line "<<__LINE__<<"\n";std::abort();}}while(0)
+void CheckRelocationAdmission(){
+ using namespace gcet::admission;
+ const Sections sections{{{0x1000,0x100},{0x2000,0x100},{0x3000,0x100}}};
+ const std::array common{Requirement{1,Segment::Text,0x20,"registration"}};
+ const std::array position{Requirement{2,Segment::Rdata,0x30,"stack"}};
+ const std::array producer{Requirement{3,Segment::Data,0x40,"root-frame"}};
+ std::array<uintptr_t,4> addresses{0,0x1020,0x2030,0x3040};
+ bool pageValid=true; unsigned failed=0,reads=0;
+ auto resolve=[&](uint32_t hash){++reads;return addresses[hash];};
+ auto valid=[&](uintptr_t,Segment){return pageValid;};
+ auto fail=[&](const Requirement& item,uintptr_t,uintptr_t){failed=item.hash;};
+ CHECK(Check(common,sections,resolve,valid,fail));
+ CHECK(Check(position,sections,resolve,valid,fail));
+ CHECK(Check(producer,sections,resolve,valid,fail));
+ addresses[3]=0; // Missing optional root-frame relocation, no SDK invocation.
+ CHECK(!Check(producer,sections,resolve,valid,fail)&&failed==3);
+ CHECK(Check(position,sections,resolve,valid,fail));
+ addresses[2]=0x2031; // Nonzero, plausible but wrong address must not pass.
+ CHECK(!Check(position,sections,resolve,valid,fail)&&failed==2);
+ CHECK(Check(common,sections,resolve,valid,fail));
+ pageValid=false;
+ CHECK(!Check(common,sections,resolve,valid,fail)&&failed==1);
+ pageValid=true;
+ auto broken=sections;broken[0].size=0x20;
+ auto before=reads;
+ CHECK(!Check(common,broken,resolve,valid,fail)&&reads==before);
+ broken=sections;broken[0].base=(std::numeric_limits<uintptr_t>::max)()-0x10;
+ CHECK(!Check(common,broken,resolve,valid,fail)&&reads==before);
+ addresses[1]=0;
+ CHECK(!Check(common,sections,resolve,valid,fail)&&failed==1);
+}
 int main(){
+ CheckRelocationAdmission();
  PlayerSnapshot s;
  CHECK(s.Status()==0&&!s.HasDemand());
  CHECK(!s.Subscribe(0,1)&&!s.Subscribe(1,999));

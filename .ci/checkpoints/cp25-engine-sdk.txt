@@ -1,1 +1,1 @@
-2026-12-04 native review: isolate CP2.5 live CET admission from legacy offline identity
+2026-12-04 D1 exact SDK relocation and fail-closed lifecycle admission

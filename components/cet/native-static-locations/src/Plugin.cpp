@@ -6,6 +6,9 @@
 #include "CETLiveObserver.hpp"
 #include "ProducerReads.hpp"
 #include "NativeDiagnostics.hpp"
+#include "NativeServiceAdmission.hpp"
+#include <RED4ext/Detail/AddressHashes.hpp>
+#include <cstring>
 #include <cmath>
 #include <atomic>
 #include <cstdio>
@@ -28,6 +31,8 @@ namespace {
     using gcet::diagnostics::Outcome;
     gcet::static_locations::StaticIndex g_index;
     bool g_loaded = false;
+    bool g_positionAdmitted=false;
+    bool g_producerAdmitted=false;
     gcet::static_locations::ManifestLoadStatus g_manifestStatus =
         gcet::static_locations::ManifestLoadStatus::Invalid;
     gcet::static_locations::PositionCoordinator g_coordinator(g_index);
@@ -56,6 +61,101 @@ namespace {
     // budget. First-occurrence and summary bounds are owned by Counters.
     void DiagnosticLog(const char* message){
         if(g_logger&&g_logger->Info)g_logger->Info(g_handle,message);
+    }
+    // Exact 2.5 SDK relocations used by existing native services.
+    // Map SHA256 eab304f38074145ab5ef53e2aa741576ba00674138761fafff23252005948fd4.
+    // Check the raw zero-returning export before invoking the SDK's
+    // UniversalRelocBase::Resolve, which terminates the process on failure.
+    using gcet::admission::Requirement;
+    using gcet::admission::Segment;
+    namespace Hash=RED4ext::Detail::AddressHashes;
+    using enum Segment;
+#define GCET_RELOC(name,segment,offset) Requirement{Hash::name,segment,offset,#name}
+    constexpr std::array commonRelocations{
+        GCET_RELOC(CRTTISystem_Get,Text,0x00280474),
+        GCET_RELOC(CGlobalFunction_ctor,Text,0x00b478f8),
+        GCET_RELOC(CNamePool_AddCstr,Text,0x001f4268),
+        GCET_RELOC(CNamePool_Get,Text,0x004f192c),
+        GCET_RELOC(Handle_ctor,Text,0x00270fa4),
+        GCET_RELOC(Handle_DecWeakRef,Text,0x002740b0),
+        GCET_RELOC(Memory_Vault,Data,0x002cad80),
+        GCET_RELOC(Memory_Vault_Alloc,Text,0x0027161c),
+        GCET_RELOC(Memory_Vault_AllocAligned,Text,0x00271108),
+        GCET_RELOC(Memory_Vault_Realloc,Text,0x007622a4),
+        GCET_RELOC(Memory_Vault_ReallocAligned,Text,0x00271340),
+        GCET_RELOC(Memory_Vault_Free,Text,0x00274124),
+        GCET_RELOC(Memory_Vault_Unk1,Text,0x0260cbe4),
+        GCET_RELOC(Memory_PoolStorage_OOM,Text,0x0260e498),
+        GCET_RELOC(DynArray_Realloc,Text,0x0026f174),
+        GCET_RELOC(OpcodeHandlers,Data,0x00238d30),
+        GCET_RELOC(CBaseFunction_Handlers,Data,0x00278d30)
+    };
+    constexpr std::array positionRelocations{
+        GCET_RELOC(CGameEngine,Data,0x002bcb38),
+        GCET_RELOC(CStack_vtbl,Rdata,0x000b9ab0),
+        GCET_RELOC(CBaseFunction_ExecuteScripted,Text,0x00275e24),
+        GCET_RELOC(CBaseFunction_ExecuteNative,Text,0x02623e5c)
+    };
+    constexpr std::array producerRelocations{
+        GCET_RELOC(CBaseFunction_InternalExecute,Text,0x001b7e98),
+        GCET_RELOC(Memory_PoolScript_vtbl,Rdata,0x00081820),
+        GCET_RELOC(CStackFrame_dtor,Text,0x0263c304)
+    };
+#undef GCET_RELOC
+    bool AdmitSdkServices(){
+        g_positionAdmitted=false;g_producerAdmitted=false;
+        using Resolve=uintptr_t(*)(uint32_t);
+        const auto red=GetModuleHandleW(L"RED4ext.dll");
+        const auto resolve=red?reinterpret_cast<Resolve>(GetProcAddress(red,"RED4ext_ResolveAddress")):nullptr;
+        const auto game=GetModuleHandleW(nullptr);
+        if(!resolve||!game){Log("G-NativeRuntime: native admission refused; RED4ext resolver or game image unavailable");return false;}
+        // The Windows loader has already mapped and validated this image.
+        // Match RED4ext's exact section-name interpretation.
+        const auto* base=reinterpret_cast<const unsigned char*>(game);
+        const auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        if(dos->e_magic!=IMAGE_DOS_SIGNATURE||dos->e_lfanew<=0)return false;
+        const auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
+        if(nt->Signature!=IMAGE_NT_SIGNATURE||nt->OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR64_MAGIC)return false;
+        gcet::admission::Sections sections{};
+        const auto* first=IMAGE_FIRST_SECTION(nt);
+        constexpr const char* names[]={".text",".rdata",".data"};
+        for(unsigned i=0;i<nt->FileHeader.NumberOfSections;++i){
+            const auto& section=first[i];
+            for(size_t j=0;j<sections.size();++j){
+                const auto n=std::strlen(names[j]);
+                if(std::memcmp(section.Name,names[j],n)!=0||section.Name[n]!=0)continue;
+                const auto extent=section.Misc.VirtualSize;
+                if(sections[j].base||!extent||section.VirtualAddress>=nt->OptionalHeader.SizeOfImage||
+                   extent>nt->OptionalHeader.SizeOfImage-section.VirtualAddress)return false;
+                sections[j]={reinterpret_cast<uintptr_t>(game)+section.VirtualAddress,extent};
+            }
+        }
+        auto valid=[&](uintptr_t address,Segment segment){
+            MEMORY_BASIC_INFORMATION memory{};
+            if(!VirtualQuery(reinterpret_cast<const void*>(address),&memory,sizeof(memory))||
+               memory.AllocationBase!=game||memory.State!=MEM_COMMIT||
+               (memory.Protect&(PAGE_GUARD|PAGE_NOACCESS)))return false;
+            const auto protection=memory.Protect&0xff;
+            if(segment==Text)return protection==PAGE_EXECUTE||protection==PAGE_EXECUTE_READ||
+                protection==PAGE_EXECUTE_READWRITE||protection==PAGE_EXECUTE_WRITECOPY;
+            return protection==PAGE_READONLY||protection==PAGE_READWRITE||protection==PAGE_WRITECOPY||
+                protection==PAGE_EXECUTE_READ||protection==PAGE_EXECUTE_READWRITE||protection==PAGE_EXECUTE_WRITECOPY;
+        };
+        auto failure=[](const Requirement& item,uintptr_t expected,uintptr_t actual){
+            char line[256];
+            std::snprintf(line,sizeof(line),"G-NativeRuntime: relocation refused %s hash=%08x expected=%p actual=%p",
+                item.name,item.hash,reinterpret_cast<void*>(expected),reinterpret_cast<void*>(actual));
+            DiagnosticLog(line);
+        };
+        if(!gcet::admission::Check(commonRelocations,sections,resolve,valid,failure))return false;
+        g_positionAdmitted=gcet::admission::Check(positionRelocations,sections,resolve,valid,failure);
+        g_producerAdmitted=gcet::admission::Check(producerRelocations,sections,resolve,valid,failure);
+        DiagnosticLog(g_positionAdmitted?"G-NativeRuntime: position/location SDK relocation admission passed":
+            "G-NativeRuntime: position/location capability refused; Lua fallback");
+        DiagnosticLog(g_producerAdmitted?"G-NativeRuntime: pose/blackboard SDK relocation admission passed":
+            "G-NativeRuntime: pose/blackboard capability refused; Lua fallback");
+        // Startup address check, not private CET dispatch admission.
+        return true;
     }
     void DiagnosticSummary(const char* boundary){
         if constexpr(!gcet::diagnostics::Enabled) return;
@@ -137,7 +237,7 @@ namespace {
     }
     bool RunningEnter(RED4ext::CGameApplication*){
         gcet::producer::ResetProducerReads();
-        gcet::producer::RegisterBlackboardReads();
+        if(g_producerAdmitted)gcet::producer::RegisterBlackboardReads();
         g_onDemandPosition.Reset();g_positionLastReadValid=false;
         // Player snapshot is independent of location manifest readiness.
         g_playerSnapshot.Enter();
@@ -662,14 +762,24 @@ namespace {
                           const char* outType, const char* const* paramNames,
                           const char* const* paramTypes, size_t paramCount) {
         auto rtti = RED4ext::CRTTISystem::Get();
+        auto failed=[&](){
+            char line[160];
+            std::snprintf(line,sizeof(line),"G-NativeRuntime: incomplete RTTI registration refused: %s",name);
+            DiagnosticLog(line);
+        };
+        if(!rtti||rtti->GetFunction(name)||(outType&&!rtti->GetType(outType))){failed();return;}
+        for(size_t i=0;i<paramCount;++i)
+            if(!rtti->GetType(paramTypes[i])){failed();return;}
         auto fn = RED4ext::CGlobalFunction::Create(name, name, handler);
+        if(!fn){failed();return;}
         fn->flags = {.isNative=true, .isStatic=true};
-        for (size_t i=0;i<paramCount;++i) fn->AddParam(paramTypes[i], paramNames[i]);
-        if (outType) fn->SetReturnType(outType);
+        for (size_t i=0;i<paramCount;++i)
+            if(!fn->AddParam(paramTypes[i], paramNames[i])){failed();return;}
+        if (outType&&!fn->SetReturnType(outType)){failed();return;}
         rtti->RegisterFunction(fn);
     }
     void PostRegisterTypes() {
-        gcet::producer::RegisterProducerReads();
+        if(g_producerAdmitted)gcet::producer::RegisterProducerReads();
         const char* armNames[]={"id","armed"};
         const char* armTypes[]={"Int32","Bool"};
         const char* positionNames[]={"x","y","z"};
@@ -677,7 +787,7 @@ namespace {
         const char* idNames[]={"id"};
         const char* indexNames[]={"index"};
         const char* intTypes[]={"Int32"};
-        RegisterFunction("GCETStaticReady",Ready,"Bool",nullptr,nullptr,0);
+        if(g_positionAdmitted)RegisterFunction("GCETStaticReady",Ready,"Bool",nullptr,nullptr,0);
         const char* observerNames[]={"klass","method"};
         const char* observerTypes[]={"CName","CName"};
         const char* demandNames[]={"handle","active"};
@@ -695,6 +805,7 @@ namespace {
         RegisterFunction("GCETObserverSetDemand",ObserverDemand,"Bool",demandNames,demandTypes,2);
         RegisterFunction("GCETObserverRelease",ObserverRelease,"Bool",handleNames,intTypes,1);
         RegisterFunction("GCETObserverRetire",ObserverRetire,nullptr,nullptr,nullptr,0);
+        if(!g_positionAdmitted)return;
         RegisterFunction("GCETStaticCoordinatorState",CoordinatorStatus,"Int32",nullptr,nullptr,0);
         RegisterFunction("GCETStaticLastPlayerError",LastPlayerCode,"Int32",nullptr,nullptr,0);
         const char* radiusNames[]={"radius"};
@@ -825,7 +936,17 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle handle,
             DiagnosticLog("G-NativeRuntime DIAG v2 enabled; cumulative counters; CET 1.38.1 ABI snapshots; no safety bypass");
         else Log("G-NativeRuntime: native hot-path diagnostics disabled");
         DiagnosticLog("G-NativeRuntime: observer cold trace enabled (no hot-path counters)");
-        if(!LoadData()) { gcet::diagnostics::counters.SetSink(nullptr);g_logger=nullptr; return false; }
+        // No RTTI functions or lifecycle callbacks are published before
+        // shared prerequisites pass. Missing optional groups are scoped.
+        if(!AdmitSdkServices()||!LoadData()) {
+            g_loaded=false;gcet::diagnostics::counters.SetSink(nullptr);g_logger=nullptr;return false;
+        }
+        if(!g_positionAdmitted)g_loaded=false;
+        auto* registry=RED4ext::CRTTISystem::Get();
+        if(!registry){
+            Log("G-NativeRuntime: native admission refused; RTTI registry unavailable");
+            g_index.Clear();g_loaded=false;gcet::diagnostics::counters.SetSink(nullptr);g_logger=nullptr;return false;
+        }
         if(g_loaded) {
             if(g_manifestStatus == gcet::static_locations::ManifestLoadStatus::Missing)
                 Log("G-NativeRuntime: no manifest; dynamic location registration ready");
@@ -842,11 +963,14 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle handle,
         running.OnExit=&RunningExit;
         if(!sdk || !sdk->gameStates ||
            !sdk->gameStates->Add(handle,RED4ext::EGameStateType::Running,&running)) {
-            Log("G-NativeRuntime: ERROR native running-state callback registration failed");
+            // Without the existing lifecycle callback the services cannot
+            // guarantee cache invalidation; do not advertise stale APIs.
+            Log("G-NativeRuntime: native admission refused; running-state callback registration failed");
+            g_index.Clear();g_loaded=false;gcet::diagnostics::counters.SetSink(nullptr);g_logger=nullptr;return false;
         } else {
             Log("G-NativeRuntime: native running-state callbacks registered");
         }
-        RED4ext::CRTTISystem::Get()->AddPostRegisterCallback(PostRegisterTypes);
+        registry->AddPostRegisterCallback(PostRegisterTypes);
     } else if (reason == RED4ext::v1::EMainReason::Unload) {
         DiagnosticSummary("Unload");
         gcet::diagnostics::counters.SetSink(nullptr);
@@ -854,6 +978,7 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle handle,
         gcet::cet_dispatch::RetireObserver();
         g_onDemandPosition.Reset();g_positionLastReadValid=false;
         g_playerSnapshot.Exit();g_coordinator.Exit(); g_index.Clear(); g_loaded=false;
+        g_positionAdmitted=false;g_producerAdmitted=false;
         g_logger=nullptr;
     }
     return true;
