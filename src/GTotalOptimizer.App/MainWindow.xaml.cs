@@ -2443,8 +2443,8 @@ public partial class MainWindow : Window
 
             // This row describes installed GCO profilers, not base CET/REDscript.
             // CET "OFFICIAL" is the original loader, not our managed profiler.
-            var cetProfiler = state.CetManaged ? "INSTALLED" : "NOT INSTALLED";
-            var redProfiler = state.GrspManaged ? "INSTALLED" : "NOT INSTALLED";
+            var cetProfiler = UserFacingConsoleText.CetProfilerLabel(state);
+            var redProfiler = UserFacingConsoleText.GrspProfilerLabel(state);
             CetStatusText.Text = "G-CET Profiler  ·  " + cetProfiler;
             RedStatusText.Text = "G-REDscript Profiler  ·  " + redProfiler;
             // PresentMon recording evidence is handled separately and remains
@@ -2505,7 +2505,13 @@ public partial class MainWindow : Window
             // reporting "Game closed" while Cyberpunk is still running.
             if (running || (captureStarted && saved?.CollectInvoked != true))
                 ClearStatusPin();
-            SetStatus(foreignSession
+            // A disabled fresh INSTALL must explain the actual blocker, even
+            // when all framework indicators are green. An earlier success pin
+            // must not conceal a newly discovered unmanaged owner conflict.
+            var ownerBlock = !restoreAvailable && !foreignSession && framework.Ready
+                ? UserFacingConsoleText.InstallerOwnerGuidance(state, running) : "";
+            if (ownerBlock.Length != 0) ClearStatusPin();
+            SetStatus(ownerBlock.Length != 0 ? ownerBlock : foreignSession
                 ? "Another game session is pending. Restore it before switching games."
                 : restoreAvailable && !session
                     ? "Profiler installation detected. Click RESTORE PROFILERS."

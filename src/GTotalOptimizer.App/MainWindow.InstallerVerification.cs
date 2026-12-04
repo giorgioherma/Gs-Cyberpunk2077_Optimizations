@@ -156,6 +156,62 @@ public partial class MainWindow
             State(first, "fresh", false, true, false);
             Frameworks(first);
 
+            // Reproduce the owner's live failure: green framework gates,
+            // different unmanaged GRSP DLL plus two completed captures.
+            // Foreign fixture bytes are never executed or removed by GCO.
+            var foreignData = Path.Combine(game, "red4ext/plugins/G-REDscript-Profiler");
+            var legacy = Path.Combine(game, "red4ext/plugins/redscript_profiler_alpha.dll");
+            var foreignFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            File.WriteAllText(grsp, "foreign standalone profiler fixture (not executable)");
+            foreignFiles.Add(grsp, Hash(grsp));
+            for (var n = 1; n <= 2; n++)
+            {
+                var cap = Path.Combine(foreignData, "RESULTS", "Capture_000" + n + "_UNLABELED_1796177007418");
+                Directory.CreateDirectory(cap);
+                foreach (var item in new[] { "GRSP_Summary.csv", "GRSP_Status.txt", "GCO-F11-Complete.flag" })
+                {
+                    var path = Path.Combine(cap, item);
+                    File.WriteAllText(path, item == "GCO-F11-Complete.flag" ? "F11_STOP" :
+                        item == "GRSP_Status.txt" ? "COMPLETE" : "capture,rows");
+                    foreignFiles.Add(path, Hash(path));
+                }
+            }
+            async Task Blocked(string state, string expected, string label)
+            {
+                // Ensure a previous success message cannot mask the blocker.
+                first.PinStatus("Restore complete. Original files restored.");
+                await first.RefreshSourceAsync();
+                Frameworks(first);
+                Check(!first.InstallButton.IsEnabled && !first.LaunchButton.IsEnabled &&
+                    !first.CollectButton.IsEnabled && !first.ContinueButton.IsEnabled &&
+                    !first.Workflow.HasRecoveryJournal &&
+                    first.liveState?.Grsp == state &&
+                    first.RedStatusText.Text.EndsWith(label, StringComparison.Ordinal) &&
+                    first.StatusText.Text.Contains("INSTALL BLOCKED", StringComparison.Ordinal) &&
+                    first.StatusText.Text.Contains(expected, StringComparison.Ordinal),
+                    "Silent/misleading owner conflict " + state + ": " + Detail(first));
+                Check(foreignFiles.All(entry => File.Exists(entry.Key) && Hash(entry.Key) == entry.Value) &&
+                    Hash(original) == originalHash, "Unmanaged installation bytes changed");
+                Console.WriteLine("PASS WPF installer blocker " + state + ": " + Detail(first));
+            }
+            await Blocked("INSTALLED_OTHER_VERSION", "existing unmanaged profiler", "CONFLICT");
+            // Simulate the user's manual backup, not an installer cleanup.
+            File.Delete(grsp);
+            foreignFiles.Remove(grsp);
+            await Blocked("STALE_DATA", "leftover data", "LEFTOVER DATA");
+            Directory.Delete(foreignData, recursive: true);
+            foreignFiles.Clear();
+            File.WriteAllText(legacy, "legacy profiler fixture");
+            foreignFiles.Add(legacy, Hash(legacy));
+            await Blocked("LEGACY_GRSP_PRESENT", "legacy redscript_profiler_alpha.dll", "CONFLICT");
+            File.Delete(legacy);
+            foreignFiles.Clear();
+            // The refresh event explicitly clears prior console pins.
+            first.ClearStatusPin();
+            await first.RefreshSourceAsync();
+            State(first, "owner conflicts removed", false, true, false);
+            Frameworks(first);
+
             File.Move(compiler, compiler + ".withheld");
             try
             {

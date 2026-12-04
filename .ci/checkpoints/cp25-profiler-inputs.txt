@@ -1,2 +1,2 @@
 snapshot
-2026-12-04 WPF installer contract explicit WPF types
+2026-12-04 report real unmanaged profiler conflict and preserve capture bytes

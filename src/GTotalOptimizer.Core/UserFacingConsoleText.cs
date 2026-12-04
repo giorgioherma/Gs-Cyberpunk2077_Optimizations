@@ -50,6 +50,43 @@ public static class UserFacingConsoleText
         return Render(FrameworkBlocked + string.Join("  |  ", issues));
     }
 
+    // Owner status is a separate admission gate from framework compatibility.
+    // These are presentation mappings only; never grant permission or infer ownership.
+    public static string CetProfilerLabel(LiveProfilerState state) =>
+        state.CetManaged && state.Cet == "PROFILER_ACTIVE" ? "INSTALLED" :
+        state.CetManaged ? "RECOVERY REQUIRED" :
+        state.Cet == "OFFICIAL" ? "NOT INSTALLED" : "CONFLICT";
+
+    public static string GrspProfilerLabel(LiveProfilerState state) =>
+        state.GrspManaged && state.Grsp == "INSTALLED_CURRENT" ? "INSTALLED" :
+        state.GrspManaged ? "RECOVERY REQUIRED" :
+        state.Grsp == "NOT_INSTALLED" ? "NOT INSTALLED" :
+        state.Grsp == "STALE_DATA" ? "LEFTOVER DATA" : "CONFLICT";
+
+    public static string InstallerOwnerGuidance(LiveProfilerState state, bool gameRunning)
+    {
+        var issues = new List<string>();
+        if (gameRunning) issues.Add("Close Cyberpunk before installing.");
+        if (state.Cet != "OFFICIAL" || state.CetManaged)
+            issues.Add(state.CetManaged ? "CET: restore the managed profiler first." :
+                state.Cet == "PROFILER_ACTIVE" ?
+                    "CET: an unmanaged profiler is installed. Restore the original CET with its installer." :
+                    "CET: " + Compact(state.Cet) + ". Restore the supported official CET binary.");
+        if (state.Grsp != "NOT_INSTALLED" || state.GrspManaged)
+            issues.Add(state.GrspManaged ? "GRSP: restore the managed profiler first." :
+                state.Grsp switch
+                {
+                    "INSTALLED_OTHER_VERSION" or "PREEXISTING_CURRENT" =>
+                        "GRSP: an existing unmanaged profiler is installed. Use its original uninstaller, or back up and move G-REDscript-Profiler.dll and the G-REDscript-Profiler folder out of red4ext/plugins. Preserve captures, then REFRESH.",
+                    "LEGACY_GRSP_PRESENT" =>
+                        "GRSP: legacy redscript_profiler_alpha.dll detected. Uninstall it with its original installer or back it up outside the game, then REFRESH.",
+                    "STALE_DATA" =>
+                        "GRSP: leftover data in red4ext/plugins/G-REDscript-Profiler. Back up the folder outside the game, then REFRESH.",
+                    _ => "GRSP: " + Compact(state.Grsp) + ". Check the existing profiler installation before retrying."
+                });
+        return issues.Count == 0 ? "" : Render(FrameworkBlocked + string.Join("  |  ", issues));
+    }
+
     private static string DescribeFrameworkIssue(string raw)
     {
         var issue = Regex.Replace(raw ?? "", @"\s+", " ").Trim();
