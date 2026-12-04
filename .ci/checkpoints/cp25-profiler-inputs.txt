@@ -1,2 +1,2 @@
 owner
-2026-12-04 actual historical host and independent real Direct MO2 and replay outcomes
+2026-12-04 exact raw historical host blobs; public real-target admission and retained replay

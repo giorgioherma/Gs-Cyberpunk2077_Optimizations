@@ -3,6 +3,7 @@ import hashlib
 import io
 from pathlib import Path, PurePosixPath
 import sys
+import subprocess
 import urllib.request
 import zipfile
 
@@ -78,20 +79,42 @@ write("red4ext/RED4ext.dll", red4)
 write("engine/tools/scc.exe", scc)
 write("engine/tools/scc_lib.dll", library)
 write("engine/config/base/scripts.ini", config)
-# The private checkout is pinned to the same immutable input commit.
-# Use the actual historical host, not a presence-only placeholder. This
-# proves owner source transformation/restore, never Lua runtime behavior.
-host_init = host / "init.lua"
-require(host_init.is_file(), "CP25_REAL_HOST_MISSING")
-host_bytes = host_init.read_bytes()
-host_blob = hashlib.sha1(("blob " + str(len(host_bytes)) + "\0").encode() + host_bytes).hexdigest()
-require(host_blob == "23461f79bf9b52c6705280fe536761282ab66432", "CP25_REAL_HOST_IDENTITY_MISMATCH")
-host_files = sorted(p for p in host.rglob("*.lua") if p.is_file())
-require(len(host_files) == 18, "CP25_REAL_HOST_SOURCE_INVENTORY_MISMATCH")
-for path in host_files:
-    require(not path.is_symlink() and 0 < path.stat().st_size <= 1024 * 1024,
+# Windows checkout filters (including CRLF conversion) are not source
+# identity. Read the actual pinned Git blobs; do not normalize or hash a
+# potentially transformed working-tree copy. Keep all bytes private.
+private_repo = Path(subprocess.check_output(["git", "-C", str(host), "rev-parse", "--show-toplevel"]).decode("utf-8").strip())
+prefix = "bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine"
+private_commit = "81b7a1cc6678fefeaffa0d28cfbc2567e0d9a5d1"
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(private_repo), *args])
+
+require(git("rev-parse", "HEAD").decode("ascii").strip() == private_commit,
+        "CP25_PRIVATE_COMMIT_MISMATCH")
+entries = git("ls-tree", "-r", "-z", private_commit, "--", prefix).split(b"\0")
+sources = {}
+for entry in filter(None, entries):
+    metadata, name = entry.split(b"\t", 1)
+    mode, kind, oid = metadata.decode("ascii").split()
+    path = PurePosixPath(name.decode("utf-8"))
+    require(path.is_relative_to(prefix) and path.suffix == ".lua" and
+            ".." not in path.parts and "\\" not in str(path) and
+            kind == "blob" and mode in ("100644", "100755"),
             "CP25_REAL_HOST_SOURCE_INVALID")
-    write(Path("bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine") / path.relative_to(host), path.read_bytes())
+    relative = path.relative_to(prefix)
+    require(relative not in sources, "CP25_REAL_HOST_DUPLICATE")
+    sources[relative] = oid
+require(len(sources) == 18, "CP25_REAL_HOST_SOURCE_INVENTORY_MISMATCH")
+require(sources.get(PurePosixPath("init.lua")) == "23461f79bf9b52c6705280fe536761282ab66432",
+        "CP25_REAL_HOST_IDENTITY_MISMATCH")
+for path, oid in sources.items():
+    size = int(git("cat-file", "-s", oid))
+    require(0 < size <= 1024 * 1024, "CP25_REAL_HOST_SOURCE_INVALID")
+    content = git("cat-file", "blob", oid)
+    require(len(content) == size and
+            hashlib.sha1(("blob " + str(size) + "\0").encode() + content).hexdigest() == oid,
+            "CP25_REAL_HOST_BLOB_MISMATCH")
+    write(Path(prefix) / Path(*path.parts), content)
 print("PASS pinned historical 0-Engine host source (18 Lua files), no execution")
 print("PASS pinned private runtime fixture, exact executable/address map and SCC pair; archive SHA256=" + sha(raw))
 print("RED4ext fixture SHA256=" + sha(red4) + "; actual PE version checked by GCO")
