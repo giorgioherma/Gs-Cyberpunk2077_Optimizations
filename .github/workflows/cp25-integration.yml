@@ -59,6 +59,22 @@ jobs:
       - name: Execute actual owner-manager lifecycle on disposable inert fixture
         shell: pwsh
         run: ./tests/GTotalOptimizer.Core.Tests/Verify-Cp25OwnerLifecycle.ps1 -Work "$env:RUNNER_TEMP/cp25-owner" -PreparedPackageRoot "$env:RUNNER_TEMP/cp25-owner/package"
+      - name: Read pinned private runtime fixture
+        uses: actions/checkout@v4
+        with:
+          repository: giorgioherma/original_cet_source
+          ref: 81b7a1cc6678fefeaffa0d28cfbc2567e0d9a5d1
+          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
+          path: .cp25-runtime
+          persist-credentials: false
+          sparse-checkout: Compiler_2.5/CP25-runtime-fixture.zip
+          sparse-checkout-cone-mode: false
+      - name: Stage private runtime identities outside the package
+        shell: pwsh
+        run: python scripts/cp25/stage-private-runtime-fixture.py .cp25-runtime/Compiler_2.5/CP25-runtime-fixture.zip "$env:RUNNER_TEMP/cp25-owner/real-target-game"
+      - name: Verify public Direct and MO2 admission with real framework binaries (never launch game)
+        shell: pwsh
+        run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$env:RUNNER_TEMP/cp25-owner/package" "$env:RUNNER_TEMP/cp25-owner/official.asi" "$env:RUNNER_TEMP/cp25-owner/real-target-game"
       - name: Verify combined Direct and MO2 owner composition with the actual prepared package
         shell: pwsh
         run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --mo2-real-owner-overlay "$env:RUNNER_TEMP/cp25-owner/package" "$env:RUNNER_TEMP/cp25-owner/official.asi"
@@ -74,3 +90,4 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path "$env:RUNNER_TEMP/cp25-owner") { Remove-Item -Recurse -Force "$env:RUNNER_TEMP/cp25-owner" }
+          if (Test-Path ".cp25-runtime") { Remove-Item -Recurse -Force ".cp25-runtime" }

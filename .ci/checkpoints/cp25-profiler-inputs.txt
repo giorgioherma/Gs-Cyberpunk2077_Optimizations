@@ -1,2 +1,2 @@
 owner
-2026-12-04 exact CP2.5 Direct and MO2 owner composition and marker admission
+2026-12-04 privately pinned runtime identity public Direct/MO2 admission and composition fixture correction

@@ -41,6 +41,15 @@ if (args.Length > 0 && args[0] == "--mo2-real-companion-probe")
     return;
 }
 
+// Positive CP2.5 framework admission against privately staged actual binaries.
+if (args.Length > 0 && args[0] == "--cp25-real-target-admission")
+{
+    if (args.Length != 4)
+        throw new ArgumentException("Usage: --cp25-real-target-admission <prepared package> <official CET ASI> <disposable game>");
+    await Mo2RealOwnerOverlayTests.RunCp25TargetAdmissionAsync(args[1], args[2], args[3]);
+    return;
+}
+
 // Stage 3: real source-owner managers, not simulated output.
 if (args.Length > 0 && args[0] == "--mo2-real-owner-overlay")
 {

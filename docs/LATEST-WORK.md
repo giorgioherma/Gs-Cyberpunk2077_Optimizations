@@ -37,6 +37,12 @@ Archive digests respectively `0048b98c76678b2b2c49e1daa485837e1d91fda7ff9853d7a2
 
 ## Active investigation history
 
+### 2026-12-04 — runtime fixture intake / combined lifecycle follow-up
+
+- Private runtime archive supplied at original_cet_source commit 81b7a1cc6678fefeaffa0d28cfbc2567e0d9a5d1, blob b836bb83deeb36a4a00c2a1145cf6d001737aaca (78,560,450 bytes). Actual archive SHA-256, extracted identity and RED4ext version verification pending CI. No game binary execution or public artifact inclusion.
+- Optimization CI 47289892553 GREEN (route, managed and private SCC): external provider source fingerprint gap corrected at 0374e93. Integration CI 47290838771 RED 1/2: owner lifecycle and package preparation succeeded, combined composition fixture failed creating the CET ASI due to missing destination directory. Fix fixture setup, retain existing negative tests and add public Direct/MO2 admission proof with privately staged actual game/RED4ext/SCC bytes. 0-Engine fixture is presence only; no gameplay or host behavior proof. No native rebuild. Integrated ZIP gate stays closed until remaining validation passes.
+
+
 Milestone initialized at owner-approved boundary. No new implementation or CI requested by this documentation transition. Continue with the actual product.
 
 ### 2026-12-04 — central profiler admission verified
