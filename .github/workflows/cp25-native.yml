@@ -32,6 +32,9 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: python scripts/cp25/ci/route_checkpoints.py --before "$BEFORE" --after "$GITHUB_SHA"
+      - name: Execute actual nested profiler timing classes before native build
+        if: steps.select.outputs.cet == 'true'
+        run: python components/cet/tests/ProfilerTimingContract.py
 
   cet-profiler:
     needs: route
