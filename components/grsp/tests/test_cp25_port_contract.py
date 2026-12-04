@@ -44,8 +44,8 @@ class CP25PortContract(unittest.TestCase):
                       "mem::offset_of!(FunctionInfo, source_line), 0x148",
                       "mem::size_of::<SourceFileInfo>(), 0x70",
                       "mem::offset_of!(SourceFileInfo, path), 0x50",
-                      "matches_function_definition(info.vft as usize)",
-                      "matches_source_definition(source.vft as usize)"):
+                      "matches_definition_header(info, cp25_compat::matches_function_definition)",
+                      "matches_definition_header(source_ptr, cp25_compat::matches_source_definition)"):
             self.assertIn(token, self.src)
         for token in ("d36e74c47592e9c656ae250078cb40b2be63c782af5bfbeff2280d43e653fab4", "verify_game_hash(&exe)?",
                       "Some(0x6bc254)", "Some(0x3b3bd30)", "Some(0x4f292c)",
@@ -54,6 +54,28 @@ class CP25PortContract(unittest.TestCase):
             self.assertIn(token, self.guard)
         self.assertIn("windows-2022", self.ci)
         self.assertNotIn("windows-latest", self.ci)
+
+    def test_private_header_precedes_body_access_and_failed_startup_is_inert(self):
+        bind = self.src.split('fn on_bind_function(', 1)[1].split('fn on_invoke_static(', 1)[0]
+        self.assertLess(bind.index('cb(this, info, arg)'), bind.index('BIND_METADATA_ENABLED.load'))
+        self.assertLess(bind.index('BIND_METADATA_ENABLED.load'), bind.index('matches_definition_header(info,'))
+        self.assertLess(bind.index('matches_definition_header(info,'), bind.index('addr_of!((*info).func)'))
+        self.assertLess(bind.index('matches_definition_header(source_ptr,'), bind.index('addr_of!((*source_ptr).path)'))
+        self.assertNotIn('&*info', bind)
+        self.assertNotIn('&*source_ptr', bind)
+        self.assertIn('foreign_definition_header_is_refused_without_reading_private_body', self.src)
+        load = self.src.split('fn on_load(env: &SdkEnv)', 1)[1].split('fn on_app_init(', 1)[0]
+        self.assertLess(load.index('BIND_METADATA_ENABLED.store(true'), load.index('env.attach_hook('))
+        for failure in ('if !bind_ok {', 'if !init_ok {', 'if !frame_ok {'):
+            self.assertIn('BIND_METADATA_ENABLED.store(false', load.split(failure, 1)[1].split('return;', 1)[0])
+        init = self.src.split('fn on_app_init(', 1)[1].split('fn on_running_update_compat(', 1)[0]
+        self.assertEqual(init.count('return StateHandlerResult::Finished;'), 5)
+        self.assertEqual(init.count('BIND_METADATA_ENABLED.store(false, Ordering::Release);'), 5)
+        self.assertLess(init.index('if !static_ok || !virtual_ok'), init.index('start_control_thread()'))
+        for hook in ('on_invoke_static', 'on_invoke_virtual'):
+            body = self.src.split('fn ' + hook + '(', 1)[1].split('let Some(frame)', 1)[0]
+            self.assertIn('PROFILE_STATE.load(Ordering::Relaxed) != STATE_RECORDING', body)
+            self.assertIn('cb(i, f, a3, a4)', body)
 
     def test_explicit_ci_request_only(self):
         trigger = self.ci.split("on:\n", 1)[1].split("\npermissions:", 1)[0]

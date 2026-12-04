@@ -139,7 +139,7 @@ OwnerStatus InspectOwnerSnapshot(const void* verifiedImage,const DispatchImageLa
 }
 
 static Identity CheckImageImpl(const std::filesystem::path& file,const void* mappedImage,ProbeDetail* detail,
-                               const DispatchImageLayout* privateCandidate=nullptr) noexcept {
+                               const DispatchImageLayout* privateCandidate=nullptr,bool live=false) noexcept {
     if(detail)*detail={};
     auto stage=[detail](const char* name){if(detail)detail->stage=name;};
     try {
@@ -156,7 +156,7 @@ static Identity CheckImageImpl(const std::filesystem::path& file,const void* map
             return Identity::ReadFailure;
         stage("sha256");
         const auto* layout=IdentifyFile(bytes,privateCandidate);
-        if(!layout)return Identity::UnsupportedFile;
+        if(!layout||(live&&!LiveImageLayout(layout->kind)))return Identity::UnsupportedFile;
         stage("PE header");
         IMAGE_DOS_HEADER dos{};
         IMAGE_NT_HEADERS64 nt{};
@@ -251,6 +251,9 @@ static Identity CheckImageImpl(const std::filesystem::path& file,const void* map
 Identity CheckImage(const std::filesystem::path& file,const void* mappedImage,ProbeDetail* detail) noexcept {
     return CheckImageImpl(file,mappedImage,detail);
 }
+Identity CheckLiveImage(const std::filesystem::path& file,const void* mappedImage,ProbeDetail* detail) noexcept {
+    return CheckImageImpl(file,mappedImage,detail,nullptr,true);
+}
 #ifdef GCET_DISPATCH_RESEARCH
 Identity CheckPrivateCandidateCopy(const std::filesystem::path& file,const void* mappedImage,ImageKind kind,ProbeDetail* detail) noexcept {
     const auto* candidate=CandidateImageLayout(kind);
@@ -267,7 +270,7 @@ OwnerStatus CheckLoadedOwner() noexcept {
         DWORD count=GetModuleFileNameW(module.value,path,static_cast<DWORD>(std::size(path)));
         if(!count||count>=std::size(path))return OwnerStatus::ReadFailure;
         ProbeDetail detail;
-        const auto identity=CheckImage(std::filesystem::path(std::wstring(path,count)),module.value,&detail);
+        const auto identity=CheckLiveImage(std::filesystem::path(std::wstring(path,count)),module.value,&detail);
         if(identity!=Identity::ExactImage)
             return identity==Identity::ReadFailure?OwnerStatus::ReadFailure:OwnerStatus::UnsupportedImage;
         return InspectOwnerSnapshot(module.value,detail.kind);
@@ -284,7 +287,7 @@ Identity CheckLoadedCET() noexcept {
         wchar_t path[32768];
         DWORD count=GetModuleFileNameW(module.value,path,static_cast<DWORD>(std::size(path)));
         if(!count||count>=std::size(path))return Identity::ReadFailure;
-        return CheckImage(std::filesystem::path(std::wstring(path,count)),module.value);
+        return CheckLiveImage(std::filesystem::path(std::wstring(path,count)),module.value);
     }catch(...){return Identity::ReadFailure;}
 }
 }

@@ -388,6 +388,9 @@ static LAST_CAPTURE_DIR: LazyLock<RwLock<String>> =
     LazyLock::new(|| RwLock::new(String::new()));
 
 static CONTROL_THREAD_RUNNING: AtomicBool = AtomicBool::new(false);
+// Startup binding collection must run before the opcode hooks are ready.
+// A failed startup closes this gate even when an SDK detour remains installed.
+static BIND_METADATA_ENABLED: AtomicBool = AtomicBool::new(false);
 static BIND_HOOK_OK: AtomicBool = AtomicBool::new(false);
 static STATIC_HOOK_OK: AtomicBool = AtomicBool::new(false);
 static VIRTUAL_HOOK_OK: AtomicBool = AtomicBool::new(false);
@@ -467,6 +470,7 @@ impl Plugin for GRedscriptProfiler {
             env.error("[GRSP CP2.5] name pool or opcode table unresolved; capture disabled");
             return;
         }
+        BIND_METADATA_ENABLED.store(true, Ordering::Release);
         let bind_ok = unsafe {
             env.attach_hook(
                 BIND_FUNCTION,
@@ -482,6 +486,7 @@ impl Plugin for GRedscriptProfiler {
         ));
 
         if !bind_ok {
+            BIND_METADATA_ENABLED.store(false, Ordering::Release);
             env.error("[GRSP CP2.5] bind hook unavailable; capture disabled");
             return;
         }
@@ -490,6 +495,7 @@ impl Plugin for GRedscriptProfiler {
             StateListener::default().with_on_exit(on_app_init),
         );
         if !init_ok {
+            BIND_METADATA_ENABLED.store(false, Ordering::Release);
             env.error("[GRSP CP2.5] initialization listener unavailable; capture disabled");
             return;
         }
@@ -500,11 +506,20 @@ impl Plugin for GRedscriptProfiler {
             StateListener::default().with_on_update(on_running_update_compat),
         );
         FRAME_LISTENER_OK.store(frame_ok, Ordering::Release);
+        if !frame_ok {
+            BIND_METADATA_ENABLED.store(false, Ordering::Release);
+            env.error("[GRSP CP2.5] running-frame listener unavailable; capture disabled");
+            return;
+        }
 
-        env.add_listener(
+        if !env.add_listener(
             StateType::Shutdown,
             StateListener::default().with_on_enter(on_shutdown),
-        );
+        ) {
+            BIND_METADATA_ENABLED.store(false, Ordering::Release);
+            env.error("[GRSP CP2.5] shutdown listener unavailable; capture disabled");
+            return;
+        }
 
         env.info(format!(
             "[GRSP 1.0.0] running-frame listener: {}",
@@ -515,7 +530,10 @@ impl Plugin for GRedscriptProfiler {
 
 unsafe extern "C" fn on_app_init(_app: &GameApp) -> StateHandlerResult {
     let env = GRedscriptProfiler::env();
-    if !BIND_HOOK_OK.load(Ordering::Acquire) || !FRAME_LISTENER_OK.load(Ordering::Acquire) {
+    if !BIND_METADATA_ENABLED.load(Ordering::Acquire)
+        || !BIND_HOOK_OK.load(Ordering::Acquire) || !FRAME_LISTENER_OK.load(Ordering::Acquire)
+    {
+        BIND_METADATA_ENABLED.store(false, Ordering::Release);
         env.error("[GRSP CP2.5] required bind/frame registration failed; capture disabled");
         return StateHandlerResult::Finished;
     }
@@ -527,14 +545,17 @@ unsafe extern "C" fn on_app_init(_app: &GameApp) -> StateHandlerResult {
     let handlers = cp25_compat::try_resolve(addr_hashes::OpcodeHandlers)
         as *const Option<OpcodeHandler>;
     if handlers.is_null() {
+        BIND_METADATA_ENABLED.store(false, Ordering::Release);
         env.error("[GRSP CP2.5] opcode table unresolved; capture disabled");
         return StateHandlerResult::Finished;
     }
     let Some(invoke_static_handler) = (unsafe { *handlers.add(InvokeStatic::OPCODE.into()) }) else {
+        BIND_METADATA_ENABLED.store(false, Ordering::Release);
         env.error("[GRSP CP2.5] InvokeStatic entry missing; capture disabled");
         return StateHandlerResult::Finished;
     };
     let Some(invoke_virtual_handler) = (unsafe { *handlers.add(InvokeVirtual::OPCODE.into()) }) else {
+        BIND_METADATA_ENABLED.store(false, Ordering::Release);
         env.error("[GRSP CP2.5] InvokeVirtual entry missing; capture disabled");
         return StateHandlerResult::Finished;
     };
@@ -564,6 +585,7 @@ unsafe extern "C" fn on_app_init(_app: &GameApp) -> StateHandlerResult {
     ));
 
     if !static_ok || !virtual_ok {
+        BIND_METADATA_ENABLED.store(false, Ordering::Release);
         env.error("[GRSP CP2.5] incomplete VM hook attachment; capture disabled");
         return StateHandlerResult::Finished;
     }
@@ -606,6 +628,16 @@ unsafe extern "C" fn on_shutdown(_app: &GameApp) -> StateHandlerResult {
     StateHandlerResult::Finished
 }
 
+// The engine's bind ABI guarantees a readable object header for a non-null
+// definition pointer. Read only that header before accepting its concrete
+// private layout. Never construct a Rust reference to an unknown object.
+unsafe fn matches_definition_header<T>(object: *const T, expected: impl FnOnce(usize) -> bool) -> bool {
+    if object.is_null() || (object as usize) % mem::align_of::<usize>() != 0 {
+        return false;
+    }
+    expected(unsafe { object.cast::<usize>().read() })
+}
+
 unsafe extern "C" fn on_bind_function(
     this: VoidPtr,
     info: *mut FunctionInfo,
@@ -617,32 +649,36 @@ unsafe extern "C" fn on_bind_function(
     // Failed or redirected/unrecognized definitions are not attributable.
     // These private object shapes were established on the pinned 2.5 PE,
     // not inferred from the public CBaseFunction SDK layout.
-    if !ret || info.is_null() {
+    if !ret || !BIND_METADATA_ENABLED.load(Ordering::Acquire) {
         return ret;
     }
-    let info = unsafe { &*info };
-    if !cp25_compat::matches_function_definition(info.vft as usize)
-        || info.func.is_null() || info.source_info.is_null()
+    if !unsafe { matches_definition_header(info, cp25_compat::matches_function_definition) } {
+        return ret;
+    }
+    // Read only initialized fields of the proven layout. Opaque engine
+    // storage/padding need not be initialized as a Rust value.
+    let func_ptr = unsafe { std::ptr::addr_of!((*info).func).read() };
+    let source_ptr = unsafe { std::ptr::addr_of!((*info).source_info).read() };
+    if func_ptr.is_null() || (func_ptr as usize) % mem::align_of::<Function>() != 0
+        || !unsafe { matches_definition_header(source_ptr, cp25_compat::matches_source_definition) }
     {
         return ret;
     }
-    let source = unsafe { &*info.source_info };
-    if !cp25_compat::matches_source_definition(source.vft as usize) {
-        return ret;
-    }
-    let func = unsafe { &*info.func };
-    let source_path = source.path.to_string_lossy().into_owned();
+    let source_line = unsafe { std::ptr::addr_of!((*info).source_line).read() };
+    let func = unsafe { &*func_ptr };
+    let path = unsafe { &*std::ptr::addr_of!((*source_ptr).path) };
+    let source_path = path.to_string_lossy().into_owned();
     let function = function_name(func);
     let owner = owner_from_path(&source_path);
     let owner_hash = stable_hash64(&owner);
     let is_mod_source = is_mod_source(&source_path);
 
     FUNCTIONS.write().insert(
-        info.func as usize,
+        func_ptr as usize,
         FunctionMeta {
             function,
             source_path,
-            source_line: info.source_line,
+            source_line,
             owner,
             owner_hash,
             is_mod_source,
@@ -4028,6 +4064,20 @@ mod hook_bookkeeping_safety_tests {
         }), Some(1));
         assert_eq!(with_profile_bookkeeping(|| 7), Some(7));
         assert_eq!(executed.get(), 1);
+    }
+
+    #[test]
+    fn foreign_definition_header_is_refused_without_reading_private_body() {
+        // Only a single machine word is present, deliberately not a full
+        // FunctionInfo or SourceFileInfo object.
+        let foreign = 0x1234usize;
+        let header = &foreign as *const usize;
+        assert!(!unsafe { matches_definition_header(header.cast::<FunctionInfo>(), |v| v == 0x5678) });
+        assert!(!unsafe { matches_definition_header(header.cast::<SourceFileInfo>(), |v| v == 0x5678) });
+        assert!(unsafe { matches_definition_header(header.cast::<FunctionInfo>(), |v| v == foreign) });
+        assert!(!unsafe { matches_definition_header(std::ptr::null::<FunctionInfo>(), |_| panic!("null header read")) });
+        let unaligned = (header as usize + 1) as *const FunctionInfo;
+        assert!(!unsafe { matches_definition_header(unaligned, |_| panic!("unaligned header read")) });
     }
 
     #[test]

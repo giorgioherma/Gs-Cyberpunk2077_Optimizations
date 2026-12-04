@@ -76,7 +76,7 @@ template<class T> bool Read(uintptr_t p,T& value) noexcept {
 bool Root(Session& s) noexcept {
     const auto base=reinterpret_cast<uintptr_t>(s.cet.h);
     uintptr_t value=0;
-    return s.layout&&InspectOwnerSnapshot(s.cet.h,s.layout->kind)==OwnerStatus::ReadySnapshot&&
+    return s.layout&&LiveImageLayout(s.layout->kind)==s.layout&&InspectOwnerSnapshot(s.cet.h,s.layout->kind)==OwnerStatus::ReadySnapshot&&
            Read(base+s.layout->rootSlot,value)&&value==s.root;
 }
 template<class Identity>
@@ -490,9 +490,9 @@ static bool PrepareObserverImpl(uintptr_t parent,uint64_t fullName,bool ticketed
         const auto n=GetModuleFileNameW(s->cet.h,path,static_cast<DWORD>(std::size(path)));
         ProbeDetail detail;
         if(!n||n>=std::size(path))return Refuse("CET-module-path-unavailable");
-        auto imageIdentity=CheckImage(std::filesystem::path(std::wstring(path,n)),s->cet.h,&detail);
+        auto imageIdentity=CheckLiveImage(std::filesystem::path(std::wstring(path,n)),s->cet.h,&detail);
         if(imageIdentity!=Identity::ExactImage)return ImageRefusal(detail,imageIdentity);
-        s->layout=ImageLayout(detail.kind);
+        s->layout=LiveImageLayout(detail.kind);
         if(!s->layout)return Refuse("verified-image-layout-unavailable");
         const auto base=reinterpret_cast<uintptr_t>(s->cet.h);
         if(!Read(base+s->layout->rootSlot,s->root))return Refuse("owner-root-read-failed");
@@ -511,7 +511,7 @@ static bool PrepareObserverImpl(uintptr_t parent,uint64_t fullName,bool ticketed
         ExistingMutexLease lease(s->mutex);
         if(!lease)return Refuse("CET-exclusive-lock-busy");
         if(!Root(*s))return Refuse("owner-changed-under-lock");
-        imageIdentity=CheckImage(std::filesystem::path(std::wstring(path,n)),s->cet.h,&detail);
+        imageIdentity=CheckLiveImage(std::filesystem::path(std::wstring(path,n)),s->cet.h,&detail);
         if(imageIdentity!=Identity::ExactImage)return ImageRefusal(detail,imageIdentity);
         if(detail.kind!=s->layout->kind)return Refuse("image-kind-changed-under-lock");
         if(!PrepareCode(*s,reinterpret_cast<uint8_t*>(s->cet.h),MEM_IMAGE)){

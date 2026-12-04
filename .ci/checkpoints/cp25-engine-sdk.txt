@@ -1,1 +1,1 @@
-2026-12-04 exact CP2.5 trampoline parent descriptor migration, old/new layout, non-native static refusal and unknown/overflow/unreadable cold target; SDK-linked DLL checkpoint
+2026-12-04 native review: isolate CP2.5 live CET admission from legacy offline identity

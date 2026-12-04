@@ -1,2 +1,2 @@
 build
-2026-12-04 cp25 change-impact audit: GRSP capture-generation pointer cache reset; existing native owner contracts and strict-F11 DLL
+2026-12-04 native review: validate private header before fields; fail-inert startup

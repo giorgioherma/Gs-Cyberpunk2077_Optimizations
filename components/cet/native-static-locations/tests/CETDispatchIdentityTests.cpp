@@ -38,6 +38,9 @@ static void CheckOwnerContract(){
     auto* data=static_cast<uint8_t*>(owner.p);
     const auto root=reinterpret_cast<uintptr_t>(data);
     auto word=[](uint8_t* at,uintptr_t v){std::memcpy(at,&v,sizeof(v));};
+    for(auto kind:{ImageKind::Unknown,ImageKind::Official,ImageKind::PinnedProfiler104,
+                   ImageKind::Cp25Official,ImageKind::Cp25Profiler})
+        Check(!LiveImageLayout(kind),"legacy or unproven image admitted by live gate");
     Check(InspectOwnerSnapshot(nullptr)==OwnerStatus::ReadFailure,"null owner image");
     Check(InspectOwnerSnapshot(bytes)==OwnerStatus::NotInitialized,"empty owner slots");
     word(bytes+OwnerLayout::RootSlot,root);
@@ -123,6 +126,7 @@ static void CheckPrivateTransaction(const std::filesystem::path& path,gcet::cet_
         if(s.SizeOfRawData)std::memcpy(image.p+s.VirtualAddress,disk.data()+s.PointerToRawData,s.SizeOfRawData);
     }
     Check(CheckPrivateCandidateCopy(path,image.p,kind)==Identity::ExactImage,"private exact identity");
+    Check(CheckLiveImage(path,image.p)==Identity::UnsupportedFile,"unproven candidate passed live gate");
     // Mutate one byte at each required guard, discovery call, Clear and
     // individual site. All must refuse before preparing anything.
     std::array<uint32_t,8> sites{layout->sites[0].guard,layout->sites[1].guard,
@@ -190,6 +194,8 @@ int wmain(int argc,wchar_t** argv){
             <<" disk=0x"<<detail.diskImageBase<<" mapped=0x"<<detail.mappedImageBase
             <<" view=0x"<<reinterpret_cast<uintptr_t>(view.value)<<std::dec<<"\n";
         Check(official==Identity::ExactImage&&detail.kind==expected,"mapped CET image identity rejected");
+        Check(CheckLiveImage(path,view.value)==Identity::UnsupportedFile,
+              "CP2.5 live gate accepted exact legacy CET image");
         Check(gcet::cet_dispatch::InspectOwnerSnapshot(view.value,expected)==gcet::cet_dispatch::OwnerStatus::NotInitialized,
               "uninitialized official image falsely ready");
         Check(CheckImage(path,nullptr)==Identity::LoadedCodeMismatch,"invalid loaded image accepted");
