@@ -17,7 +17,6 @@ internal static class Mo2RealCollectionTests
         workflow.BeginMo2CaptureAttempt(selection, prepared);
         string sessionFolder = CollectedCaptureStore.SessionFolder(package, prepared.SessionId);
         var overwrite = selection.CandidateSource!.OverwriteDirectory!;
-        const string cetRoot = "bin/x64/plugins/cyber_engine_tweaks";
         const string redRoot = "red4ext/plugins/G-REDscript-Profiler/RESULTS/Capture_0001_REPLAY_1000";
         var grspDir = Path.Combine(overwrite, redRoot);
         Directory.CreateDirectory(grspDir);
@@ -35,60 +34,7 @@ internal static class Mo2RealCollectionTests
             // carry the full newer REDscript Resolver evidence contract.
             // For Page 2 use the existing, independently verified GRSP replay
             // fixture, with BOTH domains from that same recorded capture.
-            string zip = Path.GetFullPath(verifyPage2
-                ? "tests/fixtures/real-captures/GCO-Capture-15112026_155121.zip"
-                : "tests/fixtures/real-captures/GCO-Capture-15112026_021913.zip");
-            if (!File.Exists(zip)) throw new FileNotFoundException("Recorded raw capture fixture missing.", zip);
-            var bundle = ComponentBundleVerifier.Inspect(package);
-            var patterns = Mo2NativeOutputReset.ReadCetPatterns(bundle.CetExecutable!);
-            var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            using (var archive = ZipFile.OpenRead(zip))
-            foreach (var entry in archive.Entries)
-            {
-                if (entry.Name.Length == 0) continue;
-                if (verifyPage2)
-                {
-                    // Exclude derived Reports copies. Only the indexed owner
-                    // folders contain the original native measurement bytes.
-                    var parts = entry.FullName.Replace('\\', '/').Split('/');
-                    if (parts.Any(part => part.Equals("Reports", StringComparison.OrdinalIgnoreCase)))
-                        continue;
-                    if (!parts.Any(part => part is "G-CET" or "CET" or "G-REDscript" or "G-RED" or "REDscript"))
-                        continue;
-                }
-                string? path = null;
-                if (Mo2NativeOutputReset.IsNativeResult(cetRoot + "/" + entry.Name, patterns))
-                    path = Path.Combine(game, cetRoot, entry.Name);
-                else if ((entry.Name.StartsWith("GRSP_", StringComparison.OrdinalIgnoreCase) ||
-                          entry.Name.StartsWith("RSP_", StringComparison.OrdinalIgnoreCase)) &&
-                         (entry.Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ||
-                          entry.Name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)))
-                {
-                    // Reverse only the owner's archive layout for the recorded
-                    // Page 2 input: raw native developer CSVs are in Developer/.
-                    // Flattening them makes the actual manager classify them as
-                    // Metadata, so its canonical analysis archive is incomplete.
-                    var parts = entry.FullName.Replace('\\', '/').Split('/');
-                    int developer = Array.FindIndex(parts, part =>
-                        part.Equals("Developer", StringComparison.OrdinalIgnoreCase));
-                    path = verifyPage2 && developer >= 0
-                        ? Path.Combine(grspDir, "Developer", Path.Combine(parts[(developer + 1)..]))
-                        : Path.Combine(grspDir, entry.Name);
-                }
-                if (path is null) continue;
-                if (!written.Add(path))
-                    throw new InvalidDataException("Duplicate native replay file: " + entry.Name);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                entry.ExtractToFile(path, overwrite: false);
-            }
-            if (verifyPage2)
-                foreach (var required in new[] { "GRSP_Markers.csv", "RSP_CallSites.csv",
-                    "RSP_CallbackPressure.csv", "RSP_CallbackTargets.csv", "GRSP_Status.txt",
-                    "RSP_FunctionMap.csv", "RSP_Cadence.csv", "RSP_WorkMap.csv",
-                    "GRSP_ByFunction.csv", "GRSP_Frames.csv", "GRSP_ByMod.csv" })
-                    if (!File.Exists(Path.Combine(grspDir, required)) &&
-                        !File.Exists(Path.Combine(grspDir, "Developer", required)))
-                        throw new InvalidDataException("MO2_PAGE2_REPLAY_NATIVE_EVIDENCE_MISSING: " + required);
+            var written = ReplayRecordedNativeOutput(package, game, grspDir, verifyPage2);
             string marker = Path.Combine(grspDir, "GCO-F11-Complete.flag");
             var incomplete = await workflow.InspectMo2CaptureAsync(game, selection);
             if (!incomplete.BothInstalled || !incomplete.CetCaptureReady || incomplete.GrspCaptureReady)
@@ -160,4 +106,69 @@ internal static class Mo2RealCollectionTests
                 Directory.Delete(sessionFolder, recursive: true);
         }
     }
+
+    // Reuse the same real recorded CSV extraction for both target fixtures.
+    // The capture is historical test input, NOT CP2.5 gameplay evidence.
+    internal static HashSet<string> ReplayRecordedNativeOutput(string package,
+        string game, string grspDir, bool verifyPage2 = false)
+    {
+        Directory.CreateDirectory(grspDir);
+        const string cetRoot = "bin/x64/plugins/cyber_engine_tweaks";
+        string zip = Path.GetFullPath(verifyPage2
+            ? "tests/fixtures/real-captures/GCO-Capture-15112026_155121.zip"
+            : "tests/fixtures/real-captures/GCO-Capture-15112026_021913.zip");
+        if (!File.Exists(zip)) throw new FileNotFoundException("Recorded raw capture fixture missing.", zip);
+        var bundle = ComponentBundleVerifier.Inspect(package);
+        var patterns = Mo2NativeOutputReset.ReadCetPatterns(bundle.CetExecutable!);
+        var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var archive = ZipFile.OpenRead(zip))
+        foreach (var entry in archive.Entries)
+        {
+            if (entry.Name.Length == 0) continue;
+            if (verifyPage2)
+            {
+                // Exclude derived Reports copies. Only the indexed owner
+                // folders contain the original native measurement bytes.
+                var parts = entry.FullName.Replace('\\', '/').Split('/');
+                if (parts.Any(part => part.Equals("Reports", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                if (!parts.Any(part => part is "G-CET" or "CET" or "G-REDscript" or "G-RED" or "REDscript"))
+                    continue;
+            }
+            string? path = null;
+            if (Mo2NativeOutputReset.IsNativeResult(cetRoot + "/" + entry.Name, patterns))
+                path = Path.Combine(game, cetRoot, entry.Name);
+            else if ((entry.Name.StartsWith("GRSP_", StringComparison.OrdinalIgnoreCase) ||
+                      entry.Name.StartsWith("RSP_", StringComparison.OrdinalIgnoreCase)) &&
+                     (entry.Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ||
+                      entry.Name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)))
+            {
+                // Reverse only the owner's archive layout for the recorded
+                // Page 2 input: raw native developer CSVs are in Developer/.
+                // Flattening them makes the actual manager classify them as
+                // Metadata, so its canonical analysis archive is incomplete.
+                var parts = entry.FullName.Replace('\\', '/').Split('/');
+                int developer = Array.FindIndex(parts, part =>
+                    part.Equals("Developer", StringComparison.OrdinalIgnoreCase));
+                path = verifyPage2 && developer >= 0
+                    ? Path.Combine(grspDir, "Developer", Path.Combine(parts[(developer + 1)..]))
+                    : Path.Combine(grspDir, entry.Name);
+            }
+            if (path is null) continue;
+            if (!written.Add(path))
+                throw new InvalidDataException("Duplicate native replay file: " + entry.Name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            entry.ExtractToFile(path, overwrite: false);
+        }
+        if (verifyPage2)
+            foreach (var required in new[] { "GRSP_Markers.csv", "RSP_CallSites.csv",
+                "RSP_CallbackPressure.csv", "RSP_CallbackTargets.csv", "GRSP_Status.txt",
+                "RSP_FunctionMap.csv", "RSP_Cadence.csv", "RSP_WorkMap.csv",
+                "GRSP_ByFunction.csv", "GRSP_Frames.csv", "GRSP_ByMod.csv" })
+                if (!File.Exists(Path.Combine(grspDir, required)) &&
+                    !File.Exists(Path.Combine(grspDir, "Developer", required)))
+                    throw new InvalidDataException("MO2_PAGE2_REPLAY_NATIVE_EVIDENCE_MISSING: " + required);
+        return written;
+    }
+
 }

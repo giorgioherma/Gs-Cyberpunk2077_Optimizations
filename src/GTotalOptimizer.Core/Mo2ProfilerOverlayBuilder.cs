@@ -18,6 +18,41 @@ public static partial class Mo2ProfilerOverlayBuilder
     private static readonly Regex SessionIdPattern = new(
         "^[a-f0-9]{32}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    // GRSP owns creation and removal of this exact CP2.5 admission file.
+    // The overlay only projects its verified bytes; never synthesizes it.
+    internal const string Cp25AdmissionMarker =
+        "red4ext/plugins/G-REDscript-Profiler/CP25-EXPERIMENTAL-ALLOW.txt";
+    private const string Cp25AdmissionText = "I_ACCEPT_UNVERIFIED_CP25_ABI";
+    private static readonly string Cp25AdmissionSha256 = Convert.ToHexString(
+        SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Cp25AdmissionText)));
+
+    private static bool IsCp25Bound(string? digest)
+    {
+        if (digest is null) return false;
+        if (digest.Length != 64 || !digest.All(Uri.IsHexDigit))
+            throw new InvalidDataException("Invalid CP2.5 package binding.");
+        return true;
+    }
+
+    private static bool IsCp25Bound(JsonElement journal) =>
+        journal.TryGetProperty("packageManifestSha256", out var digest) &&
+        digest.ValueKind != JsonValueKind.Null && IsCp25Bound(digest.GetString());
+
+    private static void RequireAdmissionMarker(IEnumerable<Mo2OverlayFile> files, bool cp25)
+    {
+        var markers = files.Where(f => f.GameRelativePath.Equals(Cp25AdmissionMarker,
+            StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (!cp25)
+        {
+            if (markers.Length != 0)
+                throw new InvalidDataException("CP2.5 admission marker refused for an unbound package.");
+            return;
+        }
+        if (markers.Length != 1 || markers[0].Size != System.Text.Encoding.UTF8.GetByteCount(Cp25AdmissionText) ||
+            !string.Equals(markers[0].Sha256, Cp25AdmissionSha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("CP2.5 GRSP owner admission marker missing or invalid.");
+    }
+
     public static async Task<Mo2OverlayPreparation> PrepareFromBundleAsync(
         string packageRoot, string liveGameRoot, Mo2Stack selected,
         string sessionId, CancellationToken token = default,
@@ -57,6 +92,7 @@ public static partial class Mo2ProfilerOverlayBuilder
         CancellationToken token = default, string? localAppData = null,
         string[]? cetResultPatterns = null, string? packageManifestSha256 = null)
     {
+        bool cp25 = IsCp25Bound(packageManifestSha256);
         if (!SessionIdPattern.IsMatch(sessionId))
             throw new InvalidDataException("Invalid GCO session ID.");
         if (!selected.Ready || !selected.ProfileVerified || selected.GameOnlyFallback ||
@@ -167,7 +203,7 @@ public static partial class Mo2ProfilerOverlayBuilder
                     sha.Equals(prior, StringComparison.OrdinalIgnoreCase))
                     continue;
                 if (IsOwnerTransactionMetadata(relative)) continue;
-                if (!IsAllowedOutput(relative))
+                if (!IsAllowedOutput(relative, cp25))
                     throw new InvalidDataException(
                         "Source owner wrote unapproved profiler overlay path: " + relative);
                 var source = Path.Combine(fixture, relative.Replace('/', Path.DirectorySeparatorChar));
@@ -178,6 +214,7 @@ public static partial class Mo2ProfilerOverlayBuilder
                     throw new InvalidDataException("Owner-generated overlay copy verification failed.");
                 changes.Add(new(relative, sha, new FileInfo(dest).Length));
             }
+            RequireAdmissionMarker(changes, cp25);
             if (changes.Count == 0 ||
                 !changes.Any(x => x.GameRelativePath.Equals(
                     "bin/x64/plugins/cyber_engine_tweaks.asi", StringComparison.OrdinalIgnoreCase)) ||
@@ -487,8 +524,10 @@ public static partial class Mo2ProfilerOverlayBuilder
             throw new InvalidDataException("MO2 deployment storage is unavailable.");
         var files = j.GetProperty("generatedFiles").Deserialize<Mo2OverlayFile[]>() ??
             throw new InvalidDataException("MO2 deployment manifest is missing.");
+        bool cp25 = IsCp25Bound(j);
+        RequireAdmissionMarker(files, cp25);
         if (files.Length == 0 || files.Any(f => NormalizeRelative(f.GameRelativePath) != f.GameRelativePath ||
-                !IsAllowedOutput(f.GameRelativePath) || f.Size < 0 ||
+                !IsAllowedOutput(f.GameRelativePath, cp25) || f.Size < 0 ||
                 f.Sha256.Length != 64 || !f.Sha256.All(Uri.IsHexDigit)) ||
             files.Select(f => f.GameRelativePath).Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Length)
             throw new InvalidDataException("MO2 deployment manifest is invalid.");
@@ -704,6 +743,8 @@ public static partial class Mo2ProfilerOverlayBuilder
         var actual = Scan(prepared.StagingDirectory);
         var sealedFiles = journal.GetProperty("generatedFiles").Deserialize<Mo2OverlayFile[]>()
             ?? throw new InvalidDataException("MO2 overlay manifest missing.");
+        bool cp25 = IsCp25Bound(journal);
+        RequireAdmissionMarker(sealedFiles, cp25);
         if (actual.Count != sealedFiles.Length || !sealedFiles.SequenceEqual(prepared.Files))
             throw new InvalidDataException("MO2 overlay inventory changed.");
         var passthrough = journal.GetProperty("physicalPassthrough").Deserialize<string[]>()
@@ -721,7 +762,7 @@ public static partial class Mo2ProfilerOverlayBuilder
         }
         foreach (var file in sealedFiles)
         {
-            if (!IsAllowedOutput(file.GameRelativePath) ||
+            if (!IsAllowedOutput(file.GameRelativePath, cp25) ||
                 !actual.TryGetValue(file.GameRelativePath, out var hash) ||
                 !hash.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase) ||
                 new FileInfo(Path.Combine(prepared.StagingDirectory, file.GameRelativePath)).Length != file.Size)
@@ -781,8 +822,9 @@ public static partial class Mo2ProfilerOverlayBuilder
         (path.StartsWith("red4ext/plugins/G-REDscript-Profiler/", StringComparison.OrdinalIgnoreCase) &&
          !Mo2NativeOutputReset.IsNativeResult(path, [])));
 
-    internal static bool IsAllowedOutput(string path)
+    internal static bool IsAllowedOutput(string path, bool cp25 = false)
     {
+        if (path.Equals(Cp25AdmissionMarker, StringComparison.OrdinalIgnoreCase)) return cp25;
         if (path.Equals("bin/x64/plugins/cyber_engine_tweaks.asi", StringComparison.OrdinalIgnoreCase) ||
             path.Equals("bin/x64/plugins/cyber_engine_tweaks/bindings.json", StringComparison.OrdinalIgnoreCase) ||
             path.Equals("red4ext/plugins/G-REDscript-Profiler.dll", StringComparison.OrdinalIgnoreCase) ||

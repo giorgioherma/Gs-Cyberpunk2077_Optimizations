@@ -59,6 +59,9 @@ jobs:
       - name: Execute actual owner-manager lifecycle on disposable inert fixture
         shell: pwsh
         run: ./tests/GTotalOptimizer.Core.Tests/Verify-Cp25OwnerLifecycle.ps1 -Work "$env:RUNNER_TEMP/cp25-owner" -PreparedPackageRoot "$env:RUNNER_TEMP/cp25-owner/package"
+      - name: Verify combined Direct and MO2 owner composition with the actual prepared package
+        shell: pwsh
+        run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --mo2-real-owner-overlay "$env:RUNNER_TEMP/cp25-owner/package" "$env:RUNNER_TEMP/cp25-owner/official.asi"
       - name: Retain verified input identity only
         if: always()
         uses: actions/upload-artifact@v4

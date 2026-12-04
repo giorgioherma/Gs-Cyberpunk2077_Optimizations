@@ -12,6 +12,11 @@ internal static class Mo2RealOwnerOverlayTests
         var bundle = ComponentBundleVerifier.Inspect(verifiedPackageRoot);
         if (!bundle.Ready)
             throw new InvalidDataException("GCO_MO2_OWNER_BUNDLE_UNVERIFIED: " + bundle.Detail);
+        if (bundle.Target == FrameworkTarget.Cyberpunk25)
+        {
+            await RunCp25CompositionAsync(verifiedPackageRoot, officialCetAsi, bundle);
+            return;
+        }
 
         var folder = Path.Combine(Path.GetTempPath(), "gco-mo2-realowner-" + Guid.NewGuid().ToString("N"));
         const string sessionId = "abcdef0123456789abcdef0123456789";
@@ -260,6 +265,174 @@ internal static class Mo2RealOwnerOverlayTests
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
+    }
+
+
+    // Exercise the existing actual owners and projection machinery below the
+    // real-game admission boundary. No fake game identity or bypass in
+    // product code: the public Direct/MO2 entry points MUST refuse this stub.
+    private static async Task RunCp25CompositionAsync(string package, string official, VerifiedBundle bundle)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gco-cp25-owner-composition-" + Guid.NewGuid().ToString("N"));
+        var game = Path.Combine(root, "game");
+        var instance = Path.Combine(root, "MO2");
+        var local = Path.Combine(root, "local");
+        const string asi = "bin/x64/plugins/cyber_engine_tweaks.asi";
+        const string redDll = "red4ext/plugins/G-REDscript-Profiler.dll";
+        const string redResults = "red4ext/plugins/G-REDscript-Profiler/RESULTS/Capture_0001_REPLAY_1000";
+        const string ownerState = "red4ext/plugins/G-REDscript-Profiler/.manager_state.json";
+        const string marker = Mo2ProfilerOverlayBuilder.Cp25AdmissionMarker;
+        const string markerText = "I_ACCEPT_UNVERIFIED_CP25_ABI";
+        static void Check(bool ok, string detail)
+        {
+            if (!ok) throw new InvalidDataException("CP25_OWNER_COMPOSITION: " + detail);
+        }
+        static void Put(string root, string relative, string value)
+        {
+            var target = Path.Combine(root, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllText(target, value);
+        }
+        var commands = new ComponentCommandRunner();
+        async Task<ComponentCommandResult> Run(BackendKind kind, string command, string ownerGame,
+            string? results = null)
+        {
+            var exe = kind == BackendKind.Cet ? bundle.CetExecutable! : bundle.GrspExecutable!;
+            var result = await commands.RunAsync(kind, exe, command, ownerGame,
+                CancellationToken.None, resultsRoot: results);
+            Check(result.Ok, kind + " " + command + ": " + result.Detail);
+            return result;
+        }
+        async Task InstallOwners(string fixture)
+        {
+            await Run(BackendKind.Cet, "install", fixture);
+            await Run(BackendKind.Grsp, "install", fixture);
+        }
+        async Task CollectOwners(string fixture, string captureRoot, string label)
+        {
+            var workflow = new UnifiedProfilerWorkflow(package, local);
+            var ready = await workflow.InspectAsync(fixture);
+            Check(ready.BothCaptured, label + " both owner F11 gates: " + ready);
+            foreach (var kind in new[] { BackendKind.Cet, BackendKind.Grsp })
+            {
+                var collected = await Run(kind, "collect", fixture, Path.Combine(captureRoot, kind.ToString()));
+                Check(collected.ArchivePath is { } path && Directory.Exists(path) &&
+                    Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Any(),
+                    label + " missing actual owner archive " + kind);
+            }
+        }
+        try
+        {
+            Put(game, "bin/x64/Cyberpunk2077.exe", "INERT NEVER LAUNCH");
+            File.Copy(official, Path.Combine(game, asi));
+            Directory.CreateDirectory(Path.Combine(game, "red4ext/plugins"));
+            var original = Sha256(Path.Combine(game, asi));
+            Check(original.Equals(FrameworkPreflight.Cp25CetSha256, StringComparison.OrdinalIgnoreCase),
+                "wrong official CET");
+            var workflow = new UnifiedProfilerWorkflow(package, local);
+            var refused = await workflow.InstallAsync(game);
+            Check(!refused.Ok && refused.Detail.Contains("executable identity") &&
+                !workflow.HasRecoveryJournal && Sha256(Path.Combine(game, asi)) == original &&
+                !File.Exists(Path.Combine(game, redDll)), "public Direct identity gate changed");
+
+            // Actual Direct owner composition, never claim a valid game session.
+            await InstallOwners(game);
+            var installed = await workflow.InspectAsync(game);
+            Check(installed.BothInstalled && File.ReadAllText(Path.Combine(game, marker)) == markerText,
+                "combined Direct owner readiness");
+            var directRed = Path.Combine(game, redResults);
+            var directWritten = Mo2RealCollectionTests.ReplayRecordedNativeOutput(package, game, directRed);
+            var before = await workflow.InspectAsync(game);
+            Check(before.CetCaptureReady && !before.GrspCaptureReady, "Direct incomplete F11 gate");
+            File.WriteAllText(Path.Combine(directRed, "GCO-F11-Complete.flag"), "F11_STOP");
+            await CollectOwners(game, Path.Combine(root, "direct-archives"), "Direct");
+            await Run(BackendKind.Grsp, "restore", game);
+            await Run(BackendKind.Cet, "restore", game);
+            Check(Sha256(Path.Combine(game, asi)) == original && !File.Exists(Path.Combine(game, redDll)) &&
+                !File.Exists(Path.Combine(game, marker)) && !File.Exists(Path.Combine(game, ownerState)),
+                "Direct original-byte restore");
+            Check(!directWritten.Any(File.Exists), "Direct collected owner output remains live");
+            Console.WriteLine("PASS CP2.5 actual Direct owner composition, strict F11, collection, restore; public inert-game refusal");
+
+            Put(instance, "ModOrganizer.ini", "[Settings]\nbase_directory=.\nselected_profile=Heavy\n");
+            Put(instance, "profiles/Heavy/modlist.txt", "+Example\n");
+            Put(instance, "mods/Example/bin/x64/plugins/cyber_engine_tweaks/mods/Example/init.lua",
+                "registerForEvent('onInit', function() end)\n");
+            var details = Mo2SourceInspector.Discover(instance);
+            var stack = Mo2SourceInspector.Resolve(game, details, "Heavy");
+            Check(stack.Ready && stack.ProfileVerified && stack.HasCetAsi, "MO2 source fixture");
+            string id = Guid.NewGuid().ToString("N");
+            try
+            {
+                await Mo2ProfilerOverlayBuilder.PrepareFromBundleAsync(package, game, stack, id,
+                    localAppData: local);
+                throw new Exception("CP25_PUBLIC_MO2_INERT_ADMISSION_ACCEPTED");
+            }
+            catch (InvalidDataException ex) when (ex.Message.Contains("executable identity")) { }
+            Check(!Directory.Exists(Path.Combine(local, "GCO", "MO2Bridge", "journals")),
+                "failed public MO2 admission mutated deployment");
+
+            // Invoke the existing isolated owner projection directly, as the
+            // structural fixture tests do, with the verified package identity.
+            var prepared = await Mo2ProfilerOverlayBuilder.PrepareAsync(game, stack, id,
+                (fixture, _) => InstallOwners(fixture), localAppData: local,
+                cetResultPatterns: Mo2NativeOutputReset.ReadCetPatterns(bundle.CetExecutable!),
+                packageManifestSha256: bundle.ManifestSha256);
+            var stagedMarker = Path.Combine(prepared.StagingDirectory, marker);
+            Check(prepared.Files.Count(f => f.GameRelativePath == marker) == 1 &&
+                File.ReadAllText(stagedMarker) == markerText &&
+                !File.Exists(Path.Combine(prepared.StagingDirectory, ownerState)) &&
+                !File.Exists(Path.Combine(game, marker)) && Sha256(Path.Combine(game, asi)) == original,
+                "MO2 exact admission marker / ownership boundary");
+            Mo2ProfilerOverlayBuilder.VerifyPrepared(prepared, stack);
+            File.WriteAllText(stagedMarker, "tampered");
+            try
+            {
+                Mo2ProfilerOverlayBuilder.VerifyPrepared(prepared, stack);
+                throw new Exception("CP25_MO2_TAMPERED_MARKER_ACCEPTED");
+            }
+            catch (InvalidDataException) { }
+            File.WriteAllText(stagedMarker, markerText);
+            Mo2ProfilerOverlayBuilder.VerifyPrepared(prepared, stack);
+            var selection = new Mo2ProfileSelection(true, "", instance, instance, game,
+                "Heavy", ["Heavy"], stack);
+            try
+            {
+                workflow.BeginMo2CaptureAttempt(selection, prepared);
+                throw new Exception("CP25_MO2_INERT_SESSION_ACCEPTED");
+            }
+            catch (InvalidDataException ex) when (ex.Message.Contains("executable identity")) { }
+            Check(!workflow.HasRecoveryJournal, "inert MO2 attempt created capture journal");
+            Mo2ProfilerOverlayBuilder.DiscardBeforeStart(prepared);
+            Mo2ProfilerOverlayBuilder.ActivatePhysicalCetForLaunch(prepared, stack);
+            Check(!File.Exists(Path.Combine(prepared.StagingDirectory, asi)) &&
+                File.Exists(stagedMarker) && !File.Exists(Path.Combine(game, redDll)),
+                "physical CET and virtual GRSP placement");
+            Mo2ProfilerOverlayBuilder.RecordTestLaunchPhase(prepared, "prepared", "test-launch-pending");
+            using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", "/d /c exit 17")
+                { UseShellExecute = false, CreateNoWindow = true })!;
+            child.WaitForExit();
+            Check(child.ExitCode == 17, "inert process fixture");
+            Mo2ProfilerOverlayBuilder.RecordTestLaunchPhase(prepared, "test-launch-pending", "test-launched", child.Id);
+            var journal = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(prepared.JournalFile))!.AsObject();
+            var fixtureRoot = journal["fixtureRoot"]!.GetValue<string>();
+            var overwrite = stack.OverwriteDirectory!;
+            var virtualRed = Path.Combine(overwrite, redResults);
+            var written = Mo2RealCollectionTests.ReplayRecordedNativeOutput(package, game, virtualRed);
+            Mo2NativeOutputReset.ProjectForCollection(journal, fixtureRoot);
+            before = await workflow.InspectAsync(fixtureRoot);
+            Check(before.CetCaptureReady && !before.GrspCaptureReady, "MO2 incomplete F11 gate");
+            File.WriteAllText(Path.Combine(virtualRed, "GCO-F11-Complete.flag"), "F11_STOP");
+            Mo2NativeOutputReset.ProjectForCollection(journal, fixtureRoot);
+            await CollectOwners(fixtureRoot, Path.Combine(root, "mo2-archives"), "MO2");
+            Mo2ProfilerOverlayBuilder.RetireCompletedTest(prepared);
+            Check(!written.Any(File.Exists) && Sha256(Path.Combine(game, asi)) == original &&
+                !File.Exists(Path.Combine(game, marker)) && !File.Exists(Path.Combine(game, redDll)),
+                "MO2 exact original restore and output retirement");
+            Console.WriteLine("PASS CP2.5 actual MO2 owner marker, projection, strict F11, physical CET restore and virtual GRSP retirement; public inert-game refusal");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
     private static string Sha256(string file)
