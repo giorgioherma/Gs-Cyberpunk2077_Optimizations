@@ -189,6 +189,7 @@ public static class ComponentBundleVerifier
                  !EqualHash(ownerNativeHashes["grsp"], payloadHashes[GrspPayload])))
                 return new(false, "CP2.5 owner/native payload identity mismatch.");
             VerifyOwnerTarget(packageRoot, target, payloadHashes);
+            _ = ControllerPayload.Read(packageRoot, root);
             return new(true, "Both component launchers and target-specific payloads verified.",
                 cet, grsp) { Target = target, ManifestSha256 = Convert.ToHexString(SHA256.HashData(manifestBytes)) };
         }

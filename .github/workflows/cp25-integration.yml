@@ -149,11 +149,11 @@ jobs:
         if: needs.route.outputs.snapshot == 'true'
         shell: pwsh
         run: ./scripts/cp25/ci/verify-development-snapshot.ps1
-      - name: Upload full CP2.5 developer snapshot (one portable application)
+      - name: Upload full GCO CP2.5 package
         if: needs.route.outputs.snapshot == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: GCO-CP25-DEVELOPMENT-${{ github.sha }}-run${{ github.run_number }}-a${{ github.run_attempt }}
+          name: GCO-CP25-${{ github.sha }}-run${{ github.run_number }}-a${{ github.run_attempt }}
           path: publish/release/
           if-no-files-found: error
       - name: Retain verified input identity only

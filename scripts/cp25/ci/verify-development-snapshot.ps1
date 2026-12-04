@@ -20,6 +20,15 @@ if (@($files | Where-Object { $_.Name -in $forbidden -or $_.FullName -match '[\\
 if (@($files | Where-Object { $_.Name -eq 'coreclr.dll' }).Count -ne 1) { throw 'Duplicate CLR in snapshot' }
 if (@(Get-ChildItem -LiteralPath (Join-Path $root 'RESULTS') -Force).Count -ne 0) { throw 'Test capture data leaked into snapshot' }
 $manifest=Join-Path $root 'components/manifest.json'
+$metadata=Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+if ($metadata.controllerPayload.sourceCommit -ne $env:GITHUB_SHA -or
+    $metadata.controllerPayload.ciRun -ne [long]$env:GITHUB_RUN_ID -or
+    $metadata.controllerPayload.runtimeValidated -ne $false -or
+    $metadata.controllerPayload.path -ne 'G-Controller.zip') { throw 'G-Controller package provenance missing or invalid' }
+$controllerZip=Join-Path $root $metadata.controllerPayload.path
+if ((Get-FileHash -LiteralPath $controllerZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $metadata.controllerPayload.sha256) { throw 'G-Controller archive hash mismatch' }
+& dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --verify-controller-payload $root
+if ($LASTEXITCODE -ne 0) { throw 'G-Controller bundled game payload contract failed' }
 $env:DOTNET_ROOT_X64=Join-Path $root 'runtime'
 $env:DOTNET_ROOT=$env:DOTNET_ROOT_X64
 $env:DOTNET_MULTILEVEL_LOOKUP='0'

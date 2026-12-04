@@ -518,7 +518,8 @@ foreach ($exe in @((Join-Path $root 'app/G-Total-Optimizer.App.exe'),(Join-Path 
 New-Item -ItemType Directory -Force (Join-Path $root 'RESULTS') | Out-Null
 Set-Content (Join-Path $root 'VERSION.txt') $version -NoNewline
 if ($cp25) {
-  Write-Cp25ComponentManifest $root $cp25Pin $cp25Proof $nativeAdmission $nativeResolverHash
+  $controller=Build-Cp25ControllerPayload $root $temp
+  Write-Cp25ComponentManifest $root $cp25Pin $cp25Proof $nativeAdmission $nativeResolverHash $controller
 } else {
 $grSourceCommit=(git -C vendor-grsp rev-parse HEAD).Trim()
 if ($grSourceCommit.Length -ne 40) { throw 'GRSP source commit not pinned' }

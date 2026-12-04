@@ -54,8 +54,42 @@ function Build-Cp25OwnerLauncher([string]$OwnerRoot,[string]$SourceDirectory,
   } finally { Pop-Location }
 }
 
+# Full GCO packaging owns delivery of the independent controller payload.
+# The existing pinned G-Engine generating tree is unchanged.
+function Build-Cp25ControllerPayload([string]$Root,[string]$Work) {
+  $build=Join-Path $Work 'controller-build'
+  cmake -S components/controller -B $build -A x64 | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'G-Controller SDK configuration failed' }
+  $sdk=(git -C (Join-Path $build '_deps/red4ext_sdk-src') rev-parse HEAD).Trim()
+  if ($LASTEXITCODE -ne 0 -or $sdk -ne '0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e') { throw 'G-Controller SDK identity mismatch' }
+  cmake --build $build --config Release --target GController gcet_controller_gate_test --parallel 2 | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'G-Controller build failed' }
+  ctest --test-dir $build -C Release -R '^native_controller_gate$' --output-on-failure | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'G-Controller gesture contract failed' }
+  $dll=Join-Path $build 'Release/G-Controller.dll'
+  if (!(Test-Path -LiteralPath $dll -PathType Leaf)) { throw 'G-Controller DLL missing' }
+  $bytes=[IO.File]::ReadAllBytes($dll)
+  if ($bytes.Length -lt 1024 -or $bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a) { throw 'G-Controller invalid PE' }
+  $stage=Join-Path $Work 'controller-overlay'
+  $plugin=Join-Path $stage 'red4ext/plugins/G-Controller'
+  New-Item -ItemType Directory -Force $plugin | Out-Null
+  Copy-Item -LiteralPath $dll -Destination (Join-Path $plugin 'G-Controller.dll')
+  @('[Controller]','KeepEnabled=0') | Set-Content -LiteralPath (Join-Path $plugin 'G-Controller.ini') -Encoding ascii
+  $zip=Join-Path $Root 'G-Controller.zip'
+  [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip)
+  $source=(git rev-parse HEAD).Trim()
+  if ($LASTEXITCODE -ne 0 -or $source -ne $env:GITHUB_SHA) { throw 'G-Controller source identity changed' }
+  $digest=(Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+  Write-Host "PASS G-Controller bundled DLL SHA256=$digest; gameplay validation pending"
+  return @{
+    path='G-Controller.zip'; sha256=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    dllSha256=$digest; sourceCommit=$source; ciRun=[long]$env:GITHUB_RUN_ID
+    sdkCommit=$sdk; runtimeValidated=$false
+  }
+}
+
 function Write-Cp25ComponentManifest([string]$Root,[hashtable]$Pin,$Proof,
-    [string]$NativeAdmission,[string]$NativeSha256) {
+    [string]$NativeAdmission,[string]$NativeSha256,$Controller=$null) {
   function Hash([string]$File) { (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLowerInvariant() }
   $source=(git rev-parse HEAD).Trim()
   if ($LASTEXITCODE -ne 0 -or $source -ne $Proof.stagingSourceCommit) { throw 'Package source changed after input staging' }
@@ -122,7 +156,7 @@ function Write-Cp25ComponentManifest([string]$Root,[hashtable]$Pin,$Proof,
     $resolverEntry.nativeDeploymentPath='red4ext/plugins/G-NativeRuntime/G-Engine.dll'
     $resolverEntry.nativeManifestPath='red4ext/plugins/G-NativeRuntime/G-Native.locations'
   }
-  @{
+  $manifest=@{
     schemaVersion=3; targetGame='2.5'
     frameworks=@{
       gameFileVersion=$Pin.GameFileVersion; gameExecutableSha256=$Pin.GameExecutableSha256
@@ -132,9 +166,12 @@ function Write-Cp25ComponentManifest([string]$Root,[hashtable]$Pin,$Proof,
       addressMapSha256=$Pin.AddressMapSha256
     }
     components=$entries; payloads=$payloads; analysisTools=@($resolverEntry)
-  } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $components 'manifest.json') -Encoding utf8
+  }
+  if ($null -ne $Controller) { $manifest.controllerPayload=$Controller }
+  $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $components 'manifest.json') -Encoding utf8
   @{
     targetGame='2.5'; sourceCommit=$source; verifiedInputs=$Proof
+    controllerPayload=$Controller
     engineAdmission=$NativeAdmission; engineAdmissionEvidence=$Pin.EngineAdmissionEvidence
     engineRuntimeValidated=$false
     privateDispatchAdmission=$Pin.EngineDispatchAdmission; privateDispatchEvidence=$Pin.EngineDispatchEvidence
