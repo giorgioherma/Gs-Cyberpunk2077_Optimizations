@@ -1,11 +1,59 @@
 # GCO engineering rules
 
-## Read order and authority
-1. Read this file, [CURRENT-TASK.md](CURRENT-TASK.md), [architecture](docs/ARCHITECTURE.md), and [LATEST-WORK](docs/LATEST-WORK.md). Then inspect the actual source, relevant subsystem contracts and current branch/CI. Do not read every historical handoff.
-2. The user's current explicit assignment controls scope. This file contains durable engineering rules, not a task queue. CURRENT-TASK is the sole cross-repository assignment; architecture defines approved design; LATEST-WORK records evidence, not new policy. A historical proposal, old branch instruction, CI result or assistant recommendation cannot reopen a task, impose a stopping gate, change ownership or override a later user decision.
-3. Keep one authoritative document for each purpose. Replace the current task on explicit redirection; replace the current checkpoint after material work, retaining detailed evidence in history. Subsystem contracts remain authoritative for their applicable technical invariants; historical milestones and task directives in them are reference only. If a real conflict remains, check the current source and latest explicit owner decision; report a material unresolved conflict rather than invent policy.
+## Documentation governance
 
-## Permanent rules
+Five authoritative documents, one responsibility each:
+
+| Document | Authority |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Durable methodology, governance and project constraints |
+| [Architecture](docs/ARCHITECTURE.md) | Approved design, ownership, dependencies and invariants |
+| [CURRENT-TASK.md](CURRENT-TASK.md) | Sole cross-component assignment, ordered milestones and acceptance criteria |
+| [Milestone recap](docs/MILESTONE-RECAP.md) | Overall milestone status, evidence pointers, outstanding dependencies and limitations |
+| [LATEST-WORK](docs/LATEST-WORK.md) | Current milestone summary and detailed active investigation history |
+
+The latest explicit user decision controls scope. Historical proposals, old branch instructions, CI results and assistant recommendations cannot establish policy, reopen tasks, change ownership or impose stopping gates. Scoped subsystem contracts retain authority for their technical invariants. Resolve material conflicts against current source and the latest explicit owner decision; report unresolved conflicts rather than invent policy. Reference information instead of duplicating its authority.
+
+### Startup and handoff
+
+Read AGENTS, architecture, CURRENT-TASK, milestone recap, then the **current-state summary** at the top of LATEST-WORK. Inspect actual branch HEAD, source, applicable contracts, CI and relevant detailed investigation sections before acting. Historical reports are reference only; do not routinely load them or all active-milestone detail. If multiple independent lanes are open, identify the active lane and use its relevant evidence; do not restart completed work.
+
+### Milestone lifecycle
+
+- Keep objectives, dependencies, execution order and acceptance criteria in CURRENT-TASK; update the plan/architecture when evidence or user decisions warrant it.
+- Keep the recap concise (target two pages); update at milestone transitions or material status changes. Separate implemented, compiled, integrated, live-tested and measured states. Never imply full completion from a narrower green checkpoint.
+- Rewrite the LATEST-WORK opening summary after each substantial batch: active milestone, verified state, unknowns/assumptions, blockers, needed resources, next executable steps and exact evidence pointers. Append detailed findings, failed approaches, commits, workflow results and limitations beneath it during the active milestone.
+- At a verified milestone boundary, update recap, archive the complete active report under docs/history/milestones/ (preserve exact evidence and source revision; link it from recap), and replace LATEST-WORK with the next milestone context. Carry forward only relevant unresolved dependencies and findings. If switching lanes before completion, archive the report as **incomplete**, retain the open status and link the exact resume state; never call a lane complete merely to reset documentation.
+- Keep active context bounded: consolidate superseded checkpoints into the archive if an unusually long milestone grows unwieldy. Preserve exact evidence and provenance; do not require rereading the archive. Keep historical links resolvable via pinned source revision where relative paths have moved.
+- No competing master plans or duplicated authoritative status. Commit related handoff updates together where practical. Docs-only changes do not request CI.
+
+## Engineering methodology
+
+### Discovery and planning
+
+- Before material implementation establish the relevant execution path, ownership, dependencies, invariants and failure boundaries. Separate verified facts, assumptions, predictions and unknowns. Access to information is not proof of understanding.
+- Resolve high-risk uncertainties with targeted investigation and feasibility experiments. Decompose complex work into coherent, independently verifiable milestones with acceptance criteria. Revise the living plan when evidence invalidates assumptions; avoid speculative architecture.
+- For small, well-understood changes scale discovery to risk rather than creating unnecessary ceremony.
+
+### Implementation and verification
+
+- Work autonomously within approved boundaries; prefer root-cause fixes, reuse authoritative components and avoid duplicate logic or corrective layers. Continue independent approved work if one lane is blocked. Evaluate diminishing returns against the objective.
+- Use coherent, independently verifiable batches. Establish what each test proves and does not prove; distinguish implementation, compilation, integration, actual output, runtime behaviour and measured benefit. Never weaken valid acceptance criteria to obtain green CI.
+- Verify assumptions with discriminating experiments, inspect actual source/artifacts and record exact evidence, failures and limitations.
+
+### Blocker recognition and discovery reset
+
+When repeated attempts fail (normally two materially different attempts at the same failure), evidence contradicts expectations, or progress cannot be demonstrated, suspend speculative changes to the affected operation. Do not equate activity or resource access with progress. Reconstruct the relevant execution path and challenge prior conclusions; preserve facts and explicit requirements.
+
+Report **Known**, **Unknown**, **Assumed**, **Failed**, **Blocker** (confirmed vs suspected), and **Next experiment** (what observation would distinguish competing explanations). If scope is too large to reason about reliably, narrow it into independently verifiable problems while preserving the objective. If the root cause remains unknown, say so plainly. Continue independent authorized work unless the user has requested discovery only.
+
+An explicit DISCOVERY RESET means investigation only: inspect actual source, commits, runs and logs; reconsider approach and architectural assumptions; identify missing resources, alternatives and a recovery plan with acceptance criteria. No corrective source commits or CI triggers until authorized to resume implementation.
+
+### Proactive resource acquisition
+
+Continuously assess whether additional source, documentation, runtime evidence, tools, permissions or user-side experiments would materially improve accuracy or efficiency. Request decisive evidence when beneficial, not only when indispensable. State exactly what is needed, how to obtain it, why it matters, which uncertainty it resolves and whether essential or optional. Prefer a small justified request over repeated speculation; do not ask for material already accessible, routine user work or repeated approval. Respect explicit integrated-delivery and capture constraints below and in CURRENT-TASK. Autonomy includes identifying and acquiring resources, not avoiding user involvement.
+
+## GCO-specific engineering constraints
 - **CP2.5 central development:** GCO `dev/cp25-compatibility` is the only active implementation, workflow and documentation branch. GCO 1.2.7 / CP2.31 and all production counterpart refs/releases are frozen. Component source is migrated into local `components/` with exact donor provenance; ownership boundaries remain intact. Do not edit standalone repos for CP2.5 once migrated. See [central development](docs/integration/CP25-CENTRAL-DEVELOPMENT.md). No merges, production pin changes or releases without explicit approval.
 - GCO owns WPF UI, orchestration, capture correlation/reporting, managed REDscript Resolver and combined ZIP. CET owns Lua/native profiler, install/restore and CET Resolver. GRSP owns REDscript profiler/instrumentation and install/restore. G-REDruntime owns shared REDscript runtime services. No duplicate owners.
 - Preserve one game root, two pages, one shared bundled .NET 10 runtime, existing Direct/MO2 workflow and existing UI. No extra windows, popup flows, auto archives or speculative redesign. Verify optional CapFrameX compatibility; use actual PresentMon evidence. Keep routine UI free of development diagnostics.
@@ -23,4 +71,4 @@
 ## Scoped technical references
 - [Architecture and applicable contracts](docs/ARCHITECTURE.md)
 - [Mandatory REDscript semantic compatibility](docs/integration/IMPORTANT-FOR-AGENTS-RED-OPTIMIZATIONS.md)
-- [Current task](CURRENT-TASK.md) and [checkpoint](docs/LATEST-WORK.md)
+- [Current task](CURRENT-TASK.md), [milestone recap](docs/MILESTONE-RECAP.md) and [active milestone](docs/LATEST-WORK.md)
