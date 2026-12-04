@@ -1,2 +1,2 @@
 snapshot
-2026-12-04 controller experiment Direct launch ignoreGamepads; reuse verified native artifacts
+2026-12-04 full GCO CP25 package with G-Controller and neutral artifact naming
