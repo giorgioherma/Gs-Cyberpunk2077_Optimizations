@@ -61,7 +61,7 @@ if ($cp25) {
   $grSource=Join-Path $temp 'grsp'
   $cm=Get-Content (Join-Path $cetSource 'MANIFEST.json') -Raw | ConvertFrom-Json
   $gm=Get-Content (Join-Path $grSource 'MANIFEST.json') -Raw | ConvertFrom-Json
-  $nativeAdmission=if($PrepareOnly){'pending'}else{$cp25Pin.EngineNativeAdmission}
+  $nativeAdmission=$cp25Pin.EngineNativeAdmission
   $nativeResolverHash=if($nativeAdmission -eq 'admitted'){$cp25Proof.engine.dllSha256}else{''}
   $nativeResolverDll=Join-Path $temp 'engine/G-Engine.dll'
 } else {
@@ -304,12 +304,12 @@ if ($PrepareOnly) {
   # No root GCO launcher/runtime, no release ZIP or distribution artifact.
   PublishManager 'src/GTotalOptimizer.App/GTotalOptimizer.App.csproj' (Join-Path $root 'app')
   StagePresentMon
-  Write-Cp25ComponentManifest $root $cp25Pin $cp25Proof 'pending' ''
+  Write-Cp25ComponentManifest $root $cp25Pin $cp25Proof $nativeAdmission $nativeResolverHash
   & dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --verify-cp25-bundle $root
   if ($LASTEXITCODE -ne 0) { throw 'Actual CP2.5 staged bundle failed managed target verification' }
   & dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-package-target
   if ($LASTEXITCODE -ne 0) { throw 'CP2.5 package target regression failed' }
-  Write-Host 'PASS actual CP2.5 managed package preparation; candidate G-Engine withheld, no integrated ZIP'
+  Write-Host "PASS actual CP2.5 managed package preparation; G-Engine development admission=$nativeAdmission; private dispatch refused; no integrated ZIP"
   return
 }
 

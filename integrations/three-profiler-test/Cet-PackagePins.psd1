@@ -55,16 +55,20 @@
         SccLibrarySha256 = '114851d192ec815119bbfa2272da572bf026fea8e5c0a910a4c8ad84b877dc09'
         # Compiled candidate identity is not runtime admission.
         EngineNativeBranch = 'dev/cp25-compatibility'
-        EngineNativeSource = 'b426611088b49ce00364c2a429d82f2e3fcc7f05'
-        EngineNativeWorkflow = '.github/workflows/cp25-engine-sdk.yml'
-        EngineNativeRun = 47273132349
-        EngineNativeArtifact = 15812755221
-        EngineNativeArtifactName = 'GCO-CP25-G-Engine-SDK-candidate-b426611088b49ce00364c2a429d82f2e3fcc7f05'
-        EngineNativeArchiveSha256 = '0ad06a23d0f4684dd56708a2eb5c07734b19232c3f3871170401c7191aa50971'
-        EngineNativeDllSha256 = 'c934d8f77b7e8449fae7a40297f1d2257684dbafef39268b1772ec41830ceaf0'
+        EngineNativeSource = 'd423d8f1882c13fff77765804ed5589a10e9163b'
+        EngineNativeWorkflow = '.github/workflows/cp25-native.yml'
+        EngineNativeRun = 47286259944
+        EngineNativeArtifact = 15817618634
+        EngineNativeArtifactName = 'GCO-CP25-G-Engine-SDK-candidate-d423d8f1882c13fff77765804ed5589a10e9163b'
+        EngineNativeArchiveSha256 = '0048b98c76678b2b2c49e1daa485837e1d91fda7ff9853d7a26450ae12f99648'
+        EngineNativeDllSha256 = 'f182ac79cab9b9a01b8292689643742c1df6b3d5c036c0209132adda739302a7'
         EngineSdkCommit = '0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e'
-        EngineNativeAdmission = 'pending'
-        EngineAdmissionEvidence = ''
+        # Admission to the development package only. The game still has to
+        # pass the cold relocation gates and integrated runtime validation.
+        EngineNativeAdmission = 'admitted'
+        EngineAdmissionEvidence = 'D1 d423d8f; SDK CI 47286259944 GREEN 10/10; 24 exact runtime relocation gates; integrated gameplay pending'
+        EngineDispatchAdmission = 'refused'
+        EngineDispatchEvidence = 'Official CET: actual skip EH state and owner writer/lifetime unresolved. Profiler CET: same plus root/startup identity unresolved. Both live gates closed. Generated Before/After/scalar stock fallback GREEN 47286937212.'
         ReadyForIntegratedPackage = $false
     }
 }

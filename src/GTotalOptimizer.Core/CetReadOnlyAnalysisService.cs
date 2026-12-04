@@ -103,11 +103,11 @@ public sealed class CetReadOnlyAnalysisService
         if (!File.Exists(Path.Combine(source, "0-Engine", "init.lua")))
             throw new InvalidDataException("0-Engine source is missing from the installed CET tree.");
 
-        var executable = VerifyOwnedResolver(packageRoot);
         var bundle = ComponentBundleVerifier.Inspect(packageRoot);
         if (!bundle.Ready || bundle.CetExecutable is null)
             throw new InvalidDataException("The bundled source-owner CET reporter is not verified: " + bundle.Detail);
         CollectedCaptureStore.RequirePackageIdentity(packageRoot, saved, bundle);
+        var executable = VerifyOwnedResolver(packageRoot, bundle.Target);
 
         // Fingerprints are CURRENT effective installed files, not hashes or
         // mod names recorded during capture. The capture does not prove a
@@ -489,11 +489,13 @@ public sealed class CetReadOnlyAnalysisService
         CombinedPassOutputInspector.VerifyNativePair(seen);
     }
 
-    private static string VerifyOwnedResolver(string root)
+    private static string VerifyOwnedResolver(string root, FrameworkTarget target)
     {
         var manifest = Path.Combine(root, "components", "manifest.json");
         if (!File.Exists(manifest)) throw new InvalidDataException("GCO component manifest is missing.");
         using var doc = JsonDocument.Parse(File.ReadAllText(manifest));
+        if (target == FrameworkTarget.Cyberpunk25)
+            NativeRuntimeReplacement.VerifyCp25Bundle(root, doc.RootElement);
         if (!doc.RootElement.TryGetProperty("analysisTools", out var tools) ||
             tools.ValueKind != JsonValueKind.Array ||
             tools.GetArrayLength() != 1)

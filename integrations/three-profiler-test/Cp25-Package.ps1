@@ -87,8 +87,14 @@ function Write-Cp25ComponentManifest([string]$Root,[hashtable]$Pin,$Proof,
   $resolverRelative='components/cet-resolver/app'
   $resolver=Join-Path $Root $resolverRelative
   $native=Join-Path $resolver 'runtime/native'
-  $nativeFiles=@(Get-ChildItem -LiteralPath $native -File -Filter '*.dll' -ErrorAction SilentlyContinue)
+  $nativeFiles=@(Get-ChildItem -LiteralPath $native -File -Filter '*.dll' -Recurse -ErrorAction SilentlyContinue)
   if ($NativeAdmission -eq 'admitted') {
+    if ($Proof.engine.runtimeValidated -ne $false -or $Proof.engine.privateDispatchAdmitted -ne $false -or
+        $Pin.EngineDispatchAdmission -ne 'refused' -or
+        [string]::IsNullOrWhiteSpace($Pin.EngineDispatchEvidence) -or
+        [string]::IsNullOrWhiteSpace($Pin.EngineAdmissionEvidence)) {
+      throw 'CP2.5 native development admission or closed dispatch evidence invalid'
+    }
     if ($nativeFiles.Count -ne 1 -or $nativeFiles[0].Name -ne 'G-Engine.dll' -or
         !$NativeSha256 -or $NativeSha256 -ne $Proof.engine.dllSha256) { throw 'Admitted CP2.5 native service identity missing' }
     VerifyFile $nativeFiles[0].FullName $NativeSha256
@@ -101,6 +107,9 @@ function Write-Cp25ComponentManifest([string]$Root,[hashtable]$Pin,$Proof,
     sourceCommit=$source; framework='net10.0-windows'
     nativeTargetGame='2.5'; nativeAdmission=$NativeAdmission
     nativeAdmissionEvidence=$Pin.EngineAdmissionEvidence
+    nativeRuntimeValidated=$false
+    privateDispatchAdmission=$Pin.EngineDispatchAdmission
+    privateDispatchEvidence=$Pin.EngineDispatchEvidence
     nativeSha256=if($NativeAdmission -eq 'admitted'){$NativeSha256}else{$null}
     files=@(Get-ChildItem -LiteralPath $resolver -File -Recurse | Sort-Object FullName | ForEach-Object {
       @{ path=[IO.Path]::GetRelativePath($Root,$_.FullName).Replace('\','/'); sha256=(Hash $_.FullName) }
@@ -127,5 +136,7 @@ function Write-Cp25ComponentManifest([string]$Root,[hashtable]$Pin,$Proof,
   @{
     targetGame='2.5'; sourceCommit=$source; verifiedInputs=$Proof
     engineAdmission=$NativeAdmission; engineAdmissionEvidence=$Pin.EngineAdmissionEvidence
+    engineRuntimeValidated=$false
+    privateDispatchAdmission=$Pin.EngineDispatchAdmission; privateDispatchEvidence=$Pin.EngineDispatchEvidence
   } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $components 'COMPONENT-PROVENANCE.json') -Encoding utf8
 }

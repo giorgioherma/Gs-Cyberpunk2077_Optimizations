@@ -43,8 +43,77 @@ internal sealed record NativeRuntimeReplacement(
             throw new InvalidDataException("GCO_NATIVE_UPDATE_CONFLICTING_INSTALLED_RUNTIME");
     }
 
+    // The target-bound package may carry a compiled development candidate
+    // without claiming live game validation. Verify the actual native bytes
+    // even on a first install (no existing runtime to replace).
+    internal static string? VerifyCp25Bundle(string package, JsonElement manifest)
+    {
+        const string failure = "GCO_CP25_NATIVE_ADMISSION_INVALID";
+        if (manifest.GetProperty("schemaVersion").GetInt32() != 3 ||
+            manifest.GetProperty("targetGame").GetString() != "2.5")
+            throw new InvalidDataException(failure + ": wrong target");
+        var tools = manifest.GetProperty("analysisTools");
+        if (tools.ValueKind != JsonValueKind.Array || tools.GetArrayLength() != 1)
+            throw new InvalidDataException(failure + ": resolver inventory");
+        var owner = tools[0];
+        if (owner.GetProperty("id").GetString() != "cet-resolver" ||
+            owner.GetProperty("nativeTargetGame").GetString() != "2.5" ||
+            owner.GetProperty("nativeRuntimeValidated").ValueKind != JsonValueKind.False ||
+            owner.GetProperty("privateDispatchAdmission").GetString() != "refused" ||
+            string.IsNullOrWhiteSpace(owner.GetProperty("privateDispatchEvidence").GetString()) ||
+            string.IsNullOrWhiteSpace(owner.GetProperty("nativeAdmissionEvidence").GetString()))
+            throw new InvalidDataException(failure + ": native scope or evidence");
+        var mode = owner.GetProperty("nativeAdmission").GetString();
+        var directory = Local(package, BundlePrefix);
+        // No guessed native asset or hidden legacy DLL is eligible.
+        var files = Directory.Exists(directory)
+            ? Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+                .Where(x => x.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray()
+            : Array.Empty<string>();
+        var assets = owner.GetProperty("files").EnumerateArray().Where(item =>
+            (item.GetProperty("path").GetString() ?? "").StartsWith(BundlePrefix, StringComparison.OrdinalIgnoreCase) &&
+            (item.GetProperty("path").GetString() ?? "").EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (mode == "refused")
+        {
+            if (files.Length != 0 || assets.Length != 0 ||
+                owner.GetProperty("nativeSha256").ValueKind != JsonValueKind.Null)
+                throw new InvalidDataException(failure + ": refused native payload present");
+            return null;
+        }
+        if (mode != "admitted" || files.Length != 1 || assets.Length != 1 ||
+            owner.GetProperty("nativeDeploymentPath").GetString() != CombinedPassOutputInspector.NativeDll ||
+            owner.GetProperty("nativeManifestPath").GetString() != CombinedPassOutputInspector.NativeManifest ||
+            owner.GetProperty("nativeOwnerCiRun").GetInt64() <= 0 ||
+            owner.GetProperty("nativeOwnerArtifactId").GetInt64() <= 0)
+            throw new InvalidDataException(failure + ": missing or ambiguous admitted runtime");
+        var source = owner.GetProperty("nativeSourceCommit").GetString();
+        var expected = owner.GetProperty("nativeSha256").GetString();
+        var relative = BundlePrefix + "G-Engine.dll";
+        if (source?.Length != 40 || !source.All(Uri.IsHexDigit) ||
+            expected?.Length != 64 || !expected.All(Uri.IsHexDigit) ||
+            !string.Equals(Path.GetFullPath(files[0]), Path.GetFullPath(Local(package, relative)), StringComparison.OrdinalIgnoreCase) ||
+            assets[0].GetProperty("path").GetString() != relative ||
+            !string.Equals(assets[0].GetProperty("sha256").GetString(), expected, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(HashRegular(package, relative), expected, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(failure + ": native producer or payload mismatch");
+        return expected.ToLowerInvariant();
+    }
+
     internal static NativeRuntimeReplacement? Inspect(string package, string game)
     {
+        // Check CP2.5 even when an installed native pair does not yet exist.
+        string? cp25Hash = null;
+        bool cp25 = false;
+        var manifestPath = Path.Combine(package, "components", "manifest.json");
+        if (File.Exists(manifestPath))
+        {
+            using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
+            var root = manifest.RootElement;
+            cp25 = root.TryGetProperty("targetGame", out var target) && target.GetString() == "2.5" ||
+                   root.TryGetProperty("schemaVersion", out var schema) && schema.GetInt32() == 3;
+            if (cp25) cp25Hash = VerifyCp25Bundle(package, root);
+        }
+        if (cp25 && cp25Hash is null) return null;
         // This is a replacement of an installed, complete owner pair, not
         // an automatic first installation, migration or partial repair.
         var modern = CombinedPassOutputInspector.NativeDll;
@@ -61,25 +130,29 @@ internal sealed record NativeRuntimeReplacement(
             return null;
         RequireNoConflict(game, dll);
         string bundled = BundlePrefix + Path.GetFileName(dll);
-        using var document = JsonDocument.Parse(File.ReadAllText(
-            Path.Combine(package, "components", "manifest.json")));
-        var tools = document.RootElement.GetProperty("analysisTools");
-        if (tools.ValueKind != JsonValueKind.Array || tools.GetArrayLength() != 1)
-            throw new InvalidDataException("GCO_NATIVE_UPDATE_UNVERIFIED_BUNDLE");
-        var owner = tools[0];
-        if (owner.GetProperty("id").GetString() != "cet-resolver")
-            throw new InvalidDataException("GCO_NATIVE_UPDATE_UNVERIFIED_BUNDLE");
-        string? expected = owner.GetProperty("nativeSha256").GetString();
-        var assets = owner.GetProperty("files").EnumerateArray().Where(item =>
-            string.Equals(item.GetProperty("path").GetString(), bundled,
-                StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (expected?.Length != 64 || !expected.All(Uri.IsHexDigit) ||
-            assets.Length != 1 ||
-            !string.Equals(assets[0].GetProperty("sha256").GetString(), expected,
-                StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(HashRegular(package, bundled), expected,
-                StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("GCO_NATIVE_UPDATE_UNVERIFIED_BUNDLE");
+        string? expected = cp25Hash;
+        if (!cp25)
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(manifestPath));
+            var tools = document.RootElement.GetProperty("analysisTools");
+            if (tools.ValueKind != JsonValueKind.Array || tools.GetArrayLength() != 1)
+                throw new InvalidDataException("GCO_NATIVE_UPDATE_UNVERIFIED_BUNDLE");
+            var owner = tools[0];
+            if (owner.GetProperty("id").GetString() != "cet-resolver")
+                throw new InvalidDataException("GCO_NATIVE_UPDATE_UNVERIFIED_BUNDLE");
+            expected = owner.GetProperty("nativeSha256").GetString();
+            var assets = owner.GetProperty("files").EnumerateArray().Where(item =>
+                string.Equals(item.GetProperty("path").GetString(), bundled,
+                    StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (expected?.Length != 64 || !expected.All(Uri.IsHexDigit) ||
+                assets.Length != 1 ||
+                !string.Equals(assets[0].GetProperty("sha256").GetString(), expected,
+                    StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(HashRegular(package, bundled), expected,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("GCO_NATIVE_UPDATE_UNVERIFIED_BUNDLE");
+        }
+        if (expected is null) throw new InvalidDataException("GCO_NATIVE_UPDATE_UNVERIFIED_BUNDLE");
 
         string installed = HashRegular(game, dll);
         if (installed.Equals(expected, StringComparison.OrdinalIgnoreCase))

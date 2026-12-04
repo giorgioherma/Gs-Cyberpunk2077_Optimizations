@@ -5,6 +5,9 @@ if (args.Length == 2 && args[0] == "--verify-cp25-bundle")
     var bundle = ComponentBundleVerifier.Inspect(args[1]);
     if (!bundle.Ready || bundle.Target != FrameworkTarget.Cyberpunk25)
         throw new InvalidDataException("Actual CP2.5 package preparation rejected: " + bundle.Detail);
+    using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(args[1], "components", "manifest.json")));
+    var native = NativeRuntimeReplacement.VerifyCp25Bundle(args[1], manifest.RootElement);
+    Console.WriteLine("PASS actual CP2.5 native development admission: " + (native ?? "explicit refusal"));
     Console.WriteLine("PASS actual CP2.5 target-bound component manifest: " + bundle.ManifestSha256);
     return;
 }

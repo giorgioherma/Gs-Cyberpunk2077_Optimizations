@@ -1,2 +1,2 @@
 owner
-2026-12-04-target-specific-package-preparation-02
+2026-12-04 verified D1 native development admission and dispatch refusal

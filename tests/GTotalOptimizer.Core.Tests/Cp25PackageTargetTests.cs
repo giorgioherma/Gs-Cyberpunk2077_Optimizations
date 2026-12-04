@@ -125,7 +125,48 @@ internal static class Cp25PackageTargetTests
             Write("components/manifest.json", manifest.ToJsonString() + " ");
             RequireRefusal(captured, false);
             Save(manifest);
-            Console.WriteLine("PASS CP2.5 explicit target, mixed/downgrade/tamper refusal, capture seal and independent recovery");
+            const string nativePath = "components/cet-resolver/app/runtime/native/G-Engine.dll";
+            Write(nativePath, "inert native development candidate");
+            string engineHash = Hash(Path.Combine(root,nativePath));
+            var nativeOwner = JsonSerializer.SerializeToNode(new {
+                id = "cet-resolver", nativeTargetGame = "2.5", nativeAdmission = "admitted",
+                nativeRuntimeValidated = false, privateDispatchAdmission = "refused",
+                privateDispatchEvidence = "fixture: exact candidate gates closed",
+                nativeAdmissionEvidence = "fixture: SDK build and test",
+                nativeSourceCommit = new string('a',40), nativeOwnerCiRun = 5, nativeOwnerArtifactId = 6,
+                nativeDeploymentPath = "red4ext/plugins/G-NativeRuntime/G-Engine.dll",
+                nativeManifestPath = "red4ext/plugins/G-NativeRuntime/G-Native.locations",
+                nativeSha256 = engineHash, files = new[] { new { path = nativePath, sha256 = engineHash } }
+            })!.AsObject();
+            manifest["analysisTools"] = new JsonArray(nativeOwner);
+            string? NativeCheck(JsonObject value)
+            {
+                using var doc = JsonDocument.Parse(value.ToJsonString());
+                return NativeRuntimeReplacement.VerifyCp25Bundle(root, doc.RootElement);
+            }
+            Check(NativeCheck(manifest) == engineHash.ToLowerInvariant(), "Development native identity refused");
+            void RefuseNative(Action<JsonObject> change)
+            {
+                var copy = manifest.DeepClone().AsObject();
+                change(copy["analysisTools"]![0]!.AsObject());
+                try { NativeCheck(copy); }
+                catch (InvalidDataException) { return; }
+                throw new InvalidDataException("Invalid CP2.5 native admission accepted");
+            }
+            RefuseNative(x => x["nativeTargetGame"] = "2.31");
+            RefuseNative(x => x["nativeAdmission"] = "pending");
+            RefuseNative(x => x["privateDispatchAdmission"] = "admitted");
+            RefuseNative(x => x["nativeRuntimeValidated"] = true);
+            RefuseNative(x => x["nativeSha256"] = new string('0',64));
+            RefuseNative(x => x["nativeAdmission"] = "refused");
+            File.AppendAllText(Path.Combine(root,nativePath), "tampered");
+            RefuseNative(_ => {});
+            File.Delete(Path.Combine(root,nativePath));
+            nativeOwner["nativeAdmission"] = "refused";
+            nativeOwner["nativeSha256"] = null;
+            nativeOwner["files"] = new JsonArray();
+            Check(NativeCheck(manifest) is null, "Explicit no-native fallback refused");
+            Console.WriteLine("PASS CP2.5 target, capture seal, independent recovery and native development admission");
         }
         finally { Directory.Delete(root, true); }
     }
