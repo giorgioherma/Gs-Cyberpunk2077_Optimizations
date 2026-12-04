@@ -1,2 +1,2 @@
-test
-2026-12-02-central-grsp-workflow-contract-paths-02
+build
+2026-12-04 cp25 change-impact audit: GRSP capture-generation pointer cache reset; existing native owner contracts and strict-F11 DLL
