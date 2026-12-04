@@ -1269,14 +1269,14 @@
                             <TextBlock x:Name="ResultsRestoreStatusText" Foreground="{StaticResource Yellow}"
                                        TextWrapping="Wrap" FontSize="14" FontWeight="Bold"
                                        Margin="0,7,0,0" Text="Restoration status pending."/>
-                            <!-- Match the Capture panel's visual baseline at the
-                                 lower skyline fade; keep heading and footer fixed. -->
-                            <Grid x:Name="CetOptimizationPanel" Margin="0,58,0,0">
+                            <!-- Prioritize room for optimization settings over the
+                                 decorative skyline on this page. -->
+                            <Grid x:Name="CetOptimizationPanel" Margin="0,10,0,0">
                                 <fx:ChamferOutline Fill="#081012" Stroke="{StaticResource NeonStroke}"
                                                    SpatialStroke="True"
                                                    StrokeThickness="2.0" CornerCut="14"
                                                    IsHitTestVisible="False"/>
-                                <StackPanel Margin="14">
+                                <StackPanel Margin="14,16,14,18">
                                     <TextBlock x:Name="CetOptimizationHeading" Text="CET mod Optimizations:"
                                                Foreground="#FFF000" FontFamily="{StaticResource Oxanium}"
                                                FontWeight="Bold" FontSize="14"/>
@@ -1289,7 +1289,7 @@
                                     </StackPanel>
                                     <!-- MO2 shows the option even when unavailable, with the
                                          existing explicit default-off choice enabled only for a verified owner. -->
-                                    <Grid x:Name="HotscenesOptionRow" Visibility="Collapsed" Margin="1,7,0,0">
+                                    <Grid x:Name="HotscenesOptionRow" Visibility="Collapsed" Margin="1,12,0,2">
                                          <Grid.ColumnDefinitions>
                                              <ColumnDefinition Width="Auto"/>
                                              <ColumnDefinition Width="*"/>
@@ -1303,7 +1303,7 @@
                                                     Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
                                                     Text="Check only if you use English. Removes Hotscenes localization from the generated ZIP to make room for optimizations."/>
                                      </Grid>
-                                     <Grid x:Name="ControllerOptionRow" Visibility="Collapsed" Margin="1,7,0,0">
+                                     <Grid x:Name="ControllerOptionRow" Visibility="Collapsed" Margin="1,12,0,2">
                                          <Grid.ColumnDefinitions>
                                              <ColumnDefinition Width="Auto"/>
                                              <ColumnDefinition Width="*"/>
@@ -1362,7 +1362,7 @@
                                       Foreground="#98A9B1"/>
                              </TextBlock>
                              <!-- Completion guidance is one compact row. The published path belongs in the console. -->
-                             <TextBlock x:Name="GeneratedPassNotice" Visibility="Collapsed" Margin="3,30,0,0"
+                             <TextBlock x:Name="GeneratedPassNotice" Visibility="Collapsed" Margin="3,12,0,16"
                                         FontSize="13" TextWrapping="Wrap" Foreground="#B7CED6">
                                  <Run Text="PASS READY - " Foreground="#FFF000" FontFamily="{StaticResource Oxanium}" FontWeight="Bold"/>
                                  <Run Text="Set the optimization pass to overwrite / win every conflict. "/>
@@ -1374,7 +1374,7 @@
                     <!-- Analyze console and DONE share a single footer row.
                          DONE also appears after a verified no-new-work analysis.
                          Hidden DONE releases its Auto column to the console. -->
-                    <Grid Grid.Row="1" Margin="5,0,8,23" MinHeight="49">
+                    <Grid Grid.Row="1" Margin="5,6,8,23" MinHeight="49">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
