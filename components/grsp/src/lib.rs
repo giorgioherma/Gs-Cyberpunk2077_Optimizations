@@ -280,6 +280,11 @@ struct ThreadState {
 impl ThreadState {
     fn reset_capture(&mut self, capture_id: u64) {
         self.capture_id = capture_id;
+        // Function addresses are not process-lifetime identities after a
+        // script environment reload. Successful bindings update FUNCTIONS,
+        // but a previous capture's positive or negative TLS entry must
+        // never override the current mapping. Retain the allocated capacity.
+        self.caller_cache.clear();
         self.stack.clear();
         self.proxy_children.clear();
         self.proxy_children_dropped = 0;
@@ -1563,11 +1568,20 @@ fn start_control_thread() {
     });
 }
 
+// Static targets are descriptor pointers, not stable CName hashes. Resolve
+// them again from the current capture after STOP. Virtual name metadata is
+// keyed by CName and remains compatible with the per-thread name-seen cache.
+// This is a capture-boundary reset, not proof of mid-capture reload safety.
+fn reset_static_target_names(names: &mut HashMap<(u8, u64), String>) {
+    names.retain(|(kind, _), _| *kind != 0);
+}
+
 fn begin_capture() {
     // Read the matrix label before the measured window opens. Editing
     // CaptureTitle.txt between captures does not require restarting the game.
     *CAPTURE_SCENARIO.write() = read_scenario_label();
     clear_measurement_state();
+    reset_static_target_names(&mut TARGET_NAMES.write());
 
     SPIKES_DROPPED.store(0, Ordering::Relaxed);
     HOT_PATHS_DROPPED.store(0, Ordering::Relaxed);
@@ -4014,6 +4028,41 @@ mod hook_bookkeeping_safety_tests {
         }), Some(1));
         assert_eq!(with_profile_bookkeeping(|| 7), Some(7));
         assert_eq!(executed.get(), 1);
+    }
+
+    #[test]
+    fn capture_generation_invalidates_pointer_metadata_not_virtual_identity() {
+        let mut shard = ThreadState::default();
+        shard.ensure_capture(1);
+        shard.caller_cache.reserve(16);
+        let capacity = shard.caller_cache.capacity();
+        // Both prior positive ownership and prior unknown/negative results
+        // are stale after a possible rebind between captures.
+        shard.caller_cache.insert(0x1000, CallerCacheEntry { is_mod: true, owner_hash: 7 });
+        shard.caller_cache.insert(0x2000, CallerCacheEntry { is_mod: false, owner_hash: 0 });
+        shard.virtual_name_seen.insert(0x1234);
+        shard.virtual_proxy_targets.insert(0x1234);
+        shard.ensure_capture(1);
+        assert_eq!(shard.caller_cache.get(&0x1000).unwrap().owner_hash, 7);
+        assert_eq!(shard.caller_cache.len(), 2);
+        shard.ensure_capture(2);
+        assert!(shard.caller_cache.is_empty());
+        assert_eq!(shard.caller_cache.capacity(), capacity);
+        assert!(shard.virtual_name_seen.contains(&0x1234));
+        assert!(shard.virtual_proxy_targets.contains(&0x1234));
+
+        // Identical numerical key, distinct identity domains: the static
+        // descriptor name must be forgotten, the virtual CName must remain.
+        let mut names = HashMap::from([
+            ((0, 0x1234), "OldStaticFunction".to_owned()),
+            ((0, 0x2000), "OldOtherFunction".to_owned()),
+            ((1, 0x1234), "VirtualProxy".to_owned()),
+        ]);
+        reset_static_target_names(&mut names);
+        assert_eq!(names.len(), 1);
+        assert_eq!(names.get(&(1, 0x1234)).map(String::as_str), Some("VirtualProxy"));
+        names.insert((0, 0x1234), "ReboundStaticFunction".to_owned());
+        assert_eq!(names.get(&(0, 0x1234)).map(String::as_str), Some("ReboundStaticFunction"));
     }
 
     #[test]
