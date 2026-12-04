@@ -464,8 +464,15 @@ internal static class Mo2RealOwnerOverlayTests
         var instance = Path.Combine(root, "MO2");
         var local = Path.Combine(root, "local");
         var workflow = new UnifiedProfilerWorkflow(package, local);
+        var image = Path.Combine(game, "bin/x64/Cyberpunk2077.exe");
+        var metadata = System.Diagnostics.FileVersionInfo.GetVersionInfo(image);
+        Console.WriteLine("CP2.5 fixture PE version: fixed=" +
+            FormattableString.Invariant($"{metadata.FileMajorPart}.{metadata.FileMinorPart}.{metadata.FileBuildPart}.{metadata.FilePrivatePart}") +
+            "; FileVersion=" + metadata.FileVersion + "; ProductVersion=" + metadata.ProductVersion +
+            "; SHA-256=" + Sha256(image));
         var preflight = workflow.InspectFrameworks(game);
         Check(preflight.Ready, preflight.Detail);
+        Check(FrameworkPreflight.HasCp25ExecutableIdentity(game), "session executable identity disagrees with preflight");
 
         // A missing real compiler library must refuse before owner mutation.
         var library = Path.Combine(game, "engine/tools/scc_lib.dll");

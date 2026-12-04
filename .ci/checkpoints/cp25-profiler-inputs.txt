@@ -1,2 +1,2 @@
 owner
-2026-12-04 exact large address map streaming verification; retry actual Direct/MO2 admission
+2026-12-04 exact PE fixed-version identity and session admission diagnostics

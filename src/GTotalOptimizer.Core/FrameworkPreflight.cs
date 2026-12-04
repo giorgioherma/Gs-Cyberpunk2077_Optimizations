@@ -156,7 +156,10 @@ public static class FrameworkPreflight
             if (!string.Equals(gameEvidence.Sha256, Cp25GameSha256, StringComparison.OrdinalIgnoreCase) ||
                 Parts(gameEvidence.FileVersion) is not { } actual ||
                 Compare(actual, Parts(Cp25GameFileVersion)!) != 0)
-                problems.Add("Cyberpunk 2.5 executable identity could not be verified against the supported build.");
+                problems.Add("Cyberpunk 2.5 executable identity could not be verified against the supported build." +
+                    " SHA-256 match: " + string.Equals(gameEvidence.Sha256, Cp25GameSha256, StringComparison.OrdinalIgnoreCase) +
+                    "; fixed PE file version: " + (gameEvidence.FileVersion ?? "unavailable") +
+                    "; required: " + Cp25GameFileVersion + ".");
             else
                 gameEvidence = gameEvidence with { Version = versions.Game };
         }
@@ -238,10 +241,15 @@ public static class FrameworkPreflight
         if (!present || target != FrameworkTarget.Cyberpunk25) return evidence;
         try
         {
+            var info = FileVersionInfo.GetVersionInfo(path);
+            // The localized FileVersion string is display metadata. The
+            // exact ABI version comes from VS_FIXEDFILEINFO's four numeric
+            // components; keep the exact image digest as a separate gate.
             return evidence with
             {
                 Sha256 = FileSha256(path, 2L * 1024 * 1024 * 1024),
-                FileVersion = FileVersionInfo.GetVersionInfo(path).FileVersion
+                FileVersion = FormattableString.Invariant(
+                    $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}.{info.FilePrivatePart}")
             };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
