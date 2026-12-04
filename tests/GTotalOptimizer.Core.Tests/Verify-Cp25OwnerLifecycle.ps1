@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Work)
+param([Parameter(Mandatory=$true)][string]$Work,[string]$PreparedPackageRoot='')
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 function Assert($Condition,[string]$Message) { if (!$Condition) { throw $Message } }
@@ -18,12 +18,19 @@ function PublishOwner([string]$Project,[string]$Destination) {
     if ($LASTEXITCODE -ne 0) { throw "Owner publish failed: $Project" }
     Assert (!(Test-Path (Join-Path $Destination 'coreclr.dll'))) 'Duplicate managed runtime'
 }
-$cet=Join-Path $Work 'cet'; $grsp=Join-Path $Work 'grsp'
-PublishOwner 'components/cet/src/G.CETProfiler.App/G.CETProfiler.App.csproj' "$cet/app"
-PublishOwner 'components/grsp/manager/GRedscriptProfiler.Manager.csproj' "$grsp/app"
-PublishOwner 'components/cet/src/G.CETResolver.App/G.CETResolver.App.csproj' "$Work/resolver/app"
+if ($PreparedPackageRoot) {
+    $cet=Join-Path $PreparedPackageRoot 'components/cet'
+    $grsp=Join-Path $PreparedPackageRoot 'components/grsp'
+    $resolver=Join-Path $PreparedPackageRoot 'components/cet-resolver/app'
+} else {
+    $cet=Join-Path $Work 'cet'; $grsp=Join-Path $Work 'grsp'
+    $resolver=Join-Path $Work 'resolver/app'
+    PublishOwner 'components/cet/src/G.CETProfiler.App/G.CETProfiler.App.csproj' "$cet/app"
+    PublishOwner 'components/grsp/manager/GRedscriptProfiler.Manager.csproj' "$grsp/app"
+    PublishOwner 'components/cet/src/G.CETResolver.App/G.CETResolver.App.csproj' $resolver
+}
 $cetDll="$cet/app/G-CET-Runtime-Profiler.App.dll"; $grDll="$grsp/app/G-REDscript-Profiler.App.dll"
-Assert (Test-Path "$Work/resolver/app/knowledge/semantic-library.json") 'CET source-owned Resolver assets missing'
+Assert (Test-Path "$resolver/knowledge/semantic-library.json") 'CET source-owned Resolver assets missing'
 $env:G_CET_PROFILER_PACKAGE_ROOT=$cet
 $env:G_REDSCRIPT_PROFILER_PACKAGE_ROOT=$grsp
 $env:GCO_COMPONENT_RESULTS_ROOT="$Work/results"

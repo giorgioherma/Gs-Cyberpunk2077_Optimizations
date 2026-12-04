@@ -1,5 +1,14 @@
 using GTotalOptimizer.Core;
 
+if (args.Length == 2 && args[0] == "--verify-cp25-bundle")
+{
+    var bundle = ComponentBundleVerifier.Inspect(args[1]);
+    if (!bundle.Ready || bundle.Target != FrameworkTarget.Cyberpunk25)
+        throw new InvalidDataException("Actual CP2.5 package preparation rejected: " + bundle.Detail);
+    Console.WriteLine("PASS actual CP2.5 target-bound component manifest: " + bundle.ManifestSha256);
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--cp25-package-target")
 {
     Cp25PackageTargetTests.Run();

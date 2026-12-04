@@ -1,19 +1,34 @@
-param([switch]$Integrated)
+param([switch]$Integrated,
+    [ValidateSet('Current','Cp25')][string]$Target='Current',
+    [switch]$PrepareOnly)
 $ErrorActionPreference = 'Stop'
 # Canonical GCO integration only; the legacy standalone triple-test and
 # its independent F11 capture handler have been permanently retired.
 if (!$Integrated) { throw 'Standalone triple-test retired; use the integrated GCO build.' }
 Set-StrictMode -Version Latest
-# This is the inherited CP2.31 staging path. Do not select Current from a
-# migrated CP2.5 source tree before version-bound staging is implemented.
+$cp25 = $Target -eq 'Cp25'
 $cp25Ledger=Join-Path $PSScriptRoot '../../integrations/cp25/ImportedSourceLedger.json'
-if (Test-Path -LiteralPath $cp25Ledger -PathType Leaf) { throw 'CP25_PACKAGE_NOT_ADMITTED: central source package integration pending; Current/CP2.31 fallback forbidden' }
+$central=Test-Path -LiteralPath $cp25Ledger -PathType Leaf
+if ($central -ne $cp25) { throw 'Explicit package target must match the central CP2.5 or production source tree; no fallback' }
+if ($PrepareOnly -and !$cp25) { throw 'Preparation-only verification is scoped to CP2.5' }
 $pins=Import-PowerShellDataFile (Join-Path $PSScriptRoot 'Cet-PackagePins.psd1')
-$cetPin=$pins.Current
-if (!$cetPin) { throw 'Missing current CET package pins' }
-$checkedOutCet=(git -C vendor-cet rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or $checkedOutCet -ne $cetPin.SourceCommit) {
-  throw 'CET source checkout does not match selected owner pin'
+if ($cp25) {
+  . (Join-Path $PSScriptRoot 'Cp25-Package.ps1')
+  $cp25Pin=$pins.Cp25
+  if (!$PrepareOnly -and (!$cp25Pin.ReadyForIntegratedPackage -or
+      $cp25Pin.EngineNativeAdmission -notin @('admitted','refused') -or
+      [string]::IsNullOrWhiteSpace($cp25Pin.EngineAdmissionEvidence))) {
+    throw 'CP25_PACKAGE_NOT_ADMITTED: outstanding native service and package acceptance; no distribution artifact'
+  }
+  $cetOwner='components/cet'; $grspOwner='components/grsp'; $redOwner='components/redruntime'
+} else {
+  $cetPin=$pins.Current
+  if (!$cetPin) { throw 'Missing current CET package pins' }
+  $checkedOutCet=(git -C vendor-cet rev-parse HEAD).Trim()
+  if ($LASTEXITCODE -ne 0 -or $checkedOutCet -ne $cetPin.SourceCommit) {
+    throw 'CET source checkout does not match selected owner pin'
+  }
+  $cetOwner='vendor-cet'; $grspOwner='vendor-grsp'; $redOwner='vendor-redruntime'
 }
 $version=(dotnet msbuild src/GTotalOptimizer.App/GTotalOptimizer.App.csproj -getProperty:Version).Trim()
 if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid unified app version from MSBuild: $version" }
@@ -21,10 +36,12 @@ $useWpf=(dotnet msbuild src/GTotalOptimizer.App/GTotalOptimizer.App.csproj -getP
 if ($LASTEXITCODE -ne 0 -or $useWpf -ne 'true') { throw 'Unified GUI must build its native WPF frontend' }
 # Publish into a short stable staging path. The long branded end-user folder
 # must be created only after .NET SDK has finished copying managed payloads.
-$root = if ($Integrated) { Join-Path (Get-Location) 'publish/build' } else { Join-Path (Get-Location) 'triple-test' }
-New-Item -ItemType Directory -Path $root -Force | Out-Null
-$temp = Join-Path $env:RUNNER_TEMP 'GTriple'
-New-Item -ItemType Directory -Path $temp -Force | Out-Null
+$temp = Join-Path $env:RUNNER_TEMP $(if($cp25){'cp25-owner'}else{'GTriple'})
+$root = if ($PrepareOnly) { Join-Path $temp 'package' } elseif ($Integrated) { Join-Path (Get-Location) 'publish/build' } else { Join-Path (Get-Location) 'triple-test' }
+if (!$cp25) {
+  New-Item -ItemType Directory -Path $root -Force | Out-Null
+  New-Item -ItemType Directory -Path $temp -Force | Out-Null
+}
 
 function VerifyFile([string]$Path, [string]$Expected) {
   if (-not (Test-Path $Path -PathType Leaf)) { throw "File missing: $Path" }
@@ -36,6 +53,18 @@ function GetExact([string]$Url,[string]$Path,[string]$Sha) {
   VerifyFile $Path $Sha
 }
 
+if ($cp25) {
+  $cp25Proof=Initialize-Cp25OwnerInputs $cp25Pin $temp
+  if (Test-Path -LiteralPath $root) { throw 'CP2.5 package staging directory already exists' }
+  New-Item -ItemType Directory -Path $root | Out-Null
+  $cetSource=Join-Path $temp 'cet'
+  $grSource=Join-Path $temp 'grsp'
+  $cm=Get-Content (Join-Path $cetSource 'MANIFEST.json') -Raw | ConvertFrom-Json
+  $gm=Get-Content (Join-Path $grSource 'MANIFEST.json') -Raw | ConvertFrom-Json
+  $nativeAdmission=if($PrepareOnly){'pending'}else{$cp25Pin.EngineNativeAdmission}
+  $nativeResolverHash=if($nativeAdmission -eq 'admitted'){$cp25Proof.engine.dllSha256}else{''}
+  $nativeResolverDll=Join-Path $temp 'engine/G-Engine.dll'
+} else {
 $artifact=Join-Path (Get-Location) 'downloaded-cet'
 foreach ($z in @(Get-ChildItem $artifact -Filter '*.zip' -File -Recurse)) {
   Expand-Archive -LiteralPath $z.FullName -DestinationPath (Join-Path $temp 'CET') -Force
@@ -95,6 +124,7 @@ if ($oldReferenceNative -ne $nativeResolverDll) { Remove-Item -LiteralPath $oldR
 Copy-Item -LiteralPath $nativeSource -Destination $nativeResolverDll -Force
 VerifyFile $nativeResolverDll $nativeResolverHash
 Write-Host "PASS CET Resolver owner source and independent native service provenance"
+}
 
 $components=Join-Path $root 'components'
 $cet=Join-Path $components 'cet'
@@ -102,6 +132,7 @@ $gr=Join-Path $components 'grsp'
 New-Item -ItemType Directory -Force $cet,$gr | Out-Null
 Copy-Item (Join-Path $cetSource '*') $cet -Recurse -Force
 Copy-Item (Join-Path $grSource '*') $gr -Recurse -Force
+if (!$cp25) {
 Remove-Item (Join-Path $cet 'app') -Recurse -Force
 Remove-Item (Join-Path $gr 'app') -Recurse -Force
 
@@ -163,13 +194,18 @@ if ($Integrated) {
   $grMetadata | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $grManifest -Encoding UTF8
   Write-Host 'PASS GCO-only source-built GRSP native F11 completion protocol'
 }
+}
 function PublishManager([string]$Csproj, [string]$Dest) {
   & dotnet publish $Csproj -c Release -r win-x64 --self-contained false -p:SelfContained=false -p:PublishSingleFile=false -p:PublishTrimmed=false -o $Dest
   if ($LASTEXITCODE -ne 0) { throw "Manager net10 retarget failed: $Csproj" }
   if (Test-Path (Join-Path $Dest 'coreclr.dll')) { throw 'Duplicate managed runtime' }
 }
-PublishManager 'vendor-cet/src/G.CETProfiler.App/G.CETProfiler.App.csproj' (Join-Path $cet 'app')
-PublishManager 'vendor-grsp/manager/GRedscriptProfiler.Manager.csproj' (Join-Path $gr 'app')
+PublishManager "$cetOwner/src/G.CETProfiler.App/G.CETProfiler.App.csproj" (Join-Path $cet 'app')
+PublishManager "$grspOwner/manager/GRedscriptProfiler.Manager.csproj" (Join-Path $gr 'app')
+if ($cp25) {
+  Build-Cp25OwnerLauncher $cetOwner "$cetOwner/src/G.CETProfiler.Launcher" (Join-Path $cet 'G-CET-Runtime-Profiler.exe') $temp 'cet-launcher'
+  Build-Cp25OwnerLauncher $grspOwner "$grspOwner/manager" (Join-Path $gr 'G-REDscript-Profiler.exe') $temp 'grsp-launcher'
+}
 
 # Publish the actual CET-owned Resolver from this same pinned source, with
 # the same private .NET10 runtime as the managers. Its WinForms UI is an
@@ -178,7 +214,7 @@ PublishManager 'vendor-grsp/manager/GRedscriptProfiler.Manager.csproj' (Join-Pat
 $cetResolver=Join-Path $components 'cet-resolver'
 $cetResolverApp=Join-Path $cetResolver 'app'
 New-Item -ItemType Directory -Force $cetResolverApp | Out-Null
-PublishManager 'vendor-cet/src/G.CETResolver.App/G.CETResolver.App.csproj' $cetResolverApp
+PublishManager "$cetOwner/src/G.CETResolver.App/G.CETResolver.App.csproj" $cetResolverApp
 $resolverAssetPaths=@(
   'G-CET-Resolver.exe',
   'G-CET-Resolver.dll',
@@ -195,20 +231,30 @@ foreach ($asset in $resolverAssetPaths) {
   if (!(Test-Path -LiteralPath $published -PathType Leaf)) {
     throw "CET source-owned Resolver asset missing from framework-dependent publish: $asset"
   }
-  $ownerReference=Join-Path $resolverReference $asset
-  if ($asset -notmatch '^(G-CET-Resolver\.|G\.CETProfiler\.Core\.)' -and
-      (Test-Path -LiteralPath $ownerReference -PathType Leaf)) {
-    $expected=(Get-FileHash -LiteralPath $ownerReference -Algorithm SHA256).Hash.ToLowerInvariant()
-    VerifyFile $published $expected
+  if (!$cp25) {
+    $ownerReference=Join-Path $resolverReference $asset
+    if ($asset -notmatch '^(G-CET-Resolver\.|G\.CETProfiler\.Core\.)' -and
+        (Test-Path -LiteralPath $ownerReference -PathType Leaf)) {
+      $expected=(Get-FileHash -LiteralPath $ownerReference -Algorithm SHA256).Hash.ToLowerInvariant()
+      VerifyFile $published $expected
+    }
   }
 }
 $nativeResolverTarget=Join-Path $cetResolverApp 'runtime/native'
 New-Item -ItemType Directory -Force $nativeResolverTarget | Out-Null
-$nativePublished=Join-Path $nativeResolverTarget $cetPin.NativeFileName
-Copy-Item -LiteralPath $nativeResolverDll -Destination $nativePublished -Force
-VerifyFile $nativePublished $nativeResolverHash
-$nativeFiles=@(Get-ChildItem -LiteralPath $nativeResolverTarget -File -Filter '*.dll')
-if ($nativeFiles.Count -ne 1 -or $nativeFiles[0].Name -ne $cetPin.NativeFileName) { throw 'Ambiguous bundled native runtime naming' }
+if (!$cp25 -or $nativeAdmission -eq 'admitted') {
+  $nativeFileName=if($cp25){'G-Engine.dll'}else{$cetPin.NativeFileName}
+  $nativePublished=Join-Path $nativeResolverTarget $nativeFileName
+  VerifyFile $nativeResolverDll $nativeResolverHash
+  Copy-Item -LiteralPath $nativeResolverDll -Destination $nativePublished -Force
+  VerifyFile $nativePublished $nativeResolverHash
+  $nativeFiles=@(Get-ChildItem -LiteralPath $nativeResolverTarget -File -Filter '*.dll')
+  if ($nativeFiles.Count -ne 1 -or $nativeFiles[0].Name -ne $nativeFileName) { throw 'Ambiguous bundled native runtime naming' }
+} else {
+  if (@(Get-ChildItem -LiteralPath $nativeResolverTarget -File -Filter '*.dll').Count -ne 0) {
+    throw 'Unadmitted CP2.5 runtime present in Resolver publish'
+  }
+}
 Write-Host 'PASS pinned CET Resolver recompiled for one shared .NET10 runtime with unmodified owner assets'
 
 # Official SCC is checked only in the existing GitHub CI lanes.
@@ -217,7 +263,7 @@ if ($Integrated) {
   if (Test-Path -LiteralPath (Join-Path $components 'redscript-compiler')) {
     throw 'GCO_PACKAGE_THIRD_PARTY_SCC_COMPILER_FORBIDDEN'
   }
-  $owner=Join-Path (Get-Location) 'vendor-redruntime'
+  $owner=Join-Path (Get-Location) $redOwner
   if (!(Test-Path -LiteralPath (Join-Path $owner 'r6/scripts/G-RedRuntime') -PathType Container)) {
     throw 'Authoritative REDruntime owner source missing'
   }
@@ -243,6 +289,29 @@ if ($Integrated) {
   Write-Host "PASS bundled $($meta.Count) authoritative REDruntime files; official SCC remains CI-only"
 }
 
+
+function StagePresentMon {
+  # Native PresentMon CLI, exact release digest. No 160 MB MSI.
+  $pm=Join-Path $components 'presentmon'
+  New-Item -ItemType Directory -Force $pm | Out-Null
+  $pmExe=Join-Path $pm 'PresentMon.exe'
+  GetExact 'https://github.com/GameTechDev/PresentMon/releases/download/v2.6.0/PresentMon-2.6.0-x64.exe' $pmExe 'b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af'
+  Invoke-WebRequest 'https://raw.githubusercontent.com/GameTechDev/PresentMon/v2.6.0/LICENSE.txt' -OutFile (Join-Path $pm 'LICENSE-PresentMon.txt')
+  Write-Host 'PASS official PresentMon CLI 2.6.0'
+}
+if ($PrepareOnly) {
+  # Exercise the actual central managed build and the exact manifest writer.
+  # No root GCO launcher/runtime, no release ZIP or distribution artifact.
+  PublishManager 'src/GTotalOptimizer.App/GTotalOptimizer.App.csproj' (Join-Path $root 'app')
+  StagePresentMon
+  Write-Cp25ComponentManifest $root $cp25Pin $cp25Proof 'pending' ''
+  & dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --verify-cp25-bundle $root
+  if ($LASTEXITCODE -ne 0) { throw 'Actual CP2.5 staged bundle failed managed target verification' }
+  & dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-package-target
+  if ($LASTEXITCODE -ne 0) { throw 'CP2.5 package target regression failed' }
+  Write-Host 'PASS actual CP2.5 managed package preparation; candidate G-Engine withheld, no integrated ZIP'
+  return
+}
 
 # Source of truth for both Windows executables and WPF windows.
 # Keep the owner-provided multi-resolution ICO intact (no resampling).
@@ -422,13 +491,7 @@ try {
   } finally { $expectedBitmap.Dispose() }
 } finally { $expectedIcon.Dispose() }
 Write-Host 'PASS both packaged EXEs expose the exact owner GOT LAG 32px icon'
-# Native PresentMon CLI, exact release digest. No 160 MB MSI.
-$pm=Join-Path $components 'presentmon'
-New-Item -ItemType Directory -Force $pm | Out-Null
-$pmExe=Join-Path $pm 'PresentMon.exe'
-GetExact 'https://github.com/GameTechDev/PresentMon/releases/download/v2.6.0/PresentMon-2.6.0-x64.exe' $pmExe 'b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af'
-Invoke-WebRequest 'https://raw.githubusercontent.com/GameTechDev/PresentMon/v2.6.0/LICENSE.txt' -OutFile (Join-Path $pm 'LICENSE-PresentMon.txt')
-Write-Host 'PASS official PresentMon CLI 2.6.0'
+StagePresentMon
 
 # The same verified notice inputs are used by full builds and distribution repacks.
 & python (Join-Path $PSScriptRoot '../../scripts/ci/distribution_notices.py') --stage (Join-Path $root 'THIRD-PARTY-NOTICES')
@@ -448,6 +511,9 @@ foreach ($exe in @((Join-Path $root 'app/G-Total-Optimizer.App.exe'),(Join-Path 
 }
 New-Item -ItemType Directory -Force (Join-Path $root 'RESULTS') | Out-Null
 Set-Content (Join-Path $root 'VERSION.txt') $version -NoNewline
+if ($cp25) {
+  Write-Cp25ComponentManifest $root $cp25Pin $cp25Proof $nativeAdmission $nativeResolverHash
+} else {
 $grSourceCommit=(git -C vendor-grsp rev-parse HEAD).Trim()
 if ($grSourceCommit.Length -ne 40) { throw 'GRSP source commit not pinned' }
 $nativeOwnerRun=if ($env:GCO_GRSP_NATIVE_ARTIFACT_ROOT) {
@@ -471,7 +537,6 @@ $provenance.cetResolver.ownerNativeSha256=$cetPin.OwnerNativeSha256
 $provenance.cetResolver.nativeDeploymentPath=$cetPin.NativeGamePath
 $provenance.cetResolver.nativeManifestPath=$cetPin.NativeManifestPath
 $provenance | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $components $(if ($Integrated) {'COMPONENT-PROVENANCE.json'} else {'TEST-PROVENANCE.json'})) -Encoding UTF8
-if ($Integrated) {
   $entries=@(
     @{ id='cet'; executable='components/cet/G-CET-Runtime-Profiler.exe'; sourceCommit=$cetPin.SourceCommit; referenceSourceCommit=$cetPin.SourceCommit; ciRun=$cetPin.RunId; artifactId=$cetPin.ProfilerArtifactId },
     @{ id='grsp'; executable='components/grsp/G-REDscript-Profiler.exe'; sourceCommit='c6871e21d3d3ece8e36d3ea47d45e18d0d7acead'; releaseSha256='15b62ff6df95fa54f6a4fb6eb992e7aa07afe69c752922db34fdbe11b615e606' }
@@ -520,6 +585,8 @@ if ($Integrated) {
   VerifyFile (Join-Path $root $payloadPaths[4]) 'b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af'
   @{ schemaVersion=2; components=$entries; payloads=$payloads; analysisTools=@($resolverEntry) } |
     ConvertTo-Json -Depth 8 | Set-Content (Join-Path $components 'manifest.json') -Encoding UTF8
+}
+if ($Integrated) {
   # The GitHub artifact contains ONE portable app directory plus an illustrated
   # adjacent user guide. Never copy the guide into the game optimization ZIP.
   $releaseRoot=Join-Path (Get-Location) 'publish/release'
@@ -543,7 +610,8 @@ if ($Integrated) {
     sourceCommit=[string]$env:GITHUB_SHA
     githubRunId=[string]$env:GITHUB_RUN_ID
     githubRunAttempt=[string]$env:GITHUB_RUN_ATTEMPT
-    cetPackageMode='current'
+    cetPackageMode=if($cp25){'cp25'}else{'current'}
+    targetGame=if($cp25){'2.5'}else{'2.31'}
   } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding UTF8
   Write-Host 'PASS portable release layout: Gs launcher folder + sibling GCO-INSTRUCTIONS.pdf'
   Write-Host 'PASS integrated GCO: .NET10 CET+GRSP managers, pinned complete CET Resolver, source-owned native DLLs, PresentMon and verified payload manifest'
