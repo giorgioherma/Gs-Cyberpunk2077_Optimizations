@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -107,9 +108,17 @@ __declspec(noinline) void AppendHook(RecordArray* dest,const RecordArray* src) {
         RecordArray view{&value,1,1};
         original(dest,&view);
     };
-    for(std::uint32_t i=0;i<src->count;++i)
-        gate.Process(src->data[i],[]{return GetTickCount64();},forward,copy,
-            [](bool enabled){Log(enabled?"G-Controller: ON":"G-Controller: OFF");});
+    gate.ProcessBatch(src->data,src->count,[]{return GetTickCount64();},forward,copy,
+        [](bool enabled){Log(enabled?"G-Controller: ON":"G-Controller: OFF");},
+        [](bool awake,std::uint64_t slot,const std::array<float,4>& axes,std::uint64_t dropped) {
+            // Diagnostics only on transitions, not every input sample.
+            char message[256]{};
+            std::snprintf(message,sizeof message,
+                "G-Controller: sticks %s slot=%llu LX=%.6f LY=%.6f RX=%.6f RY=%.6f discarded=%llu",
+                awake?"AWAKE":"DORMANT",static_cast<unsigned long long>(slot),
+                axes[0],axes[1],axes[2],axes[3],static_cast<unsigned long long>(dropped));
+            Log(message);
+        });
     flush();
 }
 }
