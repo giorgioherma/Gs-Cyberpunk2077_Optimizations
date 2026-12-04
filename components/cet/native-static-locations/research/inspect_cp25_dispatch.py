@@ -553,6 +553,10 @@ def compiled_cold_frame_evidence(pe, obj, profiled):
 NORETURN_IMPORTS = {
     "MSVCP140.dll!?_Throw_Cpp_error@std@@YAXH@Z",
     "MSVCP140.dll!?_Xbad_function_call@std@@YAXXZ",
+    # Exact import reached by both compiled vector::_Xlength helper bodies
+    # (47253319966: official 0x196a0, profiler 0xe3b0).
+    # microsoft/STL stl/src/xthrow.cpp defines it as [[noreturn]].
+    "MSVCP140.dll!?_Xlength_error@std@@YAXPEBD@Z",
 }
 
 def imported_call(pe, cs, imports, ins):
@@ -859,6 +863,23 @@ def aggregate_dispatch_candidates(pe,code,layouts,owner_data,profiled):
         stage(item,"compiledCandidate",proof)
     return result
 
+def require_aggregate_lock_contract(report):
+    """The established exact-image normal-edge contract must not silently
+    regress into diagnostic-only GREEN. Other admission gates stay separate.
+    """
+    proof=report["stages"].get("aggregateDispatchCandidates",{})
+    require(proof.get("status")=="EVIDENCE",
+            "Aggregate shared-lock evidence missing: "+str(proof.get("reason")))
+    result=proof["result"]
+    require(set(result)=={"HookRunPureScriptFunction","HandleOverridenFunction"},
+            "Aggregate dispatcher coverage differs")
+    for name,item in result.items():
+        for key in ("compiledCandidate","lockArgument","guardLockedPaths","executeLockedPaths"):
+            state=item["stages"].get(key,{})
+            require(state.get("status")=="EVIDENCE",
+                    f"{name} {key}: {state.get('reason','missing evidence')}")
+    print("MANDATORY aggregate shared-lock origin and normal arrival contracts PASS",flush=True)
+
 def clear_inline_candidates(pe, pdb, inline, layouts, owner_data):
     """Derive both inlined Clear candidates independently from linked PDB
     owners. A split runtime extent is never replaced with a guessed range.
@@ -1136,6 +1157,7 @@ def main():
         candidate = report["stages"].get(name, {}).get("result")
         if candidate:
             print("CANDIDATE", name, json.dumps(candidate), flush=True)
+    require_aggregate_lock_contract(report)
     print("READ-ONLY official image evidence; no attachment or profiler ABI authorization", flush=True)
 
 if __name__ == "__main__":

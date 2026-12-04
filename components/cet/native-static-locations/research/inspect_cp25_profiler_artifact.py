@@ -9,7 +9,7 @@ import subprocess
 import uuid
 import zipfile
 from inspect_cet_dispatch import PE, require, sha
-from inspect_cp25_dispatch import extent_evidence, compiled_cold_frame_evidence, stage, clear_inline_candidates, aggregate_dispatch_candidates
+from inspect_cp25_dispatch import extent_evidence, compiled_cold_frame_evidence, stage, clear_inline_candidates, aggregate_dispatch_candidates, require_aggregate_lock_contract
 
 REPO = "giorgioherma/Gs-Cyberpunk2077_Optimizations"
 RUN = 47218499873
@@ -137,6 +137,7 @@ def main():
     for key, items in result["candidates"].items():
         for item in items:
             print("PROFILER CANDIDATE",key,json.dumps(item),flush=True)
+    require_aggregate_lock_contract(result)
 
 
 if __name__ == "__main__":
