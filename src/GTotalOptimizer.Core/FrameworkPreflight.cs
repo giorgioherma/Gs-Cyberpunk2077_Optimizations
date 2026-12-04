@@ -72,6 +72,7 @@ public static class FrameworkPreflight
     // CP2.5 ABI provenance: integrations/three-profiler-test/Cet-PackagePins.psd1
     // Known official game and CET bytes, NOT a mod source-version allowlist.
     public const string Cp25GameFileVersion = "3.0.88.46235";
+    public const string Cp25AddressMapSha256 = "EAB304F38074145AB5EF53E2AA741576BA00674138761FAFFF23252005948FD4";
     public const string Cp25GameSha256 = "D36E74C47592E9C656AE250078CB40B2BE63C782AF5BFBEFF2280D43E653FAB4";
     public const string Cp25CetSha256 = "F0ACDAD154BD0033583E0F6E675EA18B4BDB60CDA28133D792A4674E6D7F228A";
     private static readonly Regex Token = new(
@@ -335,10 +336,16 @@ public static class FrameworkPreflight
     public static FrameworkPreflightResult Inspect(string gameRoot) =>
         Inspect(gameRoot, FrameworkTarget.Cyberpunk231);
 
-    public static FrameworkPreflightResult Inspect(string gameRoot, FrameworkTarget target)
+    public static FrameworkPreflightResult Inspect(string gameRoot, FrameworkTarget target) =>
+        Inspect(gameRoot, target, null);
+
+    // Direct owner backup is read-only. Verify its exact official identity
+    // using the same evaluator, not the temporary installed profiler ASI.
+    internal static FrameworkPreflightResult Inspect(string gameRoot, FrameworkTarget target,
+        string? verifiedOriginalCet)
     {
         var exe = Path.Combine(gameRoot, "bin", "x64", "Cyberpunk2077.exe");
-        var cet = Path.Combine(gameRoot, "bin", "x64", "plugins", "cyber_engine_tweaks.asi");
+        var cet = verifiedOriginalCet ?? Path.Combine(gameRoot, "bin", "x64", "plugins", "cyber_engine_tweaks.asi");
         var red4 = Path.Combine(gameRoot, "red4ext", "RED4ext.dll");
         return Evaluate(new(
             InspectGame(exe, target),

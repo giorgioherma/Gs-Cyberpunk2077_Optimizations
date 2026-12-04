@@ -53,6 +53,8 @@ jobs:
           python-version: '3.12'
       - name: Compile actual Resolver and check compiler admission
         run: dotnet run --project tests/GRedscript.Resolver.Tests/SccCompatibilityHarness/SccCompatibilityHarness.csproj -c Release
+      - name: Verify target-bound package and recovery identity
+        run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-package-target
       - name: Preserve existing live-game and cache-overwrite refusal
         run: python -m unittest discover -s tests/GRedscript.Resolver.Tests -p 'test_resolver_contract.py' -k headless_scc -v
       # Real game bundles and third-party mods remain private local fixtures.

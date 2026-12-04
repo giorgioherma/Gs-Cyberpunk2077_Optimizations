@@ -29,6 +29,11 @@ public static partial class Mo2ProfilerOverlayBuilder
         if (!bundle.Ready || bundle.CetExecutable is null || bundle.GrspExecutable is null)
             throw new InvalidOperationException(
                 "Both verified CET/GRSP source-owner managers are required: " + bundle.Detail);
+        if (bundle.Target == FrameworkTarget.Cyberpunk25)
+        {
+            var compatible = FrameworkPreflight.InspectMo2(liveGameRoot, selected, bundle.Target);
+            if (!compatible.Ready) throw new InvalidDataException(compatible.Detail);
+        }
         var runner = new ComponentCommandRunner();
         return await PrepareAsync(liveGameRoot, selected, sessionId, async (fixture, ct) =>
         {

@@ -71,7 +71,9 @@ public static class UserFacingConsoleText
             if (issue.Contains(" requires ", StringComparison.OrdinalIgnoreCase))
                 return issue + ". Install the supported version.";
             if (issue.Contains("scc_lib.dll", StringComparison.OrdinalIgnoreCase))
-                return "redscript: scc_lib.dll mismatched. Reinstall official 0.5.31 files.";
+                return issue.Contains("0.5.32", StringComparison.Ordinal) ?
+                    "redscript: scc_lib.dll mismatched. Reinstall official 0.5.32 files." :
+                    "redscript: scc_lib.dll mismatched. Reinstall official 0.5.31 files.";
             if (issue.Contains("interfaces", StringComparison.OrdinalIgnoreCase))
                 return issue + ". Repair the framework installation.";
             if (issue.Contains("could not be verified", StringComparison.OrdinalIgnoreCase))

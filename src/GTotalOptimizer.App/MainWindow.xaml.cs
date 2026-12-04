@@ -2428,9 +2428,11 @@ public partial class MainWindow : Window
             // admitted baseline until verified restore removes the journal.
             // No extra profiler version whitelist is needed.
             var pinnedFramework = Workflow.HasInstalledFrameworkBaseline(current.GameRoot!, state);
-            var framework = pinnedFramework
-                ? FrameworkPreflightResult.FromVerifiedInstalledBaseline()
-                : FrameworkPreflight.Inspect(current.GameRoot!);
+            var framework = bundle.Target == FrameworkTarget.Cyberpunk25
+                ? (state.BothInstalled ? Workflow.InspectInstalledFrameworks(current.GameRoot!, state)
+                                       : Workflow.InspectFrameworks(current.GameRoot!))
+                : pinnedFramework ? FrameworkPreflightResult.FromVerifiedInstalledBaseline()
+                                  : FrameworkPreflight.Inspect(current.GameRoot!);
             SetFrameworkStatuses(framework);
             var saved = session ? Workflow.ReadCollected(current.GameRoot!, verifyHashes: true) : null;
             savedCapture = saved;
@@ -2566,7 +2568,7 @@ public partial class MainWindow : Window
                 : !inspection.IsValidGame || inspection.GameRoot is null)) return;
         if (mo2Mode && GameRunning()) { Warn("Close Cyberpunk before continuing.", "Profiler installation"); return; }
         ClearStatusPin();
-        var frameworks = mo2Mode ? mo2Framework : FrameworkPreflight.Inspect(inspection.GameRoot!);
+        var frameworks = mo2Mode ? mo2Framework : Workflow.InspectFrameworks(inspection.GameRoot!);
         if (frameworks is null) return;
         if (!frameworks.Ready)
         {

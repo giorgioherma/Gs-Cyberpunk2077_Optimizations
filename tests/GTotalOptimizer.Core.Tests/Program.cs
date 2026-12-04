@@ -1,5 +1,11 @@
 using GTotalOptimizer.Core;
 
+if (args.Length > 0 && args[0] == "--cp25-package-target")
+{
+    Cp25PackageTargetTests.Run();
+    return;
+}
+
 // Focused MO2 Stage 1 source/profile contract (no native game or MO2 install claimed).
 if (args.Length > 0 && args[0] == "--mo2-profile-contract")
 {
