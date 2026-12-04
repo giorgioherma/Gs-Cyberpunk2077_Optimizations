@@ -1,1 +1,1 @@
-2026-12-04 D1 first actual SDK-linked Windows G-Engine DLL; private dispatch admission remains closed
+2026-12-04 D1 SDK-linked build retry: remove invalid constexpr use of SDK CreateFileVer; explicit CP2.50 runtime and exact SDK pin retained
