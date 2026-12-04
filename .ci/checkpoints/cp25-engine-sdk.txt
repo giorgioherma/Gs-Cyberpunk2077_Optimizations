@@ -1,1 +1,1 @@
-2026-12-04 D1 SDK-linked build retry: remove invalid constexpr use of SDK CreateFileVer; explicit CP2.50 runtime and exact SDK pin retained
+2026-12-04 exact CP2.5 trampoline parent descriptor migration, old/new layout, non-native static refusal and unknown/overflow/unreadable cold target; SDK-linked DLL checkpoint
