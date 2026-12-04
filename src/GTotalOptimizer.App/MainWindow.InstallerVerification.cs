@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Windows;
-using System.Windows.Controls.Primitives;
 using GTotalOptimizer.Core;
 
 namespace GTotalOptimizer.App;
@@ -27,7 +26,7 @@ public partial class MainWindow
                 !string.Equals(PortablePackagePaths.CurrentPackageRoot(), Path.Combine(work, "package-wpf"),
                     StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Installer UI fixture/package root mismatch.");
-            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
             app.Startup += async (_, _) =>
             {
                 int code = 0;
@@ -131,7 +130,7 @@ public partial class MainWindow
             Check(w.InstallButton.IsEnabled, "Install/Restore action disabled: " + Detail(w));
             // Use the real XAML-bound routed event, including its async
             // finally/refresh and console cleanup; never call owners directly.
-            w.InstallButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            w.InstallButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             var timeout = Stopwatch.StartNew();
             while (w.busy || w.consoleActivities.Count != 0)
             {

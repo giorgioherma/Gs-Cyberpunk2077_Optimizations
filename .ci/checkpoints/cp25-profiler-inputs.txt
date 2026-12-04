@@ -1,2 +1,2 @@
 snapshot
-2026-12-04 WPF installer regression parity against frozen v1.2.7 behavior
+2026-12-04 WPF installer contract explicit WPF types
