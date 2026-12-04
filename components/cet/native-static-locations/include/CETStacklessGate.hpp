@@ -4,20 +4,13 @@
 // A production installer must establish lock, identity, address range,
 // unwind/EH, thread quiescence and complete restoration independently.
 #include "CETObserverBinding.hpp"
+#include "CETDispatchIdentity.hpp"
 #include <initializer_list>
 #include <stdexcept>
 #include <vector>
 #include <type_traits>
 
 namespace gcet::cet_dispatch {
-// Matched CP2.5 official PE/PDB candidate shapes, not image admission.
-// RBX addresses a map node; the CallChain is at +8, and RAX carries
-// its address into the stock empty path.
-enum class PreMarshallingShape : uint8_t {
-    R14Chain, R15Chain, RbxNodeRbpMinus28, RbxNodeRbpZero, RbxNodeRbpMinus18
-};
-// Candidate-only individual loop shapes. No live descriptor selects CP2.5.
-enum class IndividualFrameShape : uint8_t { LegacyRspRsi, Cp25RbpR14, Cp25RspR14Getter };
 class StacklessGate {
     static_assert(sizeof(std::atomic<uint64_t>)==8&&std::atomic<uint64_t>::is_always_lock_free);
     uintptr_t base_;

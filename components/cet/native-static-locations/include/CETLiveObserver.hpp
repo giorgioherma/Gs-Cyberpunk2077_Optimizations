@@ -1,5 +1,8 @@
 #pragma once
 #include <cstdint>
+#ifdef GCET_DISPATCH_RESEARCH
+#include "CETDispatchIdentity.hpp"
+#endif
 namespace gcet::cet_dispatch {
 // Source-owned, automatically used by a compatible generated shared host.
 // No configuration switch and no per-frame native scheduler.
@@ -17,4 +20,7 @@ void RetireObserver() noexcept;
 // Borrowed thread-local diagnostic for the most recent cold API call.
 // No dispatch counters, logging, or additional scheduler work.
 const char* ObserverLastStatus() noexcept;
+#ifdef GCET_DISPATCH_RESEARCH
+void ExercisePrivateCandidateTransaction(const std::filesystem::path&,uint8_t*,ImageKind);
+#endif
 }

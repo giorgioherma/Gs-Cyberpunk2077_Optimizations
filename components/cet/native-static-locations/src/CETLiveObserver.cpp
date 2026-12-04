@@ -17,6 +17,9 @@
 #include <cstdio>
 #include <exception>
 #include <mutex>
+#ifdef GCET_DISPATCH_RESEARCH
+#include <iostream>
+#endif
 
 namespace gcet::cet_dispatch {
 namespace {
@@ -245,8 +248,7 @@ std::vector<uint8_t> Completed(uintptr_t base,const RUNTIME_FUNCTION& original,u
                                            handlerRva,completed),"completed CET frame");
     return completed;
 }
-bool PrepareCode(Session& s){
-    auto* image=reinterpret_cast<uint8_t*>(s.cet.h);
+bool PrepareCode(Session& s,uint8_t* image,DWORD imageType,std::array<GuardEdit,8>* preparedEdits=nullptr){
     const auto base=reinterpret_cast<uintptr_t>(image);
     if(!s.layout)return false;
     const auto& layout=*s.layout;
@@ -264,8 +266,11 @@ bool PrepareCode(Session& s){
     for(size_t i=0;i<2;++i){
         const auto& site=layout.sites[i];const uint32_t island=static_cast<uint32_t>(i*GuardArena::GateStride);
         const uint32_t metadata=Tail+256+static_cast<uint32_t>(i*128);
-        GuardRequire(Equal(image+site.guard,site.bytes),"CET guard bytes changed");
-        StacklessGate gate(address+island,site.r15,s.arena->Binding().Guard(),s.arena->Epoch(),
+        GuardRequire(site.length>=5&&site.length<=site.bytes.size()&&site.active==site.guard+site.length&&
+                     site.guard>=site.start&&site.active<site.end&&site.end<=layout.imageSize,
+                     "CET guard span invalid");
+        GuardRequire(std::memcmp(image+site.guard,site.bytes.data(),site.length)==0,"CET guard bytes changed");
+        StacklessGate gate(address+island,site.shape,s.arena->Binding().Guard(),s.arena->Epoch(),
                            base+site.active,base+site.empty,&s.arena->Individual().AggregateGuard());
         GuardRequire(gate.Code().size()<GuardArena::GateStride,"observer gate capacity");
         std::memcpy(p+island,gate.Code().data(),gate.Code().size());
@@ -282,8 +287,9 @@ bool PrepareCode(Session& s){
         map.imageBase=base;map.original=original;map.island=functions[i];
         map.originalPc=base+site.guard;map.originalHandler=reinterpret_cast<PEXCEPTION_ROUTINE>(base+layout.personality);
         map.originalHandlerData=const_cast<uint8_t*>(info+end+4);
-        edits[i]={image+site.guard,site.bytes,Redirect(base+site.guard,address+island)};
+        edits[i]={image+site.guard,site.bytes,Redirect(base+site.guard,address+island),site.length};
         const auto call=FindExecuteCall(image,site,layout.execute);
+        GuardRequire(!site.executeCall||call==site.executeCall,"CET exact discovery callsite changed");
         auto& edit=edits[i+2];edit.address=image+call;edit.length=5;
         std::memcpy(edit.stock.data(),edit.address,5);
         edit.installed=Redirect(base+call,address+CallThunk);edit.installed[0]=0xe8;
@@ -327,12 +333,15 @@ bool PrepareCode(Session& s){
         const bool after=phase==ObserverPhase::After;
         const auto* individual=after?IndividualAfter(layout.kind):IndividualBefore(layout.kind);
         const auto* invocation=after?AfterFrame(layout.kind):BeforeFrame(layout.kind);
-        GuardRequire(individual&&invocation,"individual observer layout unavailable");
+        GuardRequire(individual&&invocation&&individual->length>=5&&individual->length<=individual->stock.size()&&
+                     individual->guard>=invocation->start&&individual->active==individual->guard+individual->length&&
+                     individual->active<invocation->end&&individual->next<invocation->end&&invocation->end<=layout.imageSize,
+                     "individual observer layout unavailable");
         GuardRequire(std::memcmp(image+individual->guard,individual->stock.data(),individual->length)==0,
                      "individual observer stock bytes changed");
         StacklessGate mixed(address+IndividualCode,s.arena->Individual(),s.arena->Epoch(),
             base+individual->active,base+individual->next,static_cast<uint8_t>(invocation->chainStackOffset),
-            individual->getter?base+individual->getter:0,phase);
+            individual->getter?base+individual->getter:0,phase,individual->shape);
         GuardRequire(mixed.Code().size()<768,"individual gate capacity");
         std::memcpy(p+IndividualCode,mixed.Code().data(),mixed.Code().size());
         auto originalMixed=Original(base,individual->guard,invocation->start,invocation->unwind);
@@ -364,7 +373,8 @@ bool PrepareCode(Session& s){
     attachIndividual(ObserverPhase::After,Tail+2304,Tail+1152,4,6);
     const bool twoClear=layout.ClearCount()==2;
     if(twoClear)attachClear(layout.ClearAt(1),Tail+3072,Tail+1408,5,7);
-    s.patches=std::make_unique<GuardTransaction<8>>(s.mutex,s.cet.h,MEM_IMAGE,edits,twoClear?8:7);
+    if(preparedEdits)*preparedEdits=edits;
+    s.patches=std::make_unique<GuardTransaction<8>>(s.mutex,image,imageType,edits,twoClear?8:7);
     return s.arena->Seal(functions,twoClear?6:5);
 }
 void Disable(Session& s)noexcept {
@@ -379,6 +389,72 @@ void RetainOnUncertain(std::unique_ptr<Session>& s)noexcept {
     closed.store(true,std::memory_order_release);
 }
 }
+
+#ifdef GCET_DISPATCH_RESEARCH
+// Invoked only by the isolated Windows test build, never compiled into
+// a shipping plugin. No CET module is loaded and no generated code runs.
+void ExercisePrivateCandidateTransaction(const std::filesystem::path& path,uint8_t* image,ImageKind kind){
+    const auto* layout=CandidateImageLayout(kind);
+    GuardRequire(layout&&!ImageLayout(kind),"candidate unexpectedly admitted");
+    GuardRequire(CheckImage(path,image)==Identity::UnsupportedFile,"live gate accepted a candidate");
+    GuardRequire(CheckPrivateCandidateCopy(path,image,kind)==Identity::ExactImage,"private candidate identity");
+    const auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
+    const auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(image+dos->e_lfanew);
+    const auto dir=nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    GuardRequire(dir.Size&&dir.Size%sizeof(RUNTIME_FUNCTION)==0&&dir.VirtualAddress<=layout->imageSize&&
+                 dir.Size<=layout->imageSize-dir.VirtualAddress,"original runtime directory");
+    const auto base=reinterpret_cast<DWORD64>(image);
+    auto* table=reinterpret_cast<RUNTIME_FUNCTION*>(image+dir.VirtualAddress);
+    GuardRequire(RtlAddFunctionTable(table,dir.Size/sizeof(RUNTIME_FUNCTION),base)!=FALSE,
+                 "register exact private original runtime table");
+    struct Table {RUNTIME_FUNCTION* p;~Table(){if(!RtlDeleteFunctionTable(p))std::abort();}} originalTable{table};
+    SRWLOCK mutex=SRWLOCK_INIT;
+    Session s;
+    s.layout=layout;s.mutex=&mutex;
+    ExistingMutexLease lease(&mutex);
+    GuardRequire(bool(lease),"private CET-shaped lease");
+    std::array<GuardEdit,8> edits{};
+    try{
+        GuardRequire(PrepareCode(s,image,MEM_PRIVATE,&edits),"shared production code preparation");
+        GuardRequire(s.arena->Registered(),"six-map registration");
+        for(size_t i=0;i<6;++i){
+            const auto& entry=s.arena->Entries()[i];
+            DWORD64 foundBase=0;
+            const auto* found=RtlLookupFunctionEntry(base+entry.BeginAddress,&foundBase,nullptr);
+            GuardRequire(found&&foundBase==base&&found->BeginAddress==entry.BeginAddress&&
+                         found->EndAddress==entry.EndAddress&&found->UnwindData==entry.UnwindData,
+                         "prepared island metadata identity");
+        }
+        auto bytesMatch=[&](bool installed){
+            for(const auto& e:edits)
+                if(!e.address||!e.length||std::memcmp(e.address,(installed?e.installed:e.stock).data(),e.length)!=0)return false;
+            return true;
+        };
+        GuardRequire(bytesMatch(false),"prepared stock spans");
+        for(int i=0;i<8;++i)
+            GuardRequire(s.patches->Change(lease,true,i)==GuardResult::RolledBack&&bytesMatch(false),
+                         "exact-image attach rollback");
+        GuardRequire(s.patches->Change(lease,true)==GuardResult::Success&&bytesMatch(true),"eight actual spans install");
+        GuardRequire(CheckPrivateCandidateCopy(path,image,kind)==Identity::LoadedCodeMismatch,
+                     "mutated actual image falsely verified");
+        for(int i=0;i<8;++i)
+            GuardRequire(s.patches->Change(lease,false,i)==GuardResult::RolledBack&&bytesMatch(true),
+                         "exact-image restore rollback");
+        GuardRequire(s.patches->Change(lease,false)==GuardResult::Success&&bytesMatch(false)&&!s.patches->MustRetain(),
+                     "eight actual spans restore");
+        GuardRequire(CheckPrivateCandidateCopy(path,image,kind)==Identity::ExactImage,
+                     "complete raw-section restoration");
+        GuardRequire(s.arena->ReclaimMetadataAfterDrain()&&!s.arena->MustRetain(),"retire prepared metadata");
+        GuardRequire(!session.load()&&!originalEntry.load(),"private fixture published global session");
+        std::cout<<"CP2.5 "<<(kind==ImageKind::Cp25Official?"official":"profiler")
+                 <<" production PrepareCode + actual eight-site all-position rollback and full restoration PASS\n";
+    }catch(...){
+        if(s.patches&&s.patches->MustRetain()&&s.patches->Change(lease,false)!=GuardResult::Success)std::abort();
+        if(s.arena&&!s.arena->ReclaimMetadataAfterDrain())std::abort();
+        throw;
+    }
+}
+#endif
 
 static bool PrepareObserverImpl(uintptr_t parent,uint64_t fullName,bool ticketed,int32_t& ticket,bool after=false) noexcept {
     discoveryStatus="no eligible ExecuteChain entry";
@@ -437,7 +513,7 @@ static bool PrepareObserverImpl(uintptr_t parent,uint64_t fullName,bool ticketed
         imageIdentity=CheckImage(std::filesystem::path(std::wstring(path,n)),s->cet.h,&detail);
         if(imageIdentity!=Identity::ExactImage)return ImageRefusal(detail,imageIdentity);
         if(detail.kind!=s->layout->kind)return Refuse("image-kind-changed-under-lock");
-        if(!PrepareCode(*s)){
+        if(!PrepareCode(*s,reinterpret_cast<uint8_t*>(s->cet.h),MEM_IMAGE)){
             if(s->arena&&s->arena->MustRetain())RetainOnUncertain(s);
             return Refuse("native-arena-or-metadata-preparation-failed");
         }

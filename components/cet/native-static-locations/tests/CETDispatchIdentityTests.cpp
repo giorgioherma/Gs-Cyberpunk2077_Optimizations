@@ -63,10 +63,7 @@ static void CheckOwnerContract(){
     Check(InspectOwnerSnapshot(bytes)==OwnerStatus::ReadySnapshot,"restored owner rejected");
     std::cout<<"Owner snapshot absent/partial/startup/inconsistent/unreadable/coherent PASS\n";
     // Independently matched official CP2.5 offsets, never an admitted image.
-    auto candidate=OfficialImage;
-    candidate.kind=ImageKind::Unknown;
-    candidate.imageSize=7811072;candidate.rootSlot=0x7105c8;candidate.overrideSlot=0x710600;
-    candidate.owner=Cp25OfficialOwnerOffsets;
+    auto candidate=Cp25OfficialCandidate;
     Allocation image25{VirtualAlloc(nullptr,candidate.imageSize,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE)},
       owner25{VirtualAlloc(nullptr,candidate.owner.size,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE)};
     Check(image25.p&&owner25.p,"CP2.5 candidate owner fixture");
@@ -79,7 +76,10 @@ static void CheckOwnerContract(){
     Check(InspectOwnerSnapshot(b25,candidate)==OwnerStatus::NotInitialized,"legacy startup marker must not admit CP2.5");
     d25[candidate.owner.startup]=1;
     Check(InspectOwnerSnapshot(b25,candidate)==OwnerStatus::ReadySnapshot,"CP2.5 candidate offsets");
-    Check(InspectOwnerSnapshot(b25,ImageKind::Unknown)==OwnerStatus::UnsupportedImage,"candidate is not image admission");
+    Check(InspectOwnerSnapshot(b25,ImageKind::Unknown)==OwnerStatus::UnsupportedImage&&
+          InspectOwnerSnapshot(b25,ImageKind::Cp25Official)==OwnerStatus::UnsupportedImage&&
+          InspectOwnerSnapshot(b25,Cp25ProfilerCandidate)==OwnerStatus::UnsupportedImage,
+          "candidate is not image admission; unknown profiler owner refused");
     auto bad=candidate;bad.owner.startup=bad.owner.size;
     Check(InspectOwnerSnapshot(b25,bad)==OwnerStatus::UnsupportedImage,"invalid owner offsets refused");
     bad=candidate;bad.owner.scriptingBackPointer=UINT32_MAX;
@@ -90,6 +90,58 @@ static void CheckOwnerContract(){
     Check(InspectOwnerSnapshot(b25,candidate)==OwnerStatus::Inconsistent,"CP2.5 invalid startup flag");
     std::cout<<"CP2.5 read-only owner layout and legacy marker refusal PASS\n";
 }
+#ifdef GCET_DISPATCH_RESEARCH
+static void CheckPrivateTransaction(const std::filesystem::path& path,gcet::cet_dispatch::ImageKind kind){
+    using namespace gcet::cet_dispatch;
+    const auto* layout=CandidateImageLayout(kind);
+    Check(layout&&!ImageLayout(kind),"candidate identity remains closed");
+    std::ifstream in(path,std::ios::binary|std::ios::ate);
+    Check(bool(in),"open private candidate source");
+    const auto size=in.tellg();
+    Check(size>0&&size<32*1024*1024,"bounded candidate file");
+    std::vector<uint8_t> disk(static_cast<size_t>(size));in.seekg(0);
+    Check(bool(in.read(reinterpret_cast<char*>(disk.data()),disk.size())),"read exact candidate file");
+    Check(disk.size()>=sizeof(IMAGE_DOS_HEADER),"candidate DOS header");
+    const auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(disk.data());
+    Check(dos->e_magic==IMAGE_DOS_SIGNATURE&&dos->e_lfanew>=0&&
+          size_t(dos->e_lfanew)+sizeof(IMAGE_NT_HEADERS64)<=disk.size(),"candidate DOS identity");
+    const auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(disk.data()+dos->e_lfanew);
+    Check(nt->Signature==IMAGE_NT_SIGNATURE&&nt->OptionalHeader.SizeOfImage==layout->imageSize&&
+          nt->OptionalHeader.SizeOfHeaders<=disk.size()&&nt->OptionalHeader.SizeOfHeaders<=layout->imageSize,
+          "candidate PE layout");
+    struct Allocation{uint8_t* p;~Allocation(){if(p)VirtualFree(p,0,MEM_RELEASE);}} image{
+        static_cast<uint8_t*>(VirtualAlloc(nullptr,layout->imageSize,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE))};
+    Check(image.p,"private candidate allocation");
+    std::memcpy(image.p,disk.data(),nt->OptionalHeader.SizeOfHeaders);
+    const auto* sections=IMAGE_FIRST_SECTION(nt);
+    Check(reinterpret_cast<const uint8_t*>(sections+nt->FileHeader.NumberOfSections)<=disk.data()+disk.size(),
+          "candidate section headers");
+    for(unsigned i=0;i<nt->FileHeader.NumberOfSections;++i){
+        const auto& s=sections[i];
+        Check(s.VirtualAddress<=layout->imageSize&&s.SizeOfRawData<=layout->imageSize-s.VirtualAddress&&
+              s.PointerToRawData<=disk.size()&&s.SizeOfRawData<=disk.size()-s.PointerToRawData,"candidate section bounds");
+        if(s.SizeOfRawData)std::memcpy(image.p+s.VirtualAddress,disk.data()+s.PointerToRawData,s.SizeOfRawData);
+    }
+    Check(CheckPrivateCandidateCopy(path,image.p,kind)==Identity::ExactImage,"private exact identity");
+    // Mutate one byte at each required guard, discovery call, Clear and
+    // individual site. All must refuse before preparing anything.
+    std::array<uint32_t,8> sites{layout->sites[0].guard,layout->sites[1].guard,
+        layout->sites[0].executeCall,layout->sites[1].executeCall,layout->clear,
+        IndividualBefore(kind)->guard,IndividualAfter(kind)->guard,layout->secondClear.guard};
+    for(auto rva:sites){
+        image.p[rva]^=1;
+        Check(CheckPrivateCandidateCopy(path,image.p,kind)==Identity::LoadedCodeMismatch,"changed candidate patch byte");
+        image.p[rva]^=1;
+    }
+    for(unsigned i=0;i<nt->FileHeader.NumberOfSections;++i){
+        const auto& s=sections[i];
+        if(!(s.Characteristics&IMAGE_SCN_MEM_EXECUTE)||!s.SizeOfRawData)continue;
+        DWORD old=0;
+        Check(VirtualProtect(image.p+s.VirtualAddress,s.SizeOfRawData,PAGE_EXECUTE_READ,&old)!=0,"private candidate code RX");
+    }
+    ExercisePrivateCandidateTransaction(path,image.p,kind);
+}
+#endif
 int wmain(int argc,wchar_t** argv){
     try {
         Check(CheckLoadedCET()==Identity::Unavailable,"probe must not load missing CET");
@@ -109,6 +161,13 @@ int wmain(int argc,wchar_t** argv){
         if(argc==1){std::cout<<"Absent-module probe PASS\n";return 0;}
         Check(argc==2||argc==3,"expected exact official ASI or pinned profiler path");
         using namespace gcet::cet_dispatch;
+#ifdef GCET_DISPATCH_RESEARCH
+        if(argc==3&&(std::wstring(argv[2])==L"cp25-official"||std::wstring(argv[2])==L"cp25-profiler")){
+            CheckPrivateTransaction(std::filesystem::path(argv[1]),std::wstring(argv[2])==L"cp25-official"?
+                                    ImageKind::Cp25Official:ImageKind::Cp25Profiler);
+            return 0;
+        }
+#endif
         const auto expected=argc==3?ImageKind::PinnedProfiler104:ImageKind::Official;
         Check(argc!=3||std::wstring(argv[2])==L"profiler","unknown expected image kind");
         const auto* layout=ImageLayout(expected);

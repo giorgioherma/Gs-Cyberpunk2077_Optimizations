@@ -28,11 +28,18 @@ struct OwnerLayout {
 };
 // Two independently matched PE/PDB images, one external gate. Native
 // image identity is separate from mod-source eligibility.
-enum class ImageKind : uint8_t { Unknown, Official, PinnedProfiler104 };
+enum class ImageKind : uint8_t { Unknown, Official, PinnedProfiler104, Cp25Official, Cp25Profiler };
+enum class PreMarshallingShape : uint8_t {
+    R14Chain, R15Chain, RbxNodeRbpMinus28, RbxNodeRbpZero, RbxNodeRbpMinus18
+};
+enum class IndividualFrameShape : uint8_t { LegacyRspRsi, Cp25RbpR14, Cp25RspR14Getter };
 struct DispatchSite {
     uint32_t guard,active,empty,start,end,unwind;
     bool r15;
     std::array<uint8_t,11> bytes;
+    PreMarshallingShape shape=r15?PreMarshallingShape::R15Chain:PreMarshallingShape::R14Chain;
+    uint8_t length=11;
+    uint32_t executeCall=0;
 };
 struct OwnerOffsets {
     uint32_t size=OwnerLayout::CETSize;
@@ -64,8 +71,9 @@ struct DispatchImageLayout {
     OwnerOffsets owner{};
     uint8_t clearLength=5;
     ClearSite secondClear{};
+    uint32_t clearEnd=0;
     constexpr ClearSite ClearAt(size_t i) const noexcept {
-        return i==0?ClearSite{clear,clearStart,0,clearUnwind,clearHandler,clearLength,clearStock}:
+        return i==0?ClearSite{clear,clearStart,clearEnd,clearUnwind,clearHandler,clearLength,clearStock}:
             i==1?secondClear:ClearSite{};
     }
     constexpr size_t ClearCount() const noexcept {return secondClear.guard?2:1;}
@@ -94,6 +102,40 @@ inline constexpr DispatchImageLayout PinnedProfilerImage{
          {0x41,0x80,0x7e,0x70,0,0x0f,0x85,0xea,0x07,0,0}}
     }}
 };
+// Candidate coordinates from the independently matched CP2.5 PE/PDB
+// evidence and Windows replay. These are preparation data, NOT admission.
+// Profiled owner root/startup identity is still unresolved: explicit zero
+// sentinels must refuse owner probing rather than borrow a legacy layout.
+inline constexpr DispatchImageLayout Cp25OfficialCandidate{
+    ImageKind::Cp25Official,"f0acdad154bd0033583e0f6e675ea18b4bdb60cda28133d792a4674e6d7f228a",
+    7811072,0x7105c8,0x710600,0x11dc30,0x153034,0x152e60,0x6b6244,0x5bf320,0x5bf320,
+    {0x49,0x8b,0x9d,0x70,0x04,0,0},
+    {{
+        {0x11c97d,0x11c987,0x11ce9b,0x11c7c0,0x11cfac,0x6b0a00,false,
+         {0x80,0x7b,0x78,0,0x0f,0x85,0x14,0x05,0,0},PreMarshallingShape::RbxNodeRbpMinus28,10,0x11ce16},
+        {0x11d238,0x11d242,0x11daed,0x11cfb0,0x11dc2a,0x6b0ad0,false,
+         {0x80,0x7b,0x78,0,0x0f,0x85,0xab,0x08,0,0},PreMarshallingShape::RbxNodeRbpZero,10,0x11da79}
+    }},
+    Cp25OfficialOwnerOffsets,7,
+    {0x152c4f,0x152b80,0x152c7e,0x6b6200,0,7,{0x49,0x8b,0x9e,0xe8,0x02,0,0}},0x1538e5
+};
+inline constexpr DispatchImageLayout Cp25ProfilerCandidate{
+    ImageKind::Cp25Profiler,"474ece2ad74d525f8947d8216a581c2dff865bc845a8783355f857ff9edac318",
+    21327872,0,0x764548,0x123470,0x15df9a,0x15ddc0,0x704b4c,0x6052d0,0x6052d0,
+    {0x90,0x4d,0x8b,0xbd,0x70,0x04,0,0},
+    {{
+        {0x122097,0x1220a1,0x12269b,0x121ee0,0x1227b3,0x6fe78c,false,
+         {0x80,0x7b,0x78,0,0x0f,0x85,0xfa,0x05,0,0},PreMarshallingShape::RbxNodeRbpMinus18,10,0x122612},
+        {0x122976,0x122980,0x123355,0x1227c0,0x123462,0x6fe864,false,
+         {0x80,0x7b,0x78,0,0x0f,0x85,0xd5,0x09,0,0},PreMarshallingShape::RbxNodeRbpZero,10,0x1232d9}
+    }},
+    {0,0,0,0,0,0},8,
+    {0x15db80,0x15dac0,0x15dd87,0x704b10,0x60518a,8,{0x90,0x4c,0x8b,0xb5,0xe8,0x02,0,0}},0x15e88a
+};
+inline constexpr const DispatchImageLayout* CandidateImageLayout(ImageKind kind) noexcept {
+    return kind==ImageKind::Cp25Official?&Cp25OfficialCandidate:
+           kind==ImageKind::Cp25Profiler?&Cp25ProfilerCandidate:nullptr;
+}
 // Matched ExecuteChain frame and actual protected Lua invocation return
 // sites. These are admission data for cold stack discovery, not skip edges.
 enum class InvocationFrameShape : uint8_t { LegacyRspRsi, RbpMinusR14, RspR14 };
@@ -118,19 +160,36 @@ inline constexpr BeforeInvocationFrame OfficialAfterFrame{
 inline constexpr BeforeInvocationFrame PinnedProfilerAfterFrame{
     0x1147e0,0x11545a,0x6ce410,0x58,{0x1150bf,0x115162}
 };
+inline constexpr BeforeInvocationFrame Cp25OfficialBeforeFrame{
+    0x11dc30,0x11e76d,0x6b0bb0,0x68,{0x11dd45,0x11dd45},InvocationFrameShape::RbpMinusR14
+};
+inline constexpr BeforeInvocationFrame Cp25OfficialAfterFrame{
+    0x11dc30,0x11e76d,0x6b0bb0,0x68,{0x11e48c,0x11e48c},InvocationFrameShape::RbpMinusR14
+};
+inline constexpr BeforeInvocationFrame Cp25ProfilerBeforeFrame{
+    0x123470,0x124081,0x6fe950,0x68,{0x12357d,0x1235be},InvocationFrameShape::RspR14
+};
+inline constexpr BeforeInvocationFrame Cp25ProfilerAfterFrame{
+    0x123470,0x124081,0x6fe950,0x68,{0x123d6c,0x123db2},InvocationFrameShape::RspR14
+};
 inline constexpr const BeforeInvocationFrame* AfterFrame(ImageKind kind)noexcept{
     return kind==ImageKind::Official?&OfficialAfterFrame:
-           kind==ImageKind::PinnedProfiler104?&PinnedProfilerAfterFrame:nullptr;
+           kind==ImageKind::PinnedProfiler104?&PinnedProfilerAfterFrame:
+           kind==ImageKind::Cp25Official?&Cp25OfficialAfterFrame:
+           kind==ImageKind::Cp25Profiler?&Cp25ProfilerAfterFrame:nullptr;
 }
 inline constexpr const BeforeInvocationFrame* BeforeFrame(ImageKind kind)noexcept{
     return kind==ImageKind::Official?&OfficialBeforeFrame:
-           kind==ImageKind::PinnedProfiler104?&PinnedProfilerBeforeFrame:nullptr;
+           kind==ImageKind::PinnedProfiler104?&PinnedProfilerBeforeFrame:
+           kind==ImageKind::Cp25Official?&Cp25OfficialBeforeFrame:
+           kind==ImageKind::Cp25Profiler?&Cp25ProfilerBeforeFrame:nullptr;
 }
 // Exact compiled Before loop entry and original iterator-advance edge.
 struct IndividualBeforeSite {
     uint32_t guard,active,next,getter;
     uint8_t length;
-    std::array<uint8_t,6> stock;
+    std::array<uint8_t,11> stock;
+    IndividualFrameShape shape=IndividualFrameShape::LegacyRspRsi;
 };
 inline constexpr IndividualBeforeSite OfficialIndividualBefore{
     0x1093e0,0x1093e6,0x10961c,0,6,{0x48,0x8b,0x3e,0x8b,0x47,0x10}
@@ -144,18 +203,37 @@ inline constexpr IndividualBeforeSite OfficialIndividualAfter{
 inline constexpr IndividualBeforeSite PinnedProfilerIndividualAfter{
     0x115090,0x115095,0x1152a5,0xa36f0,5,{0xe8,0x5b,0xe6,0xf8,0xff,0}
 };
+inline constexpr IndividualBeforeSite Cp25OfficialIndividualBefore{
+    0x11dd30,0x11dd38,0x11de5f,0,8,{0x4c,0x89,0x6d,0xa8,0x4c,0x8d,0x45,0xa8},
+    IndividualFrameShape::Cp25RbpR14
+};
+inline constexpr IndividualBeforeSite Cp25OfficialIndividualAfter{
+    0x11e470,0x11e475,0x11e596,0,5,{0x48,0x8b,0x44,0x24,0x50},IndividualFrameShape::Cp25RbpR14
+};
+inline constexpr IndividualBeforeSite Cp25ProfilerIndividualBefore{
+    0x123556,0x12355b,0x1236e4,0xaeaa0,5,{0xe8,0x45,0xb5,0xf8,0xff},IndividualFrameShape::Cp25RspR14Getter
+};
+inline constexpr IndividualBeforeSite Cp25ProfilerIndividualAfter{
+    0x123d40,0x123d45,0x123ec4,0xaeaa0,5,{0xe8,0x5b,0xad,0xf8,0xff},IndividualFrameShape::Cp25RspR14Getter
+};
 inline constexpr const IndividualBeforeSite* IndividualAfter(ImageKind kind)noexcept{
     return kind==ImageKind::Official?&OfficialIndividualAfter:
-           kind==ImageKind::PinnedProfiler104?&PinnedProfilerIndividualAfter:nullptr;
+           kind==ImageKind::PinnedProfiler104?&PinnedProfilerIndividualAfter:
+           kind==ImageKind::Cp25Official?&Cp25OfficialIndividualAfter:
+           kind==ImageKind::Cp25Profiler?&Cp25ProfilerIndividualAfter:nullptr;
 }
 inline constexpr const IndividualBeforeSite* IndividualBefore(ImageKind kind)noexcept{
     return kind==ImageKind::Official?&OfficialIndividualBefore:
-           kind==ImageKind::PinnedProfiler104?&PinnedProfilerIndividualBefore:nullptr;
+           kind==ImageKind::PinnedProfiler104?&PinnedProfilerIndividualBefore:
+           kind==ImageKind::Cp25Official?&Cp25OfficialIndividualBefore:
+           kind==ImageKind::Cp25Profiler?&Cp25ProfilerIndividualBefore:nullptr;
 }
 inline constexpr const DispatchImageLayout* ImageLayout(ImageKind kind) noexcept {
     return kind==ImageKind::Official?&OfficialImage:
            kind==ImageKind::PinnedProfiler104?&PinnedProfilerImage:nullptr;
 }
+static_assert(!ImageLayout(ImageKind::Cp25Official)&&!ImageLayout(ImageKind::Cp25Profiler),
+              "Candidate descriptors do not authorize a live attachment");
 enum class OwnerStatus : int32_t {
     AbsentModule = 0, ReadySnapshot = 1, NotInitialized = 2,
     UnsupportedImage = -1, ReadFailure = -2, Inconsistent = -3
@@ -184,4 +262,8 @@ struct ProbeDetail {
 };
 Identity CheckImage(const std::filesystem::path& file, const void* mappedImage,
                     ProbeDetail* detail = nullptr) noexcept;
+#ifdef GCET_DISPATCH_RESEARCH
+// Exact raw-byte private PE copy only. Not a loaded-image admission path.
+Identity CheckPrivateCandidateCopy(const std::filesystem::path&,const void*,ImageKind,ProbeDetail* =nullptr) noexcept;
+#endif
 }

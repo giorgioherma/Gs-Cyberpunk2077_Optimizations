@@ -43,7 +43,7 @@ struct Algorithm {
     BCRYPT_ALG_HANDLE value = nullptr;
     ~Algorithm(){ if(value) BCryptCloseAlgorithmProvider(value,0); }
 };
-const DispatchImageLayout* IdentifyFile(std::vector<unsigned char>& bytes) {
+const DispatchImageLayout* IdentifyFile(std::vector<unsigned char>& bytes,const DispatchImageLayout* privateCandidate=nullptr) {
     Algorithm alg;
     if(BCryptOpenAlgorithmProvider(&alg.value,BCRYPT_SHA256_ALGORITHM,nullptr,0)!=0)
         throw std::runtime_error("SHA256 provider unavailable");
@@ -52,7 +52,11 @@ const DispatchImageLayout* IdentifyFile(std::vector<unsigned char>& bytes) {
         static_cast<ULONG>(bytes.size()),digest.data(),static_cast<ULONG>(digest.size()))!=0)
         throw std::runtime_error("SHA256 failed");
     constexpr char digits[]="0123456789abcdef";
-    for(auto* layout:{&OfficialImage,&PinnedProfilerImage}){
+    const std::array<const DispatchImageLayout*,2> legacy{&OfficialImage,&PinnedProfilerImage};
+    const std::span<const DispatchImageLayout* const> accepted=privateCandidate?
+        std::span<const DispatchImageLayout* const>(&privateCandidate,1):
+        std::span<const DispatchImageLayout* const>(legacy);
+    for(auto* layout:accepted){
         bool same=true;
         for(size_t i=0;i<digest.size();++i)
             if(layout->sha256[i*2]!=digits[digest[i]>>4]||layout->sha256[i*2+1]!=digits[digest[i]&15]){
@@ -108,7 +112,7 @@ OwnerStatus InspectOwnerSnapshot(const void* verifiedImage,ImageKind kind) noexc
 }
 OwnerStatus InspectOwnerSnapshot(const void* verifiedImage,const DispatchImageLayout& layout) noexcept {
     const auto& offsets=layout.owner;
-    if(!offsets.Valid()||layout.imageSize<sizeof(uintptr_t)||
+    if(!offsets.Valid()||!layout.rootSlot||!layout.overrideSlot||layout.imageSize<sizeof(uintptr_t)||
        layout.rootSlot>layout.imageSize-sizeof(uintptr_t)||
        layout.overrideSlot>layout.imageSize-sizeof(uintptr_t)||
        (layout.rootSlot&7)||(layout.overrideSlot&7)||layout.rootSlot==layout.overrideSlot)
@@ -134,7 +138,8 @@ OwnerStatus InspectOwnerSnapshot(const void* verifiedImage,const DispatchImageLa
     return initialized==1?OwnerStatus::ReadySnapshot:OwnerStatus::NotInitialized;
 }
 
-Identity CheckImage(const std::filesystem::path& file,const void* mappedImage,ProbeDetail* detail) noexcept {
+static Identity CheckImageImpl(const std::filesystem::path& file,const void* mappedImage,ProbeDetail* detail,
+                               const DispatchImageLayout* privateCandidate=nullptr) noexcept {
     if(detail)*detail={};
     auto stage=[detail](const char* name){if(detail)detail->stage=name;};
     try {
@@ -150,7 +155,7 @@ Identity CheckImage(const std::filesystem::path& file,const void* mappedImage,Pr
         if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size())))
             return Identity::ReadFailure;
         stage("sha256");
-        const auto* layout=IdentifyFile(bytes);
+        const auto* layout=IdentifyFile(bytes,privateCandidate);
         if(!layout)return Identity::UnsupportedFile;
         stage("PE header");
         IMAGE_DOS_HEADER dos{};
@@ -193,6 +198,28 @@ Identity CheckImage(const std::filesystem::path& file,const void* mappedImage,Pr
             return Identity::LoadedCodeMismatch;
         size_t sectionStart=static_cast<size_t>(dos.e_lfanew)+sizeof(DWORD)+
             sizeof(IMAGE_FILE_HEADER)+nt.FileHeader.SizeOfOptionalHeader;
+#ifdef GCET_DISPATCH_RESEARCH
+        if(privateCandidate){
+            // Inert raw PE copy, no loader fixups or relocation allowance.
+            // Compare every file-backed section, including original .pdata
+            // and .xdata, not just the candidate patch bytes.
+            stage("private candidate sections");
+            MEMORY_BASIC_INFORMATION mbi{};
+            if(VirtualQuery(mappedImage,&mbi,sizeof(mbi))!=sizeof(mbi)||
+               mbi.Type!=MEM_PRIVATE||mbi.AllocationBase!=mappedImage)return Identity::LoadedCodeMismatch;
+            for(uint16_t i=0;i<nt.FileHeader.NumberOfSections;++i){
+                IMAGE_SECTION_HEADER section{};
+                if(!ReadAt(bytes,sectionStart+i*sizeof(section),section))return Identity::UnsupportedFile;
+                const size_t raw=section.PointerToRawData,count=section.SizeOfRawData;
+                if(!count)continue;
+                if(raw>bytes.size()||count>bytes.size()-raw)return Identity::UnsupportedFile;
+                if(!EqualMapped(mappedImage,layout->imageSize,section.VirtualAddress,bytes.data()+raw,count,detail))
+                    return Identity::LoadedCodeMismatch;
+            }
+            if(detail)detail->kind=layout->kind;
+            stage("verified private candidate");return Identity::ExactImage;
+        }
+#endif
         stage("mapped dispatch code");
         const std::span<const Range> ranges=layout->kind==ImageKind::Official?
             std::span<const Range>(kOfficialRanges):std::span<const Range>(kProfilerRanges);
@@ -220,6 +247,16 @@ Identity CheckImage(const std::filesystem::path& file,const void* mappedImage,Pr
         return Identity::ExactImage;
     }catch(...){return Identity::ReadFailure;}
 }
+
+Identity CheckImage(const std::filesystem::path& file,const void* mappedImage,ProbeDetail* detail) noexcept {
+    return CheckImageImpl(file,mappedImage,detail);
+}
+#ifdef GCET_DISPATCH_RESEARCH
+Identity CheckPrivateCandidateCopy(const std::filesystem::path& file,const void* mappedImage,ImageKind kind,ProbeDetail* detail) noexcept {
+    const auto* candidate=CandidateImageLayout(kind);
+    return candidate?CheckImageImpl(file,mappedImage,detail,candidate):Identity::UnsupportedFile;
+}
+#endif
 
 OwnerStatus CheckLoadedOwner() noexcept {
     try {
