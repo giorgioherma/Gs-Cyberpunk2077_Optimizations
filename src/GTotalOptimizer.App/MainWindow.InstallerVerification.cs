@@ -161,6 +161,36 @@ public partial class MainWindow
             State(first, "fresh", false, true, false);
             Frameworks(first);
 
+            // The real Page 2 controls are independent Auto-height rows.
+            // Verify their actual WPF measurement at a bounded panel width,
+            // including the combined layout and default-unchecked choice.
+            Check(first.ControllerStartEnabledCheckBox.IsChecked == false,
+                "Controller startup preference must default unchecked");
+            first.SetHotscenesOptionVisible(false);
+            first.SetControllerOptionVisible(false);
+            double MeasureCetOptions()
+            {
+                first.CetOptimizationPanel.Measure(new System.Windows.Size(540, double.PositiveInfinity));
+                var desired = first.CetOptimizationPanel.DesiredSize;
+                first.CetOptimizationPanel.Arrange(new Rect(0, 0, 540, desired.Height));
+                return desired.Height;
+            }
+            var emptyHeight = MeasureCetOptions();
+            first.SetControllerOptionVisible(true);
+            var controllerHeight = MeasureCetOptions();
+            Check(controllerHeight > emptyHeight && first.ControllerOptionRow.ActualHeight > 0,
+                "Controller option does not expand the CET panel");
+            first.SetHotscenesOptionVisible(true);
+            var bothHeight = MeasureCetOptions();
+            Check(bothHeight > controllerHeight && first.HotscenesOptionRow.ActualHeight > 0,
+                "Both option rows must adapt without losing either");
+            first.SetControllerOptionVisible(false);
+            var hotscenesHeight = MeasureCetOptions();
+            Check(hotscenesHeight < bothHeight && hotscenesHeight > emptyHeight,
+                "Collapsed controller row must release its space");
+            first.SetHotscenesOptionVisible(false);
+            Console.WriteLine("PASS WPF controller default unchecked and both adaptive CET options");
+
             // Reproduce the owner's live failure: green framework gates,
             // different unmanaged GRSP DLL plus two completed captures.
             // Foreign fixture bytes are never executed or removed by GCO.

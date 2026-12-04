@@ -1289,7 +1289,7 @@
                                     </StackPanel>
                                     <!-- MO2 shows the option even when unavailable, with the
                                          existing explicit default-off choice enabled only for a verified owner. -->
-                                    <Grid Margin="1,7,0,0">
+                                    <Grid x:Name="HotscenesOptionRow" Visibility="Collapsed" Margin="1,7,0,0">
                                          <Grid.ColumnDefinitions>
                                              <ColumnDefinition Width="Auto"/>
                                              <ColumnDefinition Width="*"/>
@@ -1303,11 +1303,20 @@
                                                     Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
                                                     Text="Check only if you use English. Removes Hotscenes localization from the generated ZIP to make room for optimizations."/>
                                      </Grid>
-                                     <CheckBox x:Name="ControllerPayloadCheckBox" Visibility="Collapsed"
-                                               IsChecked="True" IsThreeState="False" Margin="1,6,0,0"
-                                               Foreground="#FFF000" FontSize="13"
-                                               Content="Include G-Controller (hold START for 2.5s)"
-                                               ToolTip="Starts with controller OFF. KeepEnabled=1 in G-Controller.ini restores always-enabled vanilla input."/>
+                                     <Grid x:Name="ControllerOptionRow" Visibility="Collapsed" Margin="1,7,0,0">
+                                         <Grid.ColumnDefinitions>
+                                             <ColumnDefinition Width="Auto"/>
+                                             <ColumnDefinition Width="*"/>
+                                         </Grid.ColumnDefinitions>
+                                         <CheckBox x:Name="ControllerStartEnabledCheckBox" Grid.Column="0"
+                                                   IsChecked="False" IsThreeState="False"
+                                                   Foreground="#FFF000" FontSize="13"
+                                                   VerticalAlignment="Center" Content="Controller active by default"/>
+                                         <TextBlock x:Name="ControllerOptionDescription" Grid.Column="1"
+                                                    Foreground="#98A9B1" FontSize="11.5"
+                                                    Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                    Text="Check this box if you want an active controller by default. (If you primarily use keyboard and mouse, I highly recommend keeping this unchecked.) To switch to your controller in-game, hold START on your controller for 2.5s and release. Repeat to disable after use."/>
+                                     </Grid>
                                 </StackPanel>
                             </Grid>
                             <Grid Margin="0,16,0,0">

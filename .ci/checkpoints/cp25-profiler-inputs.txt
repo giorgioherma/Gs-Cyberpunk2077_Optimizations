@@ -1,2 +1,2 @@
 snapshot
-2026-12-04 colocate controller and G-Engine in existing native component directory
+2026-12-04 controller auto inclusion and installer startup setting with adaptive CET rows
