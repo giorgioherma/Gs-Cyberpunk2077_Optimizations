@@ -467,7 +467,7 @@ internal static class Mo2RealOwnerOverlayTests
         bool HostRestored() => hostBefore.Count == Directory.EnumerateFiles(hostRoot, "*", SearchOption.AllDirectories).Count() &&
             hostBefore.All(entry => File.Exists(Path.Combine(hostRoot, entry.Key)) &&
                 Sha256(Path.Combine(hostRoot, entry.Key)) == entry.Value);
-        var root = Path.Combine(Path.GetDirectoryName(game)!, "target-admission-" + scenario);
+        var root = Path.Combine(Path.GetDirectoryName(game)!, "target-admission-" + Path.GetFileName(game));
         var instance = Path.Combine(root, "MO2");
         var local = Path.Combine(root, "local");
         var workflow = new UnifiedProfilerWorkflow(package, local);
@@ -479,6 +479,12 @@ internal static class Mo2RealOwnerOverlayTests
             "; SHA-256=" + Sha256(image));
         var preflight = workflow.InspectFrameworks(game);
         Check(preflight.Ready, preflight.Detail);
+        string expectedRed4 = Path.GetFileName(game).EndsWith("-1311", StringComparison.Ordinal) ? "1.31.1" : "1.31.0";
+        var red4Path = Path.Combine(game, "red4ext/RED4ext.dll");
+        var red4Hash = Sha256(red4Path);
+        Check(preflight.Gates.Single(g => g.Name == "RED4ext") is { Ready: true } gate &&
+            gate.Required == expectedRed4, "Expected actual RED4ext " + expectedRed4);
+        Console.WriteLine("PASS actual RED4ext " + expectedRed4 + " (" + scenario + ") SHA256=" + red4Hash);
         Check(FrameworkPreflight.HasCp25ExecutableIdentity(game), "session executable identity disagrees with preflight");
 
         if (scenario == "direct")
@@ -507,7 +513,7 @@ internal static class Mo2RealOwnerOverlayTests
             Check(!incomplete.Ok, "Direct empty capture accepted");
             var restored = await workflow.RestoreOwnedAsync(game);
             Check(restored.RestoreVerified && !workflow.HasRecoveryJournal &&
-                Sha256(asi) == original && !File.Exists(red) && !File.Exists(marker) && HostRestored(),
+                Sha256(asi) == original && Sha256(red4Path) == red4Hash && !File.Exists(red) && !File.Exists(marker) && HostRestored(),
                 "Direct original-byte restore: " + restored.Detail);
             Console.WriteLine("PASS CP2.5 actual framework identity, public Direct install, session binding, incomplete capture refusal and restore");
             return;
@@ -520,7 +526,7 @@ internal static class Mo2RealOwnerOverlayTests
         var stack = Mo2SourceInspector.Resolve(game, Mo2SourceInspector.Discover(instance), "Heavy");
         Check(stack.Ready && stack.ProfileVerified, "MO2 source fixture");
         var effective = FrameworkPreflight.InspectMo2(game, stack, FrameworkTarget.Cyberpunk25);
-        Check(effective.Ready, effective.Detail);
+        Check(effective.Ready && effective.Gates.Single(g => g.Name == "RED4ext").Required == expectedRed4, effective.Detail);
         var session = Guid.NewGuid().ToString("N");
         var prepared = await Mo2ProfilerOverlayBuilder.PrepareFromBundleAsync(package, game, stack,
             session, localAppData: local);
@@ -537,7 +543,7 @@ internal static class Mo2RealOwnerOverlayTests
             "MO2 prepared deployment retirement");
         workflow.RetireMo2CaptureAttempt(game, session);
         Check(!workflow.HasRecoveryJournal && Sha256(asi) == original && HostRestored() &&
-            !File.Exists(marker) && !File.Exists(red), "MO2 unlaunched session retirement");
+            !File.Exists(marker) && !File.Exists(red) && Sha256(red4Path) == red4Hash, "MO2 unlaunched session retirement");
         Console.WriteLine("PASS CP2.5 actual framework identity, public MO2 preparation, session binding and unlaunched retirement");
     }
 

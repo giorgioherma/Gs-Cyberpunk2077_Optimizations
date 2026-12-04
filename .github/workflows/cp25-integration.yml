@@ -83,20 +83,31 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $work = "$env:RUNNER_TEMP/cp25-owner"
-          $cases=@('direct','mo2')
+          $cases=@('direct','mo2','direct-1311','mo2-1311')
           if ('${{ needs.route.outputs.snapshot }}' -eq 'true') { $cases += 'wpf' }
           foreach ($case in $cases) {
             Copy-Item -LiteralPath "$work/package" -Destination "$work/package-$case" -Recurse
             Copy-Item -LiteralPath "$work/real-target-game" -Destination "$work/game-$case" -Recurse
+            if ($case.EndsWith('-1311') -or $case -eq 'wpf') {
+              Copy-Item -LiteralPath "$work/RED4ext-1.31.1.dll" -Destination "$work/game-$case/red4ext/RED4ext.dll" -Force
+            }
           }
       - name: Verify public Direct admission with real framework and host bytes
         if: '!cancelled() && steps.admission_roots.outcome == ''success'''
         shell: pwsh
-        run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$env:RUNNER_TEMP/cp25-owner/package-direct" "$env:RUNNER_TEMP/cp25-owner/official.asi" "$env:RUNNER_TEMP/cp25-owner/game-direct" direct
+        run: |
+          foreach ($case in @('direct','direct-1311')) {
+            dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$env:RUNNER_TEMP/cp25-owner/package-$case" "$env:RUNNER_TEMP/cp25-owner/official.asi" "$env:RUNNER_TEMP/cp25-owner/game-$case" direct
+            if ($LASTEXITCODE -ne 0) { throw "RED4ext Direct admission failed: $case" }
+          }
       - name: Verify public MO2 admission independently with real framework and host bytes
         if: '!cancelled() && steps.admission_roots.outcome == ''success'''
         shell: pwsh
-        run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$env:RUNNER_TEMP/cp25-owner/package-mo2" "$env:RUNNER_TEMP/cp25-owner/official.asi" "$env:RUNNER_TEMP/cp25-owner/game-mo2" mo2
+        run: |
+          foreach ($case in @('mo2','mo2-1311')) {
+            dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$env:RUNNER_TEMP/cp25-owner/package-$case" "$env:RUNNER_TEMP/cp25-owner/official.asi" "$env:RUNNER_TEMP/cp25-owner/game-$case" mo2
+            if ($LASTEXITCODE -ne 0) { throw "RED4ext MO2 admission failed: $case" }
+          }
       - name: Verify frozen v1.2.7 installer behavior through actual CP2.5 WPF controls
         if: '!cancelled() && needs.route.outputs.snapshot == ''true'' && steps.admission_roots.outcome == ''success'''
         shell: pwsh

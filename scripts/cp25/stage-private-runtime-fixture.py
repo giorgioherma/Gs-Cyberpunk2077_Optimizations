@@ -118,3 +118,17 @@ for path, oid in sources.items():
 print("PASS pinned historical 0-Engine host source (18 Lua files), no execution")
 print("PASS pinned private runtime fixture, exact executable/address map and SCC pair; archive SHA256=" + sha(raw))
 print("RED4ext fixture SHA256=" + sha(red4) + "; actual PE version checked by GCO")
+# Review v1.31.0...v1.31.1: only script compiler arguments and Unicode
+# path handling changed. Keep the pinned original fixture and acquire the
+# official newer release separately. The supplied digest identifies the ZIP,
+# not the RED4ext.dll member. Never distribute either fixture.
+with urllib.request.urlopen("https://github.com/wopss/RED4ext/releases/download/v1.31.1/red4ext-1.31.1.zip", timeout=60) as response:
+    newer = response.read(64 * 1024 * 1024 + 1)
+require(sha(newer) == "ce10bda503fd48c8674ef3e517d635636a262c089055f189caabeb300eef7932",
+        "CP25_RED4EXT_1311_ARCHIVE_MISMATCH")
+with zipfile.ZipFile(io.BytesIO(newer)) as z:
+    newer_dll = get_member(z, "red4ext.dll", 64 * 1024 * 1024)
+target = game.parent / "RED4ext-1.31.1.dll"
+with target.open("xb") as stream:
+    stream.write(newer_dll)
+print("PASS official RED4ext 1.31.1 ZIP digest; extracted DLL SHA256=" + sha(newer_dll))

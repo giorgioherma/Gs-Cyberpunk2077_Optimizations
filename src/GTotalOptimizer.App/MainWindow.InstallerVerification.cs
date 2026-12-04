@@ -65,6 +65,11 @@ public partial class MainWindow
         var sentinel = Path.Combine(game, "bin/x64/plugins/cyber_engine_tweaks/mods/Example/init.lua");
         Directory.CreateDirectory(Path.GetDirectoryName(sentinel)!);
         File.WriteAllText(sentinel, "registerForEvent('onInit', function() end)");
+        var red4 = Path.Combine(game, "red4ext/RED4ext.dll");
+        var red4Hash = Hash(red4);
+        var red4Version = FileVersionInfo.GetVersionInfo(red4);
+        var expectedRed4 = red4Version.ProductVersion?.Contains("1.31.1", StringComparison.Ordinal) == true ||
+            red4Version.FileVersion?.Contains("1.31.1", StringComparison.Ordinal) == true ? "1.31.1" : "1.31.0";
         var originalHash = Hash(original);
         var compilerHash = Hash(compiler);
         var sentinelHash = Hash(sentinel);
@@ -121,7 +126,7 @@ public partial class MainWindow
                 w.Red4extFrameworkSuccessIcon.Visibility == Visibility.Visible &&
                 w.RedscriptFrameworkSuccessIcon.Visibility == Visibility.Visible &&
                 w.CetFrameworkLabel.Text == "CET 1.38.1" &&
-                w.Red4extFrameworkLabel.Text == "RED4ext 1.31.0" &&
+                w.Red4extFrameworkLabel.Text == "RED4ext " + expectedRed4 &&
                 w.RedscriptFrameworkLabel.Text == "redscript 0.5.32",
                 "CP2.5 framework display " + Detail(w));
         }
@@ -259,7 +264,7 @@ public partial class MainWindow
             State(reopened, "final restore", false, true, false);
             Frameworks(reopened);
             OriginalBytes(reopened);
-            Check(Hash(compiler) == compilerHash, "Compiler bytes changed");
+            Check(Hash(compiler) == compilerHash && Hash(red4) == red4Hash, "Framework bytes changed");
             Console.WriteLine("PASS CP25_WPF_INSTALLER actual click, refresh, reopen, recovery and repeat installation; no game launched");
         }
         finally

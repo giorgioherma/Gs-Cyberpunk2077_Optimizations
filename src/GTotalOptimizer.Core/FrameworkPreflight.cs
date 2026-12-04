@@ -184,8 +184,24 @@ public static class FrameworkPreflight
             installed.ZeroEngine.Present, null, installed.ZeroEngine.Present);
 
         count = problems.Count;
-        Check(installed.Red4ext, "RED4ext", versions.Red4, problems);
-        var red4 = new FrameworkGateStatus("RED4ext", versions.Red4,
+        // The native build/SDK provenance remains 1.31.0. RED4ext 1.31.1
+        // changes compiler arguments and filesystem path handling, not the
+        // SDK or game relocations. Admit only these two reviewed versions.
+        var red4Required = versions.Red4;
+        if (target == FrameworkTarget.Cyberpunk25)
+        {
+            var found = Parts(installed.Red4ext.Version);
+            if (found is not null && Compare(found, Parts("1.31.1")!) == 0)
+                red4Required = "1.31.1";
+            Check(installed.Red4ext, "RED4ext", red4Required, problems);
+            if (problems.Count != count)
+            {
+                problems[count] = problems[count].Replace("1.31.0", "1.31.0 or 1.31.1", StringComparison.Ordinal);
+                red4Required = "1.31.0 or 1.31.1";
+            }
+        }
+        else Check(installed.Red4ext, "RED4ext", red4Required, problems);
+        var red4 = new FrameworkGateStatus("RED4ext", red4Required,
             installed.Red4ext.Present, installed.Red4ext.Version, problems.Count == count);
 
         count = problems.Count;

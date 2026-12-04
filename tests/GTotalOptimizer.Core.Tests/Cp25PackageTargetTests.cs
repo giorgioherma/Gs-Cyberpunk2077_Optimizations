@@ -13,6 +13,34 @@ internal static class Cp25PackageTargetTests
 
     internal static void Run()
     {
+        // Framework release admission is distinct from the immutable owner
+        // build/SDK provenance in the package manifest.
+        var evidence = new GameFrameworkEvidence(
+            new(true, "2.5") { Sha256 = FrameworkPreflight.Cp25GameSha256, FileVersion = FrameworkPreflight.Cp25GameFileVersion },
+            new(true, "1.38.1") { Sha256 = FrameworkPreflight.Cp25CetSha256 },
+            new(true, null), new(true, "1.31.0"), new(true, "0.5.32"));
+        foreach (string version in new[] { "1.31.0", "1.31.1" })
+        {
+            var accepted = FrameworkPreflight.Evaluate(evidence with { Red4ext = new(true, version) }, FrameworkTarget.Cyberpunk25);
+            Check(accepted.Ready && accepted.Gates.Single(g => g.Name == "RED4ext").Required == version,
+                "Supported CP2.5 RED4ext refused: " + version + ": " + accepted.Detail);
+        }
+        foreach (string? version in new string?[] { null, "1.30.0", "1.31.2", "1.32.0", "2.0.0" })
+        {
+            var refused = FrameworkPreflight.Evaluate(evidence with { Red4ext = new(true, version) }, FrameworkTarget.Cyberpunk25);
+            Check(!refused.Ready && !refused.Gates.Single(g => g.Name == "RED4ext").Ready,
+                "Unreviewed RED4ext accepted: " + version);
+        }
+        Check(!FrameworkPreflight.Evaluate(evidence with { Red4ext = new(false, "1.31.1") }, FrameworkTarget.Cyberpunk25).Ready,
+            "Missing RED4ext accepted");
+        Check(!FrameworkPreflight.Evaluate(evidence with { Red4ext = new(true, "1.31.1", false) }, FrameworkTarget.Cyberpunk25).Ready,
+            "Incompatible RED4ext accepted");
+        var legacy = new GameFrameworkEvidence(new(true, "2.31"), new(true, "1.37.1"),
+            new(true, null), new(true, "1.30.0"), new(true, "0.5.31"));
+        Check(FrameworkPreflight.Evaluate(legacy).Ready &&
+            !FrameworkPreflight.Evaluate(legacy with { Red4ext = new(true, "1.31.1") }).Ready,
+            "CP2.31 admission changed");
+        Console.WriteLine("PASS RED4ext 1.31.0/1.31.1 explicit CP2.5 admission, unknown/missing/incompatible refusal, unchanged CP2.31");
         string root = Path.Combine(Path.GetTempPath(), "gco-cp25-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
