@@ -29,6 +29,32 @@ struct OwnerLayout {
 // Two independently matched PE/PDB images, one external gate. Native
 // image identity is separate from mod-source eligibility.
 enum class ImageKind : uint8_t { Unknown, Official, PinnedProfiler104, Cp25Official, Cp25Profiler };
+// CET swaps the actual SDK function descriptor into CallChain::Trampoline.
+// CP2.5 grows CBaseFunction by 0x40; CClassFunction::parent moves with it.
+// Keep this cold-path read tied to exact image identity, never to a guessed
+// runtime layout or the previous game's offsets.
+inline constexpr uint32_t TrampolineParentOffset(ImageKind kind) noexcept {
+    switch(kind){
+    case ImageKind::Official:case ImageKind::PinnedProfiler104:return 0xb0;
+    case ImageKind::Cp25Official:case ImageKind::Cp25Profiler:return 0xf0;
+    default:return 0;
+    }
+}
+template<class Read>
+bool ReadTrampolineTarget(ImageKind kind,uintptr_t trampoline,uintptr_t& parent,uint64_t& name,Read&& read) noexcept {
+    parent=0;name=0;
+    const auto offset=TrampolineParentOffset(kind);
+    if(!offset||!trampoline||(trampoline&7)||trampoline>UINTPTR_MAX-offset-sizeof(uintptr_t))return false;
+    uint32_t flags=0;
+    // CET uses a CGlobalFunction for a non-native static descriptor; that
+    // object has regIndex, not a parent, at the derived-class offset.
+    // Flags remain at 0xa8 in both SDKs; bit0 native, bit1 static.
+    if(!read(trampoline+0xa8,flags)||(flags&3u)==2u)return false;
+    uint64_t actualName=0;uintptr_t actualParent=0;
+    if(!read(trampoline+8,actualName)||!read(trampoline+offset,actualParent)||
+       !actualName||!actualParent||(actualParent&7))return false;
+    parent=actualParent;name=actualName;return true;
+}
 enum class PreMarshallingShape : uint8_t {
     R14Chain, R15Chain, RbxNodeRbpMinus28, RbxNodeRbpZero, RbxNodeRbpMinus18
 };

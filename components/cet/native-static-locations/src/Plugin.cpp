@@ -822,7 +822,7 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle handle,
         g_logger=sdk?sdk->logger:nullptr;
         gcet::diagnostics::counters.SetSink(DiagnosticLog);
         if constexpr(gcet::diagnostics::Enabled)
-            DiagnosticLog("G-NativeRuntime DIAG v2 enabled; cumulative counters; CET 1.37.1 ABI snapshots; no safety bypass");
+            DiagnosticLog("G-NativeRuntime DIAG v2 enabled; cumulative counters; CET 1.38.1 ABI snapshots; no safety bypass");
         else Log("G-NativeRuntime: native hot-path diagnostics disabled");
         DiagnosticLog("G-NativeRuntime: observer cold trace enabled (no hot-path counters)");
         if(!LoadData()) { gcet::diagnostics::counters.SetSink(nullptr);g_logger=nullptr; return false; }

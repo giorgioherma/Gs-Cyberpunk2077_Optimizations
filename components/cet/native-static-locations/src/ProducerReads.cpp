@@ -170,6 +170,10 @@ std::array<CBaseFunction*,N> ResolveSameReceiver(CClass* cls,bool isStatic,
 static_assert(sizeof(CStackFrame)==0xA8);
 static_assert(!std::is_copy_constructible_v<CStackFrame>);
 static_assert(sizeof(CBaseFunction)==0xF0);
+// Verify the derived function layout consumed by CET's private adapter.
+static_assert(offsetof(CClassFunction,parent)==0xF0);
+static_assert(offsetof(CBaseFunction,fullName)==8);
+static_assert(offsetof(CBaseFunction,flags)==0xA8);
 using InternalCall=bool(*)(CBaseFunction*,IScriptable*,CStackFrame*,void*,void*);
 bool Invoke(CBaseFunction* fn,IScriptable* receiver,CBaseFunction* caller,
             rtti::IType* result,void* out,rtti::IType* param=nullptr,void* value=nullptr){
@@ -249,7 +253,7 @@ bool CETCallShape(IScriptable* context,CBaseFunction* caller,const Bindings& b,L
 template<class T>
 void ReadOutput(CStackFrame* frame,T*& value,rtti::IType*& type,Lane lane,size_t slot,const char* expectedName,
                 bool* cetFloat4Slot=nullptr){
-    // CET 1.37.1 constructs ParamOp 27 + RTTI pointer + storage pointer.
+    // CET 1.38.1 constructs ParamOp 27 + RTTI pointer + storage pointer.
     // For an exceptional float4 output alignment, prove the actual caller
     // placeholder identity, not just the decoded address. The full CET
     // caller/context check still runs before the producer starts.

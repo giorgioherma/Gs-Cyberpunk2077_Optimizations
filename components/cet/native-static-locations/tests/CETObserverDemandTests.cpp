@@ -1,5 +1,7 @@
 #include "CETObserverBinding.hpp"
 #include "CETObserverRequests.hpp"
+#include "CETDispatchIdentity.hpp"
+#include <cstring>
 #include <array>
 #include <cstdlib>
 #include <iostream>
@@ -208,7 +210,48 @@ static void DeferredRegistrationLifecycle(){
     auto* fresh=requests.Add(0x7000,0x1234,true);
     Check(fresh&&fresh->ticket>afterTicket,"new registration generation cannot reuse ticket");
 }
+static void ExactTrampolineTargets(){
+    constexpr uintptr_t base=0x1000,legacyParent=0x2000,cp25Parent=0x3000;
+    constexpr uint64_t fullName=0x123456789abcdef0ull;
+    std::array<std::byte,0x100> descriptor{};
+    auto put=[&](size_t offset,auto value){std::memcpy(descriptor.data()+offset,&value,sizeof(value));};
+    put(8,fullName);put(0xa8,uint32_t{1});put(0xb0,legacyParent);put(0xf0,cp25Parent);
+    unsigned reads=0;
+    auto read=[&](uintptr_t address,auto& value)noexcept{
+        ++reads;
+        if(address<base||address-base>descriptor.size()-sizeof(value))return false;
+        std::memcpy(&value,descriptor.data()+address-base,sizeof(value));return true;
+    };
+    uintptr_t parent=0;uint64_t name=0;
+    for(auto kind:{ImageKind::Official,ImageKind::PinnedProfiler104})
+        Check(ReadTrampolineTarget(kind,base,parent,name,read)&&parent==legacyParent&&name==fullName,
+              "legacy class parent unchanged");
+    for(auto kind:{ImageKind::Cp25Official,ImageKind::Cp25Profiler})
+        Check(ReadTrampolineTarget(kind,base,parent,name,read)&&parent==cp25Parent&&name==fullName,
+              "CP2.5 must read new parent, not legacy call-map decoy");
+    put(0xa8,uint32_t{2});reads=0;
+    Check(!ReadTrampolineTarget(ImageKind::Cp25Official,base,parent,name,read)&&reads==1&&!parent&&!name,
+          "non-native static/global descriptor refused before parent read");
+    put(0xa8,uint32_t{3});
+    Check(ReadTrampolineTarget(ImageKind::Cp25Official,base,parent,name,read)&&parent==cp25Parent,
+          "native static class descriptor supported");
+    reads=0;
+    Check(!ReadTrampolineTarget(ImageKind::Unknown,base,parent,name,read)&&!reads,
+          "unknown image must never read descriptor");
+    Check(!ReadTrampolineTarget(ImageKind::Cp25Official,UINTPTR_MAX-7,parent,name,read)&&!reads,
+          "overflow refused before read");
+    auto unreadable=[&](uintptr_t address,auto& value)noexcept{
+        return address!=base+0xf0&&read(address,value);
+    };
+    Check(!ReadTrampolineTarget(ImageKind::Cp25Official,base,parent,name,unreadable)&&!parent&&!name,
+          "inaccessible parent refuses without partial publication");
+    put(0xf0,uintptr_t{0x3001});
+    Check(!ReadTrampolineTarget(ImageKind::Cp25Official,base,parent,name,read)&&!parent&&!name,
+          "misaligned parent refused");
+    std::cout<<"PASS exact legacy and CP2.5 trampoline target layout and scoped refusal\n";
+}
 int main(){
+    ExactTrampolineTargets();
     SameTargetRequests();SealedBefore();DeferredRegistrationLifecycle();
     CrossThreadSole();MultipleSole();ExactBeforeMembership();
     DispatchEpoch epoch;
