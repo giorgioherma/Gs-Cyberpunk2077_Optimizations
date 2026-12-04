@@ -81,7 +81,8 @@ if(GCET_BUILD_PLUGIN)
   set(RED4EXT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
   FetchContent_Declare(red4ext_sdk
     GIT_REPOSITORY https://github.com/WopsS/RED4ext.SDK.git
-    GIT_TAG f9ad5334362a8a0815baf58f47615697485feb52
+    # Exact RED4ext 1.31.0 SDK; matching CET 1.38.1 fork has identical relevant header blobs.
+    GIT_TAG 0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e
     GIT_SHALLOW FALSE)
   FetchContent_MakeAvailable(red4ext_sdk)
   add_library(GCETStaticLocations SHARED src/Plugin.cpp src/ProducerReads.cpp)

@@ -157,13 +157,19 @@ std::array<CBaseFunction*,N> ResolveSameReceiver(CClass* cls,bool isStatic,
     return result;
 }
 
-// Actual CET 1.37.1 RTTIHelper::ExecuteFunction uses ParamOp 27,
+// Actual CET 1.38.1 RTTIHelper::ExecuteFunction (same operand encoding as
+// 1.37.1) uses ParamOp 27,
 // ParamEndOp 38, CBaseFunction_InternalExecute, and the existing CET
 // dummy caller/context. Reuse those call semantics, not SDK Execute()
 // (which selects a different native/script stack path). Our own global
 // call already received the real CET dummy caller and static context.
 // No new dummy entity, synthetic RTTI function, heap argument vector,
 // or bypass of the currently installed CET trampoline.
+// The CP2.5 SDK owns the root call map and its destructor. Never copy or
+// zero the complete frame or reuse the smaller CP2.31 stack layout.
+static_assert(sizeof(CStackFrame)==0xA8);
+static_assert(!std::is_copy_constructible_v<CStackFrame>);
+static_assert(sizeof(CBaseFunction)==0xF0);
 using InternalCall=bool(*)(CBaseFunction*,IScriptable*,CStackFrame*,void*,void*);
 bool Invoke(CBaseFunction* fn,IScriptable* receiver,CBaseFunction* caller,
             rtti::IType* result,void* out,rtti::IType* param=nullptr,void* value=nullptr){
