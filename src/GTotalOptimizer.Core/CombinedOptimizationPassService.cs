@@ -41,7 +41,7 @@ public sealed record CombinedPassAvailability(
     public bool NativeRuntimeReplacementAvailable { get; init; }
     public bool ControllerPayloadAvailable { get; init; }
     public bool HasNewOptimizations => CetOptimizationTransforms > 0 || RedscriptEdits > 0 ||
-        NativeRuntimeReplacementAvailable;
+        NativeRuntimeReplacementAvailable || ControllerPayloadAvailable;
     public int RedscriptOptimizationCount { get; init; }
     // One physical source mod is counted once, regardless of files/edits.
     public string[] CetOptimizedModNames { get; init; } = [];
@@ -255,7 +255,7 @@ public sealed class CombinedOptimizationPassService
     public async Task<CombinedPassOutcome> GenerateAsync(
         string packageRoot, string gameRoot, string sessionId,
         CancellationToken token = default, bool hotscenesEnglishOnly = false,
-        IProgress<WorkflowStepProgress>? progress = null, bool includeController = false)
+        IProgress<WorkflowStepProgress>? progress = null, bool controllerStartEnabled = false)
     {
         string package = Path.GetFullPath(packageRoot);
         string game = Path.GetFullPath(gameRoot);
@@ -310,12 +310,15 @@ public sealed class CombinedOptimizationPassService
             // A recalibrated threshold is support-only. A source-proven
             // installed G-GC runtime upgrade counts as source-changing work.
             // Do not publish a ZIP when neither owner has real new work.
+            var controller = ControllerPayload.Load(package);
+            bool controllerIncluded = controller?.CanStage(game, effectiveGame) == true;
             var applicable = new CombinedPassAvailability(
                 cetResult.OptimizationTransformCount, red.AppliedEdits, red.Skipped)
-            { NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null };
-            var controller = includeController ? ControllerPayload.Load(package) : null;
-            bool controllerIncluded = controller?.CanStage(game, effectiveGame) == true;
-            if (!applicable.HasNewOptimizations && !controllerIncluded)
+            {
+                NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null,
+                ControllerPayloadAvailable = controllerIncluded
+            };
+            if (!applicable.HasNewOptimizations)
                 throw new NoNewOptimizationsException();
 
             string overlay = Path.Combine(temp, "game-overlay");
@@ -326,7 +329,7 @@ public sealed class CombinedOptimizationPassService
             int cetFiles = cetResult.FileCount == 0 ||
                 (nativeOnly && !applicable.NativeRuntimeReplacementAvailable) ? 0 :
                 CopyOwnerZip(cetZip, overlay, owners, nativeOnly);
-            if (controllerIncluded) controller!.Stage(game, effectiveGame, overlay, owners);
+            if (controllerIncluded) controller!.Stage(game, effectiveGame, overlay, owners, controllerStartEnabled);
             int redFiles = nativeOnly ? 0 : CopyScriptPreview(Path.Combine(
                 planOutput, "effective-preview", "r6", "scripts"),
                 overlay, owners);
@@ -425,6 +428,7 @@ public sealed class CombinedOptimizationPassService
                         redscriptSourceStackSha256 = red.SourceStackSha256,
                         cetFiles, redscriptFiles = redFiles,
                         controllerPayloadIncluded = controllerIncluded,
+                        controllerStartEnabled = controllerIncluded ? (bool?)controllerStartEnabled : null,
                         nativeRuntimeReplacement = cetResult.NativeReplacement is { } replacement ? new {
                             path = replacement.DllPath,
                             previousSha256 = replacement.InstalledDllSha256,

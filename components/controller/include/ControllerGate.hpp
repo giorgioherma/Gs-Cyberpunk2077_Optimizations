@@ -23,7 +23,8 @@ inline constexpr std::uint64_t HoldMilliseconds=2500;
 
 // One worker owns a gate. No heap, no global observer, no extra polling.
 // Start gestures resolve on release, so a long press cannot open the menu.
-// The global keep-enabled setting bypasses the hook entirely.
+// Initial state is chosen once at game startup. The legacy always-enabled
+// override bypasses the hook entirely.
 class Gate {
     struct Gesture {
         std::uint64_t device{}, began{};
@@ -56,6 +57,7 @@ class Gate {
         return create?vacant:nullptr;
     }
 public:
+    explicit Gate(bool initiallyEnabled=false) : enabled_(initiallyEnabled) {}
     bool Enabled() const { return enabled_; }
     bool TrackingComplete() const { return trackingComplete_; }
 

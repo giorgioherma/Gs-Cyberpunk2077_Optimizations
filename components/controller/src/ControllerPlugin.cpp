@@ -5,6 +5,7 @@
 #include <shellapi.h>
 #include <intrin.h>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -20,7 +21,9 @@ void* target{};
 const void* workerReturn{};
 const RED4ext::v1::Sdk* ownerSdk{};
 RED4ext::v1::PluginHandle owner{};
-thread_local gcet::controller::Gate gate{};
+// Written once before hook admission; read only on a worker's first use.
+std::atomic<bool> initiallyEnabled{false};
+thread_local gcet::controller::Gate gate{initiallyEnabled.load(std::memory_order_relaxed)};
 void Log(const char* message) {
     if(ownerSdk && ownerSdk->logger && ownerSdk->logger->Info)
         ownerSdk->logger->Info(owner,message);
@@ -57,15 +60,21 @@ bool HasIgnoreFlag() {
     LocalFree(argv);
     return found;
 }
-bool KeepEnabled() {
+struct StartupSettings { bool bypass{}, startEnabled{}; };
+StartupSettings ReadSettings() {
     HMODULE self{};
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|
-        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(&KeepEnabled),&self)) return true;
+        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(&ReadSettings),&self)) return {true,true};
     wchar_t path[32768];
     const auto n=GetModuleFileNameW(self,path,static_cast<DWORD>(std::size(path)));
-    if(!n || n>=std::size(path)) return true;
+    if(!n || n>=std::size(path)) return {true,true};
     const auto ini=std::filesystem::path(path).parent_path()/L"G-Controller.ini";
-    return GetPrivateProfileIntW(L"Controller",L"KeepEnabled",0,ini.c_str())!=0;
+    // Existing manually configured KeepEnabled=1 retains its old meaning.
+    // The new installer setting chooses only the initial state, not bypass.
+    return {
+        GetPrivateProfileIntW(L"Controller",L"KeepEnabled",0,ini.c_str())!=0,
+        GetPrivateProfileIntW(L"Controller",L"StartEnabled",0,ini.c_str())!=0
+    };
 }
 
 // A single hook at the existing append helper. Only the exact controller
@@ -109,7 +118,9 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle handle,
     if(reason==RED4ext::v1::EMainReason::Load) {
         ownerSdk=sdk;owner=handle;
         try {
-            if(KeepEnabled()) {Log("G-Controller: global KeepEnabled, vanilla input");return true;}
+            const auto settings=ReadSettings();
+            if(settings.bypass) {Log("G-Controller: global KeepEnabled, vanilla input");return true;}
+            initiallyEnabled.store(settings.startEnabled,std::memory_order_relaxed);
             if(HasIgnoreFlag()) {Log("G-Controller: launch flag present; hook not installed");return true;}
             const auto game=GetModuleHandleW(nullptr);
             wchar_t path[32768];
@@ -126,9 +137,11 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle handle,
                 Log("G-Controller: hook refused; vanilla input");return true;
             }
             target=candidate;
-            Log("G-Controller: OFF; hold START 2.5 seconds and release to toggle");
+            Log(settings.startEnabled
+                ?"G-Controller: ON; hold START 2.5 seconds and release to toggle"
+                :"G-Controller: OFF; hold START 2.5 seconds and release to toggle");
         } catch(...) {
-            Log("G-Controller: startup failed; no experimental admission");
+            Log("G-Controller: startup failed; vanilla input");
         }
     } else if(reason==RED4ext::v1::EMainReason::Unload) {
         if(target && sdk && sdk->hooking && sdk->hooking->Detach) {

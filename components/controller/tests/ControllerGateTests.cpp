@@ -36,5 +36,21 @@ int main() {
     for(unsigned i=0;i<129;++i) feed(R(1000+i,Press,1));
     CHECK(!gate.TrackingComplete());now=14000;feed(R(Start,Press,1));now=16500;feed(R(Start,Release));
     CHECK(gate.Enabled()); // never strand untracked held keys
-    std::cout<<"PASS 30k disabled records; START/OPTIONS 2500ms; short tap; release/axis cleanup; no replay; device isolation; overflow refusal\n";
+    Gate enabledAtStartup{true};
+    out.clear();states.clear();now=0;
+    auto activeFeed=[&](Record r) {
+        enabledAtStartup.Process(r,[&]{return now;},[&](const Record& v){out.push_back(v);},
+            [&](const Record& v){out.push_back(v);},[&](bool on){states.push_back(on);});
+    };
+    CHECK(enabledAtStartup.Enabled());
+    activeFeed(R(136,Press,1));
+    CHECK(out.size()==1 && out[0].action==Press);
+    activeFeed(R(Start,Press,1));now=2500;activeFeed(R(Start,Release));
+    CHECK(!enabledAtStartup.Enabled() && states.size()==1 && !states[0]);
+    CHECK(out.size()==2 && out[1].key==136 && out[1].action==Release);
+    activeFeed(R(136,Press,1));activeFeed(R(136,Release));CHECK(out.size()==2);
+    now=3000;activeFeed(R(Start,Press,1));now=5500;activeFeed(R(Start,Release));
+    CHECK(enabledAtStartup.Enabled() && states.size()==2 && states[1]);
+    CHECK(out.size()==2);
+    std::cout<<"PASS 30k disabled records; both startup states; START/OPTIONS 2500ms; short tap; release/axis cleanup; no replay; device isolation; overflow refusal\n";
 }

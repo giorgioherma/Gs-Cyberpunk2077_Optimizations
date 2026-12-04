@@ -79,7 +79,7 @@ function Build-Cp25ControllerPayload([string]$Root,[string]$Work) {
       (Test-Path -LiteralPath (Join-Path $Root $iniPath)) -or
       (Test-Path -LiteralPath (Join-Path $Root 'G-Controller.zip'))) { throw 'Duplicate controller payload' }
   Copy-Item -LiteralPath $dll -Destination (Join-Path $Root $dllPath)
-  @('[Controller]','KeepEnabled=0') | Set-Content -LiteralPath (Join-Path $Root $iniPath) -Encoding ascii
+  @('[Controller]','StartEnabled=0') | Set-Content -LiteralPath (Join-Path $Root $iniPath) -Encoding ascii
   $source=(git rev-parse HEAD).Trim()
   if ($LASTEXITCODE -ne 0 -or $source -ne $env:GITHUB_SHA) { throw 'G-Controller source identity changed' }
   $digest=(Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()
