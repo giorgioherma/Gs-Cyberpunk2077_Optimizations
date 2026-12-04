@@ -314,7 +314,7 @@ public partial class MainWindow : Window
             " | Semantic rules: " + preview.RedscriptSemanticRuleCount +
             Environment.NewLine +
             "Already optimized: " + alreadyComplete +
-            " | Other issues: " + preview.RedscriptSkipped.Length +
+            " | Source refusals: " + preview.RedscriptSkipped.Length +
             Environment.NewLine +
             "Mods with optimizations: " + preview.RedscriptOptimizedModCount;
     }
@@ -3588,12 +3588,12 @@ public partial class MainWindow : Window
             }
             if (pass.CetSkipped > 0 || pass.RedscriptSkipped.Length > 0)
             {
-                summary += Environment.NewLine + "Unavailable: CET " +
+                summary += Environment.NewLine + "Not applied: CET " +
                     pass.CetSkipped + " entries";
                 if (pass.CetSkipped > 0 && skippedCetOwners.Length > 0)
                     summary += " (" + string.Join(", ", skippedCetOwners) + ")";
                 summary += " | REDscript " + unavailableRuleFamilies + " rule families (" +
-                    pass.RedscriptSkipped.Length + " operations).";
+                    pass.RedscriptSkipped.Length + " source refusals).";
             }
             if (pass.HotscenesEnglishOnlyRequested &&
                 pass.HotscenesEnglishOnlyEdits == 0 &&

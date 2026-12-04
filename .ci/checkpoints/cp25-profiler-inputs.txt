@@ -1,2 +1,2 @@
 snapshot
-2026-12-04 small-heap G-GC calibration regression and first live CP2.5 followup
+2026-12-04 CP25 native timing and raw router verified integration; G-GC and BodyMap source updates
