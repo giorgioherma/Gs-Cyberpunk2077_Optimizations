@@ -1,1 +1,2 @@
-2026-12-04 D1 exact SDK relocation and fail-closed lifecycle admission
+controller
+2026-12-04 independent G-Controller START 2500ms experiment

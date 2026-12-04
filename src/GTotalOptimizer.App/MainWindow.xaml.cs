@@ -2827,9 +2827,7 @@ public partial class MainWindow : Window
                     using var started = Process.Start(new ProcessStartInfo(executable)
                     {
                         UseShellExecute = true,
-                        WorkingDirectory = Path.GetDirectoryName(executable)!,
-                        // Temporary CP2.5 controller-gate experiment; remove after capture.
-                        ArgumentList = { "-ignoreGamepads" }
+                        WorkingDirectory = Path.GetDirectoryName(executable)!
                     }) ?? throw new InvalidOperationException("Cyberpunk did not start.");
                     gcoLaunchedGamePid = started.Id;
                     // Only track the real game executable, not a transient launch

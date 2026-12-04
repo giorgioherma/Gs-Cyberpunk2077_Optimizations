@@ -290,8 +290,16 @@ jobs:
         run: |
           & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/plugin-windows-2.ps1"
       - uses: actions/upload-artifact@v4
+        if: hashFiles('components/cet/build/cp25-sdk-candidate/G-Engine.dll') != ''
         with:
           name: GCO-CP25-G-Engine-SDK-candidate-${{ github.sha }}
           path: components/cet/build/cp25-sdk-candidate/
           if-no-files-found: error
           retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('components/cet/build/cp25-controller-candidate/red4ext/plugins/G-Controller/G-Controller.dll') != ''
+        with:
+          name: GCO-CP25-G-Controller-experiment-${{ github.sha }}
+          path: components/cet/build/cp25-controller-candidate/
+          if-no-files-found: error
+          retention-days: 30
