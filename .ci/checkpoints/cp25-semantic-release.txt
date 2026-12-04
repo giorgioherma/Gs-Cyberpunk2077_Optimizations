@@ -1,2 +1,2 @@
-reds
-2026-12-04 paired DigitalVixenCore BodyMap layout allocation cold path and actual source contract
+cet
+2026-12-04 explicit raw wildcard ActionRouter name demand; actual emitted LuaJIT contract

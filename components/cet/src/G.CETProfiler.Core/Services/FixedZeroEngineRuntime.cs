@@ -219,9 +219,13 @@ internal static class FixedZeroEngineRuntime
         // The G-CET services are owned and shipped by Resolver regardless of
         // the installed upstream module inventory. Bundled root-named files
         // are templates, never deployable root-level Scheduler/ActionRouter.
-        var router = ReconcileHostModule(liveRoot,
-            HostActionRouterModule,
-            LoadBundledFixedModule(runtimeRoot, "modules/ActionRouter.lua"));
+        var routerTemplate = LoadBundledFixedModule(runtimeRoot, "modules/ActionRouter.lua");
+        var router = ReconcileHostModule(liveRoot, HostActionRouterModule, routerTemplate);
+        // A missing capability in an unrecognized installed router is not a
+        // reason to replace user source. Its existing decoded path is safe.
+        var routerSource = Encoding.UTF8.GetString(router);
+        if (TryEnableRawWildcardRouting(routerSource, out var rawRouter))
+            router = EncodeLikeOriginal(router, rawRouter, normalizeNewlines: false);
         const string schedulePath = "modules/G-CET/Scheduler.lua";
         var scheduler = ReconcileHostModule(liveRoot, schedulePath,
             LoadBundledFixedModule(runtimeRoot, "modules/Scheduler.lua"));
@@ -624,6 +628,81 @@ internal static class FixedZeroEngineRuntime
             files["0-Engine/" + relative] =
                 ReconcileHostModule(liveRoot, relative, data);
         }
+    }
+
+    // The existing private router remains the only owner of both phase
+    // registries. A raw wildcard explicitly promises not to consume the
+    // routed name. Count registered (not merely active) named consumers:
+    // a paused named wildcard can wake during an earlier handler, so its
+    // presence must keep the original name decoding for the whole dispatch.
+    // New subscriptions appended during dispatch are outside the bucket's
+    // captured iteration bound; nested dispatch sees the new count.
+    internal static bool TryEnableRawWildcardRouting(string source, out string updated)
+    {
+        updated = source;
+        var nl = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        string Native(string s) => s.Replace("\n", nl, StringComparison.Ordinal);
+        // Each pair describes an independently owned, complete fragment.
+        // Normalize recognized partial states in memory, then require every
+        // lifecycle anchor before completing the same canonical generator.
+        var stages = new (string Old, string New)[]
+        {
+            ("local afterHookInstalled = false",
+             "local afterHookInstalled = false\nlocal __gcetNameSubscribers = { before = 0, after = 0 }"),
+            ("    local types = typeSet(config.types)",
+             "    local types = typeSet(config.types)\n    local __gcetNeedsName = config.decodeName ~= false or #actions ~= 1 or actions[1] ~= \"*\""),
+            ("    }\n\n    if entry.active then",
+             "    }\n\n    if __gcetNeedsName then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] + 1 end\n    if entry.active then"),
+            ("    function handle.unsubscribe()\n        if entry.cancelled then return end",
+             "    function handle.unsubscribe()\n        if entry.cancelled then return end\n        if __gcetNeedsName then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] - 1 end"),
+            ("    if beforeActive == 0 then return end\n    local name = actionName(action)\n    if not name then return end",
+             "    if beforeActive == 0 then return end\n    local name = nil\n    if __gcetNameSubscribers.before > 0 then\n        name = actionName(action)\n        if not name then return end\n    elseif not action then return end"),
+            ("    if afterActive == 0 then return end\n    local name = actionName(action)\n    if not name then return end",
+             "    if afterActive == 0 then return end\n    local name = nil\n    if __gcetNameSubscribers.after > 0 then\n        name = actionName(action)\n        if not name then return end\n    elseif not action then return end")
+        };
+        static int Count(string s, string part) =>
+            s.Split(part, StringSplitOptions.None).Length - 1;
+        string original = source;
+        foreach (var (old, next) in stages)
+        {
+            string from = Native(old), to = Native(next);
+            int count = Count(original, to);
+            if (count > 1) return false;
+            if (count == 1) original = original.Replace(to, from, StringComparison.Ordinal);
+            if (Count(original, from) != 1) return false;
+        }
+        // Scope admission to the private generated registry. No custom
+        // counter, duplicate cancellation path, foreign handle or
+        // changed iteration contract may be treated as compatible.
+        if (original.Contains("__gcetNameSubscribers", StringComparison.Ordinal) ||
+            original.Contains("__gcetNeedsName", StringComparison.Ordinal) ||
+            Count(original, "function ActionRouter.Subscribe(config, fn, owner)") != 1 ||
+            Count(original, "function ActionRouter.Dispatch(this, action, consumer)") != 1 ||
+            Count(original, "function ActionRouter.DispatchAfter(this, action, consumer)") != 1 ||
+            Count(original, "local actions = normalizeList(config.actions or \"*\")") != 1 ||
+            Count(original, "local entry = {") != 1 ||
+            Count(original, "local handle = {}") != 1 ||
+            Count(original, "entry.cancelled = true") != 1 ||
+            Count(original, "cancelled = false") != 1 ||
+            Count(original, "handle.Cancel = handle.unsubscribe") != 1 ||
+            Count(original, "bucket[#bucket + 1] = entry") != 1 ||
+            Count(original, "local exactBucket = exact[name]") != 1 ||
+            Count(original, "local exactBucket = afterExact[name]") != 1 ||
+            Count(original, Native("local function invokeBucket(bucket, this, action, consumer, name, kind)\n    if not bucket then return end\n    local n = #bucket\n    for i = 1, n do")) != 1 ||
+            Count(original, "local function flushDirty()") != 1 ||
+            Count(original, "if dispatchDepth > 0 or not dirtyPending then return end") != 1)
+            return false;
+        // Refuse a different cancellation writer or public escape rather than
+        // treating a matching version or file identity as proof.
+        var mask = NativeSourceLexicalProof.MaskNonCode(original);
+        if (Regex.Matches(mask, @"\bentry\s*\.\s*cancelled\s*=(?!=)").Count != 1 ||
+            Regex.IsMatch(mask, @"\breturn\s+entry\b|\b(?:ActionRouter|handle)\s*\.\s*\w+\s*=\s*entry\b"))
+            return false;
+        var candidate = original;
+        foreach (var (old, next) in stages)
+            candidate = candidate.Replace(Native(old), Native(next), StringComparison.Ordinal);
+        updated = candidate;
+        return true;
     }
 
     private static byte[] ReconcileHostModule(

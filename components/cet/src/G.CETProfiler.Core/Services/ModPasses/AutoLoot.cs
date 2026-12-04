@@ -314,6 +314,7 @@ internal static partial class SemanticInjectors
         if (allPressState)
             text = EnsureAutoLootAllPressRoute(text);
         text = ExtendAutoLootDefaultActionSubscriber(text);
+        text = EnableAutoLootRawWildcard(text);
         if (text == file.Text)
             return SemanticInjectionResult.Skip(
                 "AutoLoot finite action routing and source-supported subscriber dormancy already complete.");
@@ -375,6 +376,27 @@ internal static partial class SemanticInjectors
         return source[..values.Index] + " \"*\" " + source[(values.Index + values.Length)..];
     }
 
+    // This author observer receives the raw (this, action) pair, not the
+    // router's derived string or kind. Only its known all-press wildcard
+    // registration may opt out. Older/foreign routers ignore the optional
+    // field and retain the original decoded path.
+    private static string EnableAutoLootRawWildcard(string source)
+    {
+        if (!AutoLootTracksAllPressedActions(source) || !HasAutoLootAllPressRoute(source))
+            return source;
+        var mask = NativeSourceLexicalProof.MaskNonCode(source);
+        if (Regex.Matches(mask, @"\blocal\s+function\s+gcetAutoLootOnAction\s*\(\s*this\s*,\s*action\s*\)").Count != 1)
+            return source;
+        var route = new Regex(
+            @"(?<head>\b__gcet(?:Client|Engine)_gcetAutoLootOnAction\.SubscribeAction\s*\(\s*\{\s*actions\s*=\s*__gcetActions_gcetAutoLootOnAction\s*,\s*decodeType\s*=\s*false)(?<raw>\s*,\s*decodeName\s*=\s*false)?(?<tail>\s*\}\s*,\s*gcetAutoLootOnAction\b)",
+            RegexOptions.CultureInvariant);
+        if (route.Matches(source).Count != 2)
+            return source;
+        return route.Replace(source, m => m.Groups["head"].Value +
+            (m.Groups["raw"].Success ? m.Groups["raw"].Value : ", decodeName = false") +
+            m.Groups["tail"].Value);
+    }
+
     private static Match? FindAutoLootAuthorUiInit(string source)
     {
         var calls = Regex.Matches(source,
@@ -400,6 +422,7 @@ internal static partial class SemanticInjectors
                  source.Contains("zeroEngineOnAction", StringComparison.Ordinal)) &&
                 source.Contains("Observe(", StringComparison.Ordinal);
             if (!routed || (AutoLootTracksAllPressedActions(source) && !HasAutoLootAllPressRoute(source))) return false;
+            if (EnableAutoLootRawWildcard(source) != source) return false;
             // Older source/fixture without authored onInit+onUpdate setting
             // wake still uses the proven original finite routing rule.
             if (FindAutoLootAuthorUiInit(source) is null ||

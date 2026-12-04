@@ -287,6 +287,15 @@ for owner in OWNERS:
         stock = run_case(owner, "stock", mods, cap, overlay=True)
         summary[owner] = {"stock":stock}
         require(set(stock["applied"])==set(OWNERS[owner]), owner + ":EXPECTED_SEMANTIC_RULE_NOT_EMITTED")
+        if owner == "AutoLoot":
+            router = engine / "modules/G-CET/ActionRouter.lua"
+            require(router.is_file(), "AUTOLOOT_ROUTER_MISSING")
+            generated = (mods / owner / "init.lua").read_text(encoding="utf-8-sig")
+            require(generated.count("decodeName = false") == 2, "AUTOLOOT_RAW_ROUTE_NOT_EMITTED")
+            test = Path(__file__).with_name("ActionRouterRawWildcardContract.lua")
+            # Exercise the actual emitted router using the same CET LuaJIT
+            # interpreter as the source parser, not a second model.
+            subprocess.run([str(parser), str(test), str(router)], check=True, timeout=30)
         repeat = run_case(owner, "repeat", mods, cap)
         summary[owner]["repeat"] = repeat
         require(not repeat["applied"] and repeat.get("changedModFiles",0)==0,
