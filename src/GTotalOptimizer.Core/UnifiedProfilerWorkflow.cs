@@ -108,11 +108,27 @@ public sealed class UnifiedProfilerWorkflow
             return HasInstalledFrameworkBaseline(game, state)
                 ? FrameworkPreflightResult.FromVerifiedInstalledBaseline()
                 : FrameworkPreflight.Inspect(game, bundle.Target);
-        if (!state.BothInstalled || !SessionTargetMatches(game, bundle))
+        if (!state.BothInstalled || !SessionTargetMatches(game, bundle) || !InstalledStage())
             return new(new[] { "CP2.5 session or owner identity changed; restore is required." }) { Target = bundle.Target };
         string original = Path.Combine(game, "bin", "x64", "plugins", ".cet_runtime_profiler",
             "cyber_engine_tweaks.ORIGINAL.asi");
         return FrameworkPreflight.Inspect(game, bundle.Target, original);
+    }
+
+    private bool InstalledStage()
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Journal));
+            var root = doc.RootElement;
+            return root.TryGetProperty("stage", out var stage) &&
+                stage.ValueKind == JsonValueKind.String &&
+                stage.GetString() is ("both-installed" or "capture-attempt") &&
+                root.TryGetProperty("sessionId", out var id) && id.ValueKind == JsonValueKind.String &&
+                id.GetString() is { Length: 32 } session && session.All(Uri.IsHexDigit);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        { return false; }
     }
 
     // Legacy journals stay recoverable. A new CP2.5 session must retain its
@@ -141,7 +157,8 @@ public sealed class UnifiedProfilerWorkflow
         }
     }
 
-    private void BindTarget(System.Text.Json.Nodes.JsonObject journal, bool preserveExisting)
+    private void BindTarget(System.Text.Json.Nodes.JsonObject journal, bool preserveExisting,
+        VerifiedBundle? expectedBundle = null)
     {
         if (preserveExisting && File.Exists(Journal))
         {
@@ -155,8 +172,11 @@ public sealed class UnifiedProfilerWorkflow
         }
         // Only a freshly verified CP2.5 package writes the new identity.
         var bundle = ComponentBundleVerifier.Inspect(packageRoot);
-        if (!bundle.Ready && File.Exists(Path.Combine(packageRoot, "components", "manifest.json")))
+        if (!bundle.Ready && (expectedBundle is not null || File.Exists(Path.Combine(packageRoot, "components", "manifest.json"))))
             throw new InvalidDataException("Package verification failed before session binding: " + bundle.Detail);
+        if (expectedBundle is not null && (bundle.Target != expectedBundle.Target ||
+            bundle.ManifestSha256 != expectedBundle.ManifestSha256))
+            throw new InvalidDataException("Package changed after admission; no new install is authorized.");
         if (bundle.Ready && bundle.Target == FrameworkTarget.Cyberpunk25)
         {
             journal["targetGame"] = "2.5";
@@ -477,7 +497,8 @@ public sealed class UnifiedProfilerWorkflow
         return game.GetString();
     }
 
-    private void WriteJournal(string game, string stage, string? newSessionId = null)
+    private void WriteJournal(string game, string stage, string? newSessionId = null,
+        VerifiedBundle? expectedBundle = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Journal)!);
         var temp = Journal + ".tmp";
@@ -487,7 +508,7 @@ public sealed class UnifiedProfilerWorkflow
             gameRoot = Normalize(game), stage, sessionId = id,
             updatedUtc = DateTimeOffset.UtcNow
         })!.AsObject();
-        BindTarget(data, preserveExisting: stage != "install-started");
+        BindTarget(data, preserveExisting: stage != "install-started", expectedBundle: expectedBundle);
         File.WriteAllText(temp, data.ToJsonString());
         File.Move(temp, Journal, overwrite: true);
     }
@@ -602,8 +623,10 @@ public sealed class UnifiedProfilerWorkflow
         var journal = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(prepared.JournalFile))!.AsObject();
         var fixture = journal["fixtureRoot"]!.GetValue<string>();
         var bundle = ComponentBundleVerifier.Inspect(packageRoot);
-        if (!bundle.Ready || bundle.CetExecutable is null)
-            throw new InvalidDataException("Bundled profiler provenance changed.");
+        if (!bundle.Ready || bundle.CetExecutable is null ||
+            (bundle.Target == FrameworkTarget.Cyberpunk25 &&
+             journal["packageManifestSha256"]?.GetValue<string>() != bundle.ManifestSha256))
+            throw new InvalidDataException("Bundled profiler or prepared overlay provenance changed.");
         var patterns = journal["cetResultPatterns"]?.Deserialize<string[]>() ??
             throw new InvalidDataException("CET owner result policy is missing.");
         if (!patterns.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(
@@ -637,11 +660,23 @@ public sealed class UnifiedProfilerWorkflow
         if (HasRecoveryJournal)
             throw new InvalidOperationException("A previous GCO capture requires recovery.");
         Mo2ProfilerOverlayBuilder.VerifyPrepared(prepared, selection.CandidateSource);
+        var bundle = ComponentBundleVerifier.Inspect(packageRoot);
         using (var deployment = JsonDocument.Parse(File.ReadAllText(prepared.JournalFile)))
         {
             if (!string.Equals(Normalize(deployment.RootElement.GetProperty("gameRoot").GetString()!),
                     Normalize(selection.GameDirectory), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("MO2 deployment belongs to a different game.");
+            var bound = deployment.RootElement.TryGetProperty("packageManifestSha256", out var digest) &&
+                        digest.ValueKind == JsonValueKind.String ? digest.GetString() : null;
+            if (bound is not null || bundle.Target == FrameworkTarget.Cyberpunk25)
+            {
+                if (!bundle.Ready || bundle.Target != FrameworkTarget.Cyberpunk25 ||
+                    bound != bundle.ManifestSha256)
+                    throw new InvalidDataException("MO2 prepared deployment belongs to a different package.");
+                var compatibility = FrameworkPreflight.InspectMo2(selection.GameDirectory,
+                    selection.CandidateSource, bundle.Target);
+                if (!compatibility.Ready) throw new InvalidDataException(compatibility.Detail);
+            }
         }
         // No capture is marked complete here. The timestamped folder is
         // temporary until the original collection path seals owner evidence.
@@ -658,7 +693,7 @@ public sealed class UnifiedProfilerWorkflow
             mo2Application = Normalize(selection.ApplicationDirectory),
             updatedUtc = DateTimeOffset.UtcNow
         })!.AsObject();
-        BindTarget(data, preserveExisting: false);
+        BindTarget(data, preserveExisting: false, expectedBundle: bundle.Ready ? bundle : null);
         File.WriteAllText(temp, data.ToJsonString());
         File.Move(temp, Journal, overwrite: false);
         CollectedCaptureStore.CreateDatedSessionFolder(packageRoot, id, DateTimeOffset.Now, game);
@@ -867,7 +902,7 @@ public sealed class UnifiedProfilerWorkflow
         {
             // Journal exists BEFORE the first owned install, so interrupted
             // installations remain recoverable from the same portable package.
-            WriteJournal(game, "install-started");
+            WriteJournal(game, "install-started", expectedBundle: bundle);
             Require(await Run(BackendKind.Cet, "install", game, token));
             WriteJournal(game, "cet-installed");
             Require(await Run(BackendKind.Grsp, "install", game, token));

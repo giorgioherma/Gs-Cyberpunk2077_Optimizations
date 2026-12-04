@@ -45,7 +45,8 @@ public static partial class Mo2ProfilerOverlayBuilder
                 "install", fixture, ct);
             if (!grsp.Ok) throw new InvalidOperationException(
                 "Authoritative GRSP owner refused disposable overlay fixture: " + grsp.Detail);
-        }, token, localAppData, Mo2NativeOutputReset.ReadCetPatterns(bundle.CetExecutable));
+        }, token, localAppData, Mo2NativeOutputReset.ReadCetPatterns(bundle.CetExecutable),
+            bundle.Target == FrameworkTarget.Cyberpunk25 ? bundle.ManifestSha256 : null);
     }
 
     // Package internals stay private: the callback exists for structural fixture
@@ -54,7 +55,7 @@ public static partial class Mo2ProfilerOverlayBuilder
         string liveGameRoot, Mo2Stack selected, string sessionId,
         Func<string, CancellationToken, Task> ownersInstallFixture,
         CancellationToken token = default, string? localAppData = null,
-        string[]? cetResultPatterns = null)
+        string[]? cetResultPatterns = null, string? packageManifestSha256 = null)
     {
         if (!SessionIdPattern.IsMatch(sessionId))
             throw new InvalidDataException("Invalid GCO session ID.");
@@ -92,6 +93,7 @@ public static partial class Mo2ProfilerOverlayBuilder
         {
             schemaVersion = 1, sessionId, profile = selected.Profile, gameRoot = game,
             fixtureRoot = fixture, stageRoot = stage, phase = "preparing",
+                packageManifestSha256,
             utc = DateTimeOffset.UtcNow
         });
         Directory.CreateDirectory(fixture);
@@ -200,6 +202,7 @@ public static partial class Mo2ProfilerOverlayBuilder
             {
                 schemaVersion = 1, sessionId, profile = selected.Profile, gameRoot = game,
                 fixtureRoot = fixture, stageRoot = stage, phase = "prepared",
+                packageManifestSha256,
                 originalSources = baselines, originalSourcePaths = owners, generatedFiles = changes,
                 physicalPassthrough = passthrough,
                 overwriteRoot = overwrite, cetResultPatterns = resultPatterns,
@@ -214,6 +217,7 @@ public static partial class Mo2ProfilerOverlayBuilder
             {
                 schemaVersion = 1, sessionId, profile = selected.Profile, gameRoot = game,
                 fixtureRoot = fixture, stageRoot = stage, phase = "recovery-required",
+                packageManifestSha256,
                 error = ex.Message, originalSources = baselines,
                 originalSourcePaths = owners,
                 utc = DateTimeOffset.UtcNow

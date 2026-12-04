@@ -219,6 +219,11 @@ public static class GcoProfilerReportService
         if (saved.Cet is null || saved.Redscript is null || !saved.CollectionAttempted)
             throw new InvalidDataException("A collected CET and REDscript capture is required for profiler reporting.");
 
+        var bundle = ComponentBundleVerifier.Inspect(packageRoot);
+        if (!bundle.Ready || bundle.CetExecutable is null || bundle.GrspExecutable is null)
+            throw new InvalidDataException("Verified CET and REDscript reporting components are required.");
+        CollectedCaptureStore.RequirePackageIdentity(packageRoot, saved, bundle);
+
         var sealedFolder = CollectedCaptureStore.SessionFolder(packageRoot, sessionId);
         var outputFolder = Path.Combine(sealedFolder, "Reports");
         var html = Path.Combine(outputFolder, HtmlFile);
@@ -235,10 +240,7 @@ public static class GcoProfilerReportService
             return new(html, machine, frameCount, 0, 0);
         }
 
-        var bundle = ComponentBundleVerifier.Inspect(packageRoot);
-        if (!bundle.Ready || bundle.CetExecutable is null || bundle.GrspExecutable is null)
-            throw new InvalidDataException("Verified CET and REDscript reporting components are required.");
-        CollectedCaptureStore.RequirePackageIdentity(packageRoot, saved, bundle);
+
 
         GcoPresentMonChronology? mon = null;
         if (saved.FrameTimeEvidence is not null)
