@@ -12,6 +12,7 @@ internal static class Mo2PassDeployment
     {
         if (CombinedPassOutputInspector.IsNativeRuntimePath(path))
             return "native:G-NativeRuntime";
+        if (ControllerPayload.IsPath(path)) return "native:G-Controller";
         string prefix = path.StartsWith(CetPrefix, StringComparison.OrdinalIgnoreCase)
             ? CetPrefix : RedPrefix;
         if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
@@ -24,7 +25,7 @@ internal static class Mo2PassDeployment
     }
 
     private static bool IsOwnerSource(string path) =>
-        CombinedPassOutputInspector.IsNativeRuntimePath(path) ||
+        CombinedPassOutputInspector.IsNativeRuntimePath(path) || ControllerPayload.IsPath(path) ||
         (path.StartsWith(CetPrefix, StringComparison.OrdinalIgnoreCase) &&
             path.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)) ||
         (path.StartsWith(RedPrefix, StringComparison.OrdinalIgnoreCase) &&

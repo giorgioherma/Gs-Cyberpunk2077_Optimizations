@@ -221,9 +221,23 @@ public partial class MainWindow : Window
         catch (UnauthorizedAccessException) { return false; }
     }
 
+    private bool HasPendingController() =>
+        analyzedAvailability?.ControllerPayloadAvailable == true &&
+        ControllerPayloadCheckBox.IsChecked == true;
+
+    private void RefreshControllerOption()
+    {
+        bool available = captureAndRestoreVerified &&
+            analyzedSessionId is not null && analyzedSessionId == completedSessionId &&
+            analyzedAvailability?.ControllerPayloadAvailable == true;
+        ControllerPayloadCheckBox.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        ControllerPayloadCheckBox.IsEnabled = available && !generationRunning &&
+            !HasPublishedOptimizationZip();
+    }
+
     private bool HasNewOptimizationAvailable() =>
         analyzedAvailability?.HasNewOptimizations == true ||
-        HasPendingHotscenesOptIn();
+        HasPendingHotscenesOptIn() || HasPendingController();
 
     private string ReadyOptimizationStatus() =>
         analyzedAvailability?.NativeRuntimeReplacementAvailable == true
@@ -275,6 +289,7 @@ public partial class MainWindow : Window
     // Mod counts come from actual staged source edits, not ZIP support files.
     private void RefreshPlannedWork()
     {
+        RefreshControllerOption();
         if (analyzedAvailability is null || analyzedCetCounts is null ||
             analyzedRedscriptCounts is null || !redscriptPlanReady ||
             analyzedSessionId is null || analyzedSessionId != completedSessionId)
@@ -349,6 +364,8 @@ public partial class MainWindow : Window
             hotscenesOptInRefused = false;
             RefreshGenerateEligibility();
         };
+        ControllerPayloadCheckBox.Checked += (_, _) => RefreshGenerateEligibility();
+        ControllerPayloadCheckBox.Unchecked += (_, _) => RefreshGenerateEligibility();
         originalConsoleMargin = ConsoleTextHost.Margin;
         originalResultsConsoleMargin = ResultsConsoleScroll.Margin;
         CapturePage.SizeChanged += (_, _) =>
@@ -3522,7 +3539,9 @@ public partial class MainWindow : Window
         bool hotscenesEnglishOnly =
             HotscenesEnglishOnlyCheckBox.Visibility == Visibility.Visible &&
             HotscenesEnglishOnlyCheckBox.IsChecked == true;
+        bool includeController = HasPendingController();
         generationRunning = true;
+        RefreshControllerOption();
         SetPortraitStage(PortraitStage.Generating);
         generatedPassZipPath = null;
         ClearWorkProgress();
@@ -3546,7 +3565,8 @@ public partial class MainWindow : Window
             // published after source drift and ZIP ownership/integrity checks.
             var pass = await combinedPassGenerator.GenerateAsync(
                 packageRoot, game, session, cancellation.Token,
-                hotscenesEnglishOnly, WorkProgressReporter(WorkPhase.Generate, generateProgress));
+                hotscenesEnglishOnly, WorkProgressReporter(WorkPhase.Generate, generateProgress),
+                includeController: includeController);
             if (cancellation.IsCancellationRequested || !IsLoaded) return;
             // Keep the three source-summary rows unchanged after GENERATE.
             // Actual output/refusals are already displayed in the console and
@@ -3565,6 +3585,8 @@ public partial class MainWindow : Window
                 " transforms | REDscript: " + pass.RedscriptEdits + " edits.";
             if (pass.NativeRuntimeReplacementIncluded)
                 summary += " | Verified native runtime replacement included.";
+            if (pass.ControllerPayloadIncluded)
+                summary += " | G-Controller included.";
             // Publish access only after the combined owner returns a real ZIP.
             generatedPassZipPath = File.Exists(pass.ZipPath) ? pass.ZipPath : null;
             if (generatedPassZipPath is not null)
@@ -3647,6 +3669,7 @@ public partial class MainWindow : Window
                 if (!generated) SetPortraitStage(PortraitStage.Analyzing);
                 RefreshDoneAvailability();
                 RefreshHotscenesOption();
+                RefreshControllerOption();
                 OpenFolderButton.IsEnabled = generated && generatedPassZipPath is not null &&
                     File.Exists(generatedPassZipPath);
                 GenerateButton.Content = generated ? "GENERATED" :

@@ -1303,6 +1303,11 @@
                                                     Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
                                                     Text="Check only if you use English. Removes Hotscenes localization from the generated ZIP to make room for optimizations."/>
                                      </Grid>
+                                     <CheckBox x:Name="ControllerPayloadCheckBox" Visibility="Collapsed"
+                                               IsChecked="True" IsThreeState="False" Margin="1,6,0,0"
+                                               Foreground="#FFF000" FontSize="13"
+                                               Content="Include G-Controller (hold START for 2.5s)"
+                                               ToolTip="Starts with controller OFF. KeepEnabled=1 in G-Controller.ini restores always-enabled vanilla input."/>
                                 </StackPanel>
                             </Grid>
                             <Grid Margin="0,16,0,0">

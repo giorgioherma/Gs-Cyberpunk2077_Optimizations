@@ -12,6 +12,12 @@ if (args.Length == 2 && args[0] == "--verify-cp25-bundle")
     return;
 }
 
+if (args.Length == 2 && args[0] == "--verify-controller-payload")
+{
+    ControllerPayloadContract.Run(args[1]);
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--cp25-package-target")
 {
     Cp25PackageTargetTests.Run();
