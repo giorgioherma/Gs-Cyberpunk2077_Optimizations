@@ -53,6 +53,23 @@ An explicit DISCOVERY RESET means investigation only: inspect actual source, com
 
 Continuously assess whether additional source, documentation, runtime evidence, tools, permissions or user-side experiments would materially improve accuracy or efficiency. Request decisive evidence when beneficial, not only when indispensable. State exactly what is needed, how to obtain it, why it matters, which uncertainty it resolves and whether essential or optional. Prefer a small justified request over repeated speculation; do not ask for material already accessible, routine user work or repeated approval. Respect explicit integrated-delivery and capture constraints below and in CURRENT-TASK. Autonomy includes identifying and acquiring resources, not avoiding user involvement.
 
+### CI architecture and workflow containment
+
+Treat CI as a permanent architectural subsystem, not disposable infrastructure for individual development tasks.
+
+- Do not create additional workflow files, checkpoint entry points or parallel build pipelines without explicit user approval.
+- Extend the existing authoritative workflows and test infrastructure.
+- Introduce new tests as scoped steps or independently selectable jobs within existing workflows.
+- Keep workflow definitions focused on orchestration. Place substantive implementation and verification logic in reusable scripts and test harnesses.
+- Use explicit TXT checkpoints and execute only the relevant jobs. Consolidation must not force unrelated builds or tests.
+- Reuse verified artifacts and shared fixture preparation. Do not rebuild unchanged components.
+- Temporary research, migration and diagnostic operations must not automatically become permanent workflows.
+- At milestone boundaries, review CI for redundant jobs, duplicated preparation, obsolete investigations and completed one-time operations.
+- Preserve meaningful regression contracts, artifact provenance, permissions and verification evidence when consolidating.
+- If existing CI cannot accommodate a requirement, explain the architectural limitation and propose a solution before creating another workflow.
+
+The objective is a small, stable set of CI entry points with extensible, independently executable verification capabilities.
+
 ## GCO-specific engineering constraints
 - **CP2.5 central development:** GCO `dev/cp25-compatibility` is the only active implementation, workflow and documentation branch. GCO 1.2.7 / CP2.31 and all production counterpart refs/releases are frozen. Component source is migrated into local `components/` with exact donor provenance; ownership boundaries remain intact. Do not edit standalone repos for CP2.5 once migrated. See [central development](docs/integration/CP25-CENTRAL-DEVELOPMENT.md). No merges, production pin changes or releases without explicit approval.
 - GCO owns WPF UI, orchestration, capture correlation/reporting, managed REDscript Resolver and combined ZIP. CET owns Lua/native profiler, install/restore and CET Resolver. GRSP owns REDscript profiler/instrumentation and install/restore. G-REDruntime owns shared REDscript runtime services. No duplicate owners.
