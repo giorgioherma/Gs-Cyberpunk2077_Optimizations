@@ -1,2 +1,2 @@
 snapshot
-2026-12-04 CP25 retry exact instrumented profiler identity; control hash rejected
+2026-12-04 controller experiment Direct launch ignoreGamepads; reuse verified native artifacts
