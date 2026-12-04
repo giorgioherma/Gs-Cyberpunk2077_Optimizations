@@ -47,6 +47,9 @@ internal static class Program
             (args[0] == "--verify-wpf-ui" || args[0] == "--verify-border-ui"))
             return VerifyWpfUi();
 
+        if (args.Length == 2 && args[0] == "--verify-installer-ui")
+            return MainWindow.VerifyInstallerUi(args[1]);
+
         if (args.Length == 1 && args[0] == "--verify-game-process-events")
             return VerifyGameProcessEvents();
 

@@ -1,0 +1,227 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using GTotalOptimizer.Core;
+
+namespace GTotalOptimizer.App;
+
+// Real packaged WPF contract, not a second installer or a simulated
+// admission model. Expected transitions are the frozen v1.2.7 Direct
+// workflow (471754d8): fresh -> install -> locked/recoverable -> restore.
+// The only target-specific expectations are verified CP2.5 framework bytes.
+// Never launch the game, load its plugins, or touch a user's installation.
+public partial class MainWindow
+{
+    internal static int VerifyInstallerUi(string game)
+    {
+        try
+        {
+            var temp = Environment.GetEnvironmentVariable("RUNNER_TEMP");
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+                string.IsNullOrWhiteSpace(temp))
+                throw new InvalidOperationException("Installer UI verification requires a disposable CI runner.");
+            var work = Path.Combine(temp, "cp25-owner");
+            if (!string.Equals(Path.GetFullPath(game), Path.Combine(work, "game-wpf"),
+                    StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(PortablePackagePaths.CurrentPackageRoot(), Path.Combine(work, "package-wpf"),
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Installer UI fixture/package root mismatch.");
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            app.Startup += async (_, _) =>
+            {
+                int code = 0;
+                try { await RunInstallerUiContractAsync(game); }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine("FAIL CP25_WPF_INSTALLER: " + ex);
+                    code = 9;
+                }
+                finally { app.Shutdown(code); }
+            };
+            return app.Run();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("FAIL CP25_WPF_INSTALLER setup: " + ex);
+            return 9;
+        }
+    }
+
+    private static async Task RunInstallerUiContractAsync(string game)
+    {
+        static string Hash(string path)
+        {
+            using var stream = File.OpenRead(path);
+            return Convert.ToHexString(SHA256.HashData(stream));
+        }
+        static void Check(bool condition, string detail)
+        {
+            if (!condition) throw new InvalidOperationException(detail);
+        }
+        var original = Path.Combine(game, "bin/x64/plugins/cyber_engine_tweaks.asi");
+        var compiler = Path.Combine(game, "engine/tools/scc_lib.dll");
+        var host = Path.Combine(game, "bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine");
+        var grsp = Path.Combine(game, "red4ext/plugins/G-REDscript-Profiler.dll");
+        var sentinel = Path.Combine(game, "bin/x64/plugins/cyber_engine_tweaks/mods/Example/init.lua");
+        Directory.CreateDirectory(Path.GetDirectoryName(sentinel)!);
+        File.WriteAllText(sentinel, "registerForEvent('onInit', function() end)");
+        var originalHash = Hash(original);
+        var compilerHash = Hash(compiler);
+        var sentinelHash = Hash(sentinel);
+        var hostFiles = Directory.EnumerateFiles(host, "*", SearchOption.AllDirectories)
+            .ToDictionary(path => Path.GetRelativePath(host, path), Hash, StringComparer.OrdinalIgnoreCase);
+        var previousGame = UserSettings.ReadGameRoot();
+        MainWindow? window = null;
+        var clock = Stopwatch.StartNew();
+
+        async Task<MainWindow> OpenAsync()
+        {
+            var opened = new MainWindow
+            {
+                WpfVerificationMode = true, ShowActivated = false,
+                ShowInTaskbar = false, Left = 80, Top = 80
+            };
+            // Suppress unrelated OS process monitoring/animation only; the
+            // real WPF Loaded state and actual refresh/owner calls are used.
+            opened.pathUpdate = true;
+            opened.GamePathBox.Text = game;
+            opened.pathUpdate = false;
+            opened.Show();
+            window = opened;
+            await opened.Dispatcher.InvokeAsync(() => { },
+                System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Check(opened.IsLoaded, "Actual WPF window did not load");
+            await opened.RefreshSourceAsync();
+            return opened;
+        }
+        string Detail(MainWindow w) =>
+            $"install={w.InstallButton.Content}/{w.InstallButton.IsEnabled}; start={w.LaunchButton.IsEnabled}; " +
+            $"collect={w.CollectButton.IsEnabled}; continue={w.ContinueButton.IsEnabled}; " +
+            $"pathLocked={w.GamePathBox.IsReadOnly}; status={w.StatusText.Text}; " +
+            $"CET={w.CetStatusText.Text}; GRSP={w.RedStatusText.Text}; " +
+            $"frameworks={w.CetFrameworkLabel.Text}, {w.ZeroEngineFrameworkLabel.Text}, " +
+            $"{w.Red4extFrameworkLabel.Text}, {w.RedscriptFrameworkLabel.Text}; elapsed={clock.Elapsed.TotalSeconds:F2}s";
+        void State(MainWindow w, string phase, bool installed, bool allowInstall, bool allowStart)
+        {
+            Check(w.InstallButton.IsEnabled == allowInstall &&
+                (string?)w.InstallButton.Content == (installed ? "RESTORE PROFILERS" : "INSTALL PROFILERS") &&
+                w.LaunchButton.IsEnabled == allowStart &&
+                !w.CollectButton.IsEnabled && !w.ContinueButton.IsEnabled &&
+                w.GamePathBox.IsReadOnly == installed &&
+                w.BrowseButton.IsEnabled == !installed &&
+                w.CetStatusText.Text.EndsWith(installed ? "·  INSTALLED" : "·  NOT INSTALLED", StringComparison.Ordinal) &&
+                w.RedStatusText.Text.EndsWith(installed ? "·  INSTALLED" : "·  NOT INSTALLED", StringComparison.Ordinal),
+                phase + " " + Detail(w));
+            Console.WriteLine("PASS WPF installer state " + phase + ": " + Detail(w));
+        }
+        void Frameworks(MainWindow w)
+        {
+            Check(w.CetFrameworkSuccessIcon.Visibility == Visibility.Visible &&
+                w.ZeroEngineFrameworkSuccessIcon.Visibility == Visibility.Visible &&
+                w.Red4extFrameworkSuccessIcon.Visibility == Visibility.Visible &&
+                w.RedscriptFrameworkSuccessIcon.Visibility == Visibility.Visible &&
+                w.CetFrameworkLabel.Text == "CET 1.38.1" &&
+                w.Red4extFrameworkLabel.Text == "RED4ext 1.31.0" &&
+                w.RedscriptFrameworkLabel.Text == "redscript 0.5.32",
+                "CP2.5 framework display " + Detail(w));
+        }
+        async Task ClickAsync(MainWindow w)
+        {
+            Check(w.InstallButton.IsEnabled, "Install/Restore action disabled: " + Detail(w));
+            // Use the real XAML-bound routed event, including its async
+            // finally/refresh and console cleanup; never call owners directly.
+            w.InstallButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var timeout = Stopwatch.StartNew();
+            while (w.busy || w.consoleActivities.Count != 0)
+            {
+                if (timeout.Elapsed > TimeSpan.FromSeconds(90))
+                    throw new TimeoutException("Installer UI click did not finish: " + Detail(w));
+                await Task.Delay(50);
+            }
+            await w.Dispatcher.InvokeAsync(() => { },
+                System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
+        void OriginalBytes(MainWindow w)
+        {
+            Check(!w.Workflow.HasRecoveryJournal && !File.Exists(grsp) &&
+                Hash(original) == originalHash && Hash(sentinel) == sentinelHash &&
+                Directory.EnumerateFiles(host, "*", SearchOption.AllDirectories).Count() == hostFiles.Count &&
+                hostFiles.All(entry => File.Exists(Path.Combine(host, entry.Key)) &&
+                    Hash(Path.Combine(host, entry.Key)) == entry.Value),
+                "Original owner/host files not restored: " + Detail(w));
+        }
+        try
+        {
+            var first = await OpenAsync();
+            State(first, "fresh", false, true, false);
+            Frameworks(first);
+
+            File.Move(compiler, compiler + ".withheld");
+            try
+            {
+                await first.RefreshSourceAsync();
+                State(first, "missing compiler refuses fresh install", false, false, false);
+                Check(first.RedscriptFrameworkFailureIcon.Visibility == Visibility.Visible,
+                    "Missing compiler did not update framework indicator");
+                OriginalBytes(first);
+            }
+            finally { File.Move(compiler + ".withheld", compiler); }
+            await first.RefreshSourceAsync();
+            State(first, "compiler restored", false, true, false);
+            Frameworks(first);
+
+            await ClickAsync(first);
+            State(first, "installed", true, true, true);
+            Frameworks(first);
+            Check(first.Workflow.HasRecoveryJournal && Hash(original) != originalHash &&
+                File.Exists(grsp), "UI success without actual owner install");
+            await first.RefreshSourceAsync();
+            State(first, "installed refresh", true, true, true);
+            Frameworks(first);
+
+            first.Close();
+            window = null;
+            var reopened = await OpenAsync();
+            State(reopened, "reopened owned session", true, true, true);
+            Frameworks(reopened);
+            File.Move(compiler, compiler + ".withheld");
+            try
+            {
+                await reopened.RefreshSourceAsync();
+                State(reopened, "damaged framework keeps RESTORE available", true, true, false);
+                await ClickAsync(reopened);
+                State(reopened, "restored despite missing compiler", false, false, false);
+                OriginalBytes(reopened);
+            }
+            finally { File.Move(compiler + ".withheld", compiler); }
+            await reopened.RefreshSourceAsync();
+            State(reopened, "ready to reinstall", false, true, false);
+            Frameworks(reopened);
+            await ClickAsync(reopened);
+            State(reopened, "reinstalled", true, true, true);
+            await ClickAsync(reopened);
+            State(reopened, "final restore", false, true, false);
+            Frameworks(reopened);
+            OriginalBytes(reopened);
+            Check(Hash(compiler) == compilerHash, "Compiler bytes changed");
+            Console.WriteLine("PASS CP25_WPF_INSTALLER actual click, refresh, reopen, recovery and repeat installation; no game launched");
+        }
+        finally
+        {
+            try
+            {
+                if (window is not null)
+                {
+                    if (window.Workflow.RestoreActionAvailable(game))
+                    {
+                        var restored = await window.Workflow.RestoreOwnedAsync(game);
+                        Check(restored.RestoreVerified, "Disposable UI fixture recovery failed: " + restored.Detail);
+                    }
+                    window.Close();
+                }
+            }
+            finally { UserSettings.WriteGameRoot(previousGame); }
+        }
+    }
+}
