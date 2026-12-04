@@ -17,3 +17,5 @@
 2026-12-04 exact-image production preparation + full eight-site transaction, shared lock proof
 
 2026-12-04 terminal-helper discovery reset and actual FH4/SEH lifecycle regression
+
+2026-12-04 exact proven vector length throw and mandatory aggregate shared-lock contract
