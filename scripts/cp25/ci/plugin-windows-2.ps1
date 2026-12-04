@@ -1,22 +1,4 @@
 $ErrorActionPreference = 'Stop'
-if ((Get-Content "$env:GITHUB_WORKSPACE/.ci/checkpoints/cp25-engine-sdk.txt" -TotalCount 1) -eq 'controller') {
-    $dll = 'build/cp25-sdk/Release/G-Controller.dll'
-    if (!(Test-Path -LiteralPath $dll -PathType Leaf)) { throw 'Controller DLL missing' }
-    $exports = (& dumpbin /nologo /exports $dll | Out-String)
-    if ($LASTEXITCODE -ne 0) { throw 'Controller export inspection failed' }
-    foreach ($export in @('Main','Query','Supports')) {
-        if ($exports -notmatch ('(?m)\b' + $export + '\s*$')) { throw "Controller export absent: $export" }
-    }
-    $out = 'build/cp25-controller-candidate'
-    $plugin = "$out/red4ext/plugins/G-Controller"
-    New-Item -ItemType Directory -Force $plugin | Out-Null
-    Copy-Item -LiteralPath $dll -Destination "$plugin/G-Controller.dll"
-    @('[Controller]','KeepEnabled=0') | Set-Content "$plugin/G-Controller.ini" -Encoding ascii
-    $hash = (Get-FileHash -LiteralPath "$plugin/G-Controller.dll" -Algorithm SHA256).Hash.ToLowerInvariant()
-    @{producer='GCO_CP25_CONTROLLER_EXPERIMENT';sourceCommit=$env:GITHUB_SHA;producerRun=$env:GITHUB_RUN_ID;dllSha256=$hash;compiled=$true;runtimeValidated=$false;packageReady=$false} | ConvertTo-Json | Set-Content "$out/provenance.json" -Encoding utf8
-    Write-Host "Controller development candidate: $hash (not runtime validated)"
-    return
-}
 $dll = 'build/cp25-sdk/Release/G-Engine.dll'
 if (!(Test-Path -LiteralPath $dll -PathType Leaf)) { throw 'G-Engine.dll missing' }
 $raw = [IO.File]::ReadAllBytes((Resolve-Path $dll).Path)

@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.21)
+project(GController LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+include(CTest)
+add_executable(gcet_controller_gate_test tests/ControllerGateTests.cpp)
+target_include_directories(gcet_controller_gate_test PRIVATE include)
+add_test(NAME native_controller_gate COMMAND gcet_controller_gate_test)
+if(WIN32)
+  include(FetchContent)
+  set(RED4EXT_HEADER_ONLY OFF CACHE BOOL "" FORCE)
+  set(RED4EXT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(red4ext_sdk
+    GIT_REPOSITORY https://github.com/WopsS/RED4ext.SDK.git
+    GIT_TAG 0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e
+    GIT_SHALLOW FALSE)
+  FetchContent_MakeAvailable(red4ext_sdk)
+  add_library(GController SHARED src/ControllerPlugin.cpp)
+  target_include_directories(GController PRIVATE include)
+  target_link_libraries(GController PRIVATE RED4ext::SDK bcrypt shell32)
+  set_target_properties(GController PROPERTIES OUTPUT_NAME "G-Controller")
+endif()

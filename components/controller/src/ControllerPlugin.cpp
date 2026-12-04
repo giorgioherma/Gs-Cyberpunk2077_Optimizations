@@ -126,7 +126,7 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle handle,
                 Log("G-Controller: hook refused; vanilla input");return true;
             }
             target=candidate;
-            Log("G-Controller: experimental OFF; hold START 2.5 seconds and release to toggle");
+            Log("G-Controller: OFF; hold START 2.5 seconds and release to toggle");
         } catch(...) {
             Log("G-Controller: startup failed; no experimental admission");
         }
