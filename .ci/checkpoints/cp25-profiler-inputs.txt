@@ -1,2 +1,2 @@
 owner
-2026-12-04 exact PE fixed-version identity and session admission diagnostics
+2026-12-04 actual historical host and independent real Direct MO2 and replay outcomes

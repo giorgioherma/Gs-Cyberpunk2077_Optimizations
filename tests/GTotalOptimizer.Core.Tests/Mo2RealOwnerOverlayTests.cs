@@ -439,7 +439,7 @@ internal static class Mo2RealOwnerOverlayTests
 
     // Real framework bytes, disposable game root. This test never launches
     // Cyberpunk, invokes SCC, or loads a game/plugin binary.
-    internal static async Task RunCp25TargetAdmissionAsync(string package, string official, string game)
+    internal static async Task RunCp25TargetAdmissionAsync(string package, string official, string game, string scenario)
     {
         static void Check(bool ok, string detail)
         {
@@ -451,6 +451,7 @@ internal static class Mo2RealOwnerOverlayTests
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.WriteAllText(target, value);
         }
+        Check(scenario is "direct" or "mo2", "unknown real-target scenario");
         var bundle = ComponentBundleVerifier.Inspect(package);
         Check(bundle.Ready && bundle.Target == FrameworkTarget.Cyberpunk25, bundle.Detail);
         var asi = Path.Combine(game, "bin/x64/plugins/cyber_engine_tweaks.asi");
@@ -460,7 +461,13 @@ internal static class Mo2RealOwnerOverlayTests
         Directory.CreateDirectory(Path.GetDirectoryName(red)!);
         File.Copy(official, asi);
         var original = Sha256(asi);
-        var root = Path.Combine(Path.GetDirectoryName(game)!, "target-admission");
+        var hostRoot = Path.Combine(game, "bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine");
+        var hostBefore = Directory.EnumerateFiles(hostRoot, "*", SearchOption.AllDirectories)
+            .ToDictionary(path => Path.GetRelativePath(hostRoot, path), Sha256, StringComparer.OrdinalIgnoreCase);
+        bool HostRestored() => hostBefore.Count == Directory.EnumerateFiles(hostRoot, "*", SearchOption.AllDirectories).Count() &&
+            hostBefore.All(entry => File.Exists(Path.Combine(hostRoot, entry.Key)) &&
+                Sha256(Path.Combine(hostRoot, entry.Key)) == entry.Value);
+        var root = Path.Combine(Path.GetDirectoryName(game)!, "target-admission-" + scenario);
         var instance = Path.Combine(root, "MO2");
         var local = Path.Combine(root, "local");
         var workflow = new UnifiedProfilerWorkflow(package, local);
@@ -474,33 +481,37 @@ internal static class Mo2RealOwnerOverlayTests
         Check(preflight.Ready, preflight.Detail);
         Check(FrameworkPreflight.HasCp25ExecutableIdentity(game), "session executable identity disagrees with preflight");
 
-        // A missing real compiler library must refuse before owner mutation.
-        var library = Path.Combine(game, "engine/tools/scc_lib.dll");
-        var withheld = library + ".withheld";
-        File.Move(library, withheld);
-        try
+        if (scenario == "direct")
         {
-            var refusal = await workflow.InstallAsync(game);
-            Check(!refusal.Ok && !workflow.HasRecoveryJournal &&
-                Sha256(asi) == original && !File.Exists(red), "missing compiler mutated Direct");
+            // A missing real compiler library must refuse before owner mutation.
+            var library = Path.Combine(game, "engine/tools/scc_lib.dll");
+            var withheld = library + ".withheld";
+            File.Move(library, withheld);
+            try
+            {
+                var refusal = await workflow.InstallAsync(game);
+                Check(!refusal.Ok && !workflow.HasRecoveryJournal &&
+                    Sha256(asi) == original && !File.Exists(red), "missing compiler mutated Direct");
+            }
+            finally { File.Move(withheld, library); }
+    
+            var installed = await workflow.InstallAsync(game);
+            Check(installed.Ok && workflow.HasRecoveryJournal, installed.Detail);
+            var state = await workflow.InspectAsync(game);
+            Check(state.BothInstalled && workflow.InspectInstalledFrameworks(game, state).Ready,
+                "installed Direct identity or original CET baseline not verified");
+            Check(File.Exists(marker), "Direct GRSP marker absent");
+            var directId = workflow.BeginCaptureAttempt(game);
+            Check(directId.Length == 32 && workflow.HasCaptureAttempt(game), "Direct session not bound");
+            var incomplete = await workflow.CollectResultsAsync(game);
+            Check(!incomplete.Ok, "Direct empty capture accepted");
+            var restored = await workflow.RestoreOwnedAsync(game);
+            Check(restored.RestoreVerified && !workflow.HasRecoveryJournal &&
+                Sha256(asi) == original && !File.Exists(red) && !File.Exists(marker) && HostRestored(),
+                "Direct original-byte restore: " + restored.Detail);
+            Console.WriteLine("PASS CP2.5 actual framework identity, public Direct install, session binding, incomplete capture refusal and restore");
+            return;
         }
-        finally { File.Move(withheld, library); }
-
-        var installed = await workflow.InstallAsync(game);
-        Check(installed.Ok && workflow.HasRecoveryJournal, installed.Detail);
-        var state = await workflow.InspectAsync(game);
-        Check(state.BothInstalled && workflow.InspectInstalledFrameworks(game, state).Ready,
-            "installed Direct identity or original CET baseline not verified");
-        Check(File.Exists(marker), "Direct GRSP marker absent");
-        var directId = workflow.BeginCaptureAttempt(game);
-        Check(directId.Length == 32 && workflow.HasCaptureAttempt(game), "Direct session not bound");
-        var incomplete = await workflow.CollectResultsAsync(game);
-        Check(!incomplete.Ok, "Direct empty capture accepted");
-        var restored = await workflow.RestoreOwnedAsync(game);
-        Check(restored.RestoreVerified && !workflow.HasRecoveryJournal &&
-            Sha256(asi) == original && !File.Exists(red) && !File.Exists(marker),
-            "Direct original-byte restore: " + restored.Detail);
-        Console.WriteLine("PASS CP2.5 actual framework identity, public Direct install, session binding, incomplete capture refusal and restore");
 
         Put(instance, "ModOrganizer.ini", "[Settings]\nbase_directory=.\nselected_profile=Heavy\n");
         Put(instance, "profiles/Heavy/modlist.txt", "+Example\n");
@@ -522,8 +533,10 @@ internal static class Mo2RealOwnerOverlayTests
         workflow.BeginMo2CaptureAttempt(selection, prepared);
         Check(workflow.HasMo2CaptureAttempt && workflow.HasRecoveryJournal,
             "MO2 public session not bound");
+        Check(Mo2ProfilerOverlayBuilder.RestoreOutstandingSessions(local, () => { }) == 1,
+            "MO2 prepared deployment retirement");
         workflow.RetireMo2CaptureAttempt(game, session);
-        Check(!workflow.HasRecoveryJournal && Sha256(asi) == original &&
+        Check(!workflow.HasRecoveryJournal && Sha256(asi) == original && HostRestored() &&
             !File.Exists(marker) && !File.Exists(red), "MO2 unlaunched session retirement");
         Console.WriteLine("PASS CP2.5 actual framework identity, public MO2 preparation, session binding and unlaunched retirement");
     }

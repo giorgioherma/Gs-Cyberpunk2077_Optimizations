@@ -51,6 +51,7 @@ jobs:
       - name: Exercise producer source identity and artifact refusal contracts
         run: python -m unittest discover -s tests/cp25 -p test_profiler_admission.py -v
       - name: Prepare exact CP2.5 components and compile actual managed application
+        id: prepared_package
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,15 +68,34 @@ jobs:
           token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
           path: .cp25-runtime
           persist-credentials: false
-          sparse-checkout: Compiler_2.5/CP25-runtime-fixture.zip
+          sparse-checkout: |
+            Compiler_2.5/CP25-runtime-fixture.zip
+            bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine/
           sparse-checkout-cone-mode: false
       - name: Stage private runtime identities outside the package
+        id: runtime_fixture
         shell: pwsh
-        run: python scripts/cp25/stage-private-runtime-fixture.py .cp25-runtime/Compiler_2.5/CP25-runtime-fixture.zip "$env:RUNNER_TEMP/cp25-owner/real-target-game"
-      - name: Verify public Direct and MO2 admission with real framework binaries (never launch game)
+        run: python scripts/cp25/stage-private-runtime-fixture.py .cp25-runtime/Compiler_2.5/CP25-runtime-fixture.zip "$env:RUNNER_TEMP/cp25-owner/real-target-game" .cp25-runtime/bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine
+      - name: Prepare isolated admission test roots (reuse compiled package)
+        id: admission_roots
         shell: pwsh
-        run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$env:RUNNER_TEMP/cp25-owner/package" "$env:RUNNER_TEMP/cp25-owner/official.asi" "$env:RUNNER_TEMP/cp25-owner/real-target-game"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = "$env:RUNNER_TEMP/cp25-owner"
+          foreach ($case in @('direct','mo2')) {
+            Copy-Item -LiteralPath "$work/package" -Destination "$work/package-$case" -Recurse
+            Copy-Item -LiteralPath "$work/real-target-game" -Destination "$work/game-$case" -Recurse
+          }
+      - name: Verify public Direct admission with real framework and host bytes
+        if: '!cancelled() && steps.admission_roots.outcome == ''success'''
+        shell: pwsh
+        run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$env:RUNNER_TEMP/cp25-owner/package-direct" "$env:RUNNER_TEMP/cp25-owner/official.asi" "$env:RUNNER_TEMP/cp25-owner/game-direct" direct
+      - name: Verify public MO2 admission independently with real framework and host bytes
+        if: '!cancelled() && steps.admission_roots.outcome == ''success'''
+        shell: pwsh
+        run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$env:RUNNER_TEMP/cp25-owner/package-mo2" "$env:RUNNER_TEMP/cp25-owner/official.asi" "$env:RUNNER_TEMP/cp25-owner/game-mo2" mo2
       - name: Verify combined Direct and MO2 owner composition with the actual prepared package
+        if: '!cancelled() && steps.prepared_package.outcome == ''success'''
         shell: pwsh
         run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --mo2-real-owner-overlay "$env:RUNNER_TEMP/cp25-owner/package" "$env:RUNNER_TEMP/cp25-owner/official.asi"
       - name: Retain verified input identity only

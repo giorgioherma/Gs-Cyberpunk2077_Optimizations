@@ -44,9 +44,9 @@ if (args.Length > 0 && args[0] == "--mo2-real-companion-probe")
 // Positive CP2.5 framework admission against privately staged actual binaries.
 if (args.Length > 0 && args[0] == "--cp25-real-target-admission")
 {
-    if (args.Length != 4)
-        throw new ArgumentException("Usage: --cp25-real-target-admission <prepared package> <official CET ASI> <disposable game>");
-    await Mo2RealOwnerOverlayTests.RunCp25TargetAdmissionAsync(args[1], args[2], args[3]);
+    if (args.Length != 5)
+        throw new ArgumentException("Usage: --cp25-real-target-admission <prepared package> <official CET ASI> <disposable game> <direct|mo2>");
+    await Mo2RealOwnerOverlayTests.RunCp25TargetAdmissionAsync(args[1], args[2], args[3], args[4]);
     return;
 }
 

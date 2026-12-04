@@ -6,7 +6,7 @@ import sys
 import urllib.request
 import zipfile
 
-archive, game = map(Path, sys.argv[1:])
+archive, game, host = map(Path, sys.argv[1:])
 
 def require(condition, reason):
     if not condition:
@@ -78,7 +78,20 @@ write("red4ext/RED4ext.dll", red4)
 write("engine/tools/scc.exe", scc)
 write("engine/tools/scc_lib.dll", library)
 write("engine/config/base/scripts.ini", config)
-# This is only the existing presence gate; not proof of 0-Engine behavior.
-write("bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine/init.lua", b"-- inert host presence fixture; never executed\n")
+# The private checkout is pinned to the same immutable input commit.
+# Use the actual historical host, not a presence-only placeholder. This
+# proves owner source transformation/restore, never Lua runtime behavior.
+host_init = host / "init.lua"
+require(host_init.is_file(), "CP25_REAL_HOST_MISSING")
+host_bytes = host_init.read_bytes()
+host_blob = hashlib.sha1(("blob " + str(len(host_bytes)) + "\0").encode() + host_bytes).hexdigest()
+require(host_blob == "23461f79bf9b52c6705280fe536761282ab66432", "CP25_REAL_HOST_IDENTITY_MISMATCH")
+host_files = sorted(p for p in host.rglob("*.lua") if p.is_file())
+require(len(host_files) == 18, "CP25_REAL_HOST_SOURCE_INVENTORY_MISMATCH")
+for path in host_files:
+    require(not path.is_symlink() and 0 < path.stat().st_size <= 1024 * 1024,
+            "CP25_REAL_HOST_SOURCE_INVALID")
+    write(Path("bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine") / path.relative_to(host), path.read_bytes())
+print("PASS pinned historical 0-Engine host source (18 Lua files), no execution")
 print("PASS pinned private runtime fixture, exact executable/address map and SCC pair; archive SHA256=" + sha(raw))
 print("RED4ext fixture SHA256=" + sha(red4) + "; actual PE version checked by GCO")
