@@ -10,6 +10,17 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+CENTRAL_REPO = "giorgioherma/Gs-Cyberpunk2077_Optimizations"
+CENTRAL_BRANCH = "dev/cp25-compatibility"
+NATIVE_INPUTS = {
+    "CetNative": ("components/cet/native-profiler-build",),
+    "GrspNative": ("components/grsp/src", "components/grsp/Cargo.toml",
+                   "components/grsp/Cargo.lock", "components/grsp/build.rs",
+                   "components/grsp/.cargo", "components/grsp/rust-toolchain",
+                   "components/grsp/rust-toolchain.toml", ".cargo", "Cargo.toml",
+                   "Cargo.lock", "rust-toolchain", "rust-toolchain.toml"),
+}
+OWNER_PATHS = {"CetNative": "components/cet", "GrspNative": "components/grsp"}
 
 def require(value, message):
     if not value:
@@ -56,26 +67,47 @@ def artifact(pins, prefix, repo, source, branch, expected_workflow, filename, pr
     require(proof["schema"] == 1 and proof["producer"] == producer and proof["targetGame"] == "2.5" and
             proof["sourceCommit"] == source and proof["dllSha256"] == digest and
             sidecar == [digest, filename], prefix + " DLL provenance/sidecar mismatch")
+    require(proof.get("sourcePath") == OWNER_PATHS[prefix], prefix + " component source path mismatch")
     return data, proof, {"repository": repo, "run": run, "artifact": aid, "source": source,
+                         "workflow": expected_workflow, "sourcePath": OWNER_PATHS[prefix],
                          "archiveSha256": archive_hash, "dllSha256": digest}
 
-def unchanged_native():
-    ledger = json.loads((ROOT / "integrations/cp25/ImportedSourceLedger.json").read_text())
-    files = {f["path"]: f["gitBlob"] for record in ledger["imports"] for f in record["files"]}
-    roots = ["components/cet/native-profiler-build/", "components/grsp/src/"]
-    exact = {"components/grsp/Cargo.toml"}
-    current = subprocess.check_output(["git", "ls-tree", "-r", "-z", "HEAD"], cwd=ROOT).split(b"\0")
-    selected = {}
-    for entry in current:
-        if not entry:
-            continue
-        meta, path = entry.split(b"\t", 1)
-        p = path.decode()
-        if p in exact or any(p.startswith(r) for r in roots):
-            selected[p] = meta.decode().split()[2]
-    expected = {p: oid for p, oid in files.items() if p in exact or any(p.startswith(r) for r in roots)}
-    require(selected and selected == expected, "Native generating source differs from imported verified donor; rebuild/pin required")
-    subprocess.run(["git", "diff", "--exit-code", "HEAD", "--", *roots, *exact], cwd=ROOT, check=True)
+def verify_generating_source(source, paths, root=ROOT, fetch_missing=True):
+    """Compare actual producer tree to the current source, not a donor version lock."""
+    require(re.fullmatch(r"[0-9a-f]{40}", source), "Invalid producer commit")
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=root)
+    present = subprocess.run(["git", "cat-file", "-e", source + "^{commit}"],
+                             cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if present.returncode and fetch_missing:
+        subprocess.run(["git", "fetch", "--no-tags", "--depth=1", "origin", source],
+                       cwd=root, check=True)
+    def entries(commit):
+        # Full git tree records include mode, object type, blob ID and path.
+        return set(git("ls-tree", "-r", "-z", commit, "--", *paths).split(b"\0")) - {b""}
+    expected, actual = entries(source), entries("HEAD")
+    require(expected and actual == expected, "Native generating source differs from selected producer; rebuild/pin required")
+    require(not git("status", "--porcelain=v1", "--untracked-files=all", "--", *paths),
+            "Native generating worktree is dirty; refuse artifact reuse")
+    return len(actual)
+
+
+def stage_native(p, prefix, filename, producer, work):
+    source = p[prefix + "Source"]
+    branch = p[prefix + "Branch"]
+    require(branch == CENTRAL_BRANCH, prefix + " wrong producer branch")
+    # Historical workflow identities remain valid after CI consolidation.
+    workflow = p[prefix + "Workflow"]
+    allowed = {"CetNative": {".github/workflows/cp25-cet-native.yml", ".github/workflows/cp25-native.yml"},
+               "GrspNative": {".github/workflows/cp25-grsp-native.yml", ".github/workflows/cp25-native.yml"}}
+    require(workflow in allowed[prefix], prefix + " unexpected producer workflow")
+    count = verify_generating_source(source, NATIVE_INPUTS[prefix])
+    data, proof, meta = artifact(p, prefix, CENTRAL_REPO, source, branch, workflow,
+                                 filename, producer, work)
+    require(meta["dllSha256"] == p[prefix + "DllSha256"], prefix + " selected DLL mismatch")
+    meta["verifiedGeneratingFiles"] = count
+    return data, proof, meta
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -88,19 +120,18 @@ def main():
     work = args.work
     require(not work.exists(), "Use a fresh staging directory")
     work.mkdir(parents=True)
-    unchanged_native()
-    cet, cproof, cmeta = artifact(p, "CetNative", "giorgioherma/G-CET_Runtime_Profiler",
-        p["CetOwnerSource"], p["CetOwnerBranch"], ".github/workflows/cp25-gco-native.yml",
+    cet, cproof, cmeta = stage_native(p, "CetNative",
         "cyber_engine_tweaks.PROFILER.dll", "GCET_CP25_GCO_NATIVE", work)
     require(cproof["targetCET"] == p["CetVersion"] and cproof["officialCetSha256"] == p["CetOfficialSha256"] and
             cmeta["dllSha256"] == p["CetNativeDllSha256"],
             "CET target provenance mismatch")
-    grsp, gproof, gmeta = artifact(p, "GrspNative", "giorgioherma/GRSP-G-REDscript-Profiler",
-        p["GrspNativeSource"], p["GrspManagerBranch"], ".github/workflows/cp25-native-port.yml",
+    grsp, gproof, gmeta = stage_native(p, "GrspNative",
         "G-REDscript-Profiler.dll", "GRSP_CP25_EXPERIMENTAL_NATIVE", work)
     require(gproof["targetGameFileVersion"] == p["GameFileVersion"] and
             gproof["targetExecutableSha256"] == p["GameExecutableSha256"] and
             gproof["targetRED4ext"] == p["Red4extVersion"] and
+            gproof["targetAddressMapSha256"] == p["AddressMapSha256"] and
+            gproof["optInRequired"] is True and gproof["privateBindLayoutStaticProof"] is True and
             gproof["strictF11StopOnly"] is True and gproof["nativeVariant"] == "gco_explicit_f11" and
             gmeta["dllSha256"] == p["GrspNativeDllSha256"], "GRSP target/F11 provenance mismatch")
     # Official CET input is only a disposable installer baseline, not a distributed game file.
@@ -120,10 +151,17 @@ def main():
     shutil.copyfile(ROOT / "components/grsp/CaptureTitle.txt", groot / "payload/CaptureTitle.txt")
     cm = json.loads((ROOT / "components/cet/MANIFEST.json").read_text())
     gm = json.loads((ROOT / "components/grsp/MANIFEST.json").read_text())
-    require(cm["targetCET"]["version"] == p["CetVersion"] and
+    require(cm["targetGame"] == p["TargetGame"] and cm["targetCET"]["version"] == p["CetVersion"] and
             cm["targetCET"]["officialSha256"] == p["CetOfficialSha256"], "CET source manifest mismatch")
     require(not cm["targetCET"]["profilerSha256"] or cm["targetCET"]["profilerSha256"] == cmeta["dllSha256"],
             "CET source manifest native mismatch")
+    gt = gm["experimental_runtime_target"]
+    require(gt["game"] == p["TargetGame"] and gt["game_file_version"] == p["GameFileVersion"] and
+            gt["red4ext"] == p["Red4extVersion"] and gt["executable_sha256"] == p["GameExecutableSha256"] and
+            gt["address_map_sha256"] == p["AddressMapSha256"] and gt["developer_opt_in_required"] is True,
+            "GRSP source manifest target mismatch")
+    require(not gm["gco_native_sha256"] or gm["gco_native_sha256"] == gmeta["dllSha256"],
+            "GRSP source manifest native mismatch")
     scheduler = croot / "payload/0-Engine/modules/G-CET/Scheduler.lua"
     require(sha(scheduler.read_bytes()) == cm["zeroEngine"]["profilerSchedulerSha256"], "Scheduler payload mismatch")
     for marker in cm["liveResultFiles"]:
@@ -139,7 +177,8 @@ def main():
     gm["gco_native_staging_required"] = False
     for root, manifest in [(croot, cm), (groot, gm)]:
         (root / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    proof = {"targetGame": "2.5", "cet": cmeta, "grsp": gmeta,
+    proof = {"targetGame": "2.5", "stagingSourceCommit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+             "runtimeValidated": False, "cet": cmeta, "grsp": gmeta,
              "officialCetSha256": sha(official), "schedulerSha256": sha(scheduler.read_bytes())}
     (work / "verified-inputs.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(proof))

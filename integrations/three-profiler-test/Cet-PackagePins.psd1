@@ -24,27 +24,32 @@
         CetOfficialSha256 = 'f0acdad154bd0033583e0f6e675ea18b4bdb60cda28133d792a4674e6d7f228a'
         CetOfficialArchiveUrl = 'https://github.com/maximegmd/CyberEngineTweaks/releases/download/v1.38.1/cet_1_38_1.zip'
         CetOfficialArchiveSha256 = '2e52be4ed431fad787e64ecbf75db346b4224577d2b89894912bc3f159020e73'
-        CetOwnerBranch = 'dev/cp25-gco-profiler'
-        CetOwnerSource = '0bee73aa31f1e4f5b68cf6cdf228d26d0c90ae96'
-        CetNativeRun = 46802161939
-        CetNativeArtifact = 15568545267
-        CetNativeArtifactName = 'GCET-CP25-GCO-native-0bee73aa31f1e4f5b68cf6cdf228d26d0c90ae96'
-        CetNativeArchiveSha256 = 'a35db665567af66b5e447dddfaaf21260078486016dc2898a6e96855169a050e'
-        CetNativeDllSha256 = 'e27a7eac0000b3c832e2dc62771577b10318dd8efd092a520859746640bb9b7b'
+        # Exact central producer; retain the matched PE/PDB candidate for D3.
+        CetNativeBranch = 'dev/cp25-compatibility'
+        CetNativeSource = '44efaeb52800fee229ac4755b5f8c3a3adcf3602'
+        CetNativeWorkflow = '.github/workflows/cp25-cet-native.yml'
+        CetNativeRun = 47218499873
+        CetNativeArtifact = 15782580966
+        CetNativeArtifactName = 'GCET-CP25-GCO-native-44efaeb52800fee229ac4755b5f8c3a3adcf3602'
+        CetNativeArchiveSha256 = '8904220a1bcfad5c45fb07c2a81123df1db42269a66ddbcacfc0f67da7b5378c'
+        CetNativeDllSha256 = '474ece2ad74d525f8947d8216a581c2dff865bc845a8783355f857ff9edac318'
+        CetNativeEvidenceArtifact = 15782805564
+        CetNativeEvidenceArchiveSha256 = 'c0c8860ef59e154f51d0bfc3ee80b3448656a4406dff881fe70a6848e65a0352'
         # Archive digest is NOT the inner DLL hash. Verify extracted bytes/provenance before admission.
         CentralImportCommit = '43aa2c41580844f8f7bfa243797e53eb0b03154a'
         CetLocalSourcePath = 'components/cet'
         GrspLocalSourcePath = 'components/grsp'
         EngineLocalSourcePath = 'components/cet/native-static-locations'
         RedruntimeLocalSourcePath = 'components/redruntime'
-        GrspManagerBranch = 'dev/cp25-native-port'
-        GrspManagerSource = '07d30b401cdf30660db9230a13c64affeea2c623'
-        GrspNativeSource = '78b7a041022189079acc75c30f4cb0d09606e5a2'
-        GrspNativeRun = 46671245330
-        GrspNativeArtifact = 15502940319
-        GrspNativeArtifactName = 'GRSP-CP25-EXPERIMENTAL-78b7a041022189079acc75c30f4cb0d09606e5a2'
-        GrspNativeArchiveSha256 = 'de6bcdd0906e9e5129ad8a09f267c0c51b1814d62badf9f82ea298b086ada15c'
-        GrspNativeDllSha256 = '5cc9d84a28f3248c8839a28b5c37a4012554e771a91e23c7f833bb9141c14fcb'
+        GrspNativeBranch = 'dev/cp25-compatibility'
+        GrspNativeSource = 'b426611088b49ce00364c2a429d82f2e3fcc7f05'
+        GrspNativeWorkflow = '.github/workflows/cp25-grsp-native.yml'
+        GrspNativeRun = 47273132382
+        GrspNativeArtifact = 15812547756
+        GrspNativeArtifactName = 'GRSP-CP25-EXPERIMENTAL-b426611088b49ce00364c2a429d82f2e3fcc7f05'
+        GrspNativeArchiveSha256 = '51513ff046424a456f21d6d79a964db27559280e585fbd58e038aba07b92f429'
+        GrspNativeDllSha256 = 'cb4f15a82bedb63500797401ee5a3c5fac03960bb1169bc8f5d92a5dac911b55'
+        AddressMapSha256 = 'eab304f38074145ab5ef53e2aa741576ba00674138761fafff23252005948fd4'
         Red4extVersion = '1.31.0'
         RedscriptVersion = '0.5.32'
         # G-Engine 2.5 and optional REDruntime owner payloads not yet admitted.
