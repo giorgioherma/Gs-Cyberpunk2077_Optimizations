@@ -107,6 +107,7 @@ public sealed class CetReadOnlyAnalysisService
         var bundle = ComponentBundleVerifier.Inspect(packageRoot);
         if (!bundle.Ready || bundle.CetExecutable is null)
             throw new InvalidDataException("The bundled source-owner CET reporter is not verified: " + bundle.Detail);
+        CollectedCaptureStore.RequirePackageIdentity(packageRoot, saved, bundle);
 
         // Fingerprints are CURRENT effective installed files, not hashes or
         // mod names recorded during capture. The capture does not prove a

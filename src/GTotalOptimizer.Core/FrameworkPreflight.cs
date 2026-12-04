@@ -221,6 +221,16 @@ public static class FrameworkPreflight
         }
     }
 
+    internal static bool HasCp25ExecutableIdentity(string gameRoot)
+    {
+        var path = Path.Combine(gameRoot, "bin", "x64", "Cyberpunk2077.exe");
+        var evidence = InspectGame(path, FrameworkTarget.Cyberpunk25);
+        return evidence.Present &&
+            string.Equals(evidence.Sha256, Cp25GameSha256, StringComparison.OrdinalIgnoreCase) &&
+            Parts(evidence.FileVersion) is { } actual &&
+            Compare(actual, Parts(Cp25GameFileVersion)!) == 0;
+    }
+
     private static FrameworkEvidence InspectGame(string path, FrameworkTarget target)
     {
         var present = File.Exists(path);

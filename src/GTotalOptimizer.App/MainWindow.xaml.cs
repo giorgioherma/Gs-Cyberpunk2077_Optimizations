@@ -2427,12 +2427,13 @@ public partial class MainWindow : Window
             // A game-bound, verified owner installation reuses the original
             // admitted baseline until verified restore removes the journal.
             // No extra profiler version whitelist is needed.
-            var pinnedFramework = Workflow.HasInstalledFrameworkBaseline(current.GameRoot!, state);
             var framework = bundle.Target == FrameworkTarget.Cyberpunk25
                 ? (state.BothInstalled ? Workflow.InspectInstalledFrameworks(current.GameRoot!, state)
                                        : Workflow.InspectFrameworks(current.GameRoot!))
-                : pinnedFramework ? FrameworkPreflightResult.FromVerifiedInstalledBaseline()
-                                  : FrameworkPreflight.Inspect(current.GameRoot!);
+                : Workflow.HasInstalledFrameworkBaseline(current.GameRoot!, state)
+                    ? FrameworkPreflightResult.FromVerifiedInstalledBaseline()
+                    : FrameworkPreflight.Inspect(current.GameRoot!);
+            var pinnedFramework = state.BothInstalled && session && framework.Ready;
             SetFrameworkStatuses(framework);
             var saved = session ? Workflow.ReadCollected(current.GameRoot!, verifyHashes: true) : null;
             savedCapture = saved;

@@ -238,6 +238,7 @@ public static class GcoProfilerReportService
         var bundle = ComponentBundleVerifier.Inspect(packageRoot);
         if (!bundle.Ready || bundle.CetExecutable is null || bundle.GrspExecutable is null)
             throw new InvalidDataException("Verified CET and REDscript reporting components are required.");
+        CollectedCaptureStore.RequirePackageIdentity(packageRoot, saved, bundle);
 
         GcoPresentMonChronology? mon = null;
         if (saved.FrameTimeEvidence is not null)

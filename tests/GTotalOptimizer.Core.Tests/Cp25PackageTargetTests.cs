@@ -104,7 +104,28 @@ internal static class Cp25PackageTargetTests
             Check(workflow.RestoreActionAvailable(game) && workflow.ReadRecoveryGameRoot() == game, "Target refusal blocked recovery");
             Check(!workflow.InspectFrameworks(game).Ready && workflow.InspectFrameworks(game).Target == FrameworkTarget.Cyberpunk25,
                 "Missing live game did not use CP2.5 target");
-            Console.WriteLine("PASS CP2.5 explicit target, mixed/downgrade/tamper refusal and independent recovery");
+            File.Delete(Path.Combine(root, "RESULTS/GCO-active-profile-session.json"));
+            string id = new string('b', 32);
+            CollectedCaptureStore.CreateDatedSessionFolder(root, id, DateTimeOffset.Now, game);
+            var captured = CollectedCaptureStore.Read(root, game, id);
+            Check(captured.TargetGame == "2.5" && captured.PackageManifestSha256 == admitted.ManifestSha256,
+                "Capture did not retain package identity after journal retirement");
+            // Match the package without pretending the inert game is executable.
+            CollectedCaptureStore.RequirePackageIdentity(root, captured, verifyGame: false);
+            void RequireRefusal(CollectedCaptureIndex index, bool verifyGame)
+            {
+                try { CollectedCaptureStore.RequirePackageIdentity(root, index, verifyGame: verifyGame); }
+                catch (InvalidDataException) { return; }
+                throw new InvalidDataException("Invalid capture target was accepted");
+            }
+            RequireRefusal(captured with { TargetGame = null, PackageManifestSha256 = null }, false);
+            RequireRefusal(captured with { PackageManifestSha256 = new string('0',64) }, false);
+            RequireRefusal(captured, true);
+            // Change the valid manifest without altering its semantics.
+            Write("components/manifest.json", manifest.ToJsonString() + " ");
+            RequireRefusal(captured, false);
+            Save(manifest);
+            Console.WriteLine("PASS CP2.5 explicit target, mixed/downgrade/tamper refusal, capture seal and independent recovery");
         }
         finally { Directory.Delete(root, true); }
     }

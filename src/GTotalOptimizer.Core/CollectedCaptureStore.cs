@@ -19,12 +19,33 @@ public sealed record CollectedCaptureIndex(
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Mo2CaptureIdentity? Mo2Source { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetGame { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PackageManifestSha256 { get; init; }
     public bool HasAny => Cet is not null || Redscript is not null || FrameTimeCsv is not null;
 }
 
 public static class CollectedCaptureStore
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    // The target survives retirement of the recovery journal. Keep legacy
+    // captures readable for recovery; only the analysis/admission boundary
+    // decides whether they may be used with the current package.
+    internal static void RequirePackageIdentity(string root, CollectedCaptureIndex index,
+        VerifiedBundle? bundle = null, bool verifyGame = true)
+    {
+        bundle ??= ComponentBundleVerifier.Inspect(root);
+        bool bound = index.TargetGame is not null || index.PackageManifestSha256 is not null;
+        if (!bound && bundle.Target == FrameworkTarget.Cyberpunk231) return;
+        if (!bundle.Ready || bundle.Target != FrameworkTarget.Cyberpunk25 ||
+            index.TargetGame != "2.5" ||
+            !string.Equals(index.PackageManifestSha256, bundle.ManifestSha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Capture package target or manifest identity changed; preserve the capture and restore owners if necessary.");
+        if (verifyGame && !FrameworkPreflight.HasCp25ExecutableIdentity(index.GameRoot))
+            throw new InvalidDataException("Capture game executable no longer matches the supported CP2.5 build.");
+    }
     private static void CheckId(string id)
     {
         if (id.Length != 32 || id.Any(c => !Uri.IsHexDigit(c)))
@@ -117,10 +138,17 @@ public static class CollectedCaptureStore
         var folder = Path.Combine(results, name);
         if (Directory.Exists(folder) || File.Exists(folder))
             throw new InvalidDataException("Capture timestamp already exists; retry after the next second.");
+        // A valid 2.5 package binds the new index to the exact manifest.
+        // Do not retrofit this identity onto historical results.
+        var bundle = ComponentBundleVerifier.Inspect(root);
+        if (!bundle.Ready && File.Exists(Path.Combine(root, "components", "manifest.json")))
+            throw new InvalidDataException("Cannot provision capture with an invalid package: " + bundle.Detail);
         Directory.CreateDirectory(folder);
         var initial = new CollectedCaptureIndex(id, Path.GetFullPath(game),
             null, null, null, CetReadyBeforeAttempt: cetReadyBeforeAttempt,
             RedscriptReadyBeforeAttempt: redscriptReadyBeforeAttempt);
+        if (bundle.Ready && bundle.Target == FrameworkTarget.Cyberpunk25)
+            initial = initial with { TargetGame = "2.5", PackageManifestSha256 = bundle.ManifestSha256 };
         var file = Path.Combine(folder, "collection.json");
         var temp = file + ".tmp";
         try
@@ -282,6 +310,7 @@ public static class CollectedCaptureStore
     public static CollectedCaptureIndex ReadRestored(string root, string game, string sessionId)
     {
         var saved = Read(root, game, sessionId, verifyHashes: true);
+        RequirePackageIdentity(root, saved);
         if (!saved.Restored || !saved.CollectionAttempted || !saved.PresentMonStopVerified ||
             saved.Cet is null || saved.Redscript is null)
             throw new InvalidDataException(
