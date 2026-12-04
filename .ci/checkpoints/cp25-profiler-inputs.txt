@@ -1,2 +1,2 @@
 snapshot
-2026-12-04 CP25 native timing and raw router verified integration; G-GC and BodyMap source updates
+2026-12-04 CP25 retry exact instrumented profiler identity; control hash rejected

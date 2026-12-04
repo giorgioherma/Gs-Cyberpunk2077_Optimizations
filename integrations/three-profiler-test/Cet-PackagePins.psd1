@@ -31,7 +31,7 @@
         CetNativeArtifact = 15846272929
         CetNativeArtifactName = 'GCET-CP25-GCO-native-03cb4e71c5c2ff0d6683bfd6fbccf13f806a9e2f'
         CetNativeArchiveSha256 = '9c9c6eff86484121f5d7ca5f9cdaf9541c593b9a9cbb3f7593fbcd1a187504da'
-        CetNativeDllSha256 = '043b524eca5e339e255805a481a55cc57b586f71f67140bea59edacffefa3820'
+        CetNativeDllSha256 = 'ed5a33c84d7747c37b926d669c1cdce7eb30abcb8293c7609e7aa3999a950e7d'
         CetNativeEvidenceArtifact = 15846522822
         CetNativeEvidenceArchiveSha256 = 'e782aff66c7059776a257c06eef5ea4822d7c4459a392e7daa76a9c069bc1a81'
         # Archive digest is NOT the inner DLL hash. Verify extracted bytes/provenance before admission.
