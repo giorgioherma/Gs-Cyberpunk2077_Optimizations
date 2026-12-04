@@ -1,2 +1,2 @@
 snapshot
-2026-12-04 controller auto inclusion and installer startup setting with adaptive CET rows
+2026-12-04 verify controller and Hotscenes rows on actual visible results page

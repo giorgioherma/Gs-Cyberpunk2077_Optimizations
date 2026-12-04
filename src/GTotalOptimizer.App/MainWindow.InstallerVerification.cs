@@ -161,35 +161,66 @@ public partial class MainWindow
             State(first, "fresh", false, true, false);
             Frameworks(first);
 
-            // The real Page 2 controls are independent Auto-height rows.
-            // Verify their actual WPF measurement at a bounded panel width,
-            // including the combined layout and default-unchecked choice.
+            // Exercise the real visible Page 2 visual tree. Measuring a
+            // descendant while ResultsPage is collapsed cannot establish
+            // layout: WPF suppresses invalidation/arrangement in that state.
             Check(first.ControllerStartEnabledCheckBox.IsChecked == false,
                 "Controller startup preference must default unchecked");
-            first.SetHotscenesOptionVisible(false);
-            first.SetControllerOptionVisible(false);
-            double MeasureCetOptions()
+            var previousCaptureVisibility = first.CapturePage.Visibility;
+            var previousFooterVisibility = first.CaptureFooterHost.Visibility;
+            var previousResultsVisibility = first.ResultsPage.Visibility;
+            try
             {
-                first.CetOptimizationPanel.Measure(new System.Windows.Size(540, double.PositiveInfinity));
-                var desired = first.CetOptimizationPanel.DesiredSize;
-                first.CetOptimizationPanel.Arrange(new Rect(0, 0, 540, desired.Height));
-                return desired.Height;
+                first.CapturePage.Visibility = Visibility.Collapsed;
+                first.CaptureFooterHost.Visibility = Visibility.Collapsed;
+                first.ResultsPage.Visibility = Visibility.Visible;
+                first.SetHotscenesOptionVisible(false);
+                first.SetControllerOptionVisible(false);
+                double MeasureCetOptions(string phase)
+                {
+                    first.UpdateLayout();
+                    var panel = first.CetOptimizationPanel;
+                    Check(panel.IsVisible && panel.IsMeasureValid && panel.IsArrangeValid &&
+                          panel.ActualWidth > 0 && panel.ActualHeight > 0,
+                        "CET options test requires a realized visible panel: " + phase);
+                    Console.WriteLine($"CET options {phase}: panel={panel.ActualWidth:F1}x{panel.ActualHeight:F1}; " +
+                        $"controller={first.ControllerOptionRow.ActualHeight:F1}; hotscenes={first.HotscenesOptionRow.ActualHeight:F1}");
+                    return panel.ActualHeight;
+                }
+                var emptyHeight = MeasureCetOptions("neither");
+                first.SetControllerOptionVisible(true);
+                var controllerHeight = MeasureCetOptions("controller only");
+                Check(controllerHeight > emptyHeight && first.ControllerOptionRow.ActualHeight > 0 &&
+                      first.ControllerOptionDescription.ActualWidth > 0,
+                    "Controller option does not expand the visible CET panel");
+                first.SetHotscenesOptionVisible(true);
+                var bothHeight = MeasureCetOptions("both");
+                Check(bothHeight > controllerHeight && first.HotscenesOptionRow.ActualHeight > 0 &&
+                      first.ControllerOptionRow.ActualHeight > 0,
+                    "Both option rows must adapt without losing either");
+                var hotBottom = first.HotscenesOptionRow.TranslatePoint(
+                    new Point(0, first.HotscenesOptionRow.ActualHeight), first.CetOptimizationPanel).Y;
+                var controllerTop = first.ControllerOptionRow.TranslatePoint(
+                    new Point(0, 0), first.CetOptimizationPanel).Y;
+                Check(controllerTop >= hotBottom, "Controller and Hotscenes rows overlap");
+                first.SetControllerOptionVisible(false);
+                var hotscenesHeight = MeasureCetOptions("Hotscenes only");
+                Check(hotscenesHeight < bothHeight && hotscenesHeight > emptyHeight,
+                    "Collapsed controller row must release its space");
+                first.SetHotscenesOptionVisible(false);
+                Check(Math.Abs(MeasureCetOptions("neither again") - emptyHeight) < 1.0,
+                    "Hidden options must restore original panel height");
+                Console.WriteLine("PASS WPF controller default unchecked and both adaptive CET options");
             }
-            var emptyHeight = MeasureCetOptions();
-            first.SetControllerOptionVisible(true);
-            var controllerHeight = MeasureCetOptions();
-            Check(controllerHeight > emptyHeight && first.ControllerOptionRow.ActualHeight > 0,
-                "Controller option does not expand the CET panel");
-            first.SetHotscenesOptionVisible(true);
-            var bothHeight = MeasureCetOptions();
-            Check(bothHeight > controllerHeight && first.HotscenesOptionRow.ActualHeight > 0,
-                "Both option rows must adapt without losing either");
-            first.SetControllerOptionVisible(false);
-            var hotscenesHeight = MeasureCetOptions();
-            Check(hotscenesHeight < bothHeight && hotscenesHeight > emptyHeight,
-                "Collapsed controller row must release its space");
-            first.SetHotscenesOptionVisible(false);
-            Console.WriteLine("PASS WPF controller default unchecked and both adaptive CET options");
+            finally
+            {
+                first.SetControllerOptionVisible(false);
+                first.SetHotscenesOptionVisible(false);
+                first.ResultsPage.Visibility = previousResultsVisibility;
+                first.CapturePage.Visibility = previousCaptureVisibility;
+                first.CaptureFooterHost.Visibility = previousFooterVisibility;
+                first.UpdateLayout();
+            }
 
             // Reproduce the owner's live failure: green framework gates,
             // different unmanaged GRSP DLL plus two completed captures.
