@@ -1,2 +1,2 @@
 owner
-2026-12-04 privately pinned runtime identity public Direct/MO2 admission and composition fixture correction
+2026-12-04 exact large address map streaming verification; retry actual Direct/MO2 admission

@@ -42,16 +42,26 @@ with zipfile.ZipFile(io.BytesIO(raw)) as z:
     require(sha(exe) == "d36e74c47592e9c656ae250078cb40b2be63c782af5bfbeff2280d43e653fab4",
             "CP25_EXECUTABLE_HASH_MISMATCH")
     red4 = get_member(z, "red4ext.dll", 64 * 1024 * 1024)
-    # Match the already-verified address map by content, not archive layout.
-    maps = []
-    for info in z.infolist():
-        if info.is_dir() or member_name(info) in ("cyberpunk2077.exe", "red4ext.dll"):
-            continue
-        if not (0 < info.file_size <= 64 * 1024 * 1024):
-            continue
-        if sha(z.read(info)) == "eab304f38074145ab5ef53e2aa741576ba00674138761fafff23252005948fd4":
-            maps.append(info)
-    require(len(maps) == 1, "CP25_ADDRESS_MAP_MISSING_OR_AMBIGUOUS")
+    # The game-shipped JSON has over a million entries. Do not silently
+    # skip it under the small-DLL limit or allocate its decompressed bytes.
+    maps = [info for info in z.infolist() if not info.is_dir()
+            and member_name(info) == "cyberpunk2077_addresses.json"]
+    require(len(maps) == 1, "CP25_ADDRESS_MAP_MISSING_OR_AMBIGUOUS count=" + str(len(maps)))
+    info = maps[0]
+    require(0 < info.file_size <= 512 * 1024 * 1024,
+            "CP25_ADDRESS_MAP_SIZE_OUT_OF_BOUNDS size=" + str(info.file_size))
+    digest = hashlib.sha256()
+    total = 0
+    with z.open(info) as stream:
+        while chunk := stream.read(1024 * 1024):
+            total += len(chunk)
+            require(total <= info.file_size, "CP25_ADDRESS_MAP_SIZE_MISMATCH")
+            digest.update(chunk)
+    require(total == info.file_size, "CP25_ADDRESS_MAP_SIZE_MISMATCH")
+    actual = digest.hexdigest()
+    require(actual == "eab304f38074145ab5ef53e2aa741576ba00674138761fafff23252005948fd4",
+            "CP25_ADDRESS_MAP_HASH_MISMATCH size=" + str(total) + " sha256=" + actual)
+    print("PASS exact address map size=" + str(total) + " sha256=" + actual)
 # Official redscript release, same exact identities as the existing SCC proof.
 with urllib.request.urlopen("https://github.com/jac3km4/redscript/releases/download/v0.5.32/redscript-v0.5.32-windows.zip", timeout=60) as response:
     compiler = response.read(64 * 1024 * 1024 + 1)
