@@ -1,21 +1,2 @@
-2026-12-02-cp25-node-chain-rax-preservation
-
-2026-12-03 CP2.5 individual R14/RBP candidate machine replay
-
-2026-12-03 CP2.5 exact normal-edge and inline Clear candidate proof
-
-2026-12-03 CP2.5 dual seven-byte locked Clear machine replay
-
-2026-12-04 exact PE OS unwind, RBP/R14 cold frame, both Clear paths and matched profiler evidence
-
-2026-12-04 exact both-image unwind and profiled gate candidate replay
-
-2026-12-04 dual-Clear transaction, owner layout, profiled replay and compiled invocation-frame proof
-
-2026-12-04 exact aggregate dispatch lock evidence and independently proven getter input
-
-2026-12-04 exact-image production preparation + full eight-site transaction, shared lock proof
-
-2026-12-04 terminal-helper discovery reset and actual FH4/SEH lifecycle regression
-
-2026-12-04 exact proven vector length throw and mandatory aggregate shared-lock contract
+core
+2026-12-04 exact CP2.5 dispatch refusal generated Before After and scalar fallback

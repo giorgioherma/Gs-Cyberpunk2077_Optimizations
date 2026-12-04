@@ -1315,7 +1315,7 @@ return Router
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             File.WriteAllBytes(dest,pair.Value);
         }
-        foreach(var scenario in new[]{"complete","missing-after","old-scheduler"})
+        foreach(var scenario in new[]{"complete","prepare-refused","missing-after","old-scheduler"})
         {
             if(scenario=="old-scheduler")
                 File.WriteAllText(Path.Combine(afterDir,ZeroEngineDemandSource.SchedulerPath),priorPhaseScheduler);
@@ -1517,7 +1517,7 @@ return {setFar=setFar,setBusy=setBusy,clearBusy=clearBusy,edit=edit,add=add,remo
     {
         var directDir=Path.Combine(root,"observer-schedule");
         File.WriteAllText(Path.Combine(directDir,"Direct.lua"),directSource);
-        foreach(var scenario in new[]{"complete","missing-native","mutation-error","repeat-registration"})
+        foreach(var scenario in new[]{"complete","missing-native","prepare-refused","mutation-error","repeat-registration"})
         {
             var psi=new ProcessStartInfo("lua5.4"){UseShellExecute=false};
             psi.ArgumentList.Add("tests/ZeroEngineDemandContract/ExecuteDirectGuard.lua");
@@ -1650,7 +1650,7 @@ return {refresh=refresh}
     {
         var scalarDir=Path.Combine(root,"observer-schedule");
         File.WriteAllText(Path.Combine(scalarDir,"Scalar.lua"),scalarSource);
-        foreach(var scenario in new[]{"complete","missing-native","missing-after","repeat-registration"})
+        foreach(var scenario in new[]{"complete","missing-native","missing-after","prepare-refused","repeat-registration"})
         {
             var psi=new ProcessStartInfo("lua5.4"){UseShellExecute=false};
             psi.ArgumentList.Add("tests/ZeroEngineDemandContract/ExecuteScalarGuard.lua");
