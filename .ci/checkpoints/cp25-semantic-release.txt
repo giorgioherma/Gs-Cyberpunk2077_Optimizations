@@ -1,2 +1,2 @@
 cet
-2026-12-04 explicit raw wildcard ActionRouter name demand; actual emitted LuaJIT contract
+2026-12-04 raw wildcard admission member access fix and actual emitted regression

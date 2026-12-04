@@ -10,7 +10,8 @@ local function reset() calls={}; names=0; kinds=0 end
 local raw=route.Subscribe({actions={"*"},decodeName=false,decodeType=false},
     function(_,a,_,name) assert(a==action); calls[#calls+1]={"raw",name} end,"Raw")
 for i=1,10000 do emit() end
-assert(#calls==10000 and names==0 and kinds==0,"raw-only steady dispatch must not decode")
+assert(#calls==10000 and names==0 and kinds==0,
+    "raw-only steady dispatch: delivered="..#calls.." nameReads="..names.." typeReads="..kinds)
 raw.Pause();reset();emit();assert(#calls==0 and names==0)
 raw.Resume()
 -- Default named consumers retain prior semantics and exact-before-wildcard order.

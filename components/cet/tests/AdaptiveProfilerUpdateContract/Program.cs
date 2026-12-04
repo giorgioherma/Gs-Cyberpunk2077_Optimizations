@@ -52,7 +52,8 @@ if (args.Length == 2 && args[0] == "--router-name-demand")
         template.Replace("local n = #bucket\n    for i = 1, n do",
             "local n = #bucket + 1\n    for i = 1, n do", StringComparison.Ordinal),
         template.Replace("local exactBucket = exact[name]", "CustomObserve(name)\n    local exactBucket = exact[name]", StringComparison.Ordinal),
-        template.Replace("entry.cancelled = true", "entry.cancelled = true\n        entry.cancelled = true", StringComparison.Ordinal)
+        template.Replace("entry.cancelled = true", "entry.cancelled = true\n        entry.cancelled = true", StringComparison.Ordinal),
+        template.Replace("return entry.active and not entry.cancelled", "return entry", StringComparison.Ordinal)
     })
     {
         Check(drift != template &&

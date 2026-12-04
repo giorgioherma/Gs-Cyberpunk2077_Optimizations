@@ -713,7 +713,7 @@ internal static class FixedZeroEngineRuntime
             NameUses("function ActionRouter.Dispatch(", "function ActionRouter.DispatchAfter(") != 5 ||
             NameUses("function ActionRouter.DispatchAfter(", "function ActionRouter.GetInfo(") != 5 ||
             Regex.Matches(mask, @"\bentry\s*\.\s*cancelled\s*=(?!=)").Count != 1 ||
-            Regex.IsMatch(mask, @"\breturn\s+entry\b|\b(?:ActionRouter|handle)\s*\.\s*\w+\s*=\s*entry\b"))
+            Regex.IsMatch(mask, @"\breturn\s+entry\b(?!\s*(?:\.|\[))|\b(?:ActionRouter|handle)\s*\.\s*\w+\s*=\s*entry\b(?!\s*(?:\.|\[))"))
             return false;
         var candidate = original;
         foreach (var (old, next) in stages)
