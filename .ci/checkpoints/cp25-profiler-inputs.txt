@@ -1,2 +1,2 @@
 snapshot
-2026-12-04 verify controller and Hotscenes rows on actual visible results page
+2026-12-04 qualify WPF Point in actual visible results layout test

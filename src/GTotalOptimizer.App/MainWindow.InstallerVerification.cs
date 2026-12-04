@@ -199,9 +199,9 @@ public partial class MainWindow
                       first.ControllerOptionRow.ActualHeight > 0,
                     "Both option rows must adapt without losing either");
                 var hotBottom = first.HotscenesOptionRow.TranslatePoint(
-                    new Point(0, first.HotscenesOptionRow.ActualHeight), first.CetOptimizationPanel).Y;
+                    new System.Windows.Point(0, first.HotscenesOptionRow.ActualHeight), first.CetOptimizationPanel).Y;
                 var controllerTop = first.ControllerOptionRow.TranslatePoint(
-                    new Point(0, 0), first.CetOptimizationPanel).Y;
+                    new System.Windows.Point(0, 0), first.CetOptimizationPanel).Y;
                 Check(controllerTop >= hotBottom, "Controller and Hotscenes rows overlap");
                 first.SetControllerOptionVisible(false);
                 var hotscenesHeight = MeasureCetOptions("Hotscenes only");
