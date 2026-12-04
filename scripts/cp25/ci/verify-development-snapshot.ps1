@@ -1,0 +1,55 @@
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+$release=(Resolve-Path 'publish/release').Path
+$root=(Resolve-Path (Join-Path $release "G's Cyberpunk 2077 Optimization")).Path
+$guide=Join-Path $release 'GCO-INSTRUCTIONS.pdf'
+$top=@(Get-ChildItem -LiteralPath $release -Force)
+if ($top.Count -ne 2 -or !(Test-Path -LiteralPath $guide -PathType Leaf)) { throw 'Invalid portable snapshot topology' }
+$build=Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+if (!$build.developmentSnapshot -or $build.readyForIntegratedPackage -ne $false -or
+    $build.targetGame -ne '2.5' -or $build.sourceCommit -ne $env:GITHUB_SHA -or
+    $build.githubRunId -ne $env:GITHUB_RUN_ID -or $build.privateDispatchAdmission -ne 'refused' -or
+    $build.nativeRuntimeValidated -ne $false) { throw 'Incorrect snapshot status or provenance' }
+& dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --verify-cp25-bundle $root
+if ($LASTEXITCODE -ne 0) { throw 'Final snapshot component verification failed' }
+$files=@(Get-ChildItem -LiteralPath $root -File -Recurse -Force)
+$forbidden=@('Cyberpunk2077.exe','RED4ext.dll','cyberpunk2077_addresses.json','scc.exe','scc_lib.dll','scc.dll','final.redscripts','CP25-runtime-fixture.zip','CP25-private-SCC-fixture.zip','verified-inputs.json')
+if (@($files | Where-Object { $_.Name -in $forbidden -or $_.FullName -match '[\\/](?:\.git|\.cp25-runtime)[\\/]' }).Count -ne 0) {
+    throw 'Private or external game/compiler fixture in distribution'
+}
+if (@($files | Where-Object { $_.Name -eq 'coreclr.dll' }).Count -ne 1) { throw 'Duplicate CLR in snapshot' }
+if (@(Get-ChildItem -LiteralPath (Join-Path $root 'RESULTS') -Force).Count -ne 0) { throw 'Test capture data leaked into snapshot' }
+$manifest=Join-Path $root 'components/manifest.json'
+$env:DOTNET_ROOT_X64=Join-Path $root 'runtime'
+$env:DOTNET_ROOT=$env:DOTNET_ROOT_X64
+$env:DOTNET_MULTILEVEL_LOOKUP='0'
+function Invoke-Verified([string]$relative,[string]$argument) {
+    $info=[System.Diagnostics.ProcessStartInfo]::new()
+    $info.FileName=Join-Path $root $relative
+    $info.ArgumentList.Add($argument)
+    $info.WorkingDirectory=$env:RUNNER_TEMP
+    $info.UseShellExecute=$false
+    $info.CreateNoWindow=$true
+    $info.RedirectStandardOutput=$true
+    $info.RedirectStandardError=$true
+    $process=[System.Diagnostics.Process]::Start($info)
+    try {
+        $stdout=$process.StandardOutput.ReadToEndAsync()
+        $stderr=$process.StandardError.ReadToEndAsync()
+        if (!$process.WaitForExit(90000)) { $process.Kill($true); throw "Packaged process timed out: $relative" }
+        $out=$stdout.GetAwaiter().GetResult()
+        $err=$stderr.GetAwaiter().GetResult()
+        if ($process.ExitCode -ne 0) { throw "Packaged process failed: $relative ($($process.ExitCode)) $err $out" }
+        return $out
+    } finally { $process.Dispose() }
+}
+$check=(Invoke-Verified 'app/G-Total-Optimizer.App.exe' '--verify-package') | ConvertFrom-Json
+if (!$check.ok -or $check.root -ne $root -or $check.manifest -ne $manifest) { throw 'Shipped GCO apphost failed package identity' }
+foreach ($owner in @('components/cet/G-CET-Runtime-Profiler.exe','components/grsp/G-REDscript-Profiler.exe')) {
+    if ((Invoke-Verified $owner '--help') -notmatch '--install') { throw "Actual owner launcher CLI missing: $owner" }
+}
+$bridge=Join-Path $root 'app/mo2/gco_mo2_bridge.py'
+if ((Get-FileHash -LiteralPath $bridge).Hash -ne (Get-FileHash -LiteralPath 'integrations/mo2/gco_mo2_bridge.py').Hash) { throw 'Packaged MO2 bridge differs from source' }
+Write-Host "PASS final snapshot actual GCO apphost and owner launchers from unrelated CWD; one CLR; exact MO2 bridge; no private fixture"
+Write-Host "Snapshot manifest SHA256=$((Get-FileHash -LiteralPath $manifest).Hash.ToLowerInvariant())"
+Write-Host "Snapshot inventory files=$($files.Count)"

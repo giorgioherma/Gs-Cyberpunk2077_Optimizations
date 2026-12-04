@@ -1,6 +1,7 @@
 param([switch]$Integrated,
     [ValidateSet('Current','Cp25')][string]$Target='Current',
-    [switch]$PrepareOnly)
+    [switch]$PrepareOnly,
+    [switch]$DevelopmentSnapshot)
 $ErrorActionPreference = 'Stop'
 # Canonical GCO integration only; the legacy standalone triple-test and
 # its independent F11 capture handler have been permanently retired.
@@ -11,13 +12,18 @@ $cp25Ledger=Join-Path $PSScriptRoot '../../integrations/cp25/ImportedSourceLedge
 $central=Test-Path -LiteralPath $cp25Ledger -PathType Leaf
 if ($central -ne $cp25) { throw 'Explicit package target must match the central CP2.5 or production source tree; no fallback' }
 if ($PrepareOnly -and !$cp25) { throw 'Preparation-only verification is scoped to CP2.5' }
+if ($DevelopmentSnapshot -and (!$cp25 -or $PrepareOnly)) { throw 'Development snapshot requires the full explicit CP2.5 target' }
 $pins=Import-PowerShellDataFile (Join-Path $PSScriptRoot 'Cet-PackagePins.psd1')
 if ($cp25) {
   . (Join-Path $PSScriptRoot 'Cp25-Package.ps1')
   $cp25Pin=$pins.Cp25
-  if (!$PrepareOnly -and (!$cp25Pin.ReadyForIntegratedPackage -or
+  # A developer handoff snapshot is not the accepted integrated gameplay package.
+  # The ordinary distribution gate stays closed until milestone G is satisfied.
+  if (!$PrepareOnly -and ((!$DevelopmentSnapshot -and !$cp25Pin.ReadyForIntegratedPackage) -or
       $cp25Pin.EngineNativeAdmission -notin @('admitted','refused') -or
-      [string]::IsNullOrWhiteSpace($cp25Pin.EngineAdmissionEvidence))) {
+      [string]::IsNullOrWhiteSpace($cp25Pin.EngineAdmissionEvidence) -or
+      $cp25Pin.EngineDispatchAdmission -ne 'refused' -or
+      [string]::IsNullOrWhiteSpace($cp25Pin.EngineDispatchEvidence))) {
     throw 'CP25_PACKAGE_NOT_ADMITTED: outstanding native service and package acceptance; no distribution artifact'
   }
   $cetOwner='components/cet'; $grspOwner='components/grsp'; $redOwner='components/redruntime'
@@ -604,7 +610,7 @@ if ($Integrated) {
   if (Test-Path (Join-Path $releaseRoot 'START-HERE.txt')) { throw 'Legacy text guide must not be packaged' }
   # Per-build provenance: same version can have multiple CI attempts with
   # different ZIP SHA-256 hashes. Do not infer a unique hash from a version.
-  [ordered]@{
+  $buildInfo=[ordered]@{
     product='Gs-Cyberpunk2077_Optimizer'
     version=$version
     sourceCommit=[string]$env:GITHUB_SHA
@@ -612,7 +618,16 @@ if ($Integrated) {
     githubRunAttempt=[string]$env:GITHUB_RUN_ATTEMPT
     cetPackageMode=if($cp25){'cp25'}else{'current'}
     targetGame=if($cp25){'2.5'}else{'2.31'}
-  } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding UTF8
+  }
+  if ($DevelopmentSnapshot) {
+    $buildInfo['developmentSnapshot']=$true
+    $buildInfo['readyForIntegratedPackage']=$cp25Pin.ReadyForIntegratedPackage
+    $buildInfo['nativeRuntimeValidated']=$false
+    $buildInfo['privateDispatchAdmission']=$cp25Pin.EngineDispatchAdmission
+    $buildInfo['pendingValidation']=@('public collect/CONTINUE and current-target generation', 'integrated CP2.5 gameplay and optimized host behavior', 'native private dispatch parity')
+    Write-Host 'CP2.5 developer handoff snapshot; integrated-gameplay acceptance remains pending'
+  }
+  $buildInfo | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding UTF8
   Write-Host 'PASS portable release layout: Gs launcher folder + sibling GCO-INSTRUCTIONS.pdf'
   Write-Host 'PASS integrated GCO: .NET10 CET+GRSP managers, pinned complete CET Resolver, source-owned native DLLs, PresentMon and verified payload manifest'
 }

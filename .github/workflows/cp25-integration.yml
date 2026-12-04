@@ -13,6 +13,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       owner: ${{ steps.select.outputs.owner }}
+      snapshot: ${{ steps.select.outputs.snapshot }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -56,7 +57,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/owner-lifecycle-1.ps1"
+          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/owner-lifecycle-1.ps1" -DevelopmentSnapshot:('${{ needs.route.outputs.snapshot }}' -eq 'true')
       - name: Execute actual owner-manager lifecycle on disposable inert fixture
         shell: pwsh
         run: ./tests/GTotalOptimizer.Core.Tests/Verify-Cp25OwnerLifecycle.ps1 -Work "$env:RUNNER_TEMP/cp25-owner" -PreparedPackageRoot "$env:RUNNER_TEMP/cp25-owner/package"
@@ -98,6 +99,17 @@ jobs:
         if: '!cancelled() && steps.prepared_package.outcome == ''success'''
         shell: pwsh
         run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --mo2-real-owner-overlay "$env:RUNNER_TEMP/cp25-owner/package" "$env:RUNNER_TEMP/cp25-owner/official.asi"
+      - name: Verify final developer snapshot layout, identity and launchers
+        if: needs.route.outputs.snapshot == 'true'
+        shell: pwsh
+        run: ./scripts/cp25/ci/verify-development-snapshot.ps1
+      - name: Upload full CP2.5 developer snapshot (one portable application)
+        if: needs.route.outputs.snapshot == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: GCO-CP25-DEVELOPMENT-${{ github.sha }}-run${{ github.run_number }}-a${{ github.run_attempt }}
+          path: publish/release/
+          if-no-files-found: error
       - name: Retain verified input identity only
         if: always()
         uses: actions/upload-artifact@v4

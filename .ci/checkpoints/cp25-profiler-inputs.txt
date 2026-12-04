@@ -1,2 +1,2 @@
-owner
-2026-12-04 exact raw historical host blobs; public real-target admission and retained replay
+snapshot
+2026-12-04 explicit owner-requested full CP2.5 developer handoff artifact
