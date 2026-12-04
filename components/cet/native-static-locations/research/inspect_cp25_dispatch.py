@@ -649,6 +649,7 @@ def terminal_trap_predecessors(pe,cs,imports,records,graph):
     }
     by_start={x[0]:x for x in records}
     cache={}
+    refusals={}
     visiting=set()
     def direct_target(ins):
         return ins.operands[0].imm if ins.operands and ins.operands[0].type==X86_OP_IMM else None
@@ -662,9 +663,16 @@ def terminal_trap_predecessors(pe,cs,imports,records,graph):
         return None
     def function_certificate(target,depth):
         if target in cache:return cache[target]
-        if depth>4 or target in visiting or target not in by_start:return None
+        if depth>4 or target in visiting:
+            refusals[target]="recursion/analysis bound"
+            return None
+        if target not in by_start:
+            refusals[target]="no exact runtime-function start"
+            return None
         record=by_start[target]
-        if record[1]-record[0]>8192:return None
+        if record[1]-record[0]>8192:
+            refusals[target]="runtime extent exceeds diagnostic bound"
+            return None
         visiting.add(target)
         try:
             _,body=instruction_graph(pe,[record])
@@ -673,9 +681,13 @@ def terminal_trap_predecessors(pe,cs,imports,records,graph):
                 at=todo.pop()
                 if at in seen:continue
                 seen.add(at)
-                if len(seen)>1024 or at not in body:return None
+                if len(seen)>1024 or at not in body:
+                    refusals[target]=f"missing/unbounded edge at {at:#x}"
+                    return None
                 ins=body[at]
-                if ins.group(CS_GRP_RET) or ins.mnemonic in ("int3","ud2"):return None
+                if ins.group(CS_GRP_RET) or ins.mnemonic in ("int3","ud2"):
+                    refusals[target]=f"unproven terminal instruction {ins.mnemonic} at {at:#x}"
+                    return None
                 if ins.mnemonic=="int" and ins.operands and ins.operands[0].type==X86_OP_IMM and ins.operands[0].imm==0x29:
                     terminal.append({"rva":hex(at),"fastFail":"INT 29h"});continue
                 if ins.group(CS_GRP_CALL):
@@ -689,18 +701,50 @@ def terminal_trap_predecessors(pe,cs,imports,records,graph):
                 if ins.mnemonic=="jmp" and direct_target(ins) not in body:
                     dest=direct_target(ins)
                     proof=function_certificate(dest,depth+1) if dest is not None else None
-                    if proof is None:return None
+                    if proof is None:
+                        refusals[target]=f"unproven tail at {at:#x}: {ins.op_str}"
+                        return None
                     terminal.append({"rva":hex(at),"tail":proof});continue
                 todo.extend(direct_successors(ins))
             if terminal:
                 value={"function":hex(target),"visited":len(seen),"terminal":terminal}
                 cache[target]=value
                 return value
+            refusals[target]="no proven terminal path"
             return None
-        except (ValueError,KeyError,IndexError,struct.error):
+        except (ValueError,KeyError,IndexError,struct.error) as exc:
+            refusals[target]=str(exc)
             return None
         finally:
             visiting.remove(target)
+    def describe_target(target,depth=0,seen=None):
+        # Discovery only: exact bytes/decoded helper entry, known runtime
+        # extent, actual imported calls and proof refusal. No authorization.
+        if target is None or depth>2:return None
+        seen=set() if seen is None else seen
+        if target in seen:return {"rva":hex(target),"repeated":True}
+        seen.add(target)
+        record=by_start.get(target)
+        try:
+            length=min(record[1]-target,512) if record else 64
+            decoded=list(cs.disasm(pe.read_rva(target,length),target))[:32]
+            entry=[]
+            children=[]
+            for ins in decoded:
+                desc={"rva":hex(ins.address),"bytes":ins.bytes.hex(),"instruction":ins.mnemonic+" "+ins.op_str}
+                if ins.group(CS_GRP_CALL):
+                    desc["import"]=imported_call(pe,cs,imports,ins)
+                    dest=direct_target(ins)
+                    if dest in refusals and depth<2:
+                        children.append(describe_target(dest,depth+1,seen))
+                if ins.mnemonic=="jmp" and direct_target(ins) is not None and depth<2:
+                    children.append(describe_target(direct_target(ins),depth+1,seen))
+                entry.append(desc)
+                if ins.group(CS_GRP_RET) or ins.mnemonic in ("int3","ud2"):break
+            return {"rva":hex(target),"runtime":list(map(hex,record)) if record else None,
+                    "refusal":refusals.get(target),"entry":entry,"children":children}
+        except (ValueError,KeyError,IndexError,struct.error) as exc:
+            return {"rva":hex(target),"refusal":str(exc)}
     result,diagnostics={},[]
     ordered=list(graph.values())
     for i,ins in enumerate(ordered):
@@ -712,6 +756,7 @@ def terminal_trap_predecessors(pe,cs,imports,records,graph):
         item={"trap":hex(ins.address),"precedingCall":hex(prior.address),"instruction":prior.mnemonic+" "+prior.op_str,
               "import":imported,"proof":proof}
         if proof is not None:result[prior.address]=proof
+        else:item["unresolvedHelper"]=describe_target(direct_target(prior))
         diagnostics.append(item)
     return result,diagnostics
 
@@ -800,6 +845,12 @@ def aggregate_dispatch_candidates(pe,code,layouts,owner_data,profiled):
             item["acquireContext"]=[{"rva":hex(x.address),"instruction":x.mnemonic+" "+x.op_str}
                                     for x in ordered[max(0,ordered.index(acquire)-18):ordered.index(acquire)+2]]
             terminal,diagnostics=terminal_trap_predecessors(pe,cs,imports,records,graph)
+            # Enrich unresolved callee evidence with the actual retained
+            # linked symbol, if available. A symbol alone does not prove
+            # a non-returning body.
+            linked={x["rva"]:x for x in obj.get("calls",[])}
+            for diagnostic in diagnostics:
+                diagnostic["linkedCall"]=linked.get(diagnostic["precedingCall"])
             item["trapPredecessors"]=diagnostics
             stage(item,"lockArgument",lambda:exact_lock_argument(ordered,acquire,slot,field))
             stage(item,"guardLockedPaths",lambda:normal_locked_paths(graph,calls,start,guard,"Shared",acquire.address,terminal))
