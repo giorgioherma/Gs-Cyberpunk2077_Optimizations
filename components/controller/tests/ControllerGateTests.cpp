@@ -4,10 +4,12 @@
 #include <vector>
 using namespace gcet::controller;
 #define CHECK(x) do { if(!(x)) { std::cerr<<"FAIL line "<<__LINE__<<": " #x "\n";std::exit(1); } } while(false)
+#include "DormancyTriggerTests.hpp"
 Record R(unsigned key,unsigned action,float value=0,std::uint64_t device=1) {
     Record r{};r.kind=KeyEvent;r.key=key;r.action=action;r.value=value;r.device=device;return r;
 }
 int main() {
+    CheckDormancyTrigger();
     Gate gate;std::vector<Record> out;std::vector<bool> states;
     std::uint64_t now=0,clocks=0;
     auto feed=[&](Record r) {
