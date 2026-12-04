@@ -13,9 +13,8 @@
         NativeArtifactId = 15356638379
         NativeSha256 = 'dcac93d1ea1cc06b02d0fcc26a50074301eb8781e4e723080a6494d183ee33d5'
     }
-    # Staging evidence only. Existing Build-Test.ps1 uses Current.
-    # CP2.5 packaging must explicitly consume the complete profile; never
-    # substitute Current for missing 2.5 native/Resolver inputs.
+    # Explicit CP2.5 package profile. Preparation is permitted before the
+    # final integrated-package gate; Current is never a fallback.
     Cp25 = @{
         TargetGame = '2.5'
         GameFileVersion = '3.0.88.46235'
@@ -52,7 +51,20 @@
         AddressMapSha256 = 'eab304f38074145ab5ef53e2aa741576ba00674138761fafff23252005948fd4'
         Red4extVersion = '1.31.0'
         RedscriptVersion = '0.5.32'
-        # G-Engine 2.5 and optional REDruntime owner payloads not yet admitted.
+        SccExeSha256 = 'f7bf0a5a0986aec61d360ae79a3e957b8e21c0781309193a2a056c7bde0e90bc'
+        SccLibrarySha256 = '114851d192ec815119bbfa2272da572bf026fea8e5c0a910a4c8ad84b877dc09'
+        # Compiled candidate identity is not runtime admission.
+        EngineNativeBranch = 'dev/cp25-compatibility'
+        EngineNativeSource = 'b426611088b49ce00364c2a429d82f2e3fcc7f05'
+        EngineNativeWorkflow = '.github/workflows/cp25-engine-sdk.yml'
+        EngineNativeRun = 47273132349
+        EngineNativeArtifact = 15812755221
+        EngineNativeArtifactName = 'GCO-CP25-G-Engine-SDK-candidate-b426611088b49ce00364c2a429d82f2e3fcc7f05'
+        EngineNativeArchiveSha256 = '0ad06a23d0f4684dd56708a2eb5c07734b19232c3f3871170401c7191aa50971'
+        EngineNativeDllSha256 = 'c934d8f77b7e8449fae7a40297f1d2257684dbafef39268b1772ec41830ceaf0'
+        EngineSdkCommit = '0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e'
+        EngineNativeAdmission = 'pending'
+        EngineAdmissionEvidence = ''
         ReadyForIntegratedPackage = $false
     }
 }

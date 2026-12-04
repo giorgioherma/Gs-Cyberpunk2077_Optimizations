@@ -37,7 +37,7 @@ def read_member(z, name):
     require(len(hits) == 1, "Missing or ambiguous archive member: " + name)
     return z.read(hits[0])
 
-def artifact(pins, prefix, repo, source, branch, expected_workflow, filename, producer, work):
+def verified_archive(pins, prefix, repo, source, branch, expected_workflow, work):
     aid = pins[prefix + "Artifact"]
     run = pins[prefix + "Run"]
     archive_hash = pins[prefix + "ArchiveSha256"]
@@ -57,6 +57,12 @@ def artifact(pins, prefix, repo, source, branch, expected_workflow, filename, pr
     with path.open("wb") as stream:
         subprocess.run(["gh", "api", base + "artifacts/" + str(aid) + "/zip"], stdout=stream, check=True)
     require(sha(path.read_bytes()) == archive_hash, prefix + " archive digest mismatch")
+    return path, {"repository": repo, "run": run, "artifact": aid, "source": source,
+                  "workflow": expected_workflow, "archiveSha256": archive_hash}
+
+
+def artifact(pins, prefix, repo, source, branch, expected_workflow, filename, producer, work):
+    path, meta = verified_archive(pins, prefix, repo, source, branch, expected_workflow, work)
     with zipfile.ZipFile(path) as z:
         require(z.testzip() is None, prefix + " corrupt archive")
         data = read_member(z, filename)
@@ -68,9 +74,8 @@ def artifact(pins, prefix, repo, source, branch, expected_workflow, filename, pr
             proof["sourceCommit"] == source and proof["dllSha256"] == digest and
             sidecar == [digest, filename], prefix + " DLL provenance/sidecar mismatch")
     require(proof.get("sourcePath") == OWNER_PATHS[prefix], prefix + " component source path mismatch")
-    return data, proof, {"repository": repo, "run": run, "artifact": aid, "source": source,
-                         "workflow": expected_workflow, "sourcePath": OWNER_PATHS[prefix],
-                         "archiveSha256": archive_hash, "dllSha256": digest}
+    meta.update(sourcePath=OWNER_PATHS[prefix], dllSha256=digest)
+    return data, proof, meta
 
 def verify_generating_source(source, paths, root=ROOT, fetch_missing=True):
     """Compare actual producer tree to the current source, not a donor version lock."""
@@ -109,10 +114,47 @@ def stage_native(p, prefix, filename, producer, work):
     return data, proof, meta
 
 
+def stage_engine_candidate(p, work):
+    prefix = "EngineNative"
+    source = p[prefix + "Source"]
+    workflow = p[prefix + "Workflow"]
+    require(p[prefix + "Branch"] == CENTRAL_BRANCH and
+            workflow in {".github/workflows/cp25-engine-sdk.yml", ".github/workflows/cp25-native.yml"},
+            "G-Engine producer scope mismatch")
+    root = "components/cet/native-static-locations"
+    count = verify_generating_source(source, (root + "/src", root + "/include", root + "/CMakeLists.txt"))
+    path, meta = verified_archive(p, prefix, CENTRAL_REPO, source, CENTRAL_BRANCH, workflow, work)
+    filename = "G-Engine.dll"
+    with zipfile.ZipFile(path) as z:
+        require(z.testzip() is None, "G-Engine corrupt archive")
+        data = read_member(z, filename)
+        proof = json.loads(read_member(z, "provenance.json").decode("utf-8-sig"))
+        sidecar = read_member(z, "SHA256.txt").decode("utf-8-sig").strip().split()
+    digest = sha(data)
+    require(data[:2] == b"MZ" and len(data) > 1024 and
+            digest == p[prefix + "DllSha256"] and sidecar == [digest, filename] and
+            proof["producer"] == "GCO_CP25_ENGINE_SDK_CANDIDATE" and
+            proof["sourceCommit"] == source and str(proof["producerRun"]) == str(p[prefix + "Run"]) and
+            proof["targetGame"] == p["TargetGame"] and proof["gameFileVersion"] == p["GameFileVersion"] and
+            proof["red4extVersion"] == p["Red4extVersion"] and proof["sdkCommit"] == p["EngineSdkCommit"] and
+            proof["dllSha256"] == digest and proof["compiled"] is True,
+            "G-Engine candidate identity/SDK/PE proof mismatch")
+    engine = work / "engine"
+    engine.mkdir()
+    (engine / filename).write_bytes(data)
+    meta.update(sourcePath=root, dllSha256=digest, verifiedGeneratingFiles=count,
+                compiled=True, runtimeValidated=proof["runtimeValidated"],
+                privateDispatchAdmitted=proof["cp25PrivateDispatchAdmitted"])
+    # Do not place the candidate inside any owner payload. The package builder
+    # must make a separate explicit service-admission decision.
+    return meta
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--pins", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
+    parser.add_argument("--include-engine", action="store_true")
     args = parser.parse_args()
     p = json.loads(args.pins.read_text(encoding="utf-8-sig"))
     require(p["TargetGame"] == "2.5" and p["CetVersion"] == "1.38.1" and p["Red4extVersion"] == "1.31.0",
@@ -180,6 +222,8 @@ def main():
     proof = {"targetGame": "2.5", "stagingSourceCommit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
              "runtimeValidated": False, "cet": cmeta, "grsp": gmeta,
              "officialCetSha256": sha(official), "schedulerSha256": sha(scheduler.read_bytes())}
+    if args.include_engine:
+        proof["engine"] = stage_engine_candidate(p, work)
     (work / "verified-inputs.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(proof))
     print("PASS exact artifacts, native generating source, official CET and staged owner manifests")
