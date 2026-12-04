@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,7 +8,9 @@ namespace GTotalOptimizer.Core;
 // Preserve a whole existing owner, including mutable settings.
 internal sealed class ControllerPayload
 {
-    internal const string ArchivePath = "G-Controller.zip";
+    internal const string BundlePrefix = "components/cet-resolver/app/runtime/native/";
+    internal const string BundledDll = BundlePrefix + "G-Controller.dll";
+    internal const string BundledIni = BundlePrefix + "G-Controller.ini";
     internal const string OwnerDirectory = "red4ext/plugins/G-Controller";
     internal const string DllPath = OwnerDirectory + "/G-Controller.dll";
     internal const string IniPath = OwnerDirectory + "/G-Controller.ini";
@@ -29,48 +30,62 @@ internal sealed class ControllerPayload
 
     internal static ControllerPayload? Read(string package, JsonElement manifest)
     {
-        string path = Path.Combine(package, ArchivePath);
+        if (File.Exists(Path.Combine(package, "G-Controller.zip")))
+            throw new InvalidDataException("Obsolete root controller archive; extract the complete GCO package into an empty folder.");
         if (!manifest.TryGetProperty("controllerPayload", out var meta))
         {
-            if (File.Exists(path)) throw new InvalidDataException("Unmanifested G-Controller archive.");
+            if (!Missing(Path.Combine(package, BundledDll)) || !Missing(Path.Combine(package, BundledIni)))
+                throw new InvalidDataException("Unmanifested G-Controller files.");
             return null;
         }
         var source = meta.GetProperty("sourceCommit").GetString();
         if (manifest.GetProperty("targetGame").GetString() != "2.5" ||
-            meta.GetProperty("path").GetString() != ArchivePath ||
+            meta.GetProperty("dllPath").GetString() != BundledDll ||
+            meta.GetProperty("iniPath").GetString() != BundledIni ||
             meta.GetProperty("runtimeValidated").ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
             source is not { Length: 40 } || !source.All(Uri.IsHexDigit) ||
             meta.GetProperty("ciRun").GetInt64() <= 0 ||
             meta.GetProperty("sdkCommit").GetString() != "0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e")
             throw new InvalidDataException("G-Controller package identity invalid.");
-        var info = new FileInfo(path);
-        if (!info.Exists || info.Length is < 1 or > 4 * 1024 * 1024 ||
-            (info.Attributes & FileAttributes.ReparsePoint) != 0)
-            throw new InvalidDataException("G-Controller archive missing or invalid.");
-        byte[] zip = File.ReadAllBytes(path);
-        RequireHash(zip, meta.GetProperty("sha256").GetString());
-        using var archive = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read);
-        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var entry in archive.Entries)
+
+        var tools = manifest.GetProperty("analysisTools");
+        if (tools.ValueKind != JsonValueKind.Array || tools.GetArrayLength() != 1 ||
+            tools[0].GetProperty("id").GetString() != "cet-resolver")
+            throw new InvalidDataException("G-Controller resolver component inventory missing.");
+        var assets = tools[0].GetProperty("files").EnumerateArray().ToArray();
+        byte[] ReadAsset(string relative, string hashKey, int maximum)
         {
-            if (entry.FullName is not (DllPath or IniPath) ||
-                entry.Length is < 1 or > 4 * 1024 * 1024 ||
-                (entry.FullName == IniPath && entry.Length > 512) ||
-                files.ContainsKey(entry.FullName))
-                throw new InvalidDataException("G-Controller archive contains unsafe or duplicate paths.");
-            using var input = entry.Open();
-            using var buffer = new MemoryStream((int)entry.Length);
-            input.CopyTo(buffer);
-            if (buffer.Length != entry.Length) throw new InvalidDataException("G-Controller entry length mismatch.");
-            files.Add(entry.FullName, buffer.ToArray());
+            string? expected = meta.GetProperty(hashKey).GetString();
+            var matches = assets.Where(item =>
+                string.Equals(item.GetProperty("path").GetString(), relative, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length != 1 || matches[0].GetProperty("path").GetString() != relative ||
+                !string.Equals(matches[0].GetProperty("sha256").GetString(), expected, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("G-Controller component asset identity mismatch: " + relative);
+            string full = Path.GetFullPath(Path.Combine(package, relative));
+            string boundary = Path.GetFullPath(package).TrimEnd(Path.DirectorySeparatorChar);
+            for (string? p = full; p is not null &&
+                 !p.Equals(boundary, StringComparison.OrdinalIgnoreCase); p = Path.GetDirectoryName(p))
+            {
+                if ((File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Linked G-Controller component asset: " + relative);
+            }
+            var info = new FileInfo(full);
+            if (!info.Exists || info.Length < 1 || info.Length > maximum)
+                throw new InvalidDataException("G-Controller component asset missing or invalid: " + relative);
+            byte[] data = File.ReadAllBytes(full);
+            RequireHash(data, expected);
+            return data;
         }
-        if (files.Count != 2 || !files.TryGetValue(DllPath, out var dll) ||
-            !files.TryGetValue(IniPath, out var ini) || dll.Length < 1024 ||
-            dll[0] != (byte)'M' || dll[1] != (byte)'Z' ||
+
+        byte[] dll = ReadAsset(BundledDll, "dllSha256", 4 * 1024 * 1024);
+        byte[] ini = ReadAsset(BundledIni, "iniSha256", 512);
+        if (dll.Length < 1024 || dll[0] != (byte)'M' || dll[1] != (byte)'Z' ||
             Encoding.ASCII.GetString(ini).Replace("\r\n", "\n").Trim() != "[Controller]\nKeepEnabled=0")
-            throw new InvalidDataException("Incomplete G-Controller game payload.");
-        RequireHash(dll, meta.GetProperty("dllSha256").GetString());
-        return new ControllerPayload(files);
+            throw new InvalidDataException("Invalid G-Controller component payload.");
+        return new ControllerPayload(new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            [DllPath] = dll, [IniPath] = ini
+        });
     }
 
     private static void RequireHash(byte[] bytes, string? expected)

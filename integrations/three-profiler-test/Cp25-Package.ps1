@@ -70,20 +70,24 @@ function Build-Cp25ControllerPayload([string]$Root,[string]$Work) {
   if (!(Test-Path -LiteralPath $dll -PathType Leaf)) { throw 'G-Controller DLL missing' }
   $bytes=[IO.File]::ReadAllBytes($dll)
   if ($bytes.Length -lt 1024 -or $bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a) { throw 'G-Controller invalid PE' }
-  $stage=Join-Path $Work 'controller-overlay'
-  $plugin=Join-Path $stage 'red4ext/plugins/G-Controller'
-  New-Item -ItemType Directory -Force $plugin | Out-Null
-  Copy-Item -LiteralPath $dll -Destination (Join-Path $plugin 'G-Controller.dll')
-  @('[Controller]','KeepEnabled=0') | Set-Content -LiteralPath (Join-Path $plugin 'G-Controller.ini') -Encoding ascii
-  $zip=Join-Path $Root 'G-Controller.zip'
-  [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip)
+  $prefix='components/cet-resolver/app/runtime/native'
+  $dllPath="$prefix/G-Controller.dll"
+  $iniPath="$prefix/G-Controller.ini"
+  $directory=Join-Path $Root $prefix
+  New-Item -ItemType Directory -Force $directory | Out-Null
+  if ((Test-Path -LiteralPath (Join-Path $Root $dllPath)) -or
+      (Test-Path -LiteralPath (Join-Path $Root $iniPath)) -or
+      (Test-Path -LiteralPath (Join-Path $Root 'G-Controller.zip'))) { throw 'Duplicate controller payload' }
+  Copy-Item -LiteralPath $dll -Destination (Join-Path $Root $dllPath)
+  @('[Controller]','KeepEnabled=0') | Set-Content -LiteralPath (Join-Path $Root $iniPath) -Encoding ascii
   $source=(git rev-parse HEAD).Trim()
   if ($LASTEXITCODE -ne 0 -or $source -ne $env:GITHUB_SHA) { throw 'G-Controller source identity changed' }
   $digest=(Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()
   Write-Host "PASS G-Controller bundled DLL SHA256=$digest; gameplay validation pending"
   return @{
-    path='G-Controller.zip'; sha256=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    dllSha256=$digest; sourceCommit=$source; ciRun=[long]$env:GITHUB_RUN_ID
+    dllPath=$dllPath; iniPath=$iniPath
+    dllSha256=$digest; iniSha256=(Get-FileHash -LiteralPath (Join-Path $Root $iniPath) -Algorithm SHA256).Hash.ToLowerInvariant()
+    sourceCommit=$source; ciRun=[long]$env:GITHUB_RUN_ID
     sdkCommit=$sdk; runtimeValidated=$false
   }
 }
@@ -122,6 +126,15 @@ function Write-Cp25ComponentManifest([string]$Root,[hashtable]$Pin,$Proof,
   $resolver=Join-Path $Root $resolverRelative
   $native=Join-Path $resolver 'runtime/native'
   $nativeFiles=@(Get-ChildItem -LiteralPath $native -File -Filter '*.dll' -Recurse -ErrorAction SilentlyContinue)
+  if ($null -ne $Controller) {
+    if ($Controller.dllPath -ne "$resolverRelative/runtime/native/G-Controller.dll" -or
+        $Controller.iniPath -ne "$resolverRelative/runtime/native/G-Controller.ini") { throw 'Invalid controller component paths' }
+    VerifyFile (Join-Path $Root $Controller.dllPath) $Controller.dllSha256
+    VerifyFile (Join-Path $Root $Controller.iniPath) $Controller.iniSha256
+    $controllerFull=[IO.Path]::GetFullPath((Join-Path $Root $Controller.dllPath))
+    if (@($nativeFiles | Where-Object { $_.FullName -eq $controllerFull }).Count -ne 1) { throw 'Controller native inventory missing' }
+    $nativeFiles=@($nativeFiles | Where-Object { $_.FullName -ne $controllerFull })
+  }
   if ($NativeAdmission -eq 'admitted') {
     if ($Proof.engine.runtimeValidated -ne $false -or $Proof.engine.privateDispatchAdmitted -ne $false -or
         $Pin.EngineDispatchAdmission -ne 'refused' -or

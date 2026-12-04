@@ -1,5 +1,6 @@
 using GTotalOptimizer.Core;
 using System.IO.Compression;
+using System.Text.Json;
 
 internal static class ControllerPayloadContract
 {
@@ -11,6 +12,9 @@ internal static class ControllerPayloadContract
         }
         var controller = ControllerPayload.Load(package) ??
             throw new InvalidDataException("Actual G-Controller bundle absent.");
+        Check(!File.Exists(Path.Combine(package, "G-Controller.zip")), "Redundant root controller ZIP.");
+        Check(File.Exists(Path.Combine(package, ControllerPayload.BundledDll)) &&
+              File.Exists(Path.Combine(package, ControllerPayload.BundledIni)), "Native component pair missing.");
         string work = Path.Combine(Path.GetTempPath(), "gco-controller-" + Guid.NewGuid().ToString("N"));
         string game = Path.Combine(work, "game"), effective = Path.Combine(work, "effective"),
             overlay = Path.Combine(work, "overlay");
@@ -43,7 +47,38 @@ internal static class ControllerPayloadContract
             try { CombinedPassOutputInspector.Validate(partial); }
             catch (InvalidDataException) { refused = true; }
             Check(refused, "Incomplete controller pair was accepted.");
-            Console.WriteLine("PASS actual bundled G-Controller game ZIP, owner pair, MO2 routing, idempotence, mutable INI and partial refusal");
+            // Exercise the shipped native layout against the same manifest and
+            // exact bytes in a disposable copy. Never alter the real package.
+            string fixture = Path.Combine(work, "bundle");
+            const string manifestPath = "components/manifest.json";
+            string engine = ControllerPayload.BundlePrefix + "G-Engine.dll";
+            foreach (string relative in new[] { manifestPath, engine, ControllerPayload.BundledDll, ControllerPayload.BundledIni })
+            {
+                string to = Path.Combine(fixture, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(Path.Combine(package, relative), to);
+            }
+            using var manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(fixture, manifestPath)));
+            var root = manifest.RootElement;
+            string? expectedEngine = NativeRuntimeReplacement.VerifyCp25Bundle(fixture, root);
+            Check(expectedEngine is not null, "Co-located controller displaced G-Engine.");
+            void Refuse(Action validate)
+            {
+                try { validate(); }
+                catch (Exception ex) when (ex is InvalidDataException or IOException) { return; }
+                throw new InvalidDataException("Invalid native component inventory accepted.");
+            }
+            string unknown = Path.Combine(fixture, ControllerPayload.BundlePrefix, "Unknown.dll");
+            File.Copy(Path.Combine(fixture, engine), unknown);
+            Refuse(() => NativeRuntimeReplacement.VerifyCp25Bundle(fixture, root));
+            File.Delete(unknown);
+            string fixtureIni = Path.Combine(fixture, ControllerPayload.BundledIni);
+            File.AppendAllText(fixtureIni, "tampered");
+            Refuse(() => NativeRuntimeReplacement.VerifyCp25Bundle(fixture, root));
+            File.Copy(Path.Combine(package, ControllerPayload.BundledIni), fixtureIni, true);
+            Check(NativeRuntimeReplacement.VerifyCp25Bundle(fixture, root) == expectedEngine,
+                "Restored pair failed independent engine verification.");
+            Console.WriteLine("PASS co-located native component bytes, distinct G-Engine identity, controller tamper/unknown DLL refusal, game ZIP, MO2 routing, idempotence and partial refusal");
         }
         finally { Directory.Delete(work, true); }
     }

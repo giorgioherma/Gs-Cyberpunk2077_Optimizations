@@ -1,2 +1,2 @@
 snapshot
-2026-12-04 full GCO CP25 package with G-Controller and neutral artifact naming
+2026-12-04 colocate controller and G-Engine in existing native component directory

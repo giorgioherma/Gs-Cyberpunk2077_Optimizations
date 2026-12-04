@@ -25,6 +25,8 @@ Project A/B native optimization is generic-only: no new per-mod semantic rule li
 
 
 ## Independent native development and milestone integration
+CP2.5 controller input gating is an independent optional native game owner. Its DLL and default INI are bundled beside G-Engine.dll under `components/cet-resolver/app/runtime/native/`; the component manifest verifies both owners independently. No separate controller archive in the app. Existing Generate assembles their game-relative owner paths into the normal pass, respecting exclusions, MO2 routing and installed mutable configuration. This does not merge their DLLs or change the G-Engine ABI.
+
 Native-only internal changes that preserve the installed consumer ABI, manifest/data format, behavior contract and existing profiler compatibility are tested independently: run the native owner CI, identify its exact verified artifact and DLL SHA-256, then replace only the winning installed G-Engine.dll with the game closed (backup/rollback retained) and profile with the current GCO and installed optimization pass. No fresh prerequisite capture, generation, Resolver build, GCO integration, package pin update or full GCO CI merely to obtain a compatible DLL. When another component genuinely needs changes, validate the affected owner(s) and regenerate only if generated sources/data must change. Combine verified changes into GCO at substantial owner-approved milestones or when GCO functionality/integration requires it; preserve production pins and do not merge/promote branches or releases without authorization. Record exact loaded DLL identity and existing pass/profiler/settings for matched measurements; a successful CI is not proof of gameplay or net performance.
 
 ## Verified native observer milestone

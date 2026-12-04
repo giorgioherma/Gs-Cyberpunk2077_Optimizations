@@ -65,14 +65,20 @@ internal sealed record NativeRuntimeReplacement(
             throw new InvalidDataException(failure + ": native scope or evidence");
         var mode = owner.GetProperty("nativeAdmission").GetString();
         var directory = Local(package, BundlePrefix);
-        // No guessed native asset or hidden legacy DLL is eligible.
+        // The separate controller owner may share the directory, but may
+        // never count as G-Engine or allow an unverified second DLL.
+        var controller = ControllerPayload.Read(package, manifest);
+        var controllerFull = Path.GetFullPath(Local(package, ControllerPayload.BundledDll));
         var files = Directory.Exists(directory)
             ? Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
-                .Where(x => x.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray()
+                .Where(x => x.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
+                    !(controller is not null &&
+                      string.Equals(Path.GetFullPath(x), controllerFull, StringComparison.OrdinalIgnoreCase))).ToArray()
             : Array.Empty<string>();
         var assets = owner.GetProperty("files").EnumerateArray().Where(item =>
             (item.GetProperty("path").GetString() ?? "").StartsWith(BundlePrefix, StringComparison.OrdinalIgnoreCase) &&
-            (item.GetProperty("path").GetString() ?? "").EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
+            (item.GetProperty("path").GetString() ?? "").EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
+            !(controller is not null && item.GetProperty("path").GetString() == ControllerPayload.BundledDll)).ToArray();
         if (mode == "refused")
         {
             if (files.Length != 0 || assets.Length != 0 ||

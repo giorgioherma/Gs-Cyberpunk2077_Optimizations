@@ -24,9 +24,12 @@ $metadata=Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
 if ($metadata.controllerPayload.sourceCommit -ne $env:GITHUB_SHA -or
     $metadata.controllerPayload.ciRun -ne [long]$env:GITHUB_RUN_ID -or
     $metadata.controllerPayload.runtimeValidated -ne $false -or
-    $metadata.controllerPayload.path -ne 'G-Controller.zip') { throw 'G-Controller package provenance missing or invalid' }
-$controllerZip=Join-Path $root $metadata.controllerPayload.path
-if ((Get-FileHash -LiteralPath $controllerZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $metadata.controllerPayload.sha256) { throw 'G-Controller archive hash mismatch' }
+    $metadata.controllerPayload.dllPath -ne 'components/cet-resolver/app/runtime/native/G-Controller.dll' -or
+    $metadata.controllerPayload.iniPath -ne 'components/cet-resolver/app/runtime/native/G-Controller.ini') { throw 'G-Controller package provenance missing or invalid' }
+if (Test-Path -LiteralPath (Join-Path $root 'G-Controller.zip')) { throw 'Redundant root controller archive' }
+foreach ($entry in @(@{path=$metadata.controllerPayload.dllPath; hash=$metadata.controllerPayload.dllSha256},@{path=$metadata.controllerPayload.iniPath; hash=$metadata.controllerPayload.iniSha256})) {
+    if ((Get-FileHash -LiteralPath (Join-Path $root $entry.path) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.hash) { throw 'G-Controller component hash mismatch' }
+}
 & dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --verify-controller-payload $root
 if ($LASTEXITCODE -ne 0) { throw 'G-Controller bundled game payload contract failed' }
 $env:DOTNET_ROOT_X64=Join-Path $root 'runtime'
