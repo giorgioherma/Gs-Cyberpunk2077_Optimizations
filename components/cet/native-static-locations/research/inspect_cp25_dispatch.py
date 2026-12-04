@@ -579,13 +579,27 @@ def exact_lock_argument(ordered, acquire, slot, field):
     from capstone.x86_const import X86_OP_REG, X86_OP_MEM, X86_OP_IMM, X86_REG_RIP
     reg,offset="rcx",0
     witness=[]
+    null_exits=[]
     index=ordered.index(acquire)
     expected_next=acquire.address
     for ins in reversed(ordered[max(0,index-48):index]):
         require(ins.address+ins.size==expected_next,"Lock origin crosses extent gap")
         expected_next=ins.address
-        require(not ins.group(CS_GRP_JUMP) and not ins.group(CS_GRP_CALL),
-                f"Lock origin crosses control flow at {ins.address:#x}")
+        require(not ins.group(CS_GRP_CALL),f"Lock origin crosses call at {ins.address:#x}")
+        if ins.group(CS_GRP_JUMP):
+            # Real dispatcher singleton-null check. Permit ONLY the
+            # forward exit from the acquisition slice, with exact preceding
+            # TEST of the tracked register. No branch into the interior.
+            pos=ordered.index(ins)
+            prior=ordered[pos-1] if pos else None
+            require(ins.mnemonic=="je" and ins.operands and ins.operands[0].type==X86_OP_IMM
+                    and ins.operands[0].imm>acquire.address and prior is not None
+                    and prior.address+prior.size==ins.address and prior.mnemonic=="test"
+                    and len(prior.operands)==2 and all(o.type==X86_OP_REG and ins.reg_name(o.reg)==reg
+                                                       for o in prior.operands),
+                    f"Lock origin crosses unproven control flow at {ins.address:#x}")
+            null_exits.append({"branch":hex(ins.address),"target":hex(ins.operands[0].imm)})
+            continue
         if reg not in {ins.reg_name(x) for x in ins.regs_access()[1]}:
             continue
         require(len(ins.operands)==2 and ins.operands[0].type==X86_OP_REG
@@ -606,12 +620,102 @@ def exact_lock_argument(ordered, acquire, slot, field):
             require(not any(x.group(CS_GRP_JUMP) and x.operands and x.operands[0].type==X86_OP_IMM
                             and first<x.operands[0].imm<=acquire.address for x in ordered),
                     "Control flow can bypass lock origin")
-            return {"singleton":hex(slot),"memberOffset":field,"witness":witness}
+            if null_exits:
+                require(not any(x.group(CS_GRP_JUMP) and
+                                (not x.operands or x.operands[0].type!=X86_OP_IMM) for x in ordered),
+                        "Indirect branch prevents proving singleton-null exit cannot reenter acquisition interior")
+                require(all(int(x["target"],16)>acquire.address for x in null_exits),
+                        "Null exit enters acquisition interior")
+            return {"singleton":hex(slot),"memberOffset":field,"witness":witness,
+                    "forwardNullExits":null_exits}
         else:
             raise ValueError(f"Unproven lock argument write at {ins.address:#x}")
     raise ValueError("Lock origin not resolved in bounded straight-line slice")
 
-def normal_locked_paths(graph,calls,start,patch,mode):
+def terminal_trap_predecessors(pe,cs,imports,records,graph):
+    """Prove only actual non-returning predecessor calls. Unknown trap,
+    unknown import, return, indirect jump or unbounded body refuses.
+    Windows INT 29h is the documented noncontinuable fast-fail mechanism;
+    a generic INT3/UD2 is not treated as an ordinary terminal edge.
+    """
+    from capstone import CS_GRP_CALL, CS_GRP_JUMP, CS_GRP_RET
+    from capstone.x86_const import X86_OP_IMM
+    noreturn=NORETURN_IMPORTS | {
+        "VCRUNTIME140.dll!_CxxThrowException",
+        "api-ms-win-crt-runtime-l1-1-0.dll!_invalid_parameter_noinfo_noreturn",
+        "api-ms-win-crt-runtime-l1-1-0.dll!_invoke_watson",
+        "api-ms-win-crt-runtime-l1-1-0.dll!abort",
+        "api-ms-win-crt-runtime-l1-1-0.dll!terminate",
+    }
+    by_start={x[0]:x for x in records}
+    cache={}
+    visiting=set()
+    def direct_target(ins):
+        return ins.operands[0].imm if ins.operands and ins.operands[0].type==X86_OP_IMM else None
+    def call_certificate(ins,body,depth):
+        imported=imported_call(pe,cs,imports,ins)
+        if imported in noreturn:
+            return {"import":imported}
+        target=direct_target(ins)
+        if target is not None:
+            return function_certificate(target,depth+1)
+        return None
+    def function_certificate(target,depth):
+        if target in cache:return cache[target]
+        if depth>4 or target in visiting or target not in by_start:return None
+        record=by_start[target]
+        if record[1]-record[0]>8192:return None
+        visiting.add(target)
+        try:
+            _,body=instruction_graph(pe,[record])
+            todo,seen,terminal=[target],set(),[]
+            while todo:
+                at=todo.pop()
+                if at in seen:continue
+                seen.add(at)
+                if len(seen)>1024 or at not in body:return None
+                ins=body[at]
+                if ins.group(CS_GRP_RET) or ins.mnemonic in ("int3","ud2"):return None
+                if ins.mnemonic=="int" and ins.operands and ins.operands[0].type==X86_OP_IMM and ins.operands[0].imm==0x29:
+                    terminal.append({"rva":hex(at),"fastFail":"INT 29h"});continue
+                if ins.group(CS_GRP_CALL):
+                    imported=imported_call(pe,cs,imports,ins)
+                    following=body.get(at+ins.size)
+                    proof={"import":imported} if imported in noreturn else None
+                    if proof is None and (following is None or following.mnemonic in ("int3","ud2")):
+                        proof=call_certificate(ins,body,depth)
+                    if proof is not None:
+                        terminal.append({"rva":hex(at),"proof":proof});continue
+                if ins.mnemonic=="jmp" and direct_target(ins) not in body:
+                    dest=direct_target(ins)
+                    proof=function_certificate(dest,depth+1) if dest is not None else None
+                    if proof is None:return None
+                    terminal.append({"rva":hex(at),"tail":proof});continue
+                todo.extend(direct_successors(ins))
+            if terminal:
+                value={"function":hex(target),"visited":len(seen),"terminal":terminal}
+                cache[target]=value
+                return value
+            return None
+        except (ValueError,KeyError,IndexError,struct.error):
+            return None
+        finally:
+            visiting.remove(target)
+    result,diagnostics={},[]
+    ordered=list(graph.values())
+    for i,ins in enumerate(ordered):
+        if ins.mnemonic not in ("int3","ud2"):continue
+        prior=ordered[i-1] if i else None
+        if prior is None or prior.address+prior.size!=ins.address or not prior.group(CS_GRP_CALL):continue
+        imported=imported_call(pe,cs,imports,prior)
+        proof=call_certificate(prior,graph,0)
+        item={"trap":hex(ins.address),"precedingCall":hex(prior.address),"instruction":prior.mnemonic+" "+prior.op_str,
+              "import":imported,"proof":proof}
+        if proof is not None:result[prior.address]=proof
+        diagnostics.append(item)
+    return result,diagnostics
+
+def normal_locked_paths(graph,calls,start,patch,mode,verified_acquire=None,terminal_calls=()):
     todo,seen,arrivals=[(start,False)],set(),set()
     acquire="KERNEL32.dll!AcquireSRWLock"+mode
     release="KERNEL32.dll!ReleaseSRWLock"+mode
@@ -624,10 +728,12 @@ def normal_locked_paths(graph,calls,start,patch,mode):
             arrivals.add(held)
             continue
         ins=graph[address]
-        if calls.get(address) in NORETURN_IMPORTS:
+        if calls.get(address) in NORETURN_IMPORTS or address in terminal_calls:
             continue
         if calls.get(address)==acquire:
-            held=True
+            # Only the independently traced acquisition can authorize
+            # the specific owner lease. Other locks cannot grant it.
+            held=held or verified_acquire is None or address==verified_acquire
         elif calls.get(address)==release:
             held=False
         todo.extend((x,held) for x in direct_successors(ins))
@@ -693,9 +799,11 @@ def aggregate_dispatch_candidates(pe,code,layouts,owner_data,profiled):
             item["acquire"]=hex(acquire.address)
             item["acquireContext"]=[{"rva":hex(x.address),"instruction":x.mnemonic+" "+x.op_str}
                                     for x in ordered[max(0,ordered.index(acquire)-18):ordered.index(acquire)+2]]
+            terminal,diagnostics=terminal_trap_predecessors(pe,cs,imports,records,graph)
+            item["trapPredecessors"]=diagnostics
             stage(item,"lockArgument",lambda:exact_lock_argument(ordered,acquire,slot,field))
-            stage(item,"guardLockedPaths",lambda:normal_locked_paths(graph,calls,start,guard,"Shared"))
-            stage(item,"executeLockedPaths",lambda:normal_locked_paths(graph,calls,start,call.address,"Shared"))
+            stage(item,"guardLockedPaths",lambda:normal_locked_paths(graph,calls,start,guard,"Shared",acquire.address,terminal))
+            stage(item,"executeLockedPaths",lambda:normal_locked_paths(graph,calls,start,call.address,"Shared",acquire.address,terminal))
             return "CANDIDATE_EVIDENCE_ONLY"
         stage(item,"compiledCandidate",proof)
     return result
@@ -767,7 +875,7 @@ def clear_inline_candidates(pe, pdb, inline, layouts, owner_data):
             stage(item, "stockReplay", span_proof)
 
             stage(item,"lockArgument",lambda:exact_lock_argument(ordered,acquire,slot,field))
-            stage(item,"normalLockedPaths",lambda:normal_locked_paths(graph,calls,start,patch,"Exclusive"))
+            stage(item,"normalLockedPaths",lambda:normal_locked_paths(graph,calls,start,patch,"Exclusive",acquire.address))
             return "CANDIDATE_EVIDENCE_ONLY"
         stage(item, "compiledCandidate", proof)
     return result
