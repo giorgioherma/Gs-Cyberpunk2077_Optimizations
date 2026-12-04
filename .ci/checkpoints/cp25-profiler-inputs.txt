@@ -1,2 +1,2 @@
 snapshot
-2026-12-04 shared controller stick dormancy and compact results-page spacing
+2026-12-05 finish adaptive page 2 and fixed completion guidance

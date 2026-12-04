@@ -202,7 +202,81 @@ public partial class MainWindow
                     new System.Windows.Point(0, first.HotscenesOptionRow.ActualHeight), first.CetOptimizationPanel).Y;
                 var controllerTop = first.ControllerOptionRow.TranslatePoint(
                     new System.Windows.Point(0, 0), first.CetOptimizationPanel).Y;
-                Check(controllerTop >= hotBottom, "Controller and Hotscenes rows overlap");
+                Check(controllerTop - hotBottom >= 10, "Controller and Hotscenes rows need vertical clearance");
+                // Real Page 2 completion state, not just empty placeholder
+                // reports. Test both supported window sizes and scroll
+                // independence without invoking an actual generation.
+                var oldCetText = first.CetReportText.Text;
+                var oldRedText = first.RedReportText.Text;
+                var oldConsoleText = first.ResultsStatusText.Text;
+                var oldDoneVisibility = first.CloseAfterGenerationButton.Visibility;
+                var oldNoticeVisibility = first.GeneratedPassNotice.Visibility;
+                var oldWidth = first.Width;
+                var oldHeight = first.Height;
+                try
+                {
+                    first.CetReportText.Text =
+                        "Source mods: 110 | Source files: 2151 | Callback families: 478 | Generic candidates: 49 | Source-ready files: 149 | Semantic rules: 56\n" +
+                        "Already optimized: 20 | Other issues: 0\nMods with optimizations: 98";
+                    first.RedReportText.Text =
+                        "Source mods: 128 | Source files: 2273 | Callback families: 48 | Generic candidates: 141 | Semantic rules: 40\n" +
+                        "Already optimized: 15 | Source refusals: 3\nMods with optimizations: 115";
+                    first.ResultsStatusText.Text =
+                        "ZIP generated. CET: 141 transforms | REDscript: 163 edits. | G-Controller: inactive by default.\n" +
+                        "in GCO folder /generated_optimizations/pass-fixture/G-Cyberpunk2077_Optimization_Pass_0001.zip\n" +
+                        "Not applied: CET 0 entries | REDscript 3 rule families (3 source refusals).";
+                    first.GeneratedPassNotice.Visibility = Visibility.Visible;
+                    first.CloseAfterGenerationButton.Visibility = Visibility.Visible;
+                    double Top(System.Windows.FrameworkElement element) =>
+                        element.TranslatePoint(new System.Windows.Point(0, 0), first.ResultsPage).Y;
+                    foreach (var size in new[] { (Width: 1280.0, Height: 760.0),
+                                                (Width: first.MinWidth, Height: first.MinHeight) })
+                    {
+                        first.Width = size.Width;
+                        first.Height = size.Height;
+                        first.ResultsScrollViewer.ScrollToTop();
+                        first.UpdateLayout();
+                        var notice = first.GeneratedPassNotice;
+                        var scroll = first.ResultsScrollViewer;
+                        var footer = first.ResultsConsoleFooter;
+                        var noticeTop = Top(notice);
+                        var footerTop = Top(footer);
+                        Check(first.CetOptimizationPanel.Margin.Top <= 20 &&
+                              first.ControllerOptionRow.ActualHeight > 0 &&
+                              first.HotscenesOptionRow.ActualHeight > 0,
+                            "Both settings must fit their adaptive CET rows");
+                        Check(Math.Abs(first.HotscenesEnglishOnlyDescription.TranslatePoint(
+                                  new System.Windows.Point(0, 0), first.CetOptimizationPanel).X -
+                              first.ControllerOptionDescription.TranslatePoint(
+                                  new System.Windows.Point(0, 0), first.CetOptimizationPanel).X) < 1.0,
+                            "CET settings descriptions must align");
+                        Check(notice.IsVisible && notice.ActualHeight > 0 &&
+                              noticeTop >= Top(scroll) + scroll.ActualHeight - 1.0 &&
+                              footerTop - (noticeTop + notice.ActualHeight) >= 12.0 &&
+                              footerTop + footer.ActualHeight <= first.ResultsPage.ActualHeight + 1.0 &&
+                              first.CloseAfterGenerationButton.ActualHeight > 0 &&
+                              scroll.ViewportHeight > 0,
+                            "Completion guidance/console/DONE overlap or leave the visible page");
+                        scroll.ScrollToEnd();
+                        first.UpdateLayout();
+                        Check(Math.Abs(Top(notice) - noticeTop) < 1.0 &&
+                              Math.Abs(Top(footer) - footerTop) < 1.0,
+                            "Completion guidance or DONE moved when scrolling reports");
+                        Console.WriteLine($"PASS WPF completed layout {size.Width}x{size.Height}: notice/console gap={footerTop - (noticeTop + notice.ActualHeight):F1}; viewport={scroll.ViewportHeight:F1}; extent={scroll.ExtentHeight:F1}");
+                    }
+                }
+                finally
+                {
+                    first.CetReportText.Text = oldCetText;
+                    first.RedReportText.Text = oldRedText;
+                    first.ResultsStatusText.Text = oldConsoleText;
+                    first.CloseAfterGenerationButton.Visibility = oldDoneVisibility;
+                    first.GeneratedPassNotice.Visibility = oldNoticeVisibility;
+                    first.Width = oldWidth;
+                    first.Height = oldHeight;
+                    first.ResultsScrollViewer.ScrollToTop();
+                    first.UpdateLayout();
+                }
                 first.SetControllerOptionVisible(false);
                 var hotscenesHeight = MeasureCetOptions("Hotscenes only");
                 Check(hotscenesHeight < bothHeight && hotscenesHeight > emptyHeight,

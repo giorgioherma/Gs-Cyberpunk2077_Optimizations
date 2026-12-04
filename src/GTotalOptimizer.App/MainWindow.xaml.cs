@@ -3631,15 +3631,10 @@ public partial class MainWindow : Window
                 summary += Environment.NewLine + "Hotscenes ENG-only: not applied.";
             SetResultsConsoleStatus(summary);
             RefreshPlannedWork();
+            // PASS READY is now a fixed, independently sized footer row.
+            // Do not jump the report scroll position on successful generation.
             if (generatedPassZipPath is not null)
-            {
                 GeneratedPassNotice.Visibility = Visibility.Visible;
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
-                {
-                    if (GeneratedPassNotice.Visibility == Visibility.Visible)
-                        GeneratedPassNotice.BringIntoView();
-                }));
-            }
             OpenFolderButton.IsEnabled = generatedPassZipPath is not null;
             CloseAfterGenerationButton.Visibility = Visibility.Visible;
         }

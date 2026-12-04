@@ -1254,6 +1254,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <ScrollViewer x:Name="ResultsScrollViewer" Grid.Row="0" FocusVisualStyle="{x:Null}"
                                   Background="Transparent"
@@ -1276,7 +1277,7 @@
                                                    SpatialStroke="True"
                                                    StrokeThickness="2.0" CornerCut="14"
                                                    IsHitTestVisible="False"/>
-                                <StackPanel Margin="14,16,14,18">
+                                <StackPanel Margin="14,16,14,18" Grid.IsSharedSizeScope="True">
                                     <TextBlock x:Name="CetOptimizationHeading" Text="CET mod Optimizations:"
                                                Foreground="#FFF000" FontFamily="{StaticResource Oxanium}"
                                                FontWeight="Bold" FontSize="14"/>
@@ -1291,7 +1292,7 @@
                                          existing explicit default-off choice enabled only for a verified owner. -->
                                     <Grid x:Name="HotscenesOptionRow" Visibility="Collapsed" Margin="1,12,0,2">
                                          <Grid.ColumnDefinitions>
-                                             <ColumnDefinition Width="Auto"/>
+                                             <ColumnDefinition Width="Auto" SharedSizeGroup="CetOptionLabel"/>
                                              <ColumnDefinition Width="*"/>
                                          </Grid.ColumnDefinitions>
                                          <CheckBox x:Name="HotscenesEnglishOnlyCheckBox" Grid.Column="0"
@@ -1299,13 +1300,13 @@
                                                    Foreground="#FFF000" FontSize="13"
                                                    VerticalAlignment="Center" Content="Hotscenes ENG only"/>
                                          <TextBlock x:Name="HotscenesEnglishOnlyDescription" Grid.Column="1"
-                                                    Visibility="Collapsed" Foreground="#98A9B1" FontSize="11.5"
+                                                    Visibility="Collapsed" Foreground="#98A9B1" FontSize="12"
                                                     Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
                                                     Text="Check only if you use English. Removes Hotscenes localization from the generated ZIP to make room for optimizations."/>
                                      </Grid>
                                      <Grid x:Name="ControllerOptionRow" Visibility="Collapsed" Margin="1,12,0,2">
                                          <Grid.ColumnDefinitions>
-                                             <ColumnDefinition Width="Auto"/>
+                                             <ColumnDefinition Width="Auto" SharedSizeGroup="CetOptionLabel"/>
                                              <ColumnDefinition Width="*"/>
                                          </Grid.ColumnDefinitions>
                                          <CheckBox x:Name="ControllerStartEnabledCheckBox" Grid.Column="0"
@@ -1313,7 +1314,7 @@
                                                    Foreground="#FFF000" FontSize="13"
                                                    VerticalAlignment="Center" Content="Controller active by default"/>
                                          <TextBlock x:Name="ControllerOptionDescription" Grid.Column="1"
-                                                    Foreground="#98A9B1" FontSize="11.5"
+                                                    Foreground="#98A9B1" FontSize="12"
                                                     Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
                                                     Text="Check this box if you want an active controller by default. (If you primarily use keyboard and mouse, I highly recommend keeping this unchecked.) To switch to your controller in-game, hold START on your controller for 2.5s and release. Repeat to disable after use."/>
                                      </Grid>
@@ -1361,20 +1362,23 @@
                                  <Run x:Name="OptimizationInstallGuidance" Text="  CET + REDscript - one clean ZIP with optimization files.   Use Vortex for easy file management"
                                       Foreground="#98A9B1"/>
                              </TextBlock>
-                             <!-- Completion guidance is one compact row. The published path belongs in the console. -->
-                             <TextBlock x:Name="GeneratedPassNotice" Visibility="Collapsed" Margin="3,12,0,16"
-                                        FontSize="13" TextWrapping="Wrap" Foreground="#B7CED6">
-                                 <Run Text="PASS READY - " Foreground="#FFF000" FontFamily="{StaticResource Oxanium}" FontWeight="Bold"/>
-                                 <Run Text="Set the optimization pass to overwrite / win every conflict. "/>
-                                 <Run Text="If installing manually, BACK UP first."
-                                      Foreground="{StaticResource Cyan}" FontWeight="Bold"/>
-                             </TextBlock>
                         </StackPanel>
                     </ScrollViewer>
+                    <!-- Completion guidance stays visible independently of the
+                         scrollable reports. A collapsed notice uses no space.
+                         Keep the published path in the console below it. -->
+                    <TextBlock x:Name="GeneratedPassNotice" Grid.Row="1"
+                               Visibility="Collapsed" Margin="21,4,18,14"
+                               FontSize="13" TextWrapping="Wrap" Foreground="#B7CED6">
+                        <Run Text="PASS READY - " Foreground="#FFF000" FontFamily="{StaticResource Oxanium}" FontWeight="Bold"/>
+                        <Run Text="Set the optimization pass to overwrite / win every conflict. "/>
+                        <Run Text="If installing manually, BACK UP first."
+                             Foreground="{StaticResource Cyan}" FontWeight="Bold"/>
+                    </TextBlock>
                     <!-- Analyze console and DONE share a single footer row.
                          DONE also appears after a verified no-new-work analysis.
                          Hidden DONE releases its Auto column to the console. -->
-                    <Grid Grid.Row="1" Margin="5,6,8,23" MinHeight="49">
+                    <Grid x:Name="ResultsConsoleFooter" Grid.Row="2" Margin="5,6,8,23" MinHeight="49">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
