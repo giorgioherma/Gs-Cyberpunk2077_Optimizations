@@ -57,6 +57,8 @@ jobs:
         run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-package-target
       - name: Preserve existing live-game and cache-overwrite refusal
         run: python -m unittest discover -s tests/GRedscript.Resolver.Tests -p 'test_resolver_contract.py' -k headless_scc -v
+      - name: Verify provider and existing source-drift admission
+        run: python -m unittest discover -s tests/GRedscript.Resolver.Tests -p 'test_resolver_contract.py' -k fingerprint -v
       # Real game bundles and third-party mods remain private local fixtures.
       # This job does not claim Windows SCC execution or package compatibility.
 

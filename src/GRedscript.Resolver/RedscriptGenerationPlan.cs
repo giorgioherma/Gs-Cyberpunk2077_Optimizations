@@ -128,6 +128,15 @@ public static class RedscriptGenerationPlan
             "False rejection at boundaries and missed resource events")
     ];
 
+    // Repeat the exact invocation-local source seal at the final publish
+    // boundary, including unchanged compiler dependencies.
+    public static void RequireUnchangedSource(string gameRoot, string expectedSourceStackSha256)
+    {
+        var current = new SourceAdmission(gameRoot).FingerprintCurrentSources();
+        if (!string.Equals(current, expectedSourceStackSha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("REDSCRIPT_SOURCE_CHANGED_BEFORE_PUBLICATION");
+    }
+
     public static Document Create(string gameRoot, string outFile)
     {
         string game = Path.GetFullPath(gameRoot);

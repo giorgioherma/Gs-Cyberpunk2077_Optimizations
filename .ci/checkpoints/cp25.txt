@@ -1,1 +1,1 @@
-2026-12-04 target-bound collected capture and analysis 02
+2026-12-04 external provider identity and publication seal

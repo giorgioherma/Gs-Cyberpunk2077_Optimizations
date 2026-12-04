@@ -55,16 +55,8 @@ public static class RedscriptPassCompiler
         CopyTree(stagedScripts, scripts, allowReplace: true);
         File.Copy(cache, sandboxCache);
 
-        string nativePluginRoot = Path.Combine(game, "red4ext", "plugins");
         string sandboxPluginRoot = Path.Combine(workspace, "red4ext", "plugins");
-        if (Directory.Exists(nativePluginRoot))
-        {
-            CopyTree(nativePluginRoot, sandboxPluginRoot,
-                allowReplace: false, onlyReds: true);
-        }
-        bool external = Directory.Exists(sandboxPluginRoot) &&
-            Directory.EnumerateFiles(sandboxPluginRoot, "*.reds",
-                SearchOption.AllDirectories).Any();
+        bool external = admission.CopyAdmittedProviders(sandboxPluginRoot);
 
         if (!string.Equals(admission.SourceStackSha256,
                 admission.FingerprintCurrentSources(), StringComparison.OrdinalIgnoreCase))
@@ -93,6 +85,7 @@ public static class RedscriptPassCompiler
                 SccNativeCompatibility.LibrarySha256(compilerVersion))
             throw new InvalidDataException("GCO_REDSCRIPT_SCC_COMPILER_PROOF_INVALID");
 
+        admission.VerifyAdmittedProviders(sandboxPluginRoot);
         if (!string.Equals(admission.SourceStackSha256,
                 admission.FingerprintCurrentSources(), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("GCO_SCC_SOURCE_DRIFT_AFTER_COMPILE");
@@ -108,7 +101,7 @@ public static class RedscriptPassCompiler
     }
 
     private static void CopyTree(string source, string destination,
-        bool allowReplace, bool onlyReds = false)
+        bool allowReplace)
     {
         if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidDataException("GCO_SCC_LINKED_DIRECTORY_REFUSED");
@@ -118,9 +111,6 @@ public static class RedscriptPassCompiler
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("GCO_SCC_LINKED_FILE_REFUSED");
-            if (onlyReds && !path.EndsWith(".reds",
-                    StringComparison.OrdinalIgnoreCase))
-                continue;
             string target = Path.Combine(destination, Path.GetFileName(path));
             File.Copy(path, target, overwrite: allowReplace);
         }
@@ -130,7 +120,7 @@ public static class RedscriptPassCompiler
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("GCO_SCC_LINKED_DIRECTORY_REFUSED");
             CopyTree(path, Path.Combine(destination, Path.GetFileName(path)),
-                allowReplace, onlyReds);
+                allowReplace);
         }
     }
 }

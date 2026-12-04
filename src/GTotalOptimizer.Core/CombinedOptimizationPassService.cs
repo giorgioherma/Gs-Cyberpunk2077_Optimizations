@@ -492,6 +492,7 @@ public sealed class CombinedOptimizationPassService
                 if (Directory.Exists(finalFolder) || File.Exists(finalFolder))
                     throw new IOException("An optimization pass already has this timestamp.");
                 cetResult.NativeReplacement?.VerifyCurrent(effectiveGame);
+                RedscriptGenerationPlan.RequireUnchangedSource(effectiveGame, red.SourceStackSha256);
                 mo2Source?.VerifyCurrent(token);
                 Directory.Move(stagedFolder, finalFolder);
                 progress?.Report(new(6, 6, "GENERATE / ZIP PUBLISHED"));

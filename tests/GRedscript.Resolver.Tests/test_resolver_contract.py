@@ -257,6 +257,48 @@ class GrspResolverContracts(unittest.TestCase):
         self.assertIn("SOURCE_DRIFT_DETECTED", rejected.stderr)
         self.assertFalse(self.output.exists())
 
+    def test_external_provider_source_fingerprint_and_drift(self):
+        def audit(*args):
+            if self.output.exists():
+                self.output.unlink()
+            result = self.run_source_audit(None, *args)
+            return result
+        first = audit()
+        self.assertEqual(0, first.returncode, first.stderr)
+        base = json.loads(self.output.read_text())["sourceStackSha256"]
+        provider = self.game / "red4ext" / "plugins" / "ExampleProvider" / "Scripts" / "Dependency.reds"
+        provider.parent.mkdir(parents=True)
+        original = b"module ExampleDependency\npublic func Value() -> Int32 { return 7; }\n"
+        provider.write_bytes(original)
+        self.assertNotEqual(0, audit("--expected-source-sha256", base).returncode)
+        present = audit()
+        self.assertEqual(0, present.returncode, present.stderr)
+        payload = json.loads(self.output.read_text())
+        sealed = payload["sourceStackSha256"]
+        self.assertNotEqual(base, sealed)
+        self.assertEqual(1, payload["sourceFiles"])
+        self.assertEqual(1, payload["externalCompilerDependencyFiles"])
+        self.assertNotIn("Dependency.reds", self.output.read_text())
+        (provider.parent.parent / "runtime.log").write_text("mutable log")
+        self.assertEqual(0, audit("--expected-source-sha256", sealed).returncode)
+        provider.write_bytes(original + b"// provider changed\n")
+        changed = audit("--expected-source-sha256", sealed)
+        self.assertNotEqual(0, changed.returncode)
+        self.assertIn("SOURCE_DRIFT_DETECTED", changed.stderr)
+        self.assertFalse(self.output.exists())
+        provider.write_bytes(original)
+        self.assertEqual(0, audit("--expected-source-sha256", sealed).returncode)
+        extra = provider.parent / "Added.reds"
+        extra.write_text("module ExtraDependency\n")
+        self.assertNotEqual(0, audit("--expected-source-sha256", sealed).returncode)
+        extra.unlink()
+        moved = provider.with_name("Moved.reds")
+        provider.rename(moved)
+        self.assertNotEqual(0, audit("--expected-source-sha256", sealed).returncode)
+        moved.rename(provider)
+        provider.unlink()
+        self.assertEqual(0, audit("--expected-source-sha256", base).returncode)
+
     def test_source_audit_records_unproven_syntax_without_assuming_proof(self):
         self.source.write_text("public class Broken {\n")
         r = self.run_source_audit()

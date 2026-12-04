@@ -12,6 +12,9 @@ internal sealed record SourceMatch(
 internal sealed class SourceAdmission
 {
     private readonly string scriptsRoot;
+    private readonly string pluginRoot;
+    // External compiler dependencies are sealed but never rewrite candidates.
+    private Dictionary<string, string>? admittedProviders;
     private readonly Dictionary<string, ParsedFile> files =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -21,6 +24,7 @@ internal sealed class SourceAdmission
     internal SourceAdmission(string gameRoot)
     {
         scriptsRoot = Path.GetFullPath(Path.Combine(gameRoot, "r6", "scripts"));
+        pluginRoot = Path.GetFullPath(Path.Combine(gameRoot, "red4ext", "plugins"));
         if (!Directory.Exists(scriptsRoot))
             throw new InvalidDataException("Live r6/scripts directory not found: " + scriptsRoot);
     }
@@ -73,11 +77,13 @@ internal sealed class SourceAdmission
         }
         if (fileCount == 0)
             throw new InvalidDataException("No live REDscript sources found");
+        admittedProviders = AppendProviderFingerprint(fingerprint);
         SourceStackSha256 = Convert.ToHexString(fingerprint.GetHashAndReset());
         return new {
             schemaVersion = "grsp.source.audit.v1",
             scope = "ALL_DISCOVERED_CURRENT_R6_SCRIPTS",
             sourceFiles = fileCount,
+            externalCompilerDependencyFiles = admittedProviders.Count,
             sourceBytes,
             sourceStackSha256 = SourceStackSha256,
             lexicallyIndexedFiles = lexicallyIndexed,
@@ -119,7 +125,88 @@ internal sealed class SourceAdmission
         }
         if (count == 0)
             throw new InvalidDataException("No live REDscript sources found");
+        _ = AppendProviderFingerprint(fingerprint);
         return Convert.ToHexString(fingerprint.GetHashAndReset());
+    }
+
+    // Match HeadlessScc's existing provider scope: .reds below individual
+    // red4ext/plugins directories. Do not select alternative version roots
+    // by guessing from filenames, and do not treat DLLs/config/logs as scripts.
+    // The leading NUL domain separator cannot occur in an r6 relative path,
+    // preserving the existing digest when no external dependencies exist.
+    private Dictionary<string, string> AppendProviderFingerprint(IncrementalHash fingerprint)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (relative, full) in EnumerateProviders(pluginRoot))
+        {
+            byte[] bytes = File.ReadAllBytes(full);
+            if (!result.TryAdd(relative, Convert.ToHexString(SHA256.HashData(bytes))))
+                throw new InvalidDataException("GCO_SCC_EXTERNAL_SOURCE_PATH_COLLISION");
+            AppendFingerprint(fingerprint, "\0red4ext/plugins/" + relative, bytes);
+        }
+        return result;
+    }
+
+    internal static IReadOnlyList<(string Relative, string Full)> EnumerateProviders(string root)
+    {
+        if (!Directory.Exists(root)) return Array.Empty<(string, string)>();
+        for (string? ancestor = root; ancestor is not null; ancestor = Path.GetDirectoryName(ancestor))
+            if ((File.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("GCO_SCC_EXTERNAL_LINKED_DIRECTORY_REFUSED");
+        var result = new List<(string Relative, string Full)>();
+        void Visit(string directory)
+        {
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("GCO_SCC_EXTERNAL_LINKED_DIRECTORY_REFUSED");
+            foreach (var file in Directory.EnumerateFiles(directory))
+            {
+                if (!file.EndsWith(".reds", StringComparison.OrdinalIgnoreCase)) continue;
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("GCO_SCC_EXTERNAL_LINKED_FILE_REFUSED");
+                result.Add((Path.GetRelativePath(root, file).Replace('\\', '/'), file));
+            }
+            foreach (var child in Directory.EnumerateDirectories(directory)) Visit(child);
+        }
+        foreach (var plugin in Directory.EnumerateDirectories(root)) Visit(plugin);
+        return result.OrderBy(x => x.Relative, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Relative, StringComparer.Ordinal).ToArray();
+    }
+
+    internal bool CopyAdmittedProviders(string destination)
+    {
+        var admitted = admittedProviders ??
+            throw new InvalidDataException("GCO_SCC_EXTERNAL_SOURCE_NOT_ADMITTED");
+        var current = EnumerateProviders(pluginRoot);
+        if (current.Count != admitted.Count)
+            throw new InvalidDataException("GCO_SCC_EXTERNAL_SOURCE_DRIFT");
+        var copied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (relative, full) in current)
+        {
+            byte[] bytes = File.ReadAllBytes(full);
+            if (!copied.Add(relative) || !admitted.TryGetValue(relative, out string? hash) ||
+                Convert.ToHexString(SHA256.HashData(bytes)) != hash)
+                throw new InvalidDataException("GCO_SCC_EXTERNAL_SOURCE_DRIFT");
+            var target = Path.Combine(destination, relative.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write);
+            output.Write(bytes);
+        }
+        VerifyAdmittedProviders(destination);
+        return admitted.Count > 0;
+    }
+
+    internal void VerifyAdmittedProviders(string root)
+    {
+        var admitted = admittedProviders ??
+            throw new InvalidDataException("GCO_SCC_EXTERNAL_SOURCE_NOT_ADMITTED");
+        var files = EnumerateProviders(root);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (files.Count != admitted.Count)
+            throw new InvalidDataException("GCO_SCC_EXTERNAL_SOURCE_DRIFT");
+        foreach (var (relative, full) in files)
+            if (!seen.Add(relative) || !admitted.TryGetValue(relative, out var hash) ||
+                Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(full))) != hash)
+                throw new InvalidDataException("GCO_SCC_EXTERNAL_SOURCE_DRIFT");
     }
 
     private void AddFileFingerprint(
@@ -127,6 +214,11 @@ internal sealed class SourceAdmission
     {
         string relative = Path.GetRelativePath(scriptsRoot, full)
             .Replace('\\', '/');
+        AppendFingerprint(fingerprint, relative, bytes);
+    }
+
+    private static void AppendFingerprint(IncrementalHash fingerprint, string relative, byte[] bytes)
+    {
         byte[] path = Encoding.UTF8.GetBytes(relative);
         Span<byte> size = stackalloc byte[4];
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(

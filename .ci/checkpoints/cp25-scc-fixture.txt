@@ -1,1 +1,1 @@
-2026-12-04-consolidated-scc-shared-prepare-01
+2026-12-04 actual SCC external provider seal and drift refusal
