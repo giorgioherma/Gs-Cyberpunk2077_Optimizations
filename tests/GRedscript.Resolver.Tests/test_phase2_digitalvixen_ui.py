@@ -1,5 +1,6 @@
 """DigitalVixenCore historical Pass 9: real source-state generation contracts."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -288,6 +289,34 @@ class DigitalVixenDormancyTests(unittest.TestCase):
         self.assertIn("DVC_BODYMAP_PAIRED_WINDOW_SETTINGS_AND_CLEANUP_UNPROVEN", report["reason"])
         self.assertNotIn("DVCore_BodyMapWindow.reds", output)
         self.assertEqual(len(output), 2)
+
+    def test_actual_paired_layout_cold_path(self):
+        fixture=os.environ.get("GCO_DVC_PAIRED_FIXTURE")
+        if not fixture:
+            self.skipTest("Actual private paired-window fixture supplied by CP2.5 SCC CI")
+        source=Path(fixture).read_text(encoding="utf-8-sig")
+        name="DVCore_BodyMapWindow.reds"
+        report,output=self.run_generation({name:source})
+        self.assertIn(name,output,report)
+        optimized=output[name]
+        self.assertEqual(optimized.count("if !gcoLayoutLoaded {"),3)
+        self.assertEqual(optimized.count("let gcoLayoutLoaded: Bool = false;"),1)
+        self.assertIn("if gcoLayoutLoaded {",optimized)
+        self.assertNotIn("let pieces: array<ref<DVBodyPiece>> = DVBodyMapWindow.LayoutFor(female);",optimized)
+        # Entire settings, tracker and visibility prefix, and every helper
+        # and callback outside the edited Update tail remain byte-identical.
+        self.assertEqual(source.split("let pieces: array<ref<DVBodyPiece>> = DVBodyMapWindow.LayoutFor(female);")[0],
+                         optimized.split("let pieces: array<ref<DVBodyPiece>>;")[0])
+        self.assertEqual(source.split("private static func CountColor",1)[1],
+                         optimized.split("private static func CountColor",1)[1])
+        self.assertEqual(self.run_generation({name:optimized})[1],{})
+        partial=optimized.replace("if !gcoLayoutLoaded { pieces = DVBodyMapWindow.LayoutFor(female); gcoLayoutLoaded = true; }","",1)
+        self.assertIn(name,self.run_generation({name:partial})[1])
+        custom=source.replace("win.minW = 340.0;", "win.minW = 345.0; // custom layout")
+        self.assertIn("345.0; // custom layout",self.run_generation({name:custom})[1][name])
+        incompatible=source.replace("let pieces: array<ref<DVBodyPiece>> = DVBodyMapWindow.LayoutFor(female);",
+            "let pieces: array<ref<DVBodyPiece>> = DVBodyMapWindow.LayoutFor(female); CustomUse(pieces);")
+        self.assertNotIn(name,self.run_generation({name:incompatible})[1])
 
     def test_missing_render_helper_narrow_refusal(self):
         result,files=self.run_generation(rw=False)

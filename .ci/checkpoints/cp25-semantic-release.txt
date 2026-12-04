@@ -1,1 +1,2 @@
-2026-12-02-cp25-ordered-lookup-and-owner-coverage-12
+reds
+2026-12-04 paired DigitalVixenCore BodyMap layout allocation cold path and actual source contract
