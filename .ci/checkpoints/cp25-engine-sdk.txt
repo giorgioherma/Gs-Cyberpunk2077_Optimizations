@@ -1,2 +1,2 @@
 controller
-2026-12-04 independent G-Controller START 2500ms experiment
+2026-12-04 retry controller experiment after PowerShell quoting correction

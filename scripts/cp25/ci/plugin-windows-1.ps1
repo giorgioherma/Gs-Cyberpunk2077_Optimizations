@@ -7,11 +7,7 @@ $controller = (Get-Content "$env:GITHUB_WORKSPACE/.ci/checkpoints/cp25-engine-sd
 if ($controller) {
     cmake --build build/cp25-sdk --config Release --target GController gcet_controller_gate_test --parallel 2
     if ($LASTEXITCODE -ne 0) { throw 'Controller candidate build failed' }
-    ctest --test-dir build/cp25-sdk -C Release -R '^native_controller_gate
-if ($LASTEXITCODE -ne 0) { throw 'Actual CP2.5 native DLL build failed' }
-ctest --test-dir build/cp25-sdk -C Release --output-on-failure
-if ($LASTEXITCODE -ne 0) { throw 'Native core or closed-gate test failed' }
- --output-on-failure
+    ctest --test-dir build/cp25-sdk -C Release -R '^native_controller_gate$' --output-on-failure
     if ($LASTEXITCODE -ne 0) { throw 'Controller gesture contract failed' }
     return
 }
