@@ -28,6 +28,14 @@ No changes to stable releases, main, public old 2.5 CET port or production compo
 
 **Package decision:** first deliver one explicitly CP2.5-targeted development package from the same existing GCO build/architecture. Existing production 2.31 package and defaults remain unchanged; no requirement to ship two sets of ABI-sensitive DLLs in one ZIP. A broader dual-version distribution is a later release decision, not a prerequisite. Do not loosen a 2.31 gate or let a missing 2.5 pin fall through to Current.
 
+### Owner-approved CP2.5 controller input gate (2026-12-04)
+
+Add the native in-game controller toggle to GCO as a separately owned, optional game payload, not a profiler or semantic transformation. Once installed, controller input defaults to OFF; the persistent **Keep controller enabled** toggle and configurable keyboard hotkey explicitly restore vanilla controller behavior. No device-use detection, onUpdate/OnAction activation observers, continuous polling, Scheduler jobs, Windows device disabling or mandatory external driver. A menu setting may use an existing event-driven settings callback. Keep activation and state persistence on change only; no per-event Lua crossings, allocations, locks or string matching introduced by the gate. Retain the physical USB connection, keyboard/mouse behavior, and avoid disconnect dialogs. Clear held controller state safely on transition, preserving necessary release/cleanup semantics.
+
+First prove the earliest safe controller-specific action-production boundary on the exact CP2.5 executable and supported SDK. Do not equate input hints, late script listeners, or suppressing all PlayerPuppet::OnAction calls with stopping controller traffic at its source. Preserve stock behavior on unsupported identities or failed initialization. Validate default-off/opt-in, repeated toggles, held buttons/axes, menus, save/load, reload, shutdown, no-controller and mixed-device behavior; measure controller-connected idle with gate off/on/off under the same game state and verify CET native crossings and independent GRSP listeners. Target removal of controller-generated action traffic, not a blanket zero for keyboard/mouse actions. No changes to profiler measurements or existing generic OnAction optimizations based on the input anomaly alone.
+
+GCO integration must preserve the existing one atomic game-relative ZIP, owner/exclusion/rollback and Direct/MO2 routing; no automatic installation or modification of Windows devices. Establish the concrete payload ownership and exact native build/provenance before admission. Reuse existing focused CP2.5 CI entry points; do not introduce a workflow without approval. This is an independent feature lane, not a gate that reopens completed migration research. CP2.31 and standalone donor branches remain frozen.
+
 ## 2. Execution batches — continue through all independent steps
 
 ### A. Freeze the evidence and establish inputs (immediate)
