@@ -6,6 +6,8 @@ namespace gcet::controller {
 // trigger. Unknown includes incomplete, invalid or disconnected samples.
 enum class InputActivity : std::uint8_t { Unknown, Neutral, Active };
 enum class DormancyTransition : std::uint8_t { None, Sleep, Wake };
+// Supplied by the owner from a verified existing native menu-state signal.
+enum class MenuState : std::uint8_t { Unknown, Gameplay, Menu };
 
 // A coherent sample, classified by the native backend. Any genuine button
 // edge (including release), held button or meaningful trigger activity is
@@ -50,12 +52,20 @@ public:
     }
 
     [[nodiscard]] constexpr DormancyTransition Observe(const ControllerActivity& activity,
-                                                       std::uint64_t now) noexcept {
-        if ((sampled_ && now<lastSample_) || !activity.AllNeutral())
+                                                       std::uint64_t now, MenuState menu) noexcept {
+        if ((sampled_ && now<lastSample_) || !activity.AllNeutral() ||
+            (menu!=MenuState::Gameplay && menu!=MenuState::Menu))
             return Invalidate();
         sampled_=true;
         lastSample_=now;
         if (state_==State::Dormant) return DormancyTransition::None;
+        // A menu does not wake a dormant pad. An already-awake pad (or one
+        // woken by genuine input) stays awake; exit starts a fresh idle timer.
+        if (menu==MenuState::Menu) {
+            state_=State::Awake;
+            neutralSince_=0;
+            return DormancyTransition::None;
+        }
         if (state_==State::Awake) {
             neutralSince_=now;
             state_=State::Counting;
