@@ -1,2 +1,2 @@
-controller
-2026-12-04 retry controller experiment after PowerShell quoting correction
+controller-research
+2026-12-05 exact producer sample and menu-state evidence

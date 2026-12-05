@@ -278,18 +278,57 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Select focused controller research request
+        id: controller_mode
+        shell: pwsh
+        run: |
+          $mode = (Get-Content .ci/checkpoints/cp25-engine-sdk.txt -TotalCount 1).Trim()
+          "research=$($mode -eq 'controller-research' | ForEach-Object { $_.ToString().ToLowerInvariant() })" >> $env:GITHUB_OUTPUT
+        working-directory: .
+      - uses: actions/checkout@v4
+        if: steps.controller_mode.outputs.research == 'true'
+        with:
+          repository: giorgioherma/original_cet_source
+          ref: 81b7a1cc6678fefeaffa0d28cfbc2567e0d9a5d1
+          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
+          path: .cp25-controller-fixture
+          persist-credentials: false
+          sparse-checkout: Compiler_2.5/CP25-runtime-fixture.zip
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        if: steps.controller_mode.outputs.research == 'true'
+        with:
+          python-version: '3.12'
+      - name: Inspect exact controller producer and native menu candidates offline
+        if: steps.controller_mode.outputs.research == 'true'
+        shell: pwsh
+        working-directory: .
+        run: |
+          python -m pip install capstone==5.0.6 pefile==2024.8.26
+          if ($LASTEXITCODE -ne 0) { throw 'Offline analysis dependencies failed' }
+          python scripts/cp25/ci/inspect-controller-producer.py .cp25-controller-fixture/Compiler_2.5/CP25-runtime-fixture.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Controller producer evidence failed' }
+      - name: Remove private controller fixture
+        if: always() && steps.controller_mode.outputs.research == 'true'
+        shell: pwsh
+        working-directory: .
+        run: Remove-Item -LiteralPath .cp25-controller-fixture -Recurse -Force -ErrorAction SilentlyContinue
       - uses: ilammy/msvc-dev-cmd@v1
+        if: steps.controller_mode.outputs.research != 'true'
         with:
           arch: x64
       - name: Compile actual G-Engine against exact RED4ext 1.31.0 SDK
+        if: steps.controller_mode.outputs.research != 'true'
         shell: pwsh
         run: |
           & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/plugin-windows-1.ps1"
       - name: Verify actual DLL API, quiet build and exact candidate provenance
+        if: steps.controller_mode.outputs.research != 'true'
         shell: pwsh
         run: |
           & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/plugin-windows-2.ps1"
       - uses: actions/upload-artifact@v4
+        if: steps.controller_mode.outputs.research != 'true'
         with:
           name: GCO-CP25-G-Engine-SDK-candidate-${{ github.sha }}
           path: components/cet/build/cp25-sdk-candidate/
