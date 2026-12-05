@@ -1,5 +1,5 @@
 stock
-2026-12-05 verified RAR signature preflight recover unsupported archive formats and classify asset-only packages from exact prior corpus
+2026-12-05 exact verified 523-entry ledger recovery: 78 format and 116 no-source entries unsupported archive formats and classify asset-only packages from exact prior corpus
 133cfe08a6d6509d27584ce2a66e13581ee1fa05
 mods_to_check_2.5_compatibility/CP25-batch2/BATCH_2.zip
 589596103b5186a6de1f0cca4ad8838cf78fcc5f16572d5f3cc75b88582a5cd9
