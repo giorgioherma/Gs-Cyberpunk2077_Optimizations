@@ -1,5 +1,5 @@
 stock
-2026-12-05 Batch 3 migration-only stock compatibility and cumulative cache reuse
-5c032963851a0b6acf84a4ec89abb83f17b05cc7
-mods_to_check_2.5_compatibility/CP25-batch3/batch3.zip
-a710b42f5c1fc94df355c53d2aca2b9d544e516c82b007d971bc393144fac748
+2026-12-05 Batch 5 supplement migration-only stock check and cumulative archive results
+066b188f5cecd920650b1ef59c7485731b32a1d7
+mods_to_check_2.5_compatibility/CP25-batch5/batch5-supplement.zip
+044999d510f59dda8fe634a62cab47e7393d2a951c4accc92daf00edb70d6304
