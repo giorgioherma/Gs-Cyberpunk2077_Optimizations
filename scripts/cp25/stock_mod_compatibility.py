@@ -427,6 +427,17 @@ def result_group(unit,state,red,legacy):
         return "UNRESOLVED"
     return "UNRESOLVED"
 
+def migration_group(unit,state,red,legacy,lua,cet_rtti):
+    group=result_group(unit,state,red,legacy)
+    if group=="UNRESOLVED" and cet_rtti["state"]=="RTTI_MIGRATION_REVIEW":
+        return "CET_RTTI_MIGRATION_REVIEW"
+    if (state=="CET_GAME_API_UNKNOWN" and lua["state"]=="SYNTAX_OK_API_UNKNOWN" and
+            cet_rtti["state"]=="RTTI_CHECKED_LITERALS_COMPATIBLE"):
+        # A readable, syntax-valid source pass means no detected game-version
+        # break. Missing-both and dynamic references remain informational.
+        return "YES_SOURCE"
+    return group
+
 def check_archive_contract(work):
     # Actual ZIP intake, mixed-owner preservation and narrow invalid archive refusal.
     fixture=work/"archive-contract.zip"
@@ -659,6 +670,21 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
             result_group({}, "STOCK_SCC_REJECTED_DEPENDENCY_OR_API",{"nativeDiagnosticCodeCounts":{"UNRESOLVED_TYPE":1}},{"state":"COMPILER_REJECTED"})=="UNRESOLVED" and
             result_group({}, "CET_GAME_API_UNKNOWN",{}, {})=="UNRESOLVED",
             "STOCK_CLASSIFICATION_CONTRACT")
+    # Real migration verdict policy preserves hard checks and scoped refusals.
+    pass_rtti={"state":"RTTI_CHECKED_LITERALS_COMPATIBLE"}
+    review_rtti={"state":"RTTI_MIGRATION_REVIEW"}
+    ok_lua={"state":"SYNTAX_OK_API_UNKNOWN"}
+    require(migration_group({}, "CET_GAME_API_UNKNOWN",{}, {},ok_lua,pass_rtti)=="YES_SOURCE" and
+            migration_group({}, "CET_GAME_API_UNKNOWN",{}, {},ok_lua,review_rtti)=="CET_RTTI_MIGRATION_REVIEW" and
+            migration_group({}, "CET_GAME_API_UNKNOWN",{}, {},ok_lua,{"state":"RTTI_UNRESOLVED"})=="UNRESOLVED" and
+            migration_group({}, "CET_GAME_API_UNKNOWN",{}, {},{"state":"BYTECODE_UNCHECKED"},pass_rtti)=="UNRESOLVED" and
+            migration_group({}, "NATIVE_COMPATIBILITY_UNKNOWN",{}, {},ok_lua,pass_rtti)=="UNRESOLVED" and
+            migration_group({}, "ARCHIVE_UNSUPPORTED",{}, {},ok_lua,pass_rtti)=="UNRESOLVED" and
+            migration_group({}, "STOCK_CHECK_BLOCKED",{}, {},ok_lua,pass_rtti)=="UNRESOLVED" and
+            migration_group({}, "STOCK_LUA_SYNTAX_REJECTED",{}, {},{"state":"SYNTAX_REJECTED"},pass_rtti)=="NO_SOURCE" and
+            migration_group({}, "STOCK_SCC_REJECTED",{}, {"state":"COMPILED"},ok_lua,pass_rtti)=="MIGRATION_INCOMPATIBILITY_CANDIDATE" and
+            migration_group({}, "STOCK_SCC_REJECTED_DEPENDENCY_OR_API",{"nativeDiagnosticCodeCounts":{"UNRESOLVED_IMPORT":1}},{"state":"COMPILER_REJECTED"},ok_lua,pass_rtti)=="DEPENDENCY_OR_CHANGED_IMPORT",
+            "STOCK_MIGRATION_DELTA_ONLY_CONTRACT")
     require(parser.is_file(),"STOCK_LUA_PARSER_MISSING")
     check_framework_contract(work,parser)
     probe=work/"parser-probe.lua"
@@ -729,13 +755,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         state="ARCHIVE_UNSUPPORTED" if unit.get("archiveError") else result_state(unit,red,lua)
         own_decl = Declarations.from_files(unit["red"]+unit["external"]) if rtti and unit["lua"] and red["state"]=="COMPILED" else Declarations()
         cet_rtti=rtti.scan(unit["lua"],(base_decl,extra_decl,own_decl)) if rtti and unit["lua"] and lua["state"]!="SYNTAX_REJECTED" else {"state":"NOT_CHECKED"}
-        group=result_group(unit,state,red,legacy)
-        if group=="UNRESOLVED" and cet_rtti["state"]=="RTTI_MIGRATION_REVIEW":
-            group="CET_RTTI_MIGRATION_REVIEW"
-        elif state=="CET_GAME_API_UNKNOWN" and cet_rtti["state"]=="RTTI_CHECKED_LITERALS_COMPATIBLE":
-            # A bounded source pass means no detected migration issue among
-            # checked references, not proof of all dynamic or runtime behavior.
-            group="YES_SOURCE"
+        group=migration_group(unit,state,red,legacy,lua,cet_rtti)
         return {"id":ident,"input":unit["batch"],"scope":unit["kind"],
                 "group":group,"cetRtti":cet_rtti,
                 "legacy231":legacy,
@@ -765,7 +785,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         "dynamicTargets":sum(r["cetRtti"].get("dynamicTargets",0) for r in rows),
         "groupsWithDynamicTargets":sum(bool(r["cetRtti"].get("dynamicTargets",0)) for r in rows)}
     summary={"schema":"gco.cp25.stock-compatibility.v3","target":"2.5",
-             "scope":"STOCK_SOURCE_ONLY","providerBaseline":baseline,
+             "scope":"STOCK_SOURCE_ONLY","migrationPolicy":"GAME_VERSION_DELTA_ONLY_V1","providerBaseline":baseline,
              "providerPins":[{"owner":p["owner"],"assetSha256":p["assetSha256"]} for p in provider_evidence],
              "coreFrameworks":core_evidence,
              "cetRttiInputs":rtti_evidence,"cetRttiGroups":dict(sorted(cet_rtti_counts.items())),
