@@ -1,2 +1,2 @@
 controller
-2026-12-05 controller production stage 1 coherent samples and menu evidence
+2026-12-05 automatic dormancy live candidate: coherent sample decision, drift hysteresis and existing suppression boundary

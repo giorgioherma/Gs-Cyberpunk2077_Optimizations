@@ -97,5 +97,21 @@ int main() {
         [&]{return now;},[&](const Record& r){out.push_back(r);},[&](const Record& r){out.push_back(r);},
         [&](bool enabled){states.push_back(enabled);});
     CHECK(out.size()==40000); // no legacy incomplete-event gate remains
+    // Drift hysteresis changes classification only, never delivered values.
+    CHECK(ClassifyStick(Backend::PlayStation,130,128)==InputActivity::Neutral);
+    CHECK(ClassifyStick(Backend::PlayStation,132,128)==InputActivity::Active);
+    CHECK(ClassifyStick(Backend::PlayStation,132,128,true)==InputActivity::Neutral);
+    CHECK(ClassifyStick(Backend::PlayStation,135,128,true)==InputActivity::Active);
+    Gate automatic{true};out.clear();bool dormant=false;
+    auto batch=[&](const Record* data,std::size_t count){automatic.ProcessDormantBatch(data,count,
+        [&]{return now;},[&](const Record& r){out.push_back(r);},[&](const Record& r){out.push_back(r);},
+        [&](bool enabled){states.push_back(enabled);dormant=false;},[&](const Record& r){return dormant && r.device==1;});};
+    const auto drift=R(LeftX,Axis,0.01f);
+    batch(&drift,1);CHECK(out.size()==1 && out.back().value==0.01f);
+    dormant=true;batch(&drift,1);CHECK(out.size()==2 && out.back().value==0.f);
+    batch(&drift,1);CHECK(out.size()==2); // zero delivered once
+    auto otherDrift=R(LeftX,Axis,0.01f,2);batch(&otherDrift,1);CHECK(out.size()==3 && out.back().value==0.01f);
+    dormant=false;const std::array<Record,2> wake{drift,R(RightX,Axis,0.2f)};
+    batch(wake.data(),wake.size());CHECK(out.size()==5 && out[3].value==0.01f && out[4].value==0.2f);
     std::cout<<"PASS manual controller gate; complete backend packet decoding; release edges; gap and invalidation; unknown-menu fail-awake; full enabled record forwarding\\n";
 }

@@ -29,7 +29,7 @@ MenuWrite menuOriginal{};
 void* xTarget{};void* psTarget{};void* menuTarget{};
 const void* xReturn{};const void* psReturn{};
 std::atomic<bool> admitted{false};
-// Candidate menu signal is logged, not trusted as complete context yet.
+// Candidate menu signal is used only in this live-test candidate; unknown stays awake.
 std::atomic<int> menuCandidate{-1};
 const void* workerReturn{};
 const RED4ext::v1::Sdk* ownerSdk{};
@@ -66,8 +66,15 @@ void ObserveSample(const Sample& s) {
     auto& t=*found;
     const auto now=GetTickCount64();
     const auto activity=t.tracker.Classify(s,now);
-    // Production admission remains fail-awake until menu coverage is proven.
-    (void)t.tracker.trigger.Observe(activity,now,MenuState::Unknown);
+    const int menu=menuCandidate.load(std::memory_order_relaxed);
+    const auto context=menu==0?MenuState::Gameplay:menu==1?MenuState::Menu:MenuState::Unknown;
+    const auto transition=gate.Enabled() && gate.TrackingComplete()
+        ? t.tracker.trigger.Observe(activity,now,context) : t.tracker.trigger.Invalidate();
+    if(transition!=DormancyTransition::None) {
+        char msg[160]{};std::snprintf(msg,sizeof msg,"G-Controller %s backend=%s slot=%u menu=%d",
+            transition==DormancyTransition::Sleep?"DORMANT":"AWAKE",s.backend==Backend::XInput?"XInput":"PS",s.slot,menu);
+        Log(msg);
+    }
     ++t.samples;if(activity.AllNeutral()) ++t.neutral;if(!s.valid) ++t.invalid;
     const auto code=ActivityCode(activity);
     const auto elapsed=now-t.lastLog;
@@ -171,6 +178,17 @@ StartupSettings ReadSettings() {
     };
 }
 
+// Match a record to exactly one fresh complete sample. Unmapped or ambiguous
+// identity, invalid acquisition, and stale samples always forward stock input.
+SampleSlot* FreshSample(const Record& r,std::uint64_t now) {
+    SampleSlot* found=nullptr;
+    for(auto& s:sampleSlots) {
+        if(!s.used || s.slot!=r.slot || !s.tracker.priorValid || now<s.tracker.priorTime || now-s.tracker.priorTime>250) continue;
+        if(found) return nullptr;
+        found=&s;
+    }
+    return found;
+}
 // A single hook at the existing append helper. Only the exact controller
 // worker callsite is eligible, under the engine's existing queue lock.
 // Every other caller (including Raw Input and the consumer) is unchanged.
@@ -201,8 +219,27 @@ __declspec(noinline) void AppendHook(RecordArray* dest,const RecordArray* src) {
         RecordArray view{&value,1,1};
         original(dest,&view);
     };
-    gate.ProcessBatch(src->data,src->count,[]{return GetTickCount64();},forward,copy,
-        [](bool enabled){Log(enabled?"G-Controller: ON":"G-Controller: OFF");});
+    const auto now=GetTickCount64();
+    // Contradictory emitted activity must wake before any record in this
+    // batch is filtered. This also covers button edges between samples.
+    for(std::uint32_t i=0;i<src->count;++i) {
+        const auto& r=src->data[i];
+        auto* s=FreshSample(r,now);
+        if(!s || !s->tracker.trigger.IsDormant()) continue;
+        const bool active=r.kind!=KeyEvent || r.action==Press || r.action==Release ||
+            (r.action==Axis && (!std::isfinite(r.value) ||
+                (IsStickAxis(r)?std::abs(r.value)>StickWakeRadius:r.value!=0.f)));
+        if(active && s->tracker.trigger.Invalidate()==DormancyTransition::Wake)
+            Log("G-Controller AWAKE: emitted activity");
+    }
+    gate.ProcessDormantBatch(src->data,src->count,[&]{return now;},forward,copy,
+        [](bool enabled){
+            for(auto& s:sampleSlots) (void)s.tracker.trigger.Invalidate();
+            Log(enabled?"G-Controller: ON":"G-Controller: OFF");
+        },[&](const Record& r){
+            const auto* s=FreshSample(r,now);
+            return s && s->tracker.trigger.IsDormant() && menuCandidate.load(std::memory_order_relaxed)>=0;
+        });
     flush();
 }
 }
@@ -250,7 +287,7 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle handle,
                 rollback();Log("G-Controller: hook admission refused; vanilla input");return true;
             }
             admitted.store(true,std::memory_order_release);
-            Log("G-Controller: complete sample adapter admitted; automatic dormancy fail-awake pending menu coverage");
+            Log("G-Controller: automatic dormancy live candidate; unknown menu or unmatched sample forwards stock input");
             Log(settings.startEnabled
                 ?"G-Controller: ON; hold START 2.5 seconds and release to toggle"
                 :"G-Controller: OFF; hold START 2.5 seconds and release to toggle");

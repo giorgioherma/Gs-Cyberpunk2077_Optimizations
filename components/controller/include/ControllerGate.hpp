@@ -25,6 +25,9 @@ inline constexpr std::uint32_t Start=140, PlayStationOptions=255;
 inline constexpr std::uint32_t KeyEvent=1, Press=1, Release=2, Axis=3;
 inline constexpr std::uint64_t HoldMilliseconds=2500;
 inline constexpr std::uint32_t LeftX=152, LeftY=153, RightX=154, RightY=155;
+inline bool IsStickAxis(const Record& r) {
+    return r.kind==KeyEvent && r.action==Axis && r.key>=LeftX && r.key<=RightY;
+}
 // One worker owns a gate. No heap, no global observer, no extra polling.
 // Start gestures resolve on release, so a long press cannot open the menu.
 // Initial state is chosen once at game startup. The legacy always-enabled
@@ -73,6 +76,26 @@ public:
                       Transition&& transition) {
         for(std::size_t i=0;i<count;++i)
             Process(data[i],clock,forward,copy,transition);
+    }
+
+    // Suppress only neutral stick records for an admitted, complete sample.
+    // The owner resolves the whole batch before calling this method, so the
+    // first wake record and earlier records in that batch remain untouched.
+    template<class Clock,class Forward,class Copy,class Transition,class Dormant>
+    void ProcessDormantBatch(const Record* data,std::size_t count,Clock&& clock,Forward&& forward,Copy&& copy,
+                             Transition&& transition,Dormant&& dormant) {
+        if(enabled_ && trackingComplete_) {
+            for(std::size_t i=0;i<activeCount_;) {
+                if(IsStickAxis(active_[i]) && dormant(active_[i])) {
+                    auto zero=active_[i];zero.value=0.0f;copy(zero);Remove(i);
+                } else ++i;
+            }
+        }
+        for(std::size_t i=0;i<count;++i) {
+            const auto& r=data[i];
+            if(enabled_ && trackingComplete_ && IsStickAxis(r) && dormant(r)) continue;
+            Process(r,clock,forward,copy,transition);
+        }
     }
 
     // forward passes a borrowed record; copy emits a standalone record now.

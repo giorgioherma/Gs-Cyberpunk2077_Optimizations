@@ -41,11 +41,14 @@ inline Sample DecodePlayStation(std::uint32_t slot,const unsigned char* p,std::i
     for(unsigned i=0;i<4;++i) s.axes[i]=p[4+i];
     s.valid=true;return s;
 }
-inline InputActivity ClassifyStick(Backend b,int x,int y) noexcept {
-    // Exact quantized centers only. No unmeasured deadzone enlargement.
-    // 127 and 128 straddle zero in the observed unsigned PS encoding.
-    const auto center=[b](int v){return b==Backend::PlayStation?(v==127||v==128):v==0;};
-    return center(x)&&center(y)?InputActivity::Neutral:InputActivity::Active;
+inline constexpr float StickSleepRadius=0.02f, StickWakeRadius=0.05f;
+inline float NormalizeStick(Backend b,int v) noexcept {
+    return b==Backend::PlayStation? (2.f*float(v)-255.f)/255.f : float(v)/(v<0?32768.f:32767.f);
+}
+inline InputActivity ClassifyStick(Backend b,int x,int y,bool dormant=false) noexcept {
+    const auto nx=NormalizeStick(b,x),ny=NormalizeStick(b,y);
+    const auto radius=dormant?StickWakeRadius:StickSleepRadius;
+    return nx*nx+ny*ny<=radius*radius?InputActivity::Neutral:InputActivity::Active;
 }
 struct SampleTracker {
     DormancyTrigger trigger{};
@@ -59,8 +62,8 @@ struct SampleTracker {
         if(!s.valid) {priorValid=false;(void)trigger.Invalidate();return a;}
         if(!continuous) (void)trigger.Invalidate();
         priorValid=true;priorButtons=s.buttons;priorTime=now;
-        a.leftStick=ClassifyStick(s.backend,s.axes[0],s.axes[1]);
-        a.rightStick=ClassifyStick(s.backend,s.axes[2],s.axes[3]);
+        a.leftStick=ClassifyStick(s.backend,s.axes[0],s.axes[1],trigger.IsDormant());
+        a.rightStick=ClassifyStick(s.backend,s.axes[2],s.axes[3],trigger.IsDormant());
         a.buttons=s.buttons||edge?InputActivity::Active:
             continuous?InputActivity::Neutral:InputActivity::Unknown;
         // Exact stock producer trigger cutoffs: XInput 30, PS 0.

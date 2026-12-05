@@ -19,4 +19,4 @@ New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item -LiteralPath $dll -Destination "$out/G-Controller.dll"
 $hash = (Get-FileHash -LiteralPath "$out/G-Controller.dll" -Algorithm SHA256).Hash.ToLowerInvariant()
 Write-Host "G-Controller.dll SHA256 $hash"
-@{ sourceCommit=$env:GITHUB_SHA; producerRun=$env:GITHUB_RUN_ID; dllSha256=$hash; sdkCommit=$sdk; runtimeValidated=$false; automaticDormancyAdmitted=$false } | ConvertTo-Json | Set-Content "$out/provenance.json" -Encoding utf8
+@{ sourceCommit=$env:GITHUB_SHA; producerRun=$env:GITHUB_RUN_ID; dllSha256=$hash; sdkCommit=$sdk; runtimeValidated=$false; automaticDormancyAdmitted=$false; automaticDormancyCandidate=$true } | ConvertTo-Json | Set-Content "$out/provenance.json" -Encoding utf8
