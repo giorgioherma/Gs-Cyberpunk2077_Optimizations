@@ -335,7 +335,7 @@ if stock_check:
         return compile_case(name,sources,external,legacy_inputs=old_inputs)
     legacy_baseline=compile_legacy("legacy-stock-provider-control")
     run(private, work, Path(sys.argv[5]).resolve(), results["providersOnly"],
-        compile_case, evidence, core_frameworks(), compile_legacy, legacy_baseline)
+        compile_case, evidence, core_frameworks(), compile_legacy, legacy_baseline, providers)
     require(identities==[digest_tree(x) for x in identity_roots],"SOURCE_DRIFT")
     sys.exit(0)
 if uploaded:
