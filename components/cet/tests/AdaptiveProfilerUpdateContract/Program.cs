@@ -8,6 +8,15 @@ static void Check(bool condition, string reason)
     if (!condition) throw new InvalidOperationException(reason);
 }
 
+if (args.Length == 2 && args[0] == "--adaptive-action-composed")
+{
+    var source = File.ReadAllText(args[1]);
+    Check(FixedZeroEngineRuntime.TryRelaxActionRouterDemand(source, out var repeated) &&
+          repeated == source, "Native Before/After composition must preserve adaptive demand proof");
+    Console.WriteLine("PASS adaptive demand repeat after native Before/After composition");
+    return;
+}
+
 if (args.Length == 3 && args[0] == "--adaptive-action-demand")
 {
     var template = Encoding.UTF8.GetString(Convert.FromBase64String(File.ReadAllText(args[1])));
@@ -18,17 +27,30 @@ if (args.Length == 3 && args[0] == "--adaptive-action-demand")
           upgraded == complete, "Existing raw router did not converge");
     Check(FixedZeroEngineRuntime.TryRelaxActionRouterDemand(complete, out var repeat) &&
           repeat == complete, "Completed adaptive router is not idempotent");
-    foreach (var fragment in new[] {
-        "local __gcetTypeSubscribers = { before = 0, after = 0 }\n",
-        "    if entry.active and entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] + 1 end\n",
-        "        if entry.active and entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] - 1 end\n",
-        "        if __gcetNameFollowsActivity then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] + change end\n",
-        "        if entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] + change end\n"
-    })
+    var rawNameInit = "local __gcetNameSubscribers = { before = 0, after = 0 }";
+    var rawNameNeed = "    local __gcetNeedsName = config.decodeName ~= false or #actions ~= 1 or actions[1] ~= \"*\"";
+    var subscribeOld = "    if __gcetNeedsName then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] + 1 end";
+    var cancelOld = "        if __gcetNeedsName then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] - 1 end";
+    var changeOld = "        local change = active and 1 or -1";
+    var partialStages = new (string Old,string New)[] {
+        (rawNameInit, rawNameInit + "\nlocal __gcetTypeSubscribers = { before = 0, after = 0 }"),
+        (rawNameNeed, rawNameNeed + "\n    local __gcetNameFollowsActivity = __gcetNeedsName\n" +
+            "    for _, value in ipairs(actions) do\n" +
+            "        if type(value) ~= \"string\" or value == \"*\" then __gcetNameFollowsActivity = false; break end\n" +
+            "    end"),
+        (subscribeOld, "    if __gcetNeedsName and (not __gcetNameFollowsActivity or entry.active) then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] + 1 end\n" +
+            "    if entry.active and entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] + 1 end"),
+        (cancelOld, "        if __gcetNeedsName and (not __gcetNameFollowsActivity or entry.active) then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] - 1 end\n" +
+            "        if entry.active and entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] - 1 end"),
+        (changeOld, "        if __gcetNameFollowsActivity then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] + (active and 1 or -1) end\n" +
+            "        if entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] + (active and 1 or -1) end\n" + changeOld)
+    };
+    foreach (var (old,next) in partialStages)
     {
-        // Missing individual fragment inside a compound stage is ambiguous;
-        // canonical independently recognizable stage absence is tested below.
-        Check(complete.Contains(fragment, StringComparison.Ordinal), "Missing demand writer");
+        Check(complete.Contains(next, StringComparison.Ordinal), "Missing canonical demand stage");
+        var partial = complete.Replace(next, old, StringComparison.Ordinal);
+        Check(partial != complete && FixedZeroEngineRuntime.TryRelaxActionRouterDemand(partial, out var repaired) &&
+              repaired == complete, "Missing demand stage did not converge");
     }
     foreach (var phase in new[] {"before", "after"})
     {

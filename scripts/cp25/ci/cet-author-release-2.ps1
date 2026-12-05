@@ -11,4 +11,11 @@ dotnet run --project components/cet/tests/AdaptiveProfilerUpdateContract/Adaptiv
 if ($LASTEXITCODE -ne 0) { throw 'ADAPTIVE_ACTION_SOURCE_GENERATION_FAILED' }
 & ".cp25-luajit/src/luajit.exe" components/cet/tests/ActionRouterAdaptiveDemandContract.lua $router
 if ($LASTEXITCODE -ne 0) { throw 'ADAPTIVE_ACTION_LUAJIT_CONTRACT_FAILED' }
-Remove-Item -LiteralPath $router -Force
+$composed=Join-Path $env:RUNNER_TEMP 'cp25-adaptive-action-composed.lua'
+dotnet run --project components/cet/tests/ZeroEngineDemandContract/ZeroEngineDemandContract.csproj -c Release -- --adaptive-action-native $router $composed
+if ($LASTEXITCODE -ne 0) { throw 'ADAPTIVE_ACTION_NATIVE_COMPOSITION_FAILED' }
+dotnet run --project components/cet/tests/AdaptiveProfilerUpdateContract/AdaptiveProfilerUpdateContract.csproj -c Release -- --adaptive-action-composed $composed
+if ($LASTEXITCODE -ne 0) { throw 'ADAPTIVE_ACTION_NATIVE_REPEAT_FAILED' }
+& ".cp25-luajit/src/luajit.exe" components/cet/tests/ActionRouterAdaptiveDemandContract.lua $composed
+if ($LASTEXITCODE -ne 0) { throw 'ADAPTIVE_ACTION_COMPOSED_LUAJIT_CONTRACT_FAILED' }
+Remove-Item -LiteralPath $router,$composed -Force

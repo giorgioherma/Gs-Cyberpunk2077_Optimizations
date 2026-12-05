@@ -753,9 +753,9 @@ internal static class FixedZeroEngineRuntime
              "        if __gcetNeedsName and (not __gcetNameFollowsActivity or entry.active) then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] - 1 end\n" +
              "        if entry.active and entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] - 1 end"),
             ("        local change = active and 1 or -1",
-             "        local change = active and 1 or -1\n" +
-             "        if __gcetNameFollowsActivity then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] + change end\n" +
-             "        if entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] + change end"),
+             "        if __gcetNameFollowsActivity then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] + (active and 1 or -1) end\n" +
+             "        if entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] + (active and 1 or -1) end\n" +
+             "        local change = active and 1 or -1"),
             ("    if bucketNeedsType(exactBucket) or bucketNeedsType(wildcard) then",
              "    if __gcetTypeSubscribers.before > 0 and (bucketNeedsType(exactBucket) or bucketNeedsType(wildcard)) then"),
             ("    if bucketNeedsType(exactBucket) or bucketNeedsType(afterWildcard) then",
@@ -788,6 +788,8 @@ internal static class FixedZeroEngineRuntime
             Count(raw, "local actions = normalizeList(config.actions or \"*\")") != 1 ||
             Count(raw, "for _, value in ipairs(actions) do") != 1 ||
             Count(raw, "local name = tostring(value)") != 1 ||
+            Regex.Matches(mask[mask.IndexOf("function ActionRouter.Subscribe(config, fn, owner)", StringComparison.Ordinal)..
+                               mask.IndexOf("function ActionRouter.Dispatch(this, action, consumer)", StringComparison.Ordinal)], @"\bactions\b").Count != 5 ||
             Count(raw, "invokeBucket(exactBucket, this, action, consumer, name, kind)") != 2 ||
             Count(raw, "invokeBucket(wildcard, this, action, consumer, name, kind)") != 1 ||
             Count(raw, "invokeBucket(afterWildcard, this, action, consumer, name, kind)") != 1 ||
@@ -819,7 +821,8 @@ internal static class FixedZeroEngineRuntime
         files[relative] = EncodeLikeOriginal(bytes, next, normalizeNewlines: false);
         framework = framework with { Files = files };
         if (!File.Exists(Path.Combine(modsRoot, relative.Replace('/', Path.DirectorySeparatorChar)))) return 0;
-        manifest.Add(new { type = "ACTION_ROUTING_ADAPTIVE_DEMAND", file = relative,
+        manifest.Add(new { type = "ACTION_ROUTING_ADAPTIVE_DEMAND", Owner = "0-Engine", file = relative,
+            sourceProof = true, runtimePerformance = "NOT_MEASURED",
             reason = "Existing per-phase subscription activity controls name and type demand; preserve original callback order, wildcard wake and input delivery." });
         return 1;
     }

@@ -5,6 +5,22 @@ static void Check(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
 }
+// Check the actual emitted router against both existing native demand
+// mirrors. Their independent lifecycle and structural proofs must survive.
+if (args.Length == 3 && args[0] == "--adaptive-action-native")
+{
+    var source = File.ReadAllText(args[1]);
+    Check(ZeroEngineObserverDemandSource.TryRouter(source, out var before),
+        "Adaptive router must retain native Before admission");
+    Check(ZeroEngineObserverDemandSource.TryAfterRouter(before, out var both),
+        "Adaptive router must retain native After admission");
+    Check(ZeroEngineObserverDemandSource.TryRouter(both, out var repeatBefore) && repeatBefore == both &&
+          ZeroEngineObserverDemandSource.TryAfterRouter(both, out var repeatAfter) && repeatAfter == both,
+        "Adaptive router must retain independent native phase idempotence");
+    File.WriteAllText(args[2], both, new UTF8Encoding(false));
+    Console.WriteLine("PASS adaptive router native Before/After composition and idempotence");
+    return;
+}
 // Audit the winning, fully composed generation, not capture inventory
 // or the staged overlay alone. Reuse the production exact-length Lua mask.
 // These are source sites, NOT runtime registrations, active lanes or savings.

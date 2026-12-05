@@ -1,2 +1,2 @@
 cet
-2026-12-05 adaptive existing action router name/type demand
+2026-12-05 adaptive action demand preserves exact native Before/After composition
