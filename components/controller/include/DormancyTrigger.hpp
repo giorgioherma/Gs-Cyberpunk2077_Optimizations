@@ -4,8 +4,22 @@
 namespace gcet::controller {
 // Classification belongs to the backend's canonical input sample, not the
 // trigger. Unknown includes incomplete, invalid or disconnected samples.
-enum class StickActivity : std::uint8_t { Unknown, Neutral, Active };
+enum class InputActivity : std::uint8_t { Unknown, Neutral, Active };
 enum class DormancyTransition : std::uint8_t { None, Sleep, Wake };
+
+// A coherent sample, classified by the native backend. Any genuine button
+// edge (including release), held button or meaningful trigger activity is
+// Active. Noise is Neutral only when established by that backend.
+struct ControllerActivity {
+    InputActivity leftStick{InputActivity::Unknown};
+    InputActivity rightStick{InputActivity::Unknown};
+    InputActivity buttons{InputActivity::Unknown};
+    InputActivity triggers{InputActivity::Unknown};
+    [[nodiscard]] constexpr bool AllNeutral() const noexcept {
+        return leftStick==InputActivity::Neutral && rightStick==InputActivity::Neutral &&
+               buttons==InputActivity::Neutral && triggers==InputActivity::Neutral;
+    }
+};
 
 // One instance per connected controller generation, both sticks together.
 // The owner supplies a coherent sample and monotonic time from existing
@@ -35,10 +49,9 @@ public:
         return wasDormant?DormancyTransition::Wake:DormancyTransition::None;
     }
 
-    [[nodiscard]] constexpr DormancyTransition Observe(StickActivity left, StickActivity right,
+    [[nodiscard]] constexpr DormancyTransition Observe(const ControllerActivity& activity,
                                                        std::uint64_t now) noexcept {
-        if ((sampled_ && now<lastSample_) ||
-            left!=StickActivity::Neutral || right!=StickActivity::Neutral)
+        if ((sampled_ && now<lastSample_) || !activity.AllNeutral())
             return Invalidate();
         sampled_=true;
         lastSample_=now;
