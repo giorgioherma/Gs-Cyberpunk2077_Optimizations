@@ -99,6 +99,79 @@ def package(root):
 GAME_ROOTS = {"r6", "bin", "red4ext", "archive", "engine", "mods"}
 SCRIPT_SUFFIXES = {".reds", ".lua"}
 
+class SevenZipEntry:
+    def __init__(self, fields):
+        self.filename=fields["Path"]
+        self.file_size=int(fields.get("Size","0"))
+        self.external_attr=0
+        self.directory=fields.get("Folder")=="+" or fields.get("Attributes","").startswith("D")
+        attrs=fields.get("Attributes","")
+        require(not any(k in fields for k in ("Symbolic Link","Hard Link","Alternate Stream")) and
+                not re.search(r"(?:^|\\s)l[rwx-]{9}(?:$|\\s)",attrs) and
+                "L" not in attrs.split(" ")[0] and fields.get("Encrypted","-")=="-",
+                "ZIP_LINK_OR_ENCRYPTED")
+        require(self.file_size>=0,"ZIP_INVALID_SIZE")
+
+    def is_dir(self):
+        return self.directory
+
+class SevenZipReader:
+    # Never extract to disk: inspect metadata and stream only exact script entries.
+    # Disable wildcard matching and interactive prompts. Bound listing/read output.
+    def __init__(self, archive):
+        self.archive=archive.resolve()
+        self.exe=os.environ.get("GCO_STOCK_7ZIP") or shutil.which("7z") or shutil.which("7zz")
+        require(bool(self.exe),"ZIP_READER_MISSING")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self,*args):
+        return False
+
+    def command(self,args,limit):
+        # A temporary output file avoids pipe deadlocks; monitor output and deadline.
+        import time
+        with tempfile.TemporaryFile() as output:
+            with subprocess.Popen([self.exe,*args],stdin=subprocess.DEVNULL,
+                                  stdout=output,stderr=subprocess.DEVNULL) as proc:
+                deadline=time.monotonic()+120
+                while proc.poll() is None:
+                    if os.fstat(output.fileno()).st_size>limit or time.monotonic()>deadline:
+                        proc.kill()
+                        proc.wait()
+                        raise RuntimeError("ZIP_READER_LIMIT")
+                    time.sleep(0.02)
+                require(proc.returncode==0,"ZIP_UNREADABLE_OR_UNSUPPORTED")
+            require(os.fstat(output.fileno()).st_size<=limit,"ZIP_READER_LIMIT")
+            output.seek(0)
+            return output.read(limit+1)
+
+    def infolist(self):
+        listing=self.command(["l","-slt","-sccUTF-8","-pGCO_NO_PASSWORD","--",str(self.archive)],32*1024*1024)
+        lines=listing.decode("utf-8-sig").splitlines()
+        require("----------" in lines,"ZIP_UNREADABLE_OR_UNSUPPORTED")
+        entries=[]
+        fields={}
+        for line in lines[lines.index("----------")+1:]+[""]:
+            if not line:
+                if fields:
+                    require("Path" in fields and "Size" in fields,"ZIP_INVALID_LISTING")
+                    entries.append(SevenZipEntry(fields))
+                    fields={}
+                continue
+            key,sep,value=line.partition(" = ")
+            require(bool(sep) and key not in fields,"ZIP_INVALID_LISTING")
+            fields[key]=value
+        require(0<len(entries)<=100000,"ZIP_ENTRY_LIMIT")
+        return entries
+
+    def read(self,item):
+        data=self.command(["x","-so","-spd","-sccUTF-8","-pGCO_NO_PASSWORD","--",
+                           str(self.archive),item.filename],item.file_size)
+        require(len(data)==item.file_size,"ZIP_SCRIPT_SIZE_MISMATCH")
+        return data
+
 def archive_package(archive, work, index, archive_hash=None):
     # Read only scripts into an isolated workspace; never extract executable
     # payloads or install anything. Preserve the package boundary, including
@@ -108,7 +181,7 @@ def archive_package(archive, work, index, archive_hash=None):
     label=archive.name
     archive_hash=archive_hash or sha_file(archive)
     try:
-        with zipfile.ZipFile(archive) as z:
+        with (zipfile.ZipFile(archive) if archive.suffix.casefold()==".zip" else SevenZipReader(archive)) as z:
             entries=[]
             roots=set()
             for item in z.infolist():
@@ -135,6 +208,7 @@ def archive_package(archive, work, index, archive_hash=None):
             total=0
             natives=0
             other=0
+            asset_only=True
             for item,parts in entries:
                 key="/".join(parts).casefold()
                 require(key not in seen,"ZIP_CASE_COLLISION")
@@ -158,11 +232,15 @@ def archive_package(archive, work, index, archive_hash=None):
                         stream.write(z.read(item))
                 else:
                     other+=1
+                    # Only known asset payloads; config, unknown binaries and metadata
+                    # are not evidence of an asset-only package.
+                    if not (parts[0].casefold()=="archive" and suffix==".archive"):
+                        asset_only=False
         unit=package(root)
         unit.update(name=label, archiveSha256=archive_hash, nativeCount=natives,
-                    unvalidatedPayloadFiles=other)
+                    unvalidatedPayloadFiles=other, assetOnly=asset_only and other>0 and not natives and not (unit["red"] or unit["lua"] or unit["external"] or unit["outside"]))
         return unit
-    except (RuntimeError,zipfile.BadZipFile,NotImplementedError,OSError) as exc:
+    except (RuntimeError,zipfile.BadZipFile,NotImplementedError,OSError,ValueError) as exc:
         # Keep raw private paths/messages out of public CI reports.
         code=str(exc)
         if not re.fullmatch(r"ZIP_[A-Z_]+",code): code="ZIP_UNREADABLE_OR_UNSUPPORTED"
@@ -353,18 +431,15 @@ def archive_intake(inputs,baseline_hashes,baseline_families,previous,work):
             previous.get(h,{}).get("group")=="BASELINE"):
             skipped.append({"archiveSha256":h,"group":"BASELINE","state":"BASELINE"})
             stats["baselineSkipped"]+=1
-        elif h in previous:
+        elif h in previous and previous[h].get("archiveError")!="UNSUPPORTED_ARCHIVE_FORMAT" and not (previous[h].get("state")=="NO_SUPPORTED_SOURCE" and "assetOnly" not in previous[h]):
             reused.append(previous[h])
             stats["reusedResults"]+=1
-        elif p.suffix.casefold()==".zip":
-            units.append(archive_package(p,work,i,h))
-            stats["newArchives"]+=1
         else:
-            units.append({"kind":"package","batch":"incoming","name":p.name,"root":p.parent,
-                          "red":[],"lua":[],"external":[],"native":[],"outside":[],
-                          "red_names":[],"lua_names":[],"archiveError":"UNSUPPORTED_ARCHIVE_FORMAT",
-                          "archiveSha256":h})
-            stats["unsupportedArchives"]+=1
+            unit=archive_package(p,work,i,h)
+            units.append(unit)
+            stats["newArchives"]+=1
+            if unit.get("archiveError"):
+                stats["unsupportedArchives"]+=1
     return units,reused,skipped,stats
 
 def check_intake_contract(work):
@@ -400,10 +475,10 @@ def check_intake_contract(work):
         [base,old,mod,alias,update,invalid],{sha_file(base)},{framework_family(base.name)},
         {h:cached},work/"intake-fixture")
     require(stats=={"archiveInputs":6,"duplicateInputs":1,"baselineSkipped":2,
-                    "reusedResults":1,"newArchives":1,"unsupportedArchives":1,"nonArchiveInputs":0}
+                    "reusedResults":1,"newArchives":2,"unsupportedArchives":1,"nonArchiveInputs":0}
             and reused==[cached] and len(skipped)==2 and len(units)==2
             and units[0]["archiveSha256"]==sha_file(update)
-            and units[1]["archiveError"]=="UNSUPPORTED_ARCHIVE_FORMAT",
+            and units[1]["archiveError"]=="ZIP_UNREADABLE_OR_UNSUPPORTED",
             "STOCK_ARCHIVE_INTAKE_CONTRACT")
     ledger=folder/"results.json"
     ledger.write_text(json.dumps({"schema":ARCHIVE_RESULTS_SCHEMA,"context":"same","results":[cached]}),encoding="utf-8")
@@ -459,6 +534,41 @@ def check_archive_contract(work):
             "ZIP_ROOT_CONTRACT")
     fixture.unlink()
     shutil.rmtree(unit["root"])
+
+def check_sevenzip_contract(work):
+    # Real 7z input with script, native payload, and literal wildcard characters
+    # (Windows cannot create wildcard names; brackets exercise exact matching).
+    source=work/"sevenzip-contract-source"
+    script=source/"r6/scripts/Example [test]/Test.reds"
+    script.parent.mkdir(parents=True)
+    script.write_text("module Example",encoding="ascii")
+    native=source/"red4ext/plugins/Example/Example.dll"
+    native.parent.mkdir(parents=True)
+    native.write_bytes(b"never extract")
+    fixture=work/"sevenzip-contract.7z"
+    reader=SevenZipReader(fixture)
+    subprocess.run([reader.exe,"a","-t7z",str(fixture),"r6","red4ext"],cwd=source,
+                   stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                   check=True,timeout=60)
+    unit=archive_package(fixture,work,"sevenzip-contract")
+    require(len(unit["red"])==unit["nativeCount"]==1 and
+            unit["red"][0].read_bytes()==b"module Example" and
+            not files(unit["root"],".dll"),"SEVENZIP_REAL_INTAKE_CONTRACT")
+    # Reject metadata links before any source streaming.
+    try:
+        SevenZipEntry({"Path":"bad","Size":"0","Symbolic Link":"target"})
+    except RuntimeError as exc:
+        require(str(exc)=="ZIP_LINK_OR_ENCRYPTED","SEVENZIP_LINK_CONTRACT")
+    else:
+        raise RuntimeError("SEVENZIP_LINK_CONTRACT")
+    asset=work/"asset-contract.zip"
+    with zipfile.ZipFile(asset,"w") as z:
+        z.writestr("archive/pc/mod/Test.archive",b"asset")
+    asset_unit=archive_package(asset,work,"asset-contract")
+    require(asset_unit["assetOnly"] and result_state(asset_unit,{"state":"NOT_PRESENT"},
+            {"state":"NOT_PRESENT","files":0})=="ASSET_ONLY_UNCHECKED","ASSET_ONLY_CONTRACT")
+    require(migration_group(asset_unit,"ASSET_ONLY_UNCHECKED",{}, {},{},{"state":"NOT_CHECKED"})
+            =="UNRESOLVED","ASSET_ONLY_NOT_COMPATIBILITY_CONTRACT")
 
 # One VM per package, load source bytes without executing author chunks.
 # Binary framing avoids Windows stdin text translation and Unicode filenames.
@@ -658,10 +768,11 @@ def result_state(unit,red,lua):
         return "CET_GAME_API_UNKNOWN"
     if red["state"]=="COMPILED":
         return "STOCK_RED_SOURCE_COMPATIBLE"
-    return "NO_SUPPORTED_SOURCE"
+    return "ASSET_ONLY_UNCHECKED" if unit.get("assetOnly") else "NO_SUPPORTED_SOURCE"
 
 def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidence,compile_legacy,legacy_baseline,base_provider_root=None):
     check_archive_contract(work)
+    check_sevenzip_contract(work)
     check_intake_contract(work)
     check_stock_batch_contract(work)
     require(result_group({}, "STOCK_RED_SOURCE_COMPATIBLE",{}, {})=="YES_SOURCE" and
@@ -762,6 +873,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
                 "archiveError":unit.get("archiveError"),
                 "archiveSha256":unit.get("archiveSha256"),
                 "unvalidatedPayloadFiles":unit.get("unvalidatedPayloadFiles"),
+                "assetOnly":unit.get("assetOnly",False),
                 "redscript":red,"cet":lua,"nativeFiles":unit.get("nativeCount",len(unit["native"])),
                 "unrecognizedScriptFiles":len(unit["outside"]),"state":state,
                 "candidateRules":red_rules+lua_rules,
