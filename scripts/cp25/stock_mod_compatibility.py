@@ -263,9 +263,12 @@ def copy_exact(src,dst):
 def framework_bundle_inputs(private,work):
     # The owner may upload one flat ZIP containing original framework ZIPs.
     # Only archive_package reads scripts; no native binary is ever extracted.
-    bundle=private/"CP25-mod-check/frameworks.zip"
-    if not bundle.is_file():
+    intake=private/"CP25-mod-check"
+    bundles=[intake/n for n in ("frameworks.zip","CP25-frameworks.zip") if (intake/n).is_file()]
+    require(len(bundles)<=1,"FRAMEWORK_BUNDLE_AMBIGUOUS")
+    if not bundles:
         return [],None
+    bundle=bundles[0]
     staging=work/"framework-bundle"
     staging.mkdir()
     with zipfile.ZipFile(bundle) as z:
@@ -371,7 +374,7 @@ def check_framework_contract(work,parser):
     folder=fixture/"CP25-mod-check"
     folder.mkdir(parents=True)
     import io
-    with zipfile.ZipFile(folder/"frameworks.zip","w") as outer:
+    with zipfile.ZipFile(folder/"CP25-frameworks.zip","w") as outer:
         for name in ("Good","Bad"):
             data=io.BytesIO()
             with zipfile.ZipFile(data,"w") as inner:
