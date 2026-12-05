@@ -184,6 +184,7 @@ def archive_package(archive, work, index, archive_hash=None):
         with (zipfile.ZipFile(archive) if archive.suffix.casefold()==".zip" else SevenZipReader(archive)) as z:
             entries=[]
             roots=set()
+            unanchored_payload=False
             for item in z.infolist():
                 if item.is_dir(): continue
                 raw=item.filename.replace("\\","/")
@@ -203,12 +204,14 @@ def archive_package(archive, work, index, archive_hash=None):
                     entries.append((item,parts[start:]))
                 elif PurePosixPath(raw).suffix.casefold() in SCRIPT_SUFFIXES|{".dll",".asi"}:
                     raise RuntimeError("ZIP_UNRECOGNIZED_SCRIPT_OR_NATIVE_LAYOUT")
+                elif PurePosixPath(raw).suffix.casefold() not in {".txt",".md",".pdf"}:
+                    unanchored_payload=True
             require(len(roots)==1,"ZIP_NO_OR_MULTIPLE_GAME_ROOTS")
             seen=set()
             total=0
             natives=0
             other=0
-            asset_only=True
+            asset_only=not unanchored_payload
             for item,parts in entries:
                 key="/".join(parts).casefold()
                 require(key not in seen,"ZIP_CASE_COLLISION")
@@ -327,7 +330,7 @@ def load_archive_cache(path,context):
     except (OSError,ValueError,TypeError,AttributeError,KeyError):
         return {}
 
-def stage_stock_batch(bundle, expected_hash, work):
+def stage_stock_batch(bundle, expected_hash, work, retain=None):
     # Outer transport ZIP contains original mod archives, not an installed stack.
     # Preserve exact inner bytes and filenames; never execute or unpack mod code here.
     require(re.fullmatch(r"[a-f0-9]{64}",expected_hash or "") is not None,
@@ -335,7 +338,7 @@ def stage_stock_batch(bundle, expected_hash, work):
     require(bundle.is_file() and sha_file(bundle)==expected_hash,
             "STOCK_BATCH_BYTES_MISSING_OR_MISMATCH")
     root=work/"stock-batch"
-    root.mkdir()
+    root.mkdir(parents=True)
     try:
         with zipfile.ZipFile(bundle) as z:
             members=[]
@@ -366,6 +369,8 @@ def stage_stock_batch(bundle, expected_hash, work):
             for item,name in members:
                 with z.open(item) as src,(root/name).open("xb") as dst:
                     shutil.copyfileobj(src,dst,1024*1024)
+                if retain is not None and not retain(sha_file(root/name)):
+                    (root/name).unlink()
         return sorted(root.iterdir())
     except (RuntimeError,zipfile.BadZipFile,NotImplementedError,OSError) as exc:
         shutil.rmtree(root,ignore_errors=True)
@@ -554,6 +559,21 @@ def check_sevenzip_contract(work):
     require(len(unit["red"])==unit["nativeCount"]==1 and
             unit["red"][0].read_bytes()==b"module Example" and
             not files(unit["root"],".dll"),"SEVENZIP_REAL_INTAKE_CONTRACT")
+    # Minimal real RAR4 stored member: no external RAR writer or binary fixture.
+    import struct, zlib
+    def header(kind,flags,body):
+        raw=struct.pack("<BHH",kind,flags,7+len(body))+body
+        return struct.pack("<H",zlib.crc32(raw)&0xffff)+raw
+    name=b"r6/scripts/Example/Test.reds"
+    payload=b"module Example"
+    rar=work/"rar-contract.rar"
+    rar.write_bytes(b"Rar!\\x1a\\x07\\x00"+header(0x73,0,b"\\x00"*6)+
+        header(0x74,0x8000,struct.pack("<IIBIIBBHI",len(payload),len(payload),2,
+            zlib.crc32(payload),0,20,0x30,len(name),0x20)+name)+payload+
+        header(0x7b,0,b""))
+    rar_unit=archive_package(rar,work,"rar-contract")
+    require(len(rar_unit["red"])==1 and rar_unit["red"][0].read_bytes()==payload,
+            "RAR_REAL_INTAKE_CONTRACT")
     # Reject metadata links before any source streaming.
     try:
         SevenZipEntry({"Path":"bad","Size":"0","Symbolic Link":"target"})
@@ -821,20 +841,43 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     inputs=sorted(incoming.iterdir()) if incoming.is_dir() else []
     batch_file=os.getenv("GCO_STOCK_BATCH_FILE")
     batch_hash=os.getenv("GCO_STOCK_BATCH_SHA256")
-    require(bool(batch_file)==bool(batch_hash),"STOCK_BATCH_INPUT_PAIR_REQUIRED")
-    if batch_file:
-        # Explicit batches are the only incoming mod inputs for this run.
-        inputs=stage_stock_batch(Path(batch_file),batch_hash,work)
+    batch_manifest=os.getenv("GCO_STOCK_BATCH_MANIFEST")
+    require(bool(batch_file)==bool(batch_hash) and not (batch_file and batch_manifest),"STOCK_BATCH_INPUT_PAIR_REQUIRED")
     baseline_hashes={h for p in provider_evidence+core_evidence+deps
                      for h in (p.get("assetSha256"),p.get("archiveSha256")) if h}
     context=archive_context(provider_evidence,core_evidence,deps,baseline,legacy_baseline,rtti_evidence)
     cache_path=Path(os.environ["GCO_STOCK_RESULT_CACHE"]) if os.getenv("GCO_STOCK_RESULT_CACHE") else None
     cache_allowed=baseline["state"]=="COMPILED" and legacy_baseline["state"]=="COMPILED"
     previous=load_archive_cache(cache_path,context) if cache_allowed else {}
+    recovery=os.getenv("GCO_STOCK_RECOVERY")=="1"
+    if recovery:
+        require(bool(batch_manifest) and len(previous)==523 and
+                sum(r.get("archiveError")=="UNSUPPORTED_ARCHIVE_FORMAT" for r in previous.values())==87 and
+                sum(r.get("state")=="NO_SUPPORTED_SOURCE" for r in previous.values())==116,
+                "STOCK_RECOVERY_LEDGER_MISSING_OR_WRONG")
+    if batch_file:
+        inputs=stage_stock_batch(Path(batch_file),batch_hash,work)
+    batch_hashes=[]
+    if batch_manifest:
+        manifest=json.loads(batch_manifest)
+        require(isinstance(manifest,list) and 1<=len(manifest)<=32,"STOCK_BATCH_MANIFEST_INVALID")
+        inputs=[]
+        targets={h for h,r in previous.items() if r.get("archiveError")=="UNSUPPORTED_ARCHIVE_FORMAT"
+                 or (r.get("state")=="NO_SUPPORTED_SOURCE" and "assetOnly" not in r)}
+        encountered=set()
+        def retain(h):
+            encountered.add(h)
+            return not recovery or h in targets
+        for i,item in enumerate(manifest):
+            batch_hashes.append(item["sha256"])
+            inputs.extend(stage_stock_batch(Path(item["path"]),item["sha256"],
+                                            work/("transport-"+str(i)),retain))
+        if recovery:
+            require(targets<=encountered and encountered==set(previous),"STOCK_RECOVERY_ARCHIVE_COVERAGE")
     units,reused,skipped,intake=archive_intake(inputs,baseline_hashes,framework_families,previous,work)
     # A batch made entirely of known frameworks or repeated mods is a valid
     # empty new scan. Do not silently fall back to the historical corpus.
-    if not inputs:
+    if not inputs and not (batch_file or batch_manifest):
         units=list(groups(private,"historical"))+list(groups(private/"1_batch_of_mods_for_2.5","supplied-25"))
     require(bool(units or reused or skipped),"STOCK_INPUT_EMPTY")
     def check(i_unit):
@@ -909,7 +952,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
              "counts":dict(sorted(counts.items())),"results":rows,
              "knownRuleIds":len(rules),"generationPerformed":False,
              "gameplayValidated":False,"productionLibraryModified":False,
-             "archiveIntake":intake,"transportSha256":batch_hash,"unprocessedArchiveInputs":intake["nonArchiveInputs"]}
+             "archiveIntake":intake,"transportSha256":batch_hash,"transportSha256s":batch_hashes,"unprocessedArchiveInputs":intake["nonArchiveInputs"]}
     (work/"stock-compatibility.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(json.dumps({"stockCompatibility":summary["counts"],"sourceUnits":len(rows),
         "providerBaseline":baseline["state"],"additionalFrameworkBaseline":dependency_summary,
