@@ -289,7 +289,23 @@ jobs:
           CACHE_HASH: ${{ hashFiles('scripts/cp25/**', 'src/GRedscript.Resolver/**', 'src/GRedscript.Pass4/**', 'components/cet/resolver-knowledge/semantic-library.json', 'integrations/cp25/**', 'integrations/three-profiler-test/Cet-PackagePins.psd1', 'Directory.Build.*', 'global.json', '.github/actions/cp25-scc-prepare/**', '.github/workflows/cp25-optimization.yml', '.cp25-private/Compiler_2.5/CP25-private-SCC-fixture.zip', '.cp25-private/Compiler/ssc.zip', '.cp25-private/Compiler/finalCLEANbaseline.zip', '.cp25-private/Compiler/plugins.zip', '.cp25-private/CP25-mod-check/dependencies/**', '.cp25-private/CP25-mod-check/frameworks.zip', '.cp25-private/CP25-mod-check/CP25-frameworks.zip', '.cp25-private/RTTI RESULTS/**') }}
         shell: pwsh
         run: |
-          if ($env:CACHE_HASH -cnotmatch '^[a-f0-9]{64}
+          if ($env:CACHE_HASH -cnotmatch '^[a-f0-9]{64}$') { throw 'Stock result cache context missing' }
+          "prefix=cp25-stock-archive-v1-$env:CACHE_HASH" >> $env:GITHUB_OUTPUT
+      - name: Restore previously checked archive results
+        if: steps.stock-mode.outputs.stock == 'true'
+        id: stock-cache
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/cp25-stock-cache/archive-results.json
+          key: ${{ steps.stock-cache-context.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ steps.stock-cache-context.outputs.prefix }}-
+      - name: Verify exact filename retrieval and duplicate-safe copying
+        if: steps.stock-mode.outputs.stock == 'true'
+        shell: pwsh
+        run: ./scripts/cp25/ci/test-stock-package-retrieval.ps1
+      - name: Checkout exact CET Lua parser source for stock scan
         if: steps.stock-mode.outputs.stock == 'true'
         uses: actions/checkout@v4
         with:
@@ -340,228 +356,6 @@ jobs:
             ${{ runner.temp }}/cp25-providers/stock-compatibility.json
             ${{ runner.temp }}/cp25-providers/archive-results.json
             ${{ runner.temp }}/cp25-providers/Collect-CP25Packages.ps1
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.stock-mode.outputs.stock != 'true'
-        with:
-          name: CP25-provider-aggregate-${{ github.sha }}
-          path: ${{ runner.temp }}/cp25-providers/provider-summary.json
-          if-no-files-found: warn
-      - name: Remove private sources and logs
-        if: always()
-        shell: pwsh
-        run: |
-          foreach ($dir in @('.cp25-private', '.cp25-luajit', "$env:RUNNER_TEMP/cp25-providers")) {
-            if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
-          }
-
-  cet-author-release:
-    needs: route
-    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.semantic_cet == 'true'
-    concurrency:
-      group: cp25-cet-author-release-${{ github.ref }}
-      cancel-in-progress: false
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Checkout only private historical owner sources
-        uses: actions/checkout@v4
-        with:
-          repository: giorgioherma/original_cet_source
-          ref: ec8d09d6922ab5097503da4067c4ad5af975f16c
-          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
-          persist-credentials: false
-          path: .cp25-private
-          sparse-checkout: |
-            bin/x64/plugins/cyber_engine_tweaks/mods/BetterLootMarkers
-            bin/x64/plugins/cyber_engine_tweaks/mods/ImmersiveFirstPerson
-            bin/x64/plugins/cyber_engine_tweaks/mods/nativeInteractions
-          sparse-checkout-cone-mode: false
-      - name: Checkout private extracted CP2.5 CET package sources
-        uses: actions/checkout@v4
-        with:
-          repository: giorgioherma/original_cet_source
-          ref: e160287dfff1287499a49305de39074d221a7a53
-          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
-          persist-credentials: false
-          path: .cp25-batch
-          sparse-checkout: 1_batch_of_mods_for_2.5/bin/x64/plugins/cyber_engine_tweaks/mods
-          sparse-checkout-cone-mode: false
-      - name: Checkout exact CET Lua parser source
-        uses: actions/checkout@v4
-        with:
-          repository: openresty/luajit2
-          ref: 2cf5186418b1f51b6d2e8d5f6ca486e568c06398
-          path: .cp25-luajit
-          persist-credentials: false
-      - name: Build matching OpenResty LuaJIT parser (no game or CET rebuild)
-        id: cet-parser
-        shell: pwsh
-        run: |
-          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/cet-author-release-1.ps1"
-      - name: Publish existing managed CET Resolver
-        id: cet-resolver
-        shell: pwsh
-        run: dotnet publish components/cet/src/G.CETResolver.App/G.CETResolver.App.csproj -c Release -o "$env:RUNNER_TEMP/cp25-resolver" --self-contained false
-      - name: Install LuaJIT test dependency
-        id: luajit
-        run: python -m pip install --disable-pip-version-check lupa==2.6
-      - name: Verify existing allocation and idle contracts
-        shell: pwsh
-        run: ./components/cet/tests/HotModGcFastpathsContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver"
-      - name: Test official author 2.5 release and historical owner through existing generator
-        shell: pwsh
-        run: ./components/cet/tests/Cp25BetterLootMarkersAuthorReleaseContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver" -LegacyOwner ".cp25-private/bin/x64/plugins/cyber_engine_tweaks/mods/BetterLootMarkers" -OutputRoot "$env:RUNNER_TEMP/cp25-blm"
-      - name: Validate existing camera math contracts
-        shell: pwsh
-        run: ./components/cet/tests/ImmersiveCameraAllocationContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver"
-      - name: Generate against exact Immersive First Person 2.5 release
-        shell: pwsh
-        run: ./components/cet/tests/Cp25ImmersiveFirstPersonAuthorReleaseContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver" -LegacyOwner ".cp25-private/bin/x64/plugins/cyber_engine_tweaks/mods/ImmersiveFirstPerson" -OutputRoot "$env:RUNNER_TEMP/cp25-ifp"
-      - name: Check Native Interactions worker ownership contract
-        shell: pwsh
-        run: ./components/cet/tests/NativeInteractionsWorkerStructureContract.ps1
-      - name: Generate against current Native Interactions author source
-        shell: pwsh
-        run: ./components/cet/tests/Cp25NativeInteractionsAuthorSourceContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver" -AuthorOwner ".cp25-batch/1_batch_of_mods_for_2.5/bin/x64/plugins/cyber_engine_tweaks/mods/nativeInteractions" -LegacyOwner ".cp25-private/bin/x64/plugins/cyber_engine_tweaks/mods/nativeInteractions" -OutputRoot "$env:RUNNER_TEMP/cp25-nif"
-      - name: Compare actual emitted Lua behavior
-        shell: pwsh
-        run: |
-          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/cet-author-release-2.ps1"
-      - name: Discover actual uploaded CET owner generation and repeat behavior
-        if: always() && steps.cet-resolver.outcome == 'success' && steps.cet-parser.outcome == 'success'
-        shell: pwsh
-        run: |
-          python components/cet/tests/probe_cp25_uploaded_cet.py "$env:RUNNER_TEMP/cp25-resolver" ".cp25-batch/1_batch_of_mods_for_2.5/bin/x64/plugins/cyber_engine_tweaks/mods" "$env:RUNNER_TEMP/cp25-uploaded-cet" ".cp25-luajit/src/luajit.exe"
-          if ($LASTEXITCODE -ne 0) { throw 'CP25_UPLOADED_CET_GENERATION_FAILED' }
-      - name: Delete all original and generated author files
-        if: always()
-        shell: pwsh
-        run: |
-          foreach ($dir in @('.cp25-private', '.cp25-batch', '.cp25-luajit', "$env:RUNNER_TEMP/cp25-uploaded-cet", "$env:RUNNER_TEMP/cp25-blm", "$env:RUNNER_TEMP/cp25-ifp", "$env:RUNNER_TEMP/cp25-nif", "$env:RUNNER_TEMP/gcet-hot-mod-gc-contract")) {
-            if(Test-Path $dir){Remove-Item $dir -Recurse -Force}
-          }
-
-  uploaded-redscript-stock:
-    needs: route
-    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.semantic_reds == 'true'
-    concurrency:
-      group: cp25-uploaded-redscript-stock-${{ github.ref }}
-      cancel-in-progress: false
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Read pinned private stock compiler fixture and supplied REDscript sources
-        uses: actions/checkout@v4
-        with:
-          repository: giorgioherma/original_cet_source
-          ref: e160287dfff1287499a49305de39074d221a7a53
-          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
-          persist-credentials: false
-          path: .cp25-private
-          sparse-checkout: |
-            Compiler_2.5/CP25-private-SCC-fixture.zip
-            1_batch_of_mods_for_2.5/r6/scripts
-          sparse-checkout-cone-mode: false
-      - name: Prepare verified SCC fixture and existing Resolver
-        id: reds-resolver
-        uses: ./.github/actions/cp25-scc-prepare
-        with:
-          work: ${{ runner.temp }}/cp25-uploaded-reds
-      - name: Test existing and updated owner generator contracts
-        shell: pwsh
-        run: |
-          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/uploaded-redscript-stock-1.ps1"
-      - name: Prove scoped refusal of the removed Cyberware-EX pad-release operation
-        shell: pwsh
-        run: |
-          & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/uploaded-redscript-stock-2.ps1"
-      - name: Verify provider and uploaded pristine-source SCC baselines
-        if: always() && steps.reds-resolver.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: pwsh
-        run: |
-          python scripts/cp25/probe-updated-script-providers.py .cp25-private "$env:RUNNER_TEMP/cp25-uploaded-reds" src/GRedscript.Resolver/bin/Release/net10.0/GRedscript.Resolver.dll --uploaded-batch
-          if ($LASTEXITCODE -ne 0) { throw 'CP25_UPLOADED_STOCK_PROOF_FAILED' }
-      - name: Remove private source and raw diagnostics
-        if: always()
-        shell: pwsh
-        run: |
-          foreach ($dir in @('.cp25-private', "$env:RUNNER_TEMP/cp25-uploaded-reds")) {
-            if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
-          }
-) { throw 'Stock result cache context missing' }
-          "prefix=cp25-stock-archive-v1-$env:CACHE_HASH" >> $env:GITHUB_OUTPUT
-      - name: Restore previously checked archive results
-        if: steps.stock-mode.outputs.stock == 'true'
-        id: stock-cache
-        continue-on-error: true
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/cp25-stock-cache/archive-results.json
-          key: ${{ steps.stock-cache-context.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ${{ steps.stock-cache-context.outputs.prefix }}-
-      - name: Verify exact filename retrieval and duplicate-safe copying
-        if: steps.stock-mode.outputs.stock == 'true'
-        shell: pwsh
-        run: ./scripts/cp25/ci/test-stock-package-retrieval.ps1
-      - name: Checkout exact CET Lua parser source for stock scan
-        if: steps.stock-mode.outputs.stock == 'true'
-        uses: actions/checkout@v4
-        with:
-          repository: openresty/luajit2
-          ref: 2cf5186418b1f51b6d2e8d5f6ca486e568c06398
-          path: .cp25-luajit
-          persist-credentials: false
-      - name: Build matching LuaJIT parser once
-        if: steps.stock-mode.outputs.stock == 'true'
-        shell: pwsh
-        run: ./scripts/cp25/ci/cet-author-release-1.ps1
-      - name: Prepare verified SCC fixture and existing Resolver
-        uses: ./.github/actions/cp25-scc-prepare
-        with:
-          work: ${{ runner.temp }}/cp25-providers
-      - name: Verify author assets and actual Windows SCC
-        if: steps.stock-mode.outputs.stock != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: pwsh
-        run: |
-          python scripts/cp25/probe-updated-script-providers.py .cp25-private "$env:RUNNER_TEMP/cp25-providers" src/GRedscript.Resolver/bin/Release/net10.0/GRedscript.Resolver.dll
-          if ($LASTEXITCODE -ne 0) { throw 'CP25_PROVIDER_PROOF_FAILED' }
-      - name: Bulk stock compatibility only
-        if: steps.stock-mode.outputs.stock == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: pwsh
-        run: |
-          python scripts/cp25/probe-updated-script-providers.py .cp25-private "$env:RUNNER_TEMP/cp25-providers" src/GRedscript.Resolver/bin/Release/net10.0/GRedscript.Resolver.dll --stock-compatibility .cp25-luajit/src/luajit.exe
-          if ($LASTEXITCODE -ne 0) { throw 'CP25_STOCK_COMPATIBILITY_INFRASTRUCTURE_FAILED' }
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.stock-mode.outputs.stock == 'true'
-        with:
-          name: CP25-stock-compatibility-${{ github.sha }}
-          path: ${{ runner.temp }}/cp25-providers/stock-compatibility.json
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always() && steps.stock-mode.outputs.stock != 'true'
