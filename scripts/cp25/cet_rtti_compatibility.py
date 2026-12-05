@@ -1,7 +1,7 @@
 """Stock CET API migration evidence from private paired RED4 RTTI dumps.
 
-Only lexical literal references. No Lua execution, dynamic receiver inference,
-runtime compatibility claims, or private source/symbol publication.
+Bounded lexical references and straight-line reflected type candidates. No Lua
+execution, whole-program inference, runtime claims, or private symbol publication.
 """
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -63,6 +63,10 @@ def methods(obj):
 class Database:
     def __init__(self, path):
         self.classes = {}
+        self.properties = {}
+        self.enums = {}
+        self.property_schema = True
+        self.enum_schema = True
         self.field_counts = Counter()
         self.function_count = 0
         with zipfile.ZipFile(path) as z:
@@ -79,11 +83,35 @@ class Database:
                 parent = obj.get("parent")
                 require(parent is None or isinstance(parent, str), "RTTI_PARENT_SCHEMA")
                 self.classes[name] = (parent, methods(obj))
+                props = obj.get("props", [])
+                if not isinstance(props, list) or not all(
+                        isinstance(p, dict) and isinstance(p.get("name"), str)
+                        and isinstance(p.get("type"), str) and isinstance(p.get("flags", 0), int)
+                        for p in props):
+                    self.property_schema = False
+                else:
+                    index = defaultdict(set)
+                    for p in props:
+                        index[p["name"]].add(("property", p["type"], p.get("flags", 0)))
+                    self.properties[name] = dict(index)
                 self.function_count += sum(len(obj.get(f, [])) for f in ("funcs","staticFuncs"))
             glob = json.loads(z.read(member(z, "json/globals.json"))) if not any(
                 i.filename == "nativedb/json/globals.json" for i in z.infolist()) else json.loads(z.read("json/globals.json"))
             self.globals = methods(glob)
             self.global_count = len(glob.get("funcs", []))
+            enum_entries = [i for i in z.infolist() if not i.is_dir()
+                            and i.filename.replace(chr(92), "/").startswith("json/enums/")
+                            and i.filename.casefold().endswith(".json")]
+            self.enum_schema = bool(enum_entries)
+            for item in enum_entries:
+                obj = json.loads(z.read(item))
+                name, members = obj.get("name"), obj.get("members")
+                if not isinstance(name, str) or name in self.enums or not isinstance(members, list) or not all(
+                        isinstance(m, dict) and isinstance(m.get("name"), str)
+                        and isinstance(m.get("value"), int) for m in members):
+                    self.enum_schema = False
+                    continue
+                self.enums[name] = {m["name"]:{("enum", m["value"])} for m in members}
         require("PlayerPuppet" in self.classes and "IScriptable" in self.classes and
                 self.function_count > 10000 and self.global_count > 100, "RTTI_FUNCTION_COVERAGE")
         # If the producer exposes a new function container, refuse rather than
@@ -91,9 +119,21 @@ class Database:
         require(not any("func" in k.casefold() and k not in ("funcs","staticFuncs")
                         for k in self.field_counts), "RTTI_UNSUPPORTED_FUNCTION_CONTAINER")
 
+    def class_name(self, name):
+        if not isinstance(name, str):
+            return None
+        if name in self.classes:
+            return name
+        prefix, sep, base = name.partition(":")
+        if sep and prefix in ("handle", "whandle") and base in self.classes:
+            return base
+        return None
+
     def lookup(self, kind, owner, name):
         if kind == "type":
-            return {("type",)} if owner in self.classes else set()
+            return {("type",)} if self.class_name(owner) else set()
+        if kind == "enum":
+            return self.enums.get(owner, {}).get(name, set())
         if kind == "game":
             # Game-facing names can resolve to global functions or reflected
             # ScriptGameInstance functions. Compare the same lookup in both
@@ -108,13 +148,21 @@ class Database:
         while owner and owner not in seen and owner in self.classes:
             seen.add(owner)
             parent, lookup = self.classes[owner]
-            result.update(lookup.get(name, ()))
+            if kind == "property":
+                result.update(self.properties.get(owner, {}).get(name, ()))
+                if result:
+                    break
+            else:
+                result.update(lookup.get(name, ()))
             owner = parent
         return result
 
     def summary(self):
         return {"classes":len(self.classes),"functions":self.function_count,
-                "globalFunctions":self.global_count,"classFields":dict(self.field_counts)}
+                "globalFunctions":self.global_count,"classFields":dict(self.field_counts),
+                "propertySchema":self.property_schema,
+                "properties":sum(len(p) for p in self.properties.values()),
+                "enumSchema":self.enum_schema,"enums":len(self.enums)}
 
 # Tokenizer skips comments and long bracket strings, retains simple literal
 # quotes only. Escapes, concatenations and computed arguments stay unresolved.
@@ -161,6 +209,94 @@ def references(src):
             refs.add(("game","",val(i+2)))
     return refs,dynamic
 
+
+# Only straight-line single-local bindings and explicit reflected return chains.
+# No name-based guesses, interprocedural propagation, or branch merging.
+CONTROL = {"function", "if", "then", "elseif", "else", "for", "while", "repeat",
+           "until", "do", "end", "return", "break", "goto"}
+
+def typed_references(src, pair):
+    lines = defaultdict(list)
+    line = 1
+    for m in TOKEN.finditer(src):
+        if m.lastgroup not in ("longcomment", "comment", "space"):
+            lines[line].append((m.lastgroup, m.group()))
+        line += m.group().count("\n")
+    refs = set()
+    bindings = {}
+    for ts in lines.values():
+        n = len(ts)
+        def val(i):
+            return ts[i][1] if 0 <= i < n else ""
+        def ident(i):
+            return 0 <= i < n and ts[i][0] == "id"
+        # Parentheses must close on this lexical line for a typed chain.
+        stack, ends = [], {}
+        for i, t in enumerate(ts):
+            if t[1] == "(":
+                stack.append(i)
+            elif t[1] == ")" and stack:
+                ends[stack.pop()] = i + 1
+        control = any(k == "id" and v in CONTROL for k,v in ts)
+        assignment = any(v == "=" and val(i-1) not in ("=", "~", "<", ">")
+                         and val(i+1) != "=" for i,(_,v) in enumerate(ts))
+        local = val(0) == "local" and ident(1) and val(2) == "="
+        # A nontrivial write can invalidate any tracked binding. A simple local
+        # declaration may extend the current straight-line environment.
+        if control or (assignment and not local) or val(0) == "local" and not local:
+            bindings.clear()
+        if local:
+            bindings.pop(val(1), None)
+
+        def chain(i):
+            start = i
+            owner = None
+            if val(i) == "Game" and val(i+1) == "." and ident(i+2) and i+3 in ends:
+                owner = pair.return_class(("game", "", val(i+2)))
+                i = ends[i+3]
+            elif val(i) == "NewObject" and i+1 in ends and i+2 < n:
+                name = literal(ts[i+2])
+                if name and val(i+3) == ")":
+                    owner = pair.shared_class(name)
+                    i = ends[i+1]
+            elif ident(i) and val(i) in bindings:
+                owner = bindings[val(i)]
+                i += 1
+            if i == start:
+                return start, None
+            while owner and val(i) in (".", ":") and ident(i+1):
+                name = val(i+1)
+                if i+2 in ends:
+                    ref = ("method", owner, name)
+                    i = ends[i+2]
+                elif val(i) == "." and pair.property_coverage:
+                    ref = ("property", owner, name)
+                    i += 2
+                else:
+                    break
+                refs.add(ref)
+                owner = pair.return_class(ref)
+            return i, owner
+
+        for i,(kind,word) in enumerate(ts):
+            if kind != "id" or val(i-1) in (".", ":", "function"):
+                continue
+            if pair.enum_coverage and val(i+1) == "." and ident(i+2) and val(i+3) != "(":
+                if word in pair.old.enums or word in pair.new.enums:
+                    refs.add(("enum", word, val(i+2)))
+            chain(i)
+        if local and not control:
+            end, owner = chain(3)
+            if owner and (end == n or end == n-1 and val(end) == ";"):
+                bindings[val(1)] = owner
+            else:
+                # Not a complete single-expression assignment.
+                bindings.clear()
+        if control:
+            bindings.clear()
+    return refs
+
+
 def check_contract():
     src = """-- Observe('Fake','Ignored',fn)
 --[=[ Override('Fake','LongComment',fn) ]=]
@@ -203,6 +339,34 @@ obj.Observe("Fake","Method",fn)
             compare(old,new,("type","Child","")) == "UNCHANGED" and
             compare(old,new,("hook","Child","Missing")) == "NOT_FOUND_IN_EITHER",
             "RTTI_DIRECTIONAL_CONTRACT")
+    # Same reflected type in both versions, inherited member and property,
+    # removed enum member, explicit wrapper and reassignment safety.
+    sig = ("GetChild", 0, (), ("handle:Child", 0))
+    old.globals["GetChild"] = new.globals["GetChild"] = {sig}
+    for db in (old,new):
+        db.properties = {"Parent":{"value":{("property","Int32",0)}}}
+        db.enums = {"ExampleEnum":{"Keep":{("enum",1)}}}
+        db.classes["Child"][1]["Keep"] = {("Keep",0,(),("Int32",0))}
+    old.enums["ExampleEnum"]["Gone"] = {("enum",2)}
+    pair = Pair.__new__(Pair)
+    pair.old, pair.new = old,new
+    pair.property_coverage = pair.enum_coverage = True
+    typed = typed_references("""local c = Game.GetChild()
+c:Keep()
+local v = c.value
+Game.GetChild():Method()
+NewObject("handle:Child"):Keep()
+local e = ExampleEnum.Gone
+c = unknown
+c:NotProven()
+""", pair)
+    require(("method","Child","Keep") in typed and ("method","Child","Method") in typed
+            and ("property","Child","value") in typed
+            and ("enum","ExampleEnum","Gone") in typed
+            and ("method","Child","NotProven") not in typed
+            and compare(old,new,("enum","ExampleEnum","Gone")) == "OLD_ONLY"
+            and compare(old,new,("type","handle:Child","")) == "UNCHANGED",
+            "RTTI_TYPED_MEMBER_CONTRACT")
 
 def compare(old,new,ref):
     a,b = old.lookup(*ref),new.lookup(*ref)
@@ -231,12 +395,31 @@ class Pair:
             self.labels_verified = all(manifest["sources"][s]["labelVerified"] for s in ("old","new"))
         self.old = Database(oldpath)
         self.new = Database(newpath)
+        self.property_coverage = self.old.property_schema and self.new.property_schema
+        self.enum_coverage = self.old.enum_schema and self.new.enum_schema
+
+    def shared_class(self, name):
+        a,b = self.old.class_name(name), self.new.class_name(name)
+        return a if a and a == b else None
+
+    def return_class(self, ref):
+        a,b = self.old.lookup(*ref), self.new.lookup(*ref)
+        if not a or not b:
+            return None
+        if ref[0] == "property":
+            names = {sig[1] for sig in a | b}
+        else:
+            if any(len(sig) != 4 for sig in a | b):
+                return None
+            names = {sig[3][0] for sig in a | b}
+        return self.shared_class(next(iter(names))) if len(names) == 1 else None
 
     def summary(self):
         return {"state":"LOADED","old":self.old.summary(),"new":self.new.summary(),
                 "oldArchiveSha256":DUMPS["231"][1],"newArchiveSha256":DUMPS["25"][1],
                 "exporterVersionLabelsVerified":self.labels_verified,
-                "scope":"literal hook targets, NewObject types and Game global/ScriptGameInstance name candidates",
+                "scope":"literal targets and bounded reflected method/property/enum candidates",
+                "propertyCoverage":self.property_coverage,"enumCoverage":self.enum_coverage,
                 "runtimeVerified":False}
 
     def scan(self, files):
@@ -249,7 +432,9 @@ class Pair:
                 if raw.startswith(b"\x1b"):
                     skipped += 1
                     continue
-                found,n = references(raw.decode("utf-8-sig"))
+                src = raw.decode("utf-8-sig")
+                found,n = references(src)
+                found.update(typed_references(src, self))
             except UnicodeError:
                 skipped += 1
                 continue
@@ -268,7 +453,7 @@ class Pair:
                     "referenceId":hashlib.sha256("\0".join(ref).encode()).hexdigest()[:16]})
         if counts["OLD_ONLY"] or counts["CHANGED_SIGNATURE_OR_OVERLOAD"]:
             result = "RTTI_MIGRATION_REVIEW"
-        elif not refs or counts["NOT_FOUND_IN_EITHER"] or dynamic or skipped:
+        elif not refs or counts["NOT_FOUND_IN_EITHER"] or skipped:
             result = "RTTI_UNRESOLVED"
         else:
             result = "RTTI_CHECKED_LITERALS_COMPATIBLE"
