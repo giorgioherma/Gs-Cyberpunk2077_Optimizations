@@ -263,17 +263,25 @@ static_assert(!ImageLayout(ImageKind::Cp25Official)&&!ImageLayout(ImageKind::Cp2
 // This CP2.5-only plugin must not admit the legacy 2.31 images, even
 // if their exact PE identities are verified by the offline research path.
 inline constexpr const DispatchImageLayout* LiveImageLayout(ImageKind kind) noexcept {
-    // Stage D2.1: exact official image, discovery only. No skip edge
-    // is attached until the independently validated suppression stages.
+    // Exact official CP2.5 identity only; stage controls which edges
+    // may be patched and which demand handles may sleep.
     return kind==ImageKind::Cp25Official?&Cp25OfficialCandidate:nullptr;
 }
-inline constexpr bool LiveDiscoveryOnly(ImageKind kind) noexcept {
-    return kind==ImageKind::Cp25Official;
+enum class DispatchStage : uint8_t { Discovery, Individual, Full };
+inline constexpr DispatchStage LiveDispatchStage(ImageKind) noexcept {
+    return DispatchStage::Individual; // only LiveImageLayout admits an image
+}
+inline constexpr bool UsesSoleBinding(DispatchStage stage,bool sole) noexcept {
+    return sole&&stage!=DispatchStage::Individual;
+}
+inline constexpr bool AllowsSleep(DispatchStage stage,bool individual) noexcept {
+    return stage==DispatchStage::Full||(stage==DispatchStage::Individual&&individual);
 }
 static_assert(!LiveImageLayout(ImageKind::Official)&&!LiveImageLayout(ImageKind::PinnedProfiler104)&&
               LiveImageLayout(ImageKind::Cp25Official)==&Cp25OfficialCandidate&&
-              LiveDiscoveryOnly(ImageKind::Cp25Official)&&!LiveImageLayout(ImageKind::Cp25Profiler),
-              "Only exact official CP2.5 discovery is eligible");
+              LiveDispatchStage(ImageKind::Cp25Official)==DispatchStage::Individual&&
+              !LiveImageLayout(ImageKind::Cp25Profiler),
+              "Only exact official CP2.5 individual dispatch is eligible");
 enum class OwnerStatus : int32_t {
     AbsentModule = 0, ReadySnapshot = 1, NotInitialized = 2,
     UnsupportedImage = -1, ReadFailure = -2, Inconsistent = -3

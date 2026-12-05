@@ -36,7 +36,7 @@ static_assert(sizeof(std::atomic<uint8_t>)==1&&std::atomic<uint8_t>::is_always_l
 struct Session {
     ModuleRef cet,self;
     const DispatchImageLayout* layout=nullptr;
-    bool discoveryOnly=false;
+    DispatchStage stage=DispatchStage::Discovery;
     uintptr_t root=0;
     std::mutex requestsLock;
     ObserverRequests<> requests;
@@ -375,16 +375,15 @@ bool PrepareCode(Session& s,uint8_t* image,DWORD imageType,std::array<GuardEdit,
     attachIndividual(ObserverPhase::After,Tail+2304,Tail+1152,4,6);
     const bool twoClear=layout.ClearCount()==2;
     if(twoClear)attachClear(layout.ClearAt(1),Tail+3072,Tail+1408,5,7);
-    // Keep the established shared code/metadata preparation. Stage D2.1
-    // installs ONLY the two original ExecuteChain calls and the two
-    // locked Clear invalidations. Neither aggregate nor individual skip
-    // edge is reachable, even if a future demand API is misused.
+    // One installer, staged edge admission. Discovery and both locked
+    // Clear invalidations are retained. Individual stage patches only the
+    // two observer loop entries, leaving both aggregate guards stock.
     size_t editCount=twoClear?8:7;
-    if(s.discoveryOnly){
-        GuardRequire(layout.kind==ImageKind::Cp25Official&&twoClear,"discovery-only layout");
-        const std::array<GuardEdit,8> discoveryEdits{edits[2],edits[3],edits[4],edits[7]};
-        edits=discoveryEdits;
-        editCount=4;
+    if(s.stage!=DispatchStage::Full){
+        GuardRequire(layout.kind==ImageKind::Cp25Official&&twoClear,"staged official layout");
+        const std::array<GuardEdit,8> stagedEdits{edits[2],edits[3],edits[4],edits[7],edits[5],edits[6]};
+        edits=stagedEdits;
+        editCount=s.stage==DispatchStage::Discovery?4:6;
     }
     if(preparedEdits)*preparedEdits=edits;
     s.patches=std::make_unique<GuardTransaction<8>>(s.mutex,image,imageType,edits,editCount);
@@ -406,7 +405,7 @@ void RetainOnUncertain(std::unique_ptr<Session>& s)noexcept {
 #ifdef GCET_DISPATCH_RESEARCH
 // Invoked only by the isolated Windows test build, never compiled into
 // a shipping plugin. No CET module is loaded and no generated code runs.
-void ExercisePrivateCandidateTransaction(const std::filesystem::path& path,uint8_t* image,ImageKind kind,bool discoveryOnly){
+void ExercisePrivateCandidateTransaction(const std::filesystem::path& path,uint8_t* image,ImageKind kind,DispatchStage stage){
     const auto* layout=CandidateImageLayout(kind);
     GuardRequire(layout&&!ImageLayout(kind),"candidate unexpectedly admitted");
     GuardRequire(CheckImage(path,image)==Identity::UnsupportedFile,"live gate accepted a candidate");
@@ -423,7 +422,7 @@ void ExercisePrivateCandidateTransaction(const std::filesystem::path& path,uint8
     struct Table {RUNTIME_FUNCTION* p;~Table(){if(!RtlDeleteFunctionTable(p))std::abort();}} originalTable{table};
     SRWLOCK mutex=SRWLOCK_INIT;
     Session s;
-    s.layout=layout;s.mutex=&mutex;s.discoveryOnly=discoveryOnly;
+    s.layout=layout;s.mutex=&mutex;s.stage=stage;
     ExistingMutexLease lease(&mutex);
     GuardRequire(bool(lease),"private CET-shaped lease");
     std::array<GuardEdit,8> edits{};
@@ -438,15 +437,17 @@ void ExercisePrivateCandidateTransaction(const std::filesystem::path& path,uint8
                          found->EndAddress==entry.EndAddress&&found->UnwindData==entry.UnwindData,
                          "prepared island metadata identity");
         }
-        const int editCount=discoveryOnly?4:8;
+        const int editCount=stage==DispatchStage::Discovery?4:stage==DispatchStage::Individual?6:8;
         auto bytesMatch=[&](bool installed){
             for(int i=0;i<editCount;++i){
                 const auto& e=edits[i];
                 if(!e.address||!e.length||std::memcmp(e.address,(installed?e.installed:e.stock).data(),e.length)!=0)return false;
             }
-            if(discoveryOnly){
+            if(stage!=DispatchStage::Full){
                 for(const auto& guard:layout->sites)
                     if(std::memcmp(image+guard.guard,guard.bytes.data(),guard.length)!=0)return false;
+            }
+            if(stage==DispatchStage::Discovery){
                 for(auto* guard:{IndividualBefore(kind),IndividualAfter(kind)})
                     if(!guard||std::memcmp(image+guard->guard,guard->stock.data(),guard->length)!=0)return false;
             }
@@ -469,7 +470,8 @@ void ExercisePrivateCandidateTransaction(const std::filesystem::path& path,uint8
         GuardRequire(s.arena->ReclaimMetadataAfterDrain()&&!s.arena->MustRetain(),"retire prepared metadata");
         GuardRequire(!session.load()&&!originalEntry.load(),"private fixture published global session");
         std::cout<<"CP2.5 "<<(kind==ImageKind::Cp25Official?"official":"profiler")
-                 <<(discoveryOnly?" discovery-only four-site; both suppression edges unchanged":" full eight-site candidate")
+                 <<(stage==DispatchStage::Discovery?" discovery-only four-site; both suppression edges unchanged":
+                     stage==DispatchStage::Individual?" individual-only six-site; both aggregate guards unchanged":" full eight-site candidate")
                  <<" production PrepareCode + all-position rollback and full restoration PASS\n";
     }catch(...){
         if(s.patches&&s.patches->MustRetain()&&s.patches->Change(lease,false)!=GuardResult::Success)std::abort();
@@ -516,7 +518,7 @@ static bool PrepareObserverImpl(uintptr_t parent,uint64_t fullName,bool ticketed
         if(imageIdentity!=Identity::ExactImage)return ImageRefusal(detail,imageIdentity);
         s->layout=LiveImageLayout(detail.kind);
         if(!s->layout)return Refuse("verified-image-layout-unavailable");
-        s->discoveryOnly=LiveDiscoveryOnly(detail.kind);
+        s->stage=LiveDispatchStage(detail.kind);
         const auto base=reinterpret_cast<uintptr_t>(s->cet.h);
         if(!Read(base+s->layout->rootSlot,s->root))return Refuse("owner-root-read-failed");
         if(!Root(*s)){
@@ -557,7 +559,8 @@ static bool PrepareObserverImpl(uintptr_t parent,uint64_t fullName,bool ticketed
             // No guard/callsite executes until the existing exclusive
             // lease releases. Retirement can now safely see stable state.
             if(closed.load(std::memory_order_acquire)){Disable(*stable);return Refuse("retired-after-publish");}
-            Status(stable->discoveryOnly?"attached-cp25-official-discovery-only":
+            Status(stable->stage==DispatchStage::Discovery?"attached-cp25-official-discovery-only":
+                stable->stage==DispatchStage::Individual?"attached-cp25-official-individual-only":
                 stable->layout->kind==ImageKind::Official?"attached-official":"attached-pinned-profiler");
             return true;
         }
@@ -624,19 +627,22 @@ static int32_t BindObserverImpl(uintptr_t expectedParent,uint64_t expectedName,i
         *request={};RefreshDiscovery(*s);Status("bind-duplicate-context-refused");return 0;
     }
     const auto token=epoch.Current();
-    const auto internal=id?s->arena->Binding().Bind(GetCurrentThreadId(),token,id):
+    // Sole chains use the same exact individual Context in this stage;
+    // a sole aggregate handle would otherwise acknowledge a nonexistent skip.
+    const bool soleBinding=UsesSoleBinding(s->stage,bool(id));
+    const auto internal=soleBinding?s->arena->Binding().Bind(GetCurrentThreadId(),token,id):
         s->arena->Individual().Bind(GetCurrentThreadId(),token,
             {reinterpret_cast<uintptr_t>(currentChain),context,phase});
     if(!internal||internal>=IndividualHandleBit){
         // Preserve the positive Int32 ABI, with disjoint, never-reused
         // sole/individual handle domains. Overflow cannot alias a lane.
         if(internal){
-            if(id)s->arena->Binding().Release(GetCurrentThreadId(),internal);
+            if(soleBinding)s->arena->Binding().Release(GetCurrentThreadId(),internal);
             else s->arena->Individual().Release(GetCurrentThreadId(),internal);
         }
         *request={};RefreshDiscovery(*s);Status("bind-record-refused");return 0;
     }
-    const auto handle=internal|(id?0:IndividualHandleBit);
+    const auto handle=internal|(soleBinding?0:IndividualHandleBit);
     if(s->retiring||closed){
         ReleaseBinding(*s,handle);
         *request={};RefreshDiscovery(*s);Status("bind-lifetime-refused");return 0;
@@ -645,10 +651,10 @@ static int32_t BindObserverImpl(uintptr_t expectedParent,uint64_t expectedName,i
     request->handle=static_cast<int32_t>(handle);
     // Still in the exact original shared invocation scope. Seal only when
     // every actual Before member has an independent individual binding.
-    const bool sealed=!s->discoveryOnly&&phase==ObserverPhase::Before&&!id&&s->arena->Individual().SealBefore(ObserverChain(currentChain),
+    const bool sealed=s->stage==DispatchStage::Full&&phase==ObserverPhase::Before&&!id&&s->arena->Individual().SealBefore(ObserverChain(currentChain),
         [](uintptr_t address,uintptr_t& value)noexcept{return Read(address,value);});
     RefreshDiscovery(*s);
-    Status(phase==ObserverPhase::After?"bound-exact-individual-after":id?"bound-exact-sole-before":
+    Status(phase==ObserverPhase::After?"bound-exact-individual-after":soleBinding?"bound-exact-sole-before":
            sealed?"bound-exact-individual-before-sealed":"bound-exact-individual-before");
     return request->handle;
 }
@@ -679,7 +685,8 @@ bool SetObserverDemand(int32_t handle,bool active) noexcept {
     if(!s||s->retiring||closed)return Refuse("demand-no-live-session");
     // The current Lua router falls back on a false result. Never claim
     // native sleep until the corresponding skip stage has been admitted.
-    if(s->discoveryOnly&&!active)return Refuse("discovery-only-sleep-refused");
+    if(handle>0&&!active&&!AllowsSleep(s->stage,(static_cast<uint64_t>(handle)&IndividualHandleBit)!=0))
+        return Refuse(s->stage==DispatchStage::Discovery?"discovery-only-sleep-refused":"aggregate-sleep-refused");
     const bool ok=handle>0&&SetBindingDemand(*s,static_cast<uint64_t>(handle),active);
     // Unique handles cannot authorize another record. Invalid/stale
     // transitions must not revoke a different target's live sleep state.

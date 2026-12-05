@@ -42,7 +42,16 @@ static void CheckOwnerContract(){
                    ImageKind::Cp25Official,ImageKind::Cp25Profiler})
         Check((LiveImageLayout(kind)!=nullptr)==(kind==ImageKind::Cp25Official),
               "only official CP2.5 discovery layout may be admitted");
-    Check(LiveDiscoveryOnly(ImageKind::Cp25Official),"official live layout must remain discovery-only");
+    Check(LiveDispatchStage(ImageKind::Cp25Official)==DispatchStage::Individual,
+          "official live layout must admit only individual suppression");
+    Check(!AllowsSleep(DispatchStage::Discovery,false)&&!AllowsSleep(DispatchStage::Discovery,true)&&
+          !AllowsSleep(DispatchStage::Individual,false)&&AllowsSleep(DispatchStage::Individual,true)&&
+          AllowsSleep(DispatchStage::Full,false)&&AllowsSleep(DispatchStage::Full,true),
+          "sleep authorization must match physically admitted edges");
+    Check(!UsesSoleBinding(DispatchStage::Individual,true)&&
+          !UsesSoleBinding(DispatchStage::Individual,false)&&
+          UsesSoleBinding(DispatchStage::Full,true)&&!UsesSoleBinding(DispatchStage::Full,false),
+          "sole chain must use individual Context while aggregate remains stock");
     Check(InspectOwnerSnapshot(nullptr)==OwnerStatus::ReadFailure,"null owner image");
     Check(InspectOwnerSnapshot(bytes)==OwnerStatus::NotInitialized,"empty owner slots");
     word(bytes+OwnerLayout::RootSlot,root);
@@ -147,7 +156,10 @@ static void CheckPrivateTransaction(const std::filesystem::path& path,gcet::cet_
         DWORD old=0;
         Check(VirtualProtect(image.p+s.VirtualAddress,s.SizeOfRawData,PAGE_EXECUTE_READ,&old)!=0,"private candidate code RX");
     }
-    if(kind==ImageKind::Cp25Official)ExercisePrivateCandidateTransaction(path,image.p,kind,true);
+    if(kind==ImageKind::Cp25Official){
+        ExercisePrivateCandidateTransaction(path,image.p,kind,DispatchStage::Discovery);
+        ExercisePrivateCandidateTransaction(path,image.p,kind,LiveDispatchStage(kind));
+    }
     ExercisePrivateCandidateTransaction(path,image.p,kind);
 }
 #endif

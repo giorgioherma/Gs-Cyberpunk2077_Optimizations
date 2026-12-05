@@ -1,2 +1,2 @@
 engine
-2026-12-05 official CET CP2.5 discovery-only attachment stage D2.1
+2026-12-05 official CET individual-only six-site attachment D2.2

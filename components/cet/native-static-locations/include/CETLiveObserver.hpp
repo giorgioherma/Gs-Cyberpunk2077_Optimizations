@@ -21,6 +21,6 @@ void RetireObserver() noexcept;
 // No dispatch counters, logging, or additional scheduler work.
 const char* ObserverLastStatus() noexcept;
 #ifdef GCET_DISPATCH_RESEARCH
-void ExercisePrivateCandidateTransaction(const std::filesystem::path&,uint8_t*,ImageKind,bool discoveryOnly=false);
+void ExercisePrivateCandidateTransaction(const std::filesystem::path&,uint8_t*,ImageKind,DispatchStage stage=DispatchStage::Full);
 #endif
 }
