@@ -1,5 +1,5 @@
 stock
-2026-12-05 Batch 2 delta-only migration verdict regression and candidate inventory
-21afff0106fc696bc44056b014d0ce114757499e
-mods_to_check_2.5_compatibility/CP25-batch2/BATCH_2.zip
-589596103b5186a6de1f0cca4ad8838cf78fcc5f16572d5f3cc75b88582a5cd9
+2026-12-05 Batch 3 migration-only stock compatibility and cumulative cache reuse
+5c032963851a0b6acf84a4ec89abb83f17b05cc7
+mods_to_check_2.5_compatibility/CP25-batch3/batch3.zip
+a710b42f5c1fc94df355c53d2aca2b9d544e516c82b007d971bc393144fac748
