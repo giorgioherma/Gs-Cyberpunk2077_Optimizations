@@ -85,7 +85,7 @@ for pin in pins:
             if rel[0].lower()=="red4ext": plugin_names.add(rel[2])
             write(providers.joinpath(*rel),z.read(member))
             count+=1
-    evidence.append({"owner":pin["owner"],"tag":pin["tag"],"assetSha256":pin["sha256"],"sourceFiles":count,
+    evidence.append({"owner":pin["owner"],"tag":pin["tag"],"assetSha256":pin["sha256"],"archiveName":pin["asset"],"sourceFiles":count,
                      "scriptProviderFolders":sorted(plugin_names),"authorClaim":pin["claim"],"evidence":pin["evidence"]})
     print(json.dumps(evidence[-1]),flush=True)
 require(any(providers.rglob("*.reds")),"NO_PROVIDER_SOURCES")
@@ -155,14 +155,14 @@ def core_frameworks():
             require(len(hits)==1,"CORE_FRAMEWORK_MEMBER_AMBIGUOUS")
             actual=hashlib.sha256(z.read(hits[0])).hexdigest()
         require(member_digest is None or actual==member_digest,"CORE_FRAMEWORK_MEMBER_MISMATCH")
-        return {"owner":owner,"version":version,"archiveSha256":digest,"memberSha256":actual,
+        return {"owner":owner,"version":version,"archiveSha256":digest,"archiveName":url.rsplit("/",1)[1],"memberSha256":actual,
                 "state":"VERIFIED_RELEASE_BYTES_NOT_EXECUTED"}
     result=[
         inspect("CET",pin("CetVersion"),pin("CetOfficialArchiveUrl"),pin("CetOfficialArchiveSha256"),
                 "cyber_engine_tweaks.asi",pin("CetOfficialSha256")),
         inspect("RED4ext","1.31.1","https://github.com/wopss/RED4ext/releases/download/v1.31.1/red4ext-1.31.1.zip",
                 "ce10bda503fd48c8674ef3e517d635636a262c089055f189caabeb300eef7932","red4ext.dll"),
-        {"owner":"redscript","version":"0.5.32","memberSha256":sha(native),
+        {"owner":"redscript","version":"0.5.32","archiveName":"redscript-0.5.32.zip","memberSha256":sha(native),
          "state":"EXACT_COMPILER_LIBRARY_USED_FOR_SCC"}
     ]
     print(json.dumps({"coreFrameworks":result}),flush=True)
