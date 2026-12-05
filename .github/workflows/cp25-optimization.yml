@@ -254,7 +254,7 @@ jobs:
             }
             if($manifest.Count -eq 1){$batchPath=$lines[3];$batchSha=$lines[4]}
             if($manifest.Count -gt 1){
-              if($ref -cne '133cfe08a6d6509d27584ce2a66e13581ee1fa05' -or $manifest.Count -ne 11){throw 'Multi-batch recovery requires the exact prior corpus'}
+              if($ref -cne 'f190a78594a9da712ebd2b03008656ccb0ffb096' -or $manifest.Count -ne 12){throw 'Multi-batch recovery requires the exact prior corpus'}
               $recovery=$true
             }
           }
@@ -348,7 +348,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/cp25-stock-cache/archive-results.json
-          key: cp25-stock-archive-v1-4446ba018c56c2df5240317e2d17f914b019a61b8b744a28e7b2e735afba6aa4-47580174521-1
+          key: cp25-stock-archive-v1-e36163b948bd492f75ef26e3f8e0c69bec6f09622534a95f843865ebb5e03706-47581552135-1
           fail-on-cache-miss: true
       - name: Verify exact filename retrieval and duplicate-safe copying
         if: steps.stock-mode.outputs.stock == 'true'
