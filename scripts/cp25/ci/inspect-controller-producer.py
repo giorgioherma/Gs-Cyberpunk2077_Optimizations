@@ -54,36 +54,41 @@ def report(label, rva, radius=0x70):
 print("PASS exact private CP2.5 image; offline analysis only")
 # Establish entry/exit semantics, not just individual event sites. Decode exact
 # bounded functions, including native failure branches and helper classification.
+# Inspect only the resolved registration targets and existing worker boundary.
 for label,rva,radius in [
-    ("XInput complete producer",0x5d5c60,0x4bf),
-    ("XInput failure cold branch",0x2499cde,0x70),
-    ("PS complete producer",0x2765f24,0x62b),
-    ("PS acquisition helper",0x19aa650,0x110),
-    ("PS status helper",0x19aa910,0x80),
-    ("PS object lookup",0x1969f30,0x80),
-    ("PS motion acquisition",0x19aa4d0,0x80),
-    ("InGameMenuVisible RTTI binding",0xf4ad1d,0xc0),
-    ("MenuOpened RTTI binding",0x1339519,0xc0),
-    ("MenuState RTTI binding",0x107591d,0xc0),
-    ("UI context changed RTTI binding",0x3a0d4f,0xc0),
-    ("UI_System bool registration",0xa435ea,0x130),
+    ("IsInGameMenuVisible native thunk",0x10a6bd0,0x170),
+    ("IsMenuOpened native thunk",0x27b200c,0x170),
+    ("GetMenuState native thunk",0x27b30f8,0x170),
+    ("PS complete acquisition implementation",0x19aa010,0x260),
+    ("Worker empty check",0x1e9020,0x30),
+    ("XInput record construction",0xc03198,0x110),
+    ("PS record construction",0xc03610,0x110),
 ]:
     report(label,rva,radius)
-for label,lo,hi in [
-    ("Canonical stick normalizer",0x5d6120,0x5d6170),
-    ("Canonical trigger normalizer",0x5d6170,0x5d619c),
+# Decode named candidate getter bodies and immediate direct callees.
+for rva in (0x10a6bd0,0x27b200c,0x27b30f8):
+    b=owner(rva)
+    if not b:
+        continue
+    for i in insns(*b):
+        if i.mnemonic in ("call","jmp") and i.operands and i.operands[0].type==X86_OP_IMM:
+            target=i.operands[0].imm
+            bounds=owner(target)
+            if bounds and bounds[1]-bounds[0]<0x300:
+                report(f"menu thunk {rva:x} direct target",target,0x300)
+# Prove current input backend admission signatures and stock worker call sites.
+for label,rva,length in [
+    ("XInput producer",0x5d5c60,15),
+    ("PS producer",0x2765f24,15),
+    ("PS sample acquisition",0x19aa910,15),
+    ("worker empty check",0x1e9020,12),
+    ("worker producer call",0x5d5be3,3),
+    ("worker empty call",0x5d5bf4,5),
+    ("worker append call",0x5d5c18,5),
+    ("stock XInput acquisition",0x5d5ca3,6),
+    ("stock PS acquisition",0x2765f78,5),
 ]:
-    print(label)
-    for i in insns(lo,hi):
-        print("  "+shape(i))
-        for op in i.operands:
-            if op.type==X86_OP_MEM and op.mem.base==X86_REG_RIP:
-                target=i.address+i.size+op.mem.disp
-                if op.size==4:
-                    print("    referenced scalar",hex(target),struct.unpack("<f",pe.get_data(target,4))[0])
-# Resolve the exact IAT target of the producer's existing acquisition call.
-i=next(insns(0x5d5ca3,0x5d5ca9))
-print("XInput acquisition slot:",hex(i.address+i.size+i.operands[0].mem.disp))
+    print("verified site",label,hex(rva),pe.get_data(rva,length).hex())
 print("Input API imports:")
 for entry in getattr(pe,"DIRECTORY_ENTRY_IMPORT",[]):
     for imp in entry.imports:
@@ -92,7 +97,7 @@ for entry in getattr(pe,"DIRECTORY_ENTRY_IMPORT",[]):
 # Exact named native menu/blackboard candidates; no assumptions about ABI.
 names = {}
 pattern = re.compile(rb"[A-Za-z_][A-Za-z0-9_:.$]{3,110}\x00")
-menu = re.compile(rb"(?:IsInMenu|IsMenuOpen|IsInGame|MenuState|InMenu|MenuSystem|MenuContext|UIContext|IsInPauseMenu|IsPaused|PushGameContext|PopGameContext|ResetGameContext|SwitchMenu|SetMenuState|SetInMenu|OnMenuStateChanged|OnMenuOpened|OnMenuClosed|IsPreGame)",re.I)
+menu = re.compile(rb"(?:IsInMenu|IsMenuOpen|IsInGame|MenuState|InMenu|MenuSystem|MenuContext|UIContext|IsInPauseMenu|IsPaused|PushGameContext|PopGameContext|ResetGameContext|SwitchMenu|SetMenuState|SetInMenu|OnMenuStateChanged|OnMenuOpened|OnMenuClosed|IsPreGame|SetInGameMenuVisible|InGameMenuVisible|IsInMenu|SetIsInMenu|SetBool|GetBool|UI_System|MenuScenario|OnMenuVisibilityChanged)",re.I)
 for section in pe.sections:
     if section.Characteristics & 0x20000000:
         continue
