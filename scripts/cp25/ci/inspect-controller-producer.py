@@ -52,17 +52,38 @@ def report(label, rva, radius=0x70):
     calls=[(i.address,i.operands[0].imm) for i in instructions if i.mnemonic=="call" and i.operands and i.operands[0].type==X86_OP_IMM]
     print("  direct calls:", " ".join(f"{a:x}->{b:x}" for a,b in calls[:48]))
 print("PASS exact private CP2.5 image; offline analysis only")
+# Establish entry/exit semantics, not just individual event sites. Decode exact
+# bounded functions, including native failure branches and helper classification.
 for label,rva,radius in [
-    ("worker producer/status",0x5D5BE3,0x90),
-    ("worker append",0x5D5C18,0x38),
-    ("XInput sample",0x5D5C60,0xB0),
-    ("PS axis previous/current pair 1",0x276626E,0xB0),
-    ("PS axis previous/current pair 2",0x27663E9,0xA0),
-    ("PS button translation",0x2765CE4,0x70),
-    ("PS event construction caller",0x253D016,0x90),
-    ("controller consumer",0x20849A0,0xC0),
+    ("XInput complete producer",0x5d5c60,0x4bf),
+    ("XInput failure cold branch",0x2499cde,0x70),
+    ("PS complete producer",0x2765f24,0x62b),
+    ("PS acquisition helper",0x19aa650,0x110),
+    ("PS status helper",0x19aa910,0x80),
+    ("PS object lookup",0x1969f30,0x80),
+    ("PS motion acquisition",0x19aa4d0,0x80),
+    ("InGameMenuVisible RTTI binding",0xf4ad1d,0xc0),
+    ("MenuOpened RTTI binding",0x1339519,0xc0),
+    ("MenuState RTTI binding",0x107591d,0xc0),
+    ("UI context changed RTTI binding",0x3a0d4f,0xc0),
+    ("UI_System bool registration",0xa435ea,0x130),
 ]:
     report(label,rva,radius)
+for label,lo,hi in [
+    ("Canonical stick normalizer",0x5d6120,0x5d6170),
+    ("Canonical trigger normalizer",0x5d6170,0x5d619c),
+]:
+    print(label)
+    for i in insns(lo,hi):
+        print("  "+shape(i))
+        for op in i.operands:
+            if op.type==X86_OP_MEM and op.mem.base==X86_REG_RIP:
+                target=i.address+i.size+op.mem.disp
+                if op.size==4:
+                    print("    referenced scalar",hex(target),struct.unpack("<f",pe.get_data(target,4))[0])
+# Resolve the exact IAT target of the producer's existing acquisition call.
+i=next(insns(0x5d5ca3,0x5d5ca9))
+print("XInput acquisition slot:",hex(i.address+i.size+i.operands[0].mem.disp))
 print("Input API imports:")
 for entry in getattr(pe,"DIRECTORY_ENTRY_IMPORT",[]):
     for imp in entry.imports:
@@ -71,7 +92,7 @@ for entry in getattr(pe,"DIRECTORY_ENTRY_IMPORT",[]):
 # Exact named native menu/blackboard candidates; no assumptions about ABI.
 names = {}
 pattern = re.compile(rb"[A-Za-z_][A-Za-z0-9_:.$]{3,110}\x00")
-menu = re.compile(rb"(?:IsInMenu|IsMenuOpen|IsInGame|MenuState|InMenu|MenuSystem|MenuContext|UIContext|IsInPauseMenu|IsPaused)",re.I)
+menu = re.compile(rb"(?:IsInMenu|IsMenuOpen|IsInGame|MenuState|InMenu|MenuSystem|MenuContext|UIContext|IsInPauseMenu|IsPaused|PushGameContext|PopGameContext|ResetGameContext|SwitchMenu|SetMenuState|SetInMenu|OnMenuStateChanged|OnMenuOpened|OnMenuClosed|IsPreGame)",re.I)
 for section in pe.sections:
     if section.Characteristics & 0x20000000:
         continue
