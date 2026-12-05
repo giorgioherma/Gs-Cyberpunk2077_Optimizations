@@ -8,6 +8,7 @@ from pathlib import Path
 import hashlib
 import json
 import re
+import tempfile
 import zipfile
 
 DUMPS = {
@@ -491,6 +492,31 @@ public func Extra() -> Void {}
             and not declared_reference(("hook","Helper","Fake"), (provider,))
             and not declared_reference(("type","Fake",""), (provider,)),
             "RTTI_COMPILED_DECLARATION_CONTRACT")
+    # Exercise the actual scan verdict, not just individual reference lookup.
+    with tempfile.TemporaryDirectory() as temp:
+        path = Path(temp)/"migration.lua"
+        def scan(source):
+            path.write_bytes(source)
+            return pair.scan([path])
+        mixed = scan(b"Game.GetExampleSystem()\nGame.Unmapped()\nOverride('Child', computed, fn)")
+        require(mixed["state"] == "RTTI_CHECKED_LITERALS_COMPATIBLE" and
+                mixed["counts"].get("UNCHANGED") == 1 and
+                mixed["counts"].get("NOT_FOUND_IN_EITHER") == 1 and
+                mixed["dynamicTargets"] == 1,
+                "RTTI_MIGRATION_NEUTRAL_REFERENCE_CONTRACT")
+        require(scan(b"Game.Unmapped()")["state"] == "RTTI_CHECKED_LITERALS_COMPATIBLE" and
+                scan(b"NewObject(computed)")["state"] == "RTTI_CHECKED_LITERALS_COMPATIBLE" and
+                scan(b"local x = 1")["state"] == "RTTI_CHECKED_LITERALS_COMPATIBLE",
+                "RTTI_MIGRATION_NO_DETECTED_CHANGE_CONTRACT")
+        new.globals["Added"] = {("new",)}
+        require(scan(b"Game.Added()")["state"] == "RTTI_CHECKED_LITERALS_COMPATIBLE" and
+                scan(b"Game.RemovedSystem()\nGame.Unmapped()")["state"] == "RTTI_MIGRATION_REVIEW" and
+                scan(b"Game.ChangedSystem()")["state"] == "RTTI_MIGRATION_REVIEW",
+                "RTTI_MIGRATION_DIRECTIONAL_VERDICT_CONTRACT")
+        require(scan(b"\x1bLua")["state"] == "RTTI_UNRESOLVED" and
+                scan(b"\xff")["state"] == "RTTI_UNRESOLVED" and
+                pair.scan([])["state"] == "RTTI_UNRESOLVED",
+                "RTTI_MIGRATION_UNREADABLE_CONTRACT")
 
 def compare(old,new,ref):
     a,b = old.lookup(*ref),new.lookup(*ref)
@@ -543,6 +569,7 @@ class Pair:
                 "oldArchiveSha256":DUMPS["231"][1],"newArchiveSha256":DUMPS["25"][1],
                 "exporterVersionLabelsVerified":self.labels_verified,
                 "scope":"literal targets and bounded reflected method/property/enum candidates",
+                "migrationPolicy":"GAME_VERSION_DELTA_ONLY_V1",
                 "propertyCoverage":self.property_coverage,"enumCoverage":self.enum_coverage,
                 "runtimeVerified":False}
 
@@ -579,9 +606,13 @@ class Pair:
                     "referenceId":hashlib.sha256("\0".join(ref).encode()).hexdigest()[:16]})
         if counts["OLD_ONLY"] or counts["CHANGED_SIGNATURE_OR_OVERLOAD"]:
             result = "RTTI_MIGRATION_REVIEW"
-        elif not refs or counts["NOT_FOUND_IN_EITHER"] or skipped:
+        elif skipped or not files:
             result = "RTTI_UNRESOLVED"
         else:
+            # Missing in both dumps and dynamic references are coverage
+            # limitations, not evidence of a change between game versions.
+            # A static pass means no detected migration break, not proof of
+            # runtime compatibility or of every referenced API's existence.
             result = "RTTI_CHECKED_LITERALS_COMPATIBLE"
         return {"state":result,"references":len(refs),"counts":dict(counts),
                 "byKind":{k:dict(v) for k,v in by_kind.items()},"dynamicTargets":dynamic,
