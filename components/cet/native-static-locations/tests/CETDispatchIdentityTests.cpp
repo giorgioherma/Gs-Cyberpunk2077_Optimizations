@@ -42,8 +42,11 @@ static void CheckOwnerContract(){
                    ImageKind::Cp25Official,ImageKind::Cp25Profiler})
         Check((LiveImageLayout(kind)!=nullptr)==(kind==ImageKind::Cp25Official),
               "only official CP2.5 discovery layout may be admitted");
-    Check(LiveDispatchStage(ImageKind::Cp25Official)==DispatchStage::Individual,
-          "official live layout must admit only individual suppression");
+    Check(LiveDispatchStage(ImageKind::Cp25Official)==DispatchStage::Full&&
+          LiveDispatchStage(ImageKind::Cp25Profiler)==DispatchStage::Discovery&&
+          LiveDispatchStage(ImageKind::Official)==DispatchStage::Discovery&&
+          LiveDispatchStage(ImageKind::PinnedProfiler104)==DispatchStage::Discovery,
+          "only exact official CP2.5 layout may admit full dispatch");
     Check(!AllowsSleep(DispatchStage::Discovery,false)&&!AllowsSleep(DispatchStage::Discovery,true)&&
           !AllowsSleep(DispatchStage::Individual,false)&&AllowsSleep(DispatchStage::Individual,true)&&
           AllowsSleep(DispatchStage::Full,false)&&AllowsSleep(DispatchStage::Full,true),
@@ -158,7 +161,7 @@ static void CheckPrivateTransaction(const std::filesystem::path& path,gcet::cet_
     }
     if(kind==ImageKind::Cp25Official){
         ExercisePrivateCandidateTransaction(path,image.p,kind,DispatchStage::Discovery);
-        ExercisePrivateCandidateTransaction(path,image.p,kind,LiveDispatchStage(kind));
+        ExercisePrivateCandidateTransaction(path,image.p,kind,DispatchStage::Individual);
     }
     ExercisePrivateCandidateTransaction(path,image.p,kind);
 }

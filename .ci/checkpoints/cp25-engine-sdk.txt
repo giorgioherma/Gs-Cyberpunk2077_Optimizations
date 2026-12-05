@@ -1,2 +1,2 @@
 engine
-2026-12-05 official CET individual-only six-site attachment D2.2
+2026-12-05 official CET full eight-site dispatch D2.3

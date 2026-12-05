@@ -268,8 +268,8 @@ inline constexpr const DispatchImageLayout* LiveImageLayout(ImageKind kind) noex
     return kind==ImageKind::Cp25Official?&Cp25OfficialCandidate:nullptr;
 }
 enum class DispatchStage : uint8_t { Discovery, Individual, Full };
-inline constexpr DispatchStage LiveDispatchStage(ImageKind) noexcept {
-    return DispatchStage::Individual; // only LiveImageLayout admits an image
+inline constexpr DispatchStage LiveDispatchStage(ImageKind kind) noexcept {
+    return kind==ImageKind::Cp25Official?DispatchStage::Full:DispatchStage::Discovery;
 }
 inline constexpr bool UsesSoleBinding(DispatchStage stage,bool sole) noexcept {
     return sole&&stage!=DispatchStage::Individual;
@@ -279,9 +279,9 @@ inline constexpr bool AllowsSleep(DispatchStage stage,bool individual) noexcept 
 }
 static_assert(!LiveImageLayout(ImageKind::Official)&&!LiveImageLayout(ImageKind::PinnedProfiler104)&&
               LiveImageLayout(ImageKind::Cp25Official)==&Cp25OfficialCandidate&&
-              LiveDispatchStage(ImageKind::Cp25Official)==DispatchStage::Individual&&
+              LiveDispatchStage(ImageKind::Cp25Official)==DispatchStage::Full&&
               !LiveImageLayout(ImageKind::Cp25Profiler),
-              "Only exact official CP2.5 individual dispatch is eligible");
+              "Only exact official CP2.5 full dispatch is eligible");
 enum class OwnerStatus : int32_t {
     AbsentModule = 0, ReadySnapshot = 1, NotInitialized = 2,
     UnsupportedImage = -1, ReadFailure = -2, Inconsistent = -3

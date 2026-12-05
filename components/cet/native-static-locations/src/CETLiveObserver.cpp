@@ -561,6 +561,7 @@ static bool PrepareObserverImpl(uintptr_t parent,uint64_t fullName,bool ticketed
             if(closed.load(std::memory_order_acquire)){Disable(*stable);return Refuse("retired-after-publish");}
             Status(stable->stage==DispatchStage::Discovery?"attached-cp25-official-discovery-only":
                 stable->stage==DispatchStage::Individual?"attached-cp25-official-individual-only":
+                stable->layout->kind==ImageKind::Cp25Official?"attached-cp25-official-full":
                 stable->layout->kind==ImageKind::Official?"attached-official":"attached-pinned-profiler");
             return true;
         }
