@@ -297,6 +297,111 @@ def typed_references(src, pair):
     return refs
 
 
+
+# This is a declaration index, not a REDscript compiler. Only sources from a
+# successful target SCC check are admitted by the caller. Never use an unrelated
+# historical source group as a dependency provider.
+RED_TOKEN = re.compile(
+    r"(?P<comment>//[^\r\n]*|/\*.*?\*/)"
+    r"""|(?P<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
+    r"|(?P<id>[A-Za-z_][A-Za-z0-9_]*)|(?P<space>\s+)|(?P<other>.)", re.DOTALL)
+
+class Declarations:
+    def __init__(self):
+        self.aliases = defaultdict(set)
+        self.members = defaultdict(set)
+        self.extensions = defaultdict(set)
+
+    def add(self, src):
+        ts = [(m.lastgroup,m.group()) for m in RED_TOKEN.finditer(src)
+              if m.lastgroup not in ("comment","string","space")]
+        n = len(ts)
+        def val(i):
+            return ts[i][1] if 0 <= i < n else ""
+        def ident(i):
+            return 0 <= i < n and ts[i][0] == "id"
+        def qualified(i):
+            if not ident(i):
+                return "", i
+            parts = [val(i)]
+            i += 1
+            while val(i) == "." and ident(i+1):
+                parts.append(val(i+1))
+                i += 2
+            return ".".join(parts), i
+        stack, ends = [], {}
+        for i,(_,v) in enumerate(ts):
+            if v == "{":
+                stack.append(i)
+            elif v == "}" and stack:
+                ends[stack.pop()] = i
+        module = ""
+        if val(0) == "module":
+            module,_ = qualified(1)
+        i = 0
+        while i < n:
+            if val(i) == "class" and ident(i+1):
+                name = val(i+1)
+                j = i+2
+                if val(j) == "extends":
+                    _,j = qualified(j+1)
+                if val(j) == "{" and j in ends:
+                    full = module+"."+name if module else name
+                    self.aliases[full].add(full)
+                    self.aliases[name].add(full)
+                    k = j+1
+                    while k < ends[j]:
+                        if val(k) == "func" and ident(k+1) and val(k+2) == "(":
+                            self.members[full].add(val(k+1))
+                        if k in ends:
+                            k = ends[k]+1
+                        else:
+                            k += 1
+                    i = ends[j]+1
+                    continue
+            if val(i) == "@" and val(i+1) == "addMethod" and val(i+2) == "(":
+                target,j = qualified(i+3)
+                if target and val(j) == ")":
+                    j += 1
+                    # Only a bounded sequence of declaration modifiers.
+                    while val(j) in ("public","private","protected","static","final",
+                                     "native","cb","exec","quest","const"):
+                        j += 1
+                    if val(j) == "func" and ident(j+1) and val(j+2) == "(":
+                        self.extensions[target].add(val(j+1))
+            i += 1
+
+    @classmethod
+    def from_files(cls, paths):
+        result = cls()
+        for p in paths:
+            try:
+                result.add(p.read_text(encoding="utf-8-sig"))
+            except UnicodeError:
+                # The SCC result is authoritative; unparsed declarations are
+                # merely absent from this supplemental index.
+                continue
+        return result
+
+def declared_reference(ref, indexes):
+    kind, owner, name = ref
+    if kind == "type":
+        prefix, sep, base = owner.partition(":")
+        if sep and prefix in ("handle","whandle"):
+            owner = base
+    elif kind not in ("hook","method") or ";" in name:
+        return False
+    matches = set().union(*(index.aliases.get(owner, set()) for index in indexes))
+    if len(matches) > 1:
+        return False
+    if kind == "type":
+        return bool(matches)
+    return any(name in index.extensions.get(owner, ()) or
+               any(name in index.members.get(full, ()) or
+                   name in index.extensions.get(full, ()) for full in matches)
+               for index in indexes)
+
+
 def check_contract():
     src = """-- Observe('Fake','Ignored',fn)
 --[=[ Override('Fake','LongComment',fn) ]=]
@@ -367,6 +472,25 @@ c:NotProven()
             and compare(old,new,("enum","ExampleEnum","Gone")) == "OLD_ONLY"
             and compare(old,new,("type","handle:Child","")) == "UNCHANGED",
             "RTTI_TYPED_MEMBER_CONTRACT")
+    provider = Declarations()
+    provider.add("""module Example
+// class Fake { func Nope() {} }
+public class Helper extends IScriptable {
+    public func Call() -> Void { let s = "func Fake()"; }
+}
+@addMethod(PlayerPuppet)
+public func Extra() -> Void {}
+""")
+    other = Declarations()
+    other.add("module Other public class Helper { public func OtherCall() -> Void {} }")
+    require(declared_reference(("hook","Example.Helper","Call"), (provider,other))
+            and declared_reference(("type","handle:Example.Helper",""), (provider,))
+            and declared_reference(("hook","PlayerPuppet","Extra"), (provider,))
+            and not declared_reference(("hook","Helper","Call"), (provider,other))
+            and not declared_reference(("hook","Helper","Call;Int32"), (provider,))
+            and not declared_reference(("hook","Helper","Fake"), (provider,))
+            and not declared_reference(("type","Fake",""), (provider,)),
+            "RTTI_COMPILED_DECLARATION_CONTRACT")
 
 def compare(old,new,ref):
     a,b = old.lookup(*ref),new.lookup(*ref)
@@ -422,7 +546,7 @@ class Pair:
                 "propertyCoverage":self.property_coverage,"enumCoverage":self.enum_coverage,
                 "runtimeVerified":False}
 
-    def scan(self, files):
+    def scan(self, files, declarations=()):
         refs = set()
         dynamic = 0
         skipped = 0
@@ -445,6 +569,8 @@ class Pair:
         findings = []
         for ref in sorted(refs):
             state = compare(self.old,self.new,ref)
+            if state == "NOT_FOUND_IN_EITHER" and declared_reference(ref, declarations):
+                state = "COMPILED_REDSCRIPT_DECLARATION_FOUND"
             counts[state] += 1
             by_kind[ref[0]][state] += 1
             if state != "UNCHANGED":
