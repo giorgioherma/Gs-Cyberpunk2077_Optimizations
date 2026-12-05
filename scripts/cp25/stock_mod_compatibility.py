@@ -156,7 +156,9 @@ class SevenZipEntry:
         reasons=[]
         for field,reason in (("Symbolic Link","SYMBOLIC_LINK_FIELD"),
                              ("Hard Link","HARD_LINK_FIELD"),("Copy Link","COPY_LINK_FIELD")):
-            if field in fields:
+            # 7-Zip CFieldPrinter::PrintItemInfo emits the property label
+            # even for VT_EMPTY. Only an actual target constitutes a link.
+            if fields.get(field,"")!="":
                 reasons.append(reason)
         if fields.get("Alternate Stream","-")!="-":
             reasons.append("ALTERNATE_STREAM")
@@ -645,9 +647,20 @@ def check_sevenzip_contract(work):
                   diagnostic.stdout.decode("utf-8",errors="replace"),
                   diagnostic.stderr.decode("utf-8",errors="replace"),flush=True)
         raise RuntimeError("RAR_REAL_INTAKE_CONTRACT")
-    # RAR5 emits Alternate Stream = - even for ordinary files.
+    # Real RAR5 stored member, constructed with valid header/data CRCs
+    # and independently read back with rarfile before committing.
+    rar5=work/"rar5-contract.rar"
+    rar5.write_bytes(bytes.fromhex(
+        "526172211a070100c51a3332030100003121a38b2902020e040e20261f5a7f00001c"
+        "72362f736372697074732f4578616d706c652f546573742e726564736d6f64756c65"
+        "204578616d706c6519b23a3503050000"))
+    rar5_unit=archive_package(rar5,work,"rar5-contract")
+    require(len(rar5_unit["red"])==1 and rar5_unit["red"][0].read_bytes()==payload,
+            "RAR5_REAL_INTAKE_CONTRACT")
+    # RAR5 emits negative alternate stream and empty link properties.
     ordinary=SevenZipEntry({"Path":"r6/scripts/test.reds","Size":"3",
-                           "Alternate Stream":"-","Encrypted":"-","Attributes":"A"})
+                           "Alternate Stream":"-","Encrypted":"-","Attributes":"A",
+                           "Symbolic Link":"","Hard Link":"","Copy Link":""})
     require(ordinary.file_size==3 and not ordinary.is_dir(),"RAR5_FALSE_ALT_STREAM_CONTRACT")
     # Reject actual links/streams/encryption and unknown flag values.
     for extra in ({"Symbolic Link":"target"},{"Hard Link":"target"},{"Copy Link":"target"},
@@ -943,17 +956,16 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     recovery=os.getenv("GCO_STOCK_RECOVERY")=="1"
     targets=set()
     if recovery:
-        # Exact old ledger. Review unresolved and CET delta cases only;
-        # new Batch 10 identities are normal stock inputs.
+        # Exact Batch 10 ledger: only link metadata refusals are affected.
         require(bool(batch_manifest) and cache_path is not None and
                 cache_path.is_file() and
-                sha_file(cache_path)=="bf1652437eaeff2e570a1ac9145e74895d0e12b5bb5706a5a08449ce4a2249fc" and
-                len(previous)==523 and
-                sum(r.get("group")=="UNRESOLVED" for r in previous.values())==192 and
-                sum(r.get("group")=="CET_RTTI_MIGRATION_REVIEW" for r in previous.values())==60,
+                sha_file(cache_path)=="b7fe719dabb17408b176d23d3647be403c7643fef6166428dae1d5e98533d5a4" and
+                len(previous)==566 and
+                sum(r.get("archiveErrorDetail")=="SYMBOLIC_LINK_FIELD+HARD_LINK_FIELD+COPY_LINK_FIELD"
+                    for r in previous.values())==39,
                 "STOCK_RECOVERY_LEDGER_MISSING_OR_WRONG")
         targets={h for h,r in previous.items()
-                 if r["group"] in {"UNRESOLVED","CET_RTTI_MIGRATION_REVIEW"}}
+                 if r.get("archiveErrorDetail")=="SYMBOLIC_LINK_FIELD+HARD_LINK_FIELD+COPY_LINK_FIELD"}
     if batch_file:
         inputs=stage_stock_batch(Path(batch_file),batch_hash,work)
     batch_hashes=[]
