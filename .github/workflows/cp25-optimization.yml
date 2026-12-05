@@ -241,12 +241,21 @@ jobs:
           $lines=Get-Content .ci/checkpoints/cp25-mod-compatibility.txt
           $stock=$lines[0] -eq 'stock'
           $ref='ec8d09d6922ab5097503da4067c4ad5af975f16c'
+          $batchPath=''
+          $batchSha=''
           if($stock){
-            if($lines.Count -ne 3 -or $lines[2] -cnotmatch '^[0-9a-f]{40}$'){throw 'Stock check requires exact private commit on line 3'}
+            if($lines.Count -notin @(3,5) -or $lines[2] -cnotmatch '^[0-9a-f]{40}$'){throw 'Stock check requires exact private commit on line 3'}
             $ref=$lines[2]
+            if($lines.Count -eq 5){
+              if($lines[3] -cnotmatch '^mods_to_check_2\.5_compatibility/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\.zip$' -or $lines[4] -cnotmatch '^[0-9a-f]{64}$'){throw 'Stock batch requires a bounded private ZIP path and SHA-256'}
+              $batchPath=$lines[3]
+              $batchSha=$lines[4]
+            }
           }
           "stock=$($stock.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           "private_ref=$ref" >> $env:GITHUB_OUTPUT
+          "batch_path=$batchPath" >> $env:GITHUB_OUTPUT
+          "batch_sha=$batchSha" >> $env:GITHUB_OUTPUT
       - name: Checkout pinned private corpus
         if: steps.stock-mode.outputs.stock != 'true'
         uses: actions/checkout@v4
@@ -281,6 +290,18 @@ jobs:
             1_batch_of_mods_for_2.5
             CP25-mod-check
             RTTI RESULTS
+          sparse-checkout-cone-mode: false
+      - name: Checkout selected private stock batch (LFS)
+        if: steps.stock-mode.outputs.stock == 'true' && steps.stock-mode.outputs.batch_path != ''
+        uses: actions/checkout@v4
+        with:
+          repository: giorgioherma/original_cet_source
+          ref: ${{ steps.stock-mode.outputs.private_ref }}
+          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
+          persist-credentials: false
+          path: .cp25-batch-intake
+          lfs: true
+          sparse-checkout: ${{ steps.stock-mode.outputs.batch_path }}
           sparse-checkout-cone-mode: false
       - name: Bind duplicate results to exact compatibility inputs
         if: steps.stock-mode.outputs.stock == 'true'
@@ -335,8 +356,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GCO_STOCK_RESULT_CACHE: ${{ runner.temp }}/cp25-stock-cache/archive-results.json
+          GCO_STOCK_BATCH_PATH: ${{ steps.stock-mode.outputs.batch_path }}
+          GCO_STOCK_BATCH_SHA256: ${{ steps.stock-mode.outputs.batch_sha }}
         shell: pwsh
         run: |
+          if ($env:GCO_STOCK_BATCH_PATH) {
+            $env:GCO_STOCK_BATCH_FILE = Join-Path '.cp25-batch-intake' $env:GCO_STOCK_BATCH_PATH
+          }
           python scripts/cp25/probe-updated-script-providers.py .cp25-private "$env:RUNNER_TEMP/cp25-providers" src/GRedscript.Resolver/bin/Release/net10.0/GRedscript.Resolver.dll --stock-compatibility .cp25-luajit/src/luajit.exe
           if ($LASTEXITCODE -ne 0) { throw 'CP25_STOCK_COMPATIBILITY_INFRASTRUCTURE_FAILED' }
           Copy-Item -LiteralPath 'scripts/cp25/Collect-CP25Packages.ps1' -Destination "$env:RUNNER_TEMP/cp25-providers/Collect-CP25Packages.ps1"
@@ -367,7 +393,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          foreach ($dir in @('.cp25-private', '.cp25-luajit', "$env:RUNNER_TEMP/cp25-providers")) {
+          foreach ($dir in @('.cp25-private', '.cp25-batch-intake', '.cp25-luajit', "$env:RUNNER_TEMP/cp25-providers")) {
             if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
           }
 
