@@ -54,43 +54,45 @@ def report(label, rva, radius=0x70):
 print("PASS exact private CP2.5 image; offline analysis only")
 # Establish entry/exit semantics, not just individual event sites. Decode exact
 # bounded functions, including native failure branches and helper classification.
-# Leaf functions legitimately have no pdata entry. Decode only the named
-# registration target through its first return/tail jump, at most 128 bytes.
-def leaf(label,rva):
-    print(label,hex(rva))
-    for i in insns(rva,rva+0x80):
-        print("  "+shape(i))
-        if i.mnemonic in ("ret","jmp","int3"):
-            break
-leaf("IsInGameMenuVisible registered leaf",0x10a6bd0)
-leaf("GetMenuState registered leaf",0x27b30f8)
-leaf("worker empty check leaf",0x1e9020)
-for label,rva,radius in [
-    ("SetBool binding 1",0xd10b19,0xa0),
-    ("SetBool binding 2",0xd10d0d,0xa0),
-    ("IsInMenu key initializer",0x1926684,0x60),
-    ("UI board definition initialization",0xa4340d,0x80),
-    ("worker local array cleanup",0x5d5a0c,0x80),
-    ("PS complete acquisition implementation",0x19aa010,0x260),
-]:
-    report(label,rva,radius)
-# Enumerate direct calls to the selected registration functions. Decode their
-# enclosing function's nearby registration calls and named string references.
-targets={0xf4ad10,0x1075910,0x1339510,0xd10b0c,0xd10d00}
+# Follow the exact concrete and interface SetBool registrations and the
+# known menu-key CName. Identify lower-level setters, not the VM thunk.
+for label,rva in [("SetBool concrete native thunk",0x10bb09c),("SetBool interface native thunk",0x82ecc4)]:
+    b=owner(rva)
+    if not b:
+        print(label,"leaf",hex(rva))
+        for i in insns(rva,rva+0x100):
+            print("  "+shape(i))
+            if i.mnemonic in ("ret","jmp","int3"):
+                break
+        continue
+    report(label,rva,0x500)
+    for i in insns(*b):
+        if i.mnemonic in ("call","jmp") and i.operands and i.operands[0].type==X86_OP_IMM:
+            target=i.operands[0].imm
+            bounds=owner(target)
+            if bounds and bounds[1]-bounds[0]<0x600:
+                report(f"SetBool thunk {rva:x} direct target",target,0x600)
+# Search for native menu-key writer/readers (not all unrelated menu strings).
+key=struct.pack("<Q",0xf166a8d28197e541)
+for section in pe.sections:
+    if not section.Characteristics & 0x20000000:
+        continue
+    for m in re.finditer(re.escape(key),section.get_data()):
+        rva=section.VirtualAddress+m.start()
+        b=owner(rva)
+        if b:
+            report("native IsInMenu key use",rva,0x70)
+# Also locate direct callers of the exact key helper, for native menu writes.
+target=0x1926684
 for section in pe.sections:
     if not section.Characteristics & 0x20000000:
         continue
     for m in re.finditer(rb"\xe8(.{4})",section.get_data(),re.S):
         rva=section.VirtualAddress+m.start()
-        target=rva+5+struct.unpack("<i",m.group(1))[0]
-        if target in targets:
-            b=owner(rva)
-            if b is not None:
-                print("registration caller",hex(target),hex(rva),hex(b[0]),hex(b[1]))
-                if b[1]-b[0]<0x3000:
-                    for i in insns(*b):
-                        if abs(i.address-rva)<0x80:
-                            print("  "+shape(i))
+        if rva+5+struct.unpack("<i",m.group(1))[0]==target:
+            report("IsInMenu key helper caller",rva,0x90)
+# PS acquisition must prove the whole 0x78-byte packet and validity byte.
+report("PS packet acquisition",0x19aa010,0x500)
 print("Input API imports:")
 for entry in getattr(pe,"DIRECTORY_ENTRY_IMPORT",[]):
     for imp in entry.imports:

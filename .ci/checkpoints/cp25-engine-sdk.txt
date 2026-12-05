@@ -1,2 +1,2 @@
 controller-research
-2026-12-05 decode exact menu leaf and blackboard writer registration
+2026-12-05 exact UI_System IsInMenu native writer and board identity
