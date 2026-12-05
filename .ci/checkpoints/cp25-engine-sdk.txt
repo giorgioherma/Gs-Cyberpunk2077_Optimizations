@@ -1,2 +1,2 @@
 controller-research
-2026-12-05 identify actual menu getter implementation and controller ABI checks
+2026-12-05 decode exact menu leaf and blackboard writer registration

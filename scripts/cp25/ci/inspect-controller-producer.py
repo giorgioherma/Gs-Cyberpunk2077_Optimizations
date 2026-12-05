@@ -54,41 +54,43 @@ def report(label, rva, radius=0x70):
 print("PASS exact private CP2.5 image; offline analysis only")
 # Establish entry/exit semantics, not just individual event sites. Decode exact
 # bounded functions, including native failure branches and helper classification.
-# Inspect only the resolved registration targets and existing worker boundary.
+# Leaf functions legitimately have no pdata entry. Decode only the named
+# registration target through its first return/tail jump, at most 128 bytes.
+def leaf(label,rva):
+    print(label,hex(rva))
+    for i in insns(rva,rva+0x80):
+        print("  "+shape(i))
+        if i.mnemonic in ("ret","jmp","int3"):
+            break
+leaf("IsInGameMenuVisible registered leaf",0x10a6bd0)
+leaf("GetMenuState registered leaf",0x27b30f8)
+leaf("worker empty check leaf",0x1e9020)
 for label,rva,radius in [
-    ("IsInGameMenuVisible native thunk",0x10a6bd0,0x170),
-    ("IsMenuOpened native thunk",0x27b200c,0x170),
-    ("GetMenuState native thunk",0x27b30f8,0x170),
+    ("SetBool binding 1",0xd10b19,0xa0),
+    ("SetBool binding 2",0xd10d0d,0xa0),
+    ("IsInMenu key initializer",0x1926684,0x60),
+    ("UI board definition initialization",0xa4340d,0x80),
+    ("worker local array cleanup",0x5d5a0c,0x80),
     ("PS complete acquisition implementation",0x19aa010,0x260),
-    ("Worker empty check",0x1e9020,0x30),
-    ("XInput record construction",0xc03198,0x110),
-    ("PS record construction",0xc03610,0x110),
 ]:
     report(label,rva,radius)
-# Decode named candidate getter bodies and immediate direct callees.
-for rva in (0x10a6bd0,0x27b200c,0x27b30f8):
-    b=owner(rva)
-    if not b:
+# Enumerate direct calls to the selected registration functions. Decode their
+# enclosing function's nearby registration calls and named string references.
+targets={0xf4ad10,0x1075910,0x1339510,0xd10b0c,0xd10d00}
+for section in pe.sections:
+    if not section.Characteristics & 0x20000000:
         continue
-    for i in insns(*b):
-        if i.mnemonic in ("call","jmp") and i.operands and i.operands[0].type==X86_OP_IMM:
-            target=i.operands[0].imm
-            bounds=owner(target)
-            if bounds and bounds[1]-bounds[0]<0x300:
-                report(f"menu thunk {rva:x} direct target",target,0x300)
-# Prove current input backend admission signatures and stock worker call sites.
-for label,rva,length in [
-    ("XInput producer",0x5d5c60,15),
-    ("PS producer",0x2765f24,15),
-    ("PS sample acquisition",0x19aa910,15),
-    ("worker empty check",0x1e9020,12),
-    ("worker producer call",0x5d5be3,3),
-    ("worker empty call",0x5d5bf4,5),
-    ("worker append call",0x5d5c18,5),
-    ("stock XInput acquisition",0x5d5ca3,6),
-    ("stock PS acquisition",0x2765f78,5),
-]:
-    print("verified site",label,hex(rva),pe.get_data(rva,length).hex())
+    for m in re.finditer(rb"\xe8(.{4})",section.get_data(),re.S):
+        rva=section.VirtualAddress+m.start()
+        target=rva+5+struct.unpack("<i",m.group(1))[0]
+        if target in targets:
+            b=owner(rva)
+            if b is not None:
+                print("registration caller",hex(target),hex(rva),hex(b[0]),hex(b[1]))
+                if b[1]-b[0]<0x3000:
+                    for i in insns(*b):
+                        if abs(i.address-rva)<0x80:
+                            print("  "+shape(i))
 print("Input API imports:")
 for entry in getattr(pe,"DIRECTORY_ENTRY_IMPORT",[]):
     for imp in entry.imports:
