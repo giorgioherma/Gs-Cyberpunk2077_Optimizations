@@ -567,7 +567,7 @@ def check_sevenzip_contract(work):
     name=b"r6/scripts/Example/Test.reds"
     payload=b"module Example"
     rar=work/"rar-contract.rar"
-    rar.write_bytes(b"Rar!\\x1a\\x07\\x00"+header(0x73,0,b"\\x00"*6)+
+    rar.write_bytes(bytes.fromhex("526172211a0700")+header(0x73,0,bytes(6))+
         header(0x74,0x8000,struct.pack("<IIBIIBBHI",len(payload),len(payload),2,
             zlib.crc32(payload),0,20,0x30,len(name),0x20)+name)+payload+
         header(0x7b,0,b""))
