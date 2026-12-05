@@ -164,8 +164,9 @@ public partial class MainWindow
             // Exercise the real visible Page 2 visual tree. Measuring a
             // descendant while ResultsPage is collapsed cannot establish
             // layout: WPF suppresses invalidation/arrangement in that state.
-            Check(first.ControllerStartEnabledCheckBox.IsChecked == false,
-                "Controller startup preference must default unchecked");
+            Check(first.FindName("ControllerStartEnabledCheckBox") is null &&
+                  first.FindName("ControllerOptionRow") is null,
+                "Obsolete controller startup option must not exist");
             var previousCaptureVisibility = first.CapturePage.Visibility;
             var previousFooterVisibility = first.CaptureFooterHost.Visibility;
             var previousResultsVisibility = first.ResultsPage.Visibility;
@@ -175,7 +176,6 @@ public partial class MainWindow
                 first.CaptureFooterHost.Visibility = Visibility.Collapsed;
                 first.ResultsPage.Visibility = Visibility.Visible;
                 first.SetHotscenesOptionVisible(false);
-                first.SetControllerOptionVisible(false);
                 double MeasureCetOptions(string phase)
                 {
                     first.UpdateLayout();
@@ -184,25 +184,15 @@ public partial class MainWindow
                           panel.ActualWidth > 0 && panel.ActualHeight > 0,
                         "CET options test requires a realized visible panel: " + phase);
                     Console.WriteLine($"CET options {phase}: panel={panel.ActualWidth:F1}x{panel.ActualHeight:F1}; " +
-                        $"controller={first.ControllerOptionRow.ActualHeight:F1}; hotscenes={first.HotscenesOptionRow.ActualHeight:F1}");
+                        $"hotscenes={first.HotscenesOptionRow.ActualHeight:F1}");
                     return panel.ActualHeight;
                 }
-                var emptyHeight = MeasureCetOptions("neither");
-                first.SetControllerOptionVisible(true);
-                var controllerHeight = MeasureCetOptions("controller only");
-                Check(controllerHeight > emptyHeight && first.ControllerOptionRow.ActualHeight > 0 &&
-                      first.ControllerOptionDescription.ActualWidth > 0,
-                    "Controller option does not expand the visible CET panel");
+                var emptyHeight = MeasureCetOptions("hidden");
                 first.SetHotscenesOptionVisible(true);
-                var bothHeight = MeasureCetOptions("both");
-                Check(bothHeight > controllerHeight && first.HotscenesOptionRow.ActualHeight > 0 &&
-                      first.ControllerOptionRow.ActualHeight > 0,
-                    "Both option rows must adapt without losing either");
-                var hotBottom = first.HotscenesOptionRow.TranslatePoint(
-                    new System.Windows.Point(0, first.HotscenesOptionRow.ActualHeight), first.CetOptimizationPanel).Y;
-                var controllerTop = first.ControllerOptionRow.TranslatePoint(
-                    new System.Windows.Point(0, 0), first.CetOptimizationPanel).Y;
-                Check(controllerTop - hotBottom >= 10, "Controller and Hotscenes rows need vertical clearance");
+                var hotscenesHeight = MeasureCetOptions("Hotscenes");
+                Check(hotscenesHeight > emptyHeight && first.HotscenesOptionRow.ActualHeight > 0 &&
+                      first.HotscenesEnglishOnlyDescription.ActualWidth > 0,
+                    "Hotscenes option must expand the adaptive CET panel");
                 // Real Page 2 completion state, not just empty placeholder
                 // reports. Test both supported window sizes and scroll
                 // independence without invoking an actual generation.
@@ -222,7 +212,7 @@ public partial class MainWindow
                         "Source mods: 128 | Source files: 2273 | Callback families: 48 | Generic candidates: 141 | Semantic rules: 40\n" +
                         "Already optimized: 15 | Source refusals: 3\nMods with optimizations: 115";
                     first.ResultsStatusText.Text =
-                        "ZIP generated. CET: 141 transforms | REDscript: 163 edits. | G-Controller: inactive by default.\n" +
+                        "ZIP generated. CET: 141 transforms | REDscript: 163 edits. | G-Controller included (automatic dormancy).\n" +
                         "in GCO folder /generated_optimizations/pass-fixture/G-Cyberpunk2077_Optimization_Pass_0001.zip\n" +
                         "Not applied: CET 0 entries | REDscript 3 rule families (3 source refusals).";
                     first.GeneratedPassNotice.Visibility = Visibility.Visible;
@@ -242,14 +232,8 @@ public partial class MainWindow
                         var noticeTop = Top(notice);
                         var footerTop = Top(footer);
                         Check(first.CetOptimizationPanel.Margin.Top <= 20 &&
-                              first.ControllerOptionRow.ActualHeight > 0 &&
                               first.HotscenesOptionRow.ActualHeight > 0,
-                            "Both settings must fit their adaptive CET rows");
-                        Check(Math.Abs(first.HotscenesEnglishOnlyDescription.TranslatePoint(
-                                  new System.Windows.Point(0, 0), first.CetOptimizationPanel).X -
-                              first.ControllerOptionDescription.TranslatePoint(
-                                  new System.Windows.Point(0, 0), first.CetOptimizationPanel).X) < 1.0,
-                            "CET settings descriptions must align");
+                            "Hotscenes setting must fit its adaptive CET row");
                         Check(notice.IsVisible && notice.ActualHeight > 0 &&
                               noticeTop >= Top(scroll) + scroll.ActualHeight - 1.0 &&
                               footerTop - (noticeTop + notice.ActualHeight) >= 12.0 &&
@@ -277,18 +261,13 @@ public partial class MainWindow
                     first.ResultsScrollViewer.ScrollToTop();
                     first.UpdateLayout();
                 }
-                first.SetControllerOptionVisible(false);
-                var hotscenesHeight = MeasureCetOptions("Hotscenes only");
-                Check(hotscenesHeight < bothHeight && hotscenesHeight > emptyHeight,
-                    "Collapsed controller row must release its space");
                 first.SetHotscenesOptionVisible(false);
                 Check(Math.Abs(MeasureCetOptions("neither again") - emptyHeight) < 1.0,
                     "Hidden options must restore original panel height");
-                Console.WriteLine("PASS WPF controller default unchecked and both adaptive CET options");
+                Console.WriteLine("PASS WPF automatic controller has no startup option; Hotscenes and adaptive completion layout retained");
             }
             finally
             {
-                first.SetControllerOptionVisible(false);
                 first.SetHotscenesOptionVisible(false);
                 first.ResultsPage.Visibility = previousResultsVisibility;
                 first.CapturePage.Visibility = previousCaptureVisibility;

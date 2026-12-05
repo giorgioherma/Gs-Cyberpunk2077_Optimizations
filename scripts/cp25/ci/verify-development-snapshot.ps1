@@ -21,8 +21,10 @@ if (@($files | Where-Object { $_.Name -eq 'coreclr.dll' }).Count -ne 1) { throw 
 if (@(Get-ChildItem -LiteralPath (Join-Path $root 'RESULTS') -Force).Count -ne 0) { throw 'Test capture data leaked into snapshot' }
 $manifest=Join-Path $root 'components/manifest.json'
 $metadata=Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
-if ($metadata.controllerPayload.sourceCommit -ne $env:GITHUB_SHA -or
-    $metadata.controllerPayload.ciRun -ne [long]$env:GITHUB_RUN_ID -or
+$pins=(Import-PowerShellDataFile -LiteralPath 'integrations/three-profiler-test/Cet-PackagePins.psd1').Cp25
+if ($metadata.controllerPayload.sourceCommit -ne $pins.ControllerNativeSource -or
+    $metadata.controllerPayload.ciRun -ne [long]$pins.ControllerNativeRun -or
+    $metadata.controllerPayload.dllSha256 -ne $pins.ControllerNativeDllSha256 -or
     $metadata.controllerPayload.runtimeValidated -ne $false -or
     $metadata.controllerPayload.dllPath -ne 'components/cet-resolver/app/runtime/native/G-Controller.dll' -or
     $metadata.controllerPayload.iniPath -ne 'components/cet-resolver/app/runtime/native/G-Controller.ini') { throw 'G-Controller package provenance missing or invalid' }

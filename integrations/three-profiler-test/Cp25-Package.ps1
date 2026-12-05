@@ -13,7 +13,8 @@ function Initialize-Cp25OwnerInputs([hashtable]$Pin,[string]$Work) {
         $proof.targetGame -ne '2.5' -or
         $proof.cet.dllSha256 -ne $Pin.CetNativeDllSha256 -or
         $proof.grsp.dllSha256 -ne $Pin.GrspNativeDllSha256 -or
-        $proof.engine.dllSha256 -ne $Pin.EngineNativeDllSha256) {
+        $proof.engine.dllSha256 -ne $Pin.EngineNativeDllSha256 -or
+        $proof.controller.dllSha256 -ne $Pin.ControllerNativeDllSha256) {
       throw 'CP2.5 staged input identity mismatch'
     }
     return $proof
@@ -54,22 +55,13 @@ function Build-Cp25OwnerLauncher([string]$OwnerRoot,[string]$SourceDirectory,
   } finally { Pop-Location }
 }
 
-# Full GCO packaging owns delivery of the independent controller payload.
-# The existing pinned G-Engine generating tree is unchanged.
-function Build-Cp25ControllerPayload([string]$Root,[string]$Work) {
-  $build=Join-Path $Work 'controller-build'
-  cmake -S components/controller -B $build -A x64 | Out-Host
-  if ($LASTEXITCODE -ne 0) { throw 'G-Controller SDK configuration failed' }
-  $sdk=(git -C (Join-Path $build '_deps/red4ext_sdk-src') rev-parse HEAD).Trim()
-  if ($LASTEXITCODE -ne 0 -or $sdk -ne '0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e') { throw 'G-Controller SDK identity mismatch' }
-  cmake --build $build --config Release --target GController gcet_controller_gate_test --parallel 2 | Out-Host
-  if ($LASTEXITCODE -ne 0) { throw 'G-Controller build failed' }
-  ctest --test-dir $build -C Release -R '^native_controller_gate$' --output-on-failure | Out-Host
-  if ($LASTEXITCODE -ne 0) { throw 'G-Controller gesture contract failed' }
-  $dll=Join-Path $build 'Release/G-Controller.dll'
-  if (!(Test-Path -LiteralPath $dll -PathType Leaf)) { throw 'G-Controller DLL missing' }
-  $bytes=[IO.File]::ReadAllBytes($dll)
-  if ($bytes.Length -lt 1024 -or $bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a) { throw 'G-Controller invalid PE' }
+# Deliver the exact separately verified owner artifact; no duplicate native build.
+function Stage-Cp25ControllerPayload([string]$Root,[string]$Work,$Proof) {
+  $candidate=$Proof.controller
+  $dll=Join-Path $Work 'controller/G-Controller.dll'
+  if ($candidate.idleMilliseconds -ne 8000 -or $candidate.runtimeValidated -ne $false -or
+      $candidate.sdkCommit -ne '0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e') { throw 'G-Controller automatic provenance invalid' }
+  VerifyFile $dll $candidate.dllSha256
   $prefix='components/cet-resolver/app/runtime/native'
   $dllPath="$prefix/G-Controller.dll"
   $iniPath="$prefix/G-Controller.ini"
@@ -79,16 +71,14 @@ function Build-Cp25ControllerPayload([string]$Root,[string]$Work) {
       (Test-Path -LiteralPath (Join-Path $Root $iniPath)) -or
       (Test-Path -LiteralPath (Join-Path $Root 'G-Controller.zip'))) { throw 'Duplicate controller payload' }
   Copy-Item -LiteralPath $dll -Destination (Join-Path $Root $dllPath)
-  @('[Controller]','StartEnabled=0') | Set-Content -LiteralPath (Join-Path $Root $iniPath) -Encoding ascii
-  $source=(git rev-parse HEAD).Trim()
-  if ($LASTEXITCODE -ne 0 -or $source -ne $env:GITHUB_SHA) { throw 'G-Controller source identity changed' }
-  $digest=(Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()
-  Write-Host "PASS G-Controller bundled DLL SHA256=$digest; gameplay validation pending"
+  @('[Controller]','KeepEnabled=0') | Set-Content -LiteralPath (Join-Path $Root $iniPath) -Encoding ascii
+  VerifyFile (Join-Path $Root $dllPath) $candidate.dllSha256
+  Write-Host "PASS exact pinned automatic G-Controller DLL SHA256=$($candidate.dllSha256)"
   return @{
     dllPath=$dllPath; iniPath=$iniPath
-    dllSha256=$digest; iniSha256=(Get-FileHash -LiteralPath (Join-Path $Root $iniPath) -Algorithm SHA256).Hash.ToLowerInvariant()
-    sourceCommit=$source; ciRun=[long]$env:GITHUB_RUN_ID
-    sdkCommit=$sdk; runtimeValidated=$false
+    dllSha256=$candidate.dllSha256; iniSha256=(Get-FileHash -LiteralPath (Join-Path $Root $iniPath) -Algorithm SHA256).Hash.ToLowerInvariant()
+    sourceCommit=$candidate.source; ciRun=[long]$candidate.run
+    sdkCommit=$candidate.sdkCommit; runtimeValidated=$false
   }
 }
 

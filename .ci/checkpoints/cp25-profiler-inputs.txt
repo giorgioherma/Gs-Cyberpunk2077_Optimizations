@@ -1,2 +1,2 @@
 snapshot
-2026-12-05 finish adaptive page 2 and fixed completion guidance
+2026-12-05 full GCO dev snapshot official full dispatch and verified automatic controller

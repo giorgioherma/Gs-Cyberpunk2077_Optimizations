@@ -1304,20 +1304,6 @@
                                                     Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
                                                     Text="Check only if you use English. Removes Hotscenes localization from the generated ZIP to make room for optimizations."/>
                                      </Grid>
-                                     <Grid x:Name="ControllerOptionRow" Visibility="Collapsed" Margin="1,12,0,2">
-                                         <Grid.ColumnDefinitions>
-                                             <ColumnDefinition Width="Auto" SharedSizeGroup="CetOptionLabel"/>
-                                             <ColumnDefinition Width="*"/>
-                                         </Grid.ColumnDefinitions>
-                                         <CheckBox x:Name="ControllerStartEnabledCheckBox" Grid.Column="0"
-                                                   IsChecked="False" IsThreeState="False"
-                                                   Foreground="#FFF000" FontSize="13"
-                                                   VerticalAlignment="Center" Content="Controller active by default"/>
-                                         <TextBlock x:Name="ControllerOptionDescription" Grid.Column="1"
-                                                    Foreground="#98A9B1" FontSize="12"
-                                                    Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
-                                                    Text="Check this box if you want an active controller by default. (If you primarily use keyboard and mouse, I highly recommend keeping this unchecked.) To switch to your controller in-game, hold START on your controller for 2.5s and release. Repeat to disable after use."/>
-                                     </Grid>
                                 </StackPanel>
                             </Grid>
                             <Grid Margin="0,16,0,0">

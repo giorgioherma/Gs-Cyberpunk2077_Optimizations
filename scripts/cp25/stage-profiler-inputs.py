@@ -137,16 +137,49 @@ def stage_engine_candidate(p, work):
             proof["sourceCommit"] == source and str(proof["producerRun"]) == str(p[prefix + "Run"]) and
             proof["targetGame"] == p["TargetGame"] and proof["gameFileVersion"] == p["GameFileVersion"] and
             proof["red4extVersion"] == p["Red4extVersion"] and proof["sdkCommit"] == p["EngineSdkCommit"] and
-            proof["dllSha256"] == digest and proof["compiled"] is True,
+            proof["dllSha256"] == digest and proof["compiled"] is True and
+            proof.get("officialDiscoveryCandidate") is True and
+            proof.get("individualSuppression") is True and proof.get("aggregateSuppression") is True and
+            proof["cp25PrivateDispatchAdmitted"] is False,
             "G-Engine candidate identity/SDK/PE proof mismatch")
     engine = work / "engine"
     engine.mkdir()
     (engine / filename).write_bytes(data)
     meta.update(sourcePath=root, dllSha256=digest, verifiedGeneratingFiles=count,
                 compiled=True, runtimeValidated=proof["runtimeValidated"],
-                privateDispatchAdmitted=proof["cp25PrivateDispatchAdmitted"])
+                privateDispatchAdmitted=proof["cp25PrivateDispatchAdmitted"],
+                officialDiscoveryCandidate=True, individualSuppression=True, aggregateSuppression=True)
     # Do not place the candidate inside any owner payload. The package builder
     # must make a separate explicit service-admission decision.
+    return meta
+
+
+def stage_controller_candidate(p, work):
+    prefix = "ControllerNative"
+    source = p[prefix + "Source"]
+    workflow = p[prefix + "Workflow"]
+    root = "components/controller"
+    require(p[prefix + "Branch"] == CENTRAL_BRANCH and
+            workflow == ".github/workflows/cp25-native.yml", "G-Controller producer scope mismatch")
+    count = verify_generating_source(source, (root + "/src", root + "/include", root + "/CMakeLists.txt"))
+    path, meta = verified_archive(p, prefix, CENTRAL_REPO, source, CENTRAL_BRANCH, workflow, work)
+    filename = "G-Controller.dll"
+    with zipfile.ZipFile(path) as z:
+        require(z.testzip() is None, "G-Controller corrupt archive")
+        data = read_member(z, filename)
+        proof = json.loads(read_member(z, "provenance.json").decode("utf-8-sig"))
+    digest = sha(data)
+    require(data[:2] == b"MZ" and len(data) > 1024 and digest == p[prefix + "DllSha256"] and
+            proof["dllSha256"] == digest and proof["sourceCommit"] == source and
+            str(proof["producerRun"]) == str(p[prefix + "Run"]) and proof["sdkCommit"] == p["EngineSdkCommit"] and
+            proof["automaticDormancyCandidate"] is True and proof["idleMilliseconds"] == 8000 and
+            proof["manualToggle"] is False and proof["menuDependency"] is False and proof["runtimeValidated"] is False,
+            "G-Controller automatic candidate provenance mismatch")
+    directory = work / "controller"
+    directory.mkdir()
+    (directory / filename).write_bytes(data)
+    meta.update(sourcePath=root, dllSha256=digest, sdkCommit=proof["sdkCommit"],
+                verifiedGeneratingFiles=count, runtimeValidated=False, idleMilliseconds=8000)
     return meta
 
 
@@ -224,6 +257,7 @@ def main():
              "officialCetSha256": sha(official), "schedulerSha256": sha(scheduler.read_bytes())}
     if args.include_engine:
         proof["engine"] = stage_engine_candidate(p, work)
+        proof["controller"] = stage_controller_candidate(p, work)
     (work / "verified-inputs.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(proof))
     print("PASS exact artifacts, native generating source, official CET and staged owner manifests")

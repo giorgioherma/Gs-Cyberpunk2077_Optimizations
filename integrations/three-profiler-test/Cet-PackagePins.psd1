@@ -55,20 +55,29 @@
         SccLibrarySha256 = '114851d192ec815119bbfa2272da572bf026fea8e5c0a910a4c8ad84b877dc09'
         # Compiled candidate identity is not runtime admission.
         EngineNativeBranch = 'dev/cp25-compatibility'
-        EngineNativeSource = 'd423d8f1882c13fff77765804ed5589a10e9163b'
+        EngineNativeSource = 'c5520187e8e82a0056c1e1ae9a07a9fb8fea51a1'
         EngineNativeWorkflow = '.github/workflows/cp25-native.yml'
-        EngineNativeRun = 47286259944
-        EngineNativeArtifact = 15817618634
-        EngineNativeArtifactName = 'GCO-CP25-G-Engine-SDK-candidate-d423d8f1882c13fff77765804ed5589a10e9163b'
-        EngineNativeArchiveSha256 = '0048b98c76678b2b2c49e1daa485837e1d91fda7ff9853d7a26450ae12f99648'
-        EngineNativeDllSha256 = 'f182ac79cab9b9a01b8292689643742c1df6b3d5c036c0209132adda739302a7'
+        EngineNativeRun = 47487709060
+        EngineNativeArtifact = 15918937747
+        EngineNativeArtifactName = 'GCO-CP25-G-Engine-SDK-candidate-c5520187e8e82a0056c1e1ae9a07a9fb8fea51a1'
+        EngineNativeArchiveSha256 = '2c2701f9d1ee6c6d622f9dc5cd96d6b469bbf0b1c3b153c0056a708e40a436c9'
+        EngineNativeDllSha256 = '97247693e5a243c533196aeb4d6b9c6c15727ab28d7bbe331b5804d68ad76403'
         EngineSdkCommit = '0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e'
         # Admission to the development package only. The game still has to
         # pass the cold relocation gates and integrated runtime validation.
         EngineNativeAdmission = 'admitted'
-        EngineAdmissionEvidence = 'D1 d423d8f; SDK CI 47286259944 GREEN 10/10; 24 exact runtime relocation gates; integrated gameplay pending'
+        EngineAdmissionEvidence = 'D2.3 c552018; SDK CI 47487709060 GREEN 10/10; exact official full eight-site transaction; official discovery and individual sleep live tested, aggregate live pending; development snapshot only'
         EngineDispatchAdmission = 'refused'
-        EngineDispatchEvidence = 'Official CET: actual skip EH state and owner writer/lifetime unresolved. Profiler CET: same plus root/startup identity unresolved. Both live gates closed. Generated Before/After/scalar stock fallback GREEN 47286937212.'
+        EngineDispatchEvidence = 'Official CET exact SHA: full dispatch candidate compiled; discovery/individual sleep live accepted; aggregate live pending. Corrected CET profiler ed5a33c8 remains refused with stock/Lua fallback. Combined profiler dispatch admission remains refused; no full runtime or performance claim.'
+        # Reuse the exact owner-verified controller artifact rather than rebuilding.
+        ControllerNativeBranch = 'dev/cp25-compatibility'
+        ControllerNativeSource = 'd56579af332b0c39cc2c872598720880b0f62741'
+        ControllerNativeWorkflow = '.github/workflows/cp25-native.yml'
+        ControllerNativeRun = 47473764459
+        ControllerNativeArtifact = 15912314136
+        ControllerNativeArtifactName = 'GCO-CP25-G-Controller-d56579af332b0c39cc2c872598720880b0f62741'
+        ControllerNativeArchiveSha256 = 'b14cd1dffdda6c80b2f287da0e2bf8c0a81949f3c36482cfacca9af9d1b0e838'
+        ControllerNativeDllSha256 = '608abe63fc207021c49c9d727cf6e21145fa192d570982c11943e47d8bd58396'
         ReadyForIntegratedPackage = $false
     }
 }

@@ -518,7 +518,7 @@ foreach ($exe in @((Join-Path $root 'app/G-Total-Optimizer.App.exe'),(Join-Path 
 New-Item -ItemType Directory -Force (Join-Path $root 'RESULTS') | Out-Null
 Set-Content (Join-Path $root 'VERSION.txt') $version -NoNewline
 if ($cp25) {
-  $controller=Build-Cp25ControllerPayload $root $temp
+  $controller=Stage-Cp25ControllerPayload $root $temp $cp25Proof
   Write-Cp25ComponentManifest $root $cp25Pin $cp25Proof $nativeAdmission $nativeResolverHash $controller
 } else {
 $grSourceCommit=(git -C vendor-grsp rev-parse HEAD).Trim()

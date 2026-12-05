@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace GTotalOptimizer.Core;
 
 // Independently owned game payload, outside profiler install/restore.
-// Automatically stage a new compatible owner; the choice is its initial state.
+// Automatically stage a new compatible owner with the automatic dormancy default.
 // Preserve a whole existing owner, including mutable settings.
 internal sealed class ControllerPayload
 {
@@ -81,7 +81,7 @@ internal sealed class ControllerPayload
         byte[] dll = ReadAsset(BundledDll, "dllSha256", 4 * 1024 * 1024);
         byte[] ini = ReadAsset(BundledIni, "iniSha256", 512);
         if (dll.Length < 1024 || dll[0] != (byte)'M' || dll[1] != (byte)'Z' ||
-            Encoding.ASCII.GetString(ini).Replace("\r\n", "\n").Trim() != "[Controller]\nStartEnabled=0")
+            Encoding.ASCII.GetString(ini).Replace("\r\n", "\n").Trim() != "[Controller]\nKeepEnabled=0")
             throw new InvalidDataException("Invalid G-Controller component payload.");
         return new ControllerPayload(new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
@@ -125,8 +125,7 @@ internal sealed class ControllerPayload
         OwnerMissing(physical) &&
         (string.Equals(physical, effective, StringComparison.OrdinalIgnoreCase) || OwnerMissing(effective));
 
-    internal void Stage(string physical, string effective, string overlay, Dictionary<string, string> owners,
-        bool startEnabled = false)
+    internal void Stage(string physical, string effective, string overlay, Dictionary<string, string> owners)
     {
         if (!CanStage(physical, effective))
             throw new InvalidDataException("G-Controller owner changed; existing files preserved.");
@@ -135,10 +134,8 @@ internal sealed class ControllerPayload
             var target = Path.Combine(overlay, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             using var stream = new FileStream(target, FileMode.CreateNew, FileAccess.Write);
-            // The immutable verified template remains unchanged. Only the
-            // explicitly selected startup setting is generated in the overlay.
-            stream.Write(startEnabled && relative == IniPath
-                ? Encoding.ASCII.GetBytes("[Controller]\r\nStartEnabled=1\r\n") : bytes);
+            // Exact verified template; the installed mutable INI is never overwritten.
+            stream.Write(bytes);
             owners.Add(relative, "G-Controller");
         }
     }

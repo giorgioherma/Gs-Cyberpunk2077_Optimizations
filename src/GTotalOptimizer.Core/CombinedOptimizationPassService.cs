@@ -255,7 +255,7 @@ public sealed class CombinedOptimizationPassService
     public async Task<CombinedPassOutcome> GenerateAsync(
         string packageRoot, string gameRoot, string sessionId,
         CancellationToken token = default, bool hotscenesEnglishOnly = false,
-        IProgress<WorkflowStepProgress>? progress = null, bool controllerStartEnabled = false)
+        IProgress<WorkflowStepProgress>? progress = null)
     {
         string package = Path.GetFullPath(packageRoot);
         string game = Path.GetFullPath(gameRoot);
@@ -329,7 +329,7 @@ public sealed class CombinedOptimizationPassService
             int cetFiles = cetResult.FileCount == 0 ||
                 (nativeOnly && !applicable.NativeRuntimeReplacementAvailable) ? 0 :
                 CopyOwnerZip(cetZip, overlay, owners, nativeOnly);
-            if (controllerIncluded) controller!.Stage(game, effectiveGame, overlay, owners, controllerStartEnabled);
+            if (controllerIncluded) controller!.Stage(game, effectiveGame, overlay, owners);
             int redFiles = nativeOnly ? 0 : CopyScriptPreview(Path.Combine(
                 planOutput, "effective-preview", "r6", "scripts"),
                 overlay, owners);
@@ -428,7 +428,6 @@ public sealed class CombinedOptimizationPassService
                         redscriptSourceStackSha256 = red.SourceStackSha256,
                         cetFiles, redscriptFiles = redFiles,
                         controllerPayloadIncluded = controllerIncluded,
-                        controllerStartEnabled = controllerIncluded ? (bool?)controllerStartEnabled : null,
                         nativeRuntimeReplacement = cetResult.NativeReplacement is { } replacement ? new {
                             path = replacement.DllPath,
                             previousSha256 = replacement.InstalledDllSha256,

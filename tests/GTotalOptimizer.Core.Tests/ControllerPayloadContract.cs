@@ -24,23 +24,18 @@ internal static class ControllerPayloadContract
             Check(controller.CanStage(game, effective), "New controller owner unavailable.");
             Check(new CombinedPassAvailability(0, 0, [])
                 { ControllerPayloadAvailable = true }.HasNewOptimizations,
-                "Automatic controller delivery must make Generate available without checking the startup setting.");
+                "Automatic controller delivery must make Generate available without an opt-in.");
             var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             controller.Stage(game, effective, overlay, owners);
             string iniText(string root) => File.ReadAllText(Path.Combine(root, ControllerPayload.IniPath))
                 .Replace("\r\n", "\n").Trim();
-            Check(iniText(overlay) == "[Controller]\nStartEnabled=0", "Unchecked startup must still include controller, initially OFF.");
-            string activeOverlay = Path.Combine(work, "active-overlay");
-            Directory.CreateDirectory(activeOverlay);
-            var activeOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            controller.Stage(game, effective, activeOverlay, activeOwners, startEnabled: true);
-            Check(activeOwners.Count == 2 && iniText(activeOverlay) == "[Controller]\nStartEnabled=1",
-                "Checked startup must include the same owner, initially ON.");
-            Check(File.ReadAllBytes(Path.Combine(activeOverlay, ControllerPayload.DllPath)).SequenceEqual(
-                File.ReadAllBytes(Path.Combine(overlay, ControllerPayload.DllPath))),
-                "Startup preference changed the native DLL.");
-            Check(File.ReadAllText(Path.Combine(package, ControllerPayload.BundledIni)).Contains("StartEnabled=0"),
-                "Generation mutated the verified default template.");
+            Check(iniText(overlay) == "[Controller]\nKeepEnabled=0",
+                "New owner must default to automatic dormancy.");
+            Check(File.ReadAllBytes(Path.Combine(overlay, ControllerPayload.DllPath)).SequenceEqual(
+                File.ReadAllBytes(Path.Combine(package, ControllerPayload.BundledDll))) &&
+                File.ReadAllBytes(Path.Combine(overlay, ControllerPayload.IniPath)).SequenceEqual(
+                File.ReadAllBytes(Path.Combine(package, ControllerPayload.BundledIni))),
+                "Generation must preserve exact verified DLL and automatic INI bytes.");
             Check(owners.Count == 2 && owners.Values.All(v => v == "G-Controller"), "Owner pair incomplete.");
             string zip = Path.Combine(work, "pass.zip");
             ZipFile.CreateFromDirectory(overlay, zip);
@@ -49,9 +44,9 @@ internal static class ControllerPayloadContract
                 new Dictionary<string, bool>()).Count == 0, "New owner must default to MO2.");
             ZipFile.ExtractToDirectory(zip, game);
             string ini = Path.Combine(game, ControllerPayload.IniPath);
-            File.WriteAllText(ini, "[Controller]\nStartEnabled=1\n");
+            File.WriteAllText(ini, "[Controller]\nKeepEnabled=1\n");
             Check(!controller.CanStage(game, effective), "Installed controller must not be emitted again.");
-            Check(File.ReadAllText(ini).Contains("StartEnabled=1"), "Mutable setting was changed.");
+            Check(File.ReadAllText(ini).Contains("KeepEnabled=1"), "Mutable setting was changed.");
             Directory.Delete(Path.Combine(game, ControllerPayload.OwnerDirectory), true);
             string foreign = Path.Combine(effective, ControllerPayload.OwnerDirectory);
             Directory.CreateDirectory(foreign);
@@ -95,7 +90,7 @@ internal static class ControllerPayloadContract
             File.Copy(Path.Combine(package, ControllerPayload.BundledIni), fixtureIni, true);
             Check(NativeRuntimeReplacement.VerifyCp25Bundle(fixture, root) == expectedEngine,
                 "Restored pair failed independent engine verification.");
-            Console.WriteLine("PASS automatic controller delivery with both startup states, co-located native identity, tamper/unknown DLL refusal, game ZIP, MO2 routing, idempotence and partial refusal");
+            Console.WriteLine("PASS automatic controller delivery with automatic dormancy default, co-located native identity, tamper/unknown DLL refusal, game ZIP, MO2 routing, idempotence and partial refusal");
         }
         finally { Directory.Delete(work, true); }
     }
