@@ -99,6 +99,53 @@ def package(root):
 GAME_ROOTS = {"r6", "bin", "red4ext", "archive", "engine", "mods"}
 SCRIPT_SUFFIXES = {".reds", ".lua"}
 
+class ArchiveRefusal(RuntimeError):
+    def __init__(self,code,detail):
+        super().__init__(code)
+        self.detail=detail
+
+def payload_profile(items):
+    # Fixed vocabulary only; never emit private paths or filenames.
+    counts=Counter()
+    prefixes=set()
+    for item in items:
+        if item.is_dir():
+            continue
+        parts=item.filename.replace(chr(92),"/").casefold().split("/")
+        suffix=PurePosixPath(parts[-1]).suffix
+        anchors=[i for i,p in enumerate(parts[:-1]) if p in GAME_ROOTS]
+        rel=parts[anchors[0]:] if anchors else []
+        if anchors:
+            prefixes.add(tuple(parts[:anchors[0]]))
+        if "fomod" in parts[:-1]:
+            kind="INSTALLER_METADATA"
+        elif suffix in SCRIPT_SUFFIXES:
+            kind="REDSCRIPT" if suffix==".reds" else "LUA"
+            if not anchors:
+                counts["UNANCHORED_"+kind]+=1
+        elif suffix in (".dll",".asi",".exe"):
+            kind="NATIVE_BINARY"
+            if not anchors:
+                counts["UNANCHORED_NATIVE"]+=1
+        elif suffix==".archive":
+            kind="GAME_ARCHIVE"
+        elif suffix==".xl" and rel[:3]==["archive","pc","mod"]:
+            kind="ARCHIVEXL_DATA"
+        elif rel[:2]==["r6","tweaks"] and suffix in (".yaml",".yml",".tweak"):
+            kind="TWEAKXL_DATA"
+        elif rel[:1]==["mods"] and suffix in (".json",".tweak",".yaml",".yml"):
+            kind="REDMOD_DATA"
+        elif suffix in (".zip",".7z",".rar"):
+            kind="NESTED_ARCHIVE"
+        elif suffix in (".txt",".md",".pdf",".png",".jpg",".jpeg",".webp"):
+            kind="DOCUMENT_OR_IMAGE"
+        elif suffix in (".ini",".json",".yaml",".yml",".xml",".toml",".cfg",".tweak",".xl"):
+            kind="CONFIG_OR_DATA"
+        else:
+            kind="OTHER_PAYLOAD"
+        counts[kind]+=1
+    return {"fileKinds":dict(sorted(counts.items())),"gameRootPrefixes":len(prefixes)}
+
 class SevenZipEntry:
     def __init__(self, fields):
         self.filename=fields["Path"]
@@ -106,11 +153,21 @@ class SevenZipEntry:
         self.external_attr=0
         self.directory=fields.get("Folder")=="+" or fields.get("Attributes","").startswith("D")
         attrs=fields.get("Attributes","")
-        require(not any(k in fields for k in ("Symbolic Link","Hard Link","Copy Link")) and
-                fields.get("Alternate Stream","-")=="-" and
-                not re.search(r"(?:^|\s)l[rwxstST-]{9}(?:$|\s)",attrs) and
-                "L" not in attrs.split(" ")[0] and fields.get("Encrypted","-")=="-",
-                "ZIP_LINK_OR_ENCRYPTED")
+        reasons=[]
+        for field,reason in (("Symbolic Link","SYMBOLIC_LINK_FIELD"),
+                             ("Hard Link","HARD_LINK_FIELD"),("Copy Link","COPY_LINK_FIELD")):
+            if field in fields:
+                reasons.append(reason)
+        if fields.get("Alternate Stream","-")!="-":
+            reasons.append("ALTERNATE_STREAM")
+        if re.search(r"(?:^|\s)l[rwxstST-]{9}(?:$|\s)",attrs):
+            reasons.append("POSIX_SYMLINK")
+        if "L" in attrs.split(" ")[0]:
+            reasons.append("WINDOWS_REPARSE_POINT")
+        if fields.get("Encrypted","-")!="-":
+            reasons.append("ENCRYPTED_OR_UNKNOWN_FLAG")
+        if reasons:
+            raise ArchiveRefusal("ZIP_LINK_OR_ENCRYPTED","+".join(reasons))
         require(self.file_size>=0,"ZIP_INVALID_SIZE")
 
     def is_dir(self):
@@ -181,12 +238,15 @@ def archive_package(archive, work, index, archive_hash=None):
     root.mkdir(parents=True)
     label=archive.name
     archive_hash=archive_hash or sha_file(archive)
+    profile=None
     try:
         with (zipfile.ZipFile(archive) if archive.suffix.casefold()==".zip" else SevenZipReader(archive)) as z:
             entries=[]
             roots=set()
             unanchored_payload=False
-            for item in z.infolist():
+            items=z.infolist()
+            profile=payload_profile(items)
+            for item in items:
                 if item.is_dir(): continue
                 raw=item.filename.replace("\\","/")
                 parts=raw.split("/")
@@ -242,7 +302,7 @@ def archive_package(archive, work, index, archive_hash=None):
                         asset_only=False
         unit=package(root)
         unit.update(name=label, archiveSha256=archive_hash, nativeCount=natives,
-                    unvalidatedPayloadFiles=other, assetOnly=asset_only and other>0 and not natives and not (unit["red"] or unit["lua"] or unit["external"] or unit["outside"]))
+                    unvalidatedPayloadFiles=other, payloadProfile=profile, assetOnly=asset_only and other>0 and not natives and not (unit["red"] or unit["lua"] or unit["external"] or unit["outside"]))
         return unit
     except (RuntimeError,zipfile.BadZipFile,NotImplementedError,OSError,ValueError) as exc:
         # Keep raw private paths/messages out of public CI reports.
@@ -251,7 +311,8 @@ def archive_package(archive, work, index, archive_hash=None):
         shutil.rmtree(root,ignore_errors=True)
         return {"kind":"package","batch":"incoming","name":label,"root":root,
                 "red":[],"lua":[],"external":[],"native":[],"outside":[],
-                "red_names":[],"lua_names":[],"archiveError":code,"archiveSha256":archive_hash}
+                "red_names":[],"lua_names":[],"archiveError":code,"archiveSha256":archive_hash,
+                "archiveErrorDetail":getattr(exc,"detail",None),"payloadProfile":profile}
 
 def sha_file(path):
     digest=hashlib.sha256()
@@ -412,7 +473,7 @@ def check_stock_batch_contract(work):
     fixture.unlink()
     shutil.rmtree(stage)
 
-def archive_intake(inputs,baseline_hashes,baseline_families,previous,work):
+def archive_intake(inputs,baseline_hashes,baseline_families,previous,work,recheck=()):
     units,reused,skipped=[],[],[]
     seen=set()
     stats={"archiveInputs":0,"duplicateInputs":0,"baselineSkipped":0,
@@ -437,7 +498,7 @@ def archive_intake(inputs,baseline_hashes,baseline_families,previous,work):
             previous.get(h,{}).get("group")=="BASELINE"):
             skipped.append({"archiveSha256":h,"group":"BASELINE","state":"BASELINE"})
             stats["baselineSkipped"]+=1
-        elif h in previous and previous[h].get("archiveError") not in {"UNSUPPORTED_ARCHIVE_FORMAT","ZIP_LINK_OR_ENCRYPTED"} and not (previous[h].get("state")=="NO_SUPPORTED_SOURCE" and "assetOnly" not in previous[h]):
+        elif h in previous and h not in recheck:
             reused.append(previous[h])
             stats["reusedResults"]+=1
         else:
@@ -606,6 +667,15 @@ def check_sevenzip_contract(work):
     with zipfile.ZipFile(asset,"w") as z:
         z.writestr("archive/pc/mod/Test.archive",b"asset")
     asset_unit=archive_package(asset,work,"asset-contract")
+    require(asset_unit["payloadProfile"]=={"fileKinds":{"GAME_ARCHIVE":1},"gameRootPrefixes":1},
+            "STOCK_PAYLOAD_PROFILE_CONTRACT")
+    with zipfile.ZipFile(asset,"w") as z:
+        z.writestr("archive/pc/mod/Test.archive",b"asset")
+        z.writestr("archive/pc/mod/Test.archive.xl","metadata")
+        z.writestr("r6/tweaks/Test.yaml","data")
+    mixed=archive_package(asset,work,"data-contract")
+    require(mixed["payloadProfile"]["fileKinds"]=={"ARCHIVEXL_DATA":1,"GAME_ARCHIVE":1,"TWEAKXL_DATA":1}
+            and not mixed["assetOnly"],"STOCK_DATA_PAYLOAD_PROFILE_CONTRACT")
     require(asset_unit["assetOnly"] and result_state(asset_unit,{"state":"NOT_PRESENT"},
             {"state":"NOT_PRESENT","files":0})=="ASSET_ONLY_UNCHECKED","ASSET_ONLY_CONTRACT")
     require(migration_group(asset_unit,"ASSET_ONLY_UNCHECKED",{}, {},{},{"state":"NOT_CHECKED"})
@@ -871,15 +941,19 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     cache_allowed=baseline["state"]=="COMPILED" and legacy_baseline["state"]=="COMPILED"
     previous=load_archive_cache(cache_path,context) if cache_allowed else {}
     recovery=os.getenv("GCO_STOCK_RECOVERY")=="1"
+    targets=set()
     if recovery:
-        # Exact verified recovery ledger; revisit only the overbroad
-        # link/stream guard, preserving unrelated verdicts.
+        # Exact old ledger. Review unresolved and CET delta cases only;
+        # new Batch 10 identities are normal stock inputs.
         require(bool(batch_manifest) and cache_path is not None and
                 cache_path.is_file() and
                 sha_file(cache_path)=="bf1652437eaeff2e570a1ac9145e74895d0e12b5bb5706a5a08449ce4a2249fc" and
                 len(previous)==523 and
-                sum(r.get("archiveError")=="ZIP_LINK_OR_ENCRYPTED" for r in previous.values())==37,
+                sum(r.get("group")=="UNRESOLVED" for r in previous.values())==192 and
+                sum(r.get("group")=="CET_RTTI_MIGRATION_REVIEW" for r in previous.values())==60,
                 "STOCK_RECOVERY_LEDGER_MISSING_OR_WRONG")
+        targets={h for h,r in previous.items()
+                 if r["group"] in {"UNRESOLVED","CET_RTTI_MIGRATION_REVIEW"}}
     if batch_file:
         inputs=stage_stock_batch(Path(batch_file),batch_hash,work)
     batch_hashes=[]
@@ -887,18 +961,17 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         manifest=json.loads(batch_manifest)
         require(isinstance(manifest,list) and 1<=len(manifest)<=32,"STOCK_BATCH_MANIFEST_INVALID")
         inputs=[]
-        targets={h for h,r in previous.items() if r.get("archiveError")=="ZIP_LINK_OR_ENCRYPTED"}
         encountered=set()
         def retain(h):
             encountered.add(h)
-            return not recovery or h in targets
+            return not recovery or h in targets or h not in previous
         for i,item in enumerate(manifest):
             batch_hashes.append(item["sha256"])
             inputs.extend(stage_stock_batch(Path(item["path"]),item["sha256"],
                                             work/("transport-"+str(i)),retain))
         if recovery:
-            require(targets<=encountered and encountered==set(previous),"STOCK_RECOVERY_ARCHIVE_COVERAGE")
-    units,reused,skipped,intake=archive_intake(inputs,baseline_hashes,framework_families,previous,work)
+            require(set(previous)<=encountered and targets<=encountered,"STOCK_RECOVERY_ARCHIVE_COVERAGE")
+    units,reused,skipped,intake=archive_intake(inputs,baseline_hashes,framework_families,previous,work,targets)
     # A batch made entirely of known frameworks or repeated mods is a valid
     # empty new scan. Do not silently fall back to the historical corpus.
     if not inputs and not (batch_file or batch_manifest):
@@ -938,6 +1011,8 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
                 "group":group,"cetRtti":cet_rtti,
                 "legacy231":legacy,
                 "archiveError":unit.get("archiveError"),
+                "archiveErrorDetail":unit.get("archiveErrorDetail"),
+                "payloadProfile":unit.get("payloadProfile"),
                 "archiveSha256":unit.get("archiveSha256"),
                 "unvalidatedPayloadFiles":unit.get("unvalidatedPayloadFiles"),
                 "assetOnly":unit.get("assetOnly",False),
