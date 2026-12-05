@@ -412,7 +412,7 @@ def result_state(unit,red,lua):
         return "STOCK_RED_SOURCE_COMPATIBLE"
     return "NO_SUPPORTED_SOURCE"
 
-def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidence,compile_legacy,legacy_baseline):
+def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidence,compile_legacy,legacy_baseline,base_provider_root=None):
     check_archive_contract(work)
     require(result_group({}, "STOCK_RED_SOURCE_COMPATIBLE",{}, {})=="YES_SOURCE" and
             result_group({}, "STOCK_SCC_REJECTED",{}, {"state":"COMPILED"})=="MIGRATION_INCOMPATIBILITY_CANDIDATE" and
@@ -431,10 +431,14 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     require(parse_lua(parser,[probe],work)["state"]=="SYNTAX_REJECTED","STOCK_LUA_LOCAL_LIMIT_MISMATCH")
     probe.unlink()
     rules=inventory()
-    from cet_rtti_compatibility import Pair
+    from cet_rtti_compatibility import Pair, Declarations
     rtti=Pair(private) if (private/"RTTI RESULTS").is_dir() else None
     rtti_evidence=rtti.summary() if rtti else {"state":"NOT_SUPPLIED"}
+    # Index only providers whose source actually passed the target SCC.
+    base_decl = Declarations.from_files(files(base_provider_root/RED,".reds") +
+        files(base_provider_root/EXT,".reds")) if rtti and base_provider_root and baseline["state"]=="COMPILED" else Declarations()
     deps,extra,baseline,dependency_summary=dependency_inputs(private,work,parser,baseline,compile_case)
+    extra_decl = Declarations.from_files(files(extra/RED,".reds") + files(extra/EXT,".reds")) if rtti and extra else Declarations()
     incoming=private/"CP25-mod-check/mods"
     inputs=sorted(incoming.iterdir()) if incoming.is_dir() else []
     packages=[p for p in inputs if p.is_dir() or p.suffix.casefold()==".zip"]
@@ -471,10 +475,15 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         finally:
             if case.exists(): shutil.rmtree(case)
         state="ARCHIVE_UNSUPPORTED" if unit.get("archiveError") else result_state(unit,red,lua)
-        cet_rtti=rtti.scan(unit["lua"]) if rtti and unit["lua"] and lua["state"]!="SYNTAX_REJECTED" else {"state":"NOT_CHECKED"}
+        own_decl = Declarations.from_files(unit["red"]+unit["external"]) if rtti and unit["lua"] and red["state"]=="COMPILED" else Declarations()
+        cet_rtti=rtti.scan(unit["lua"],(base_decl,extra_decl,own_decl)) if rtti and unit["lua"] and lua["state"]!="SYNTAX_REJECTED" else {"state":"NOT_CHECKED"}
         group=result_group(unit,state,red,legacy)
         if group=="UNRESOLVED" and cet_rtti["state"]=="RTTI_MIGRATION_REVIEW":
             group="CET_RTTI_MIGRATION_REVIEW"
+        elif state=="CET_GAME_API_UNKNOWN" and cet_rtti["state"]=="RTTI_CHECKED_LITERALS_COMPATIBLE":
+            # A bounded source pass means no detected migration issue among
+            # checked references, not proof of all dynamic or runtime behavior.
+            group="YES_SOURCE"
         return {"id":ident,"input":unit["batch"],"scope":unit["kind"],
                 "group":group,"cetRtti":cet_rtti,
                 "legacy231":legacy,
@@ -492,11 +501,23 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     counts=Counter(r["state"] for r in rows)
     grouped=Counter(r["group"] for r in rows)
     cet_rtti_counts=Counter(r["cetRtti"]["state"] for r in rows if r["cet"]["files"])
+    reference_counts=Counter()
+    by_kind={}
+    for row in rows:
+        result=row["cetRtti"]
+        reference_counts.update(result.get("counts",{}))
+        for kind,counts_for_kind in result.get("byKind",{}).items():
+            by_kind.setdefault(kind,Counter()).update(counts_for_kind)
+    rtti_totals={"references":sum(reference_counts.values()),"counts":dict(reference_counts),
+        "byKind":{k:dict(v) for k,v in by_kind.items()},
+        "dynamicTargets":sum(r["cetRtti"].get("dynamicTargets",0) for r in rows),
+        "groupsWithDynamicTargets":sum(bool(r["cetRtti"].get("dynamicTargets",0)) for r in rows)}
     summary={"schema":"gco.cp25.stock-compatibility.v3","target":"2.5",
              "scope":"STOCK_SOURCE_ONLY","providerBaseline":baseline,
              "providerPins":[{"owner":p["owner"],"assetSha256":p["assetSha256"]} for p in provider_evidence],
              "coreFrameworks":core_evidence,
              "cetRttiInputs":rtti_evidence,"cetRttiGroups":dict(sorted(cet_rtti_counts.items())),
+             "cetRttiTotals":rtti_totals,
              "legacyProviderBaseline":legacy_baseline,
              "additionalDependencyPackages":len(deps),"additionalFrameworks":deps,
              "additionalFrameworkBaseline":dependency_summary,"sourceUnits":len(rows),
@@ -510,6 +531,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         "providerBaseline":baseline["state"],"additionalFrameworkBaseline":dependency_summary,
         "groups":dict(sorted(grouped.items())),
         "cetRttiInputs":rtti_evidence,"cetRttiGroups":dict(sorted(cet_rtti_counts.items())),
+        "cetRttiTotals":rtti_totals,
         "knownRuleIds":len(rules),
         "generationPerformed":False}),flush=True)
     require(baseline["state"]!="PROOF_FAILED" and legacy_baseline["state"]!="PROOF_FAILED" and not any(
