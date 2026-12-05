@@ -19,7 +19,8 @@ import zipfile
 ROOT=Path(__file__).resolve().parents[2]
 private,work,dll=(Path(p).resolve() for p in sys.argv[1:4])
 uploaded = sys.argv[4:] == ["--uploaded-batch"]
-if len(sys.argv) != (5 if uploaded else 4):
+stock_check = len(sys.argv) == 6 and sys.argv[4] == "--stock-compatibility"
+if len(sys.argv) != (6 if stock_check else 5 if uploaded else 4):
     raise SystemExit("INVALID_PROVIDER_PROOF_ARGUMENTS")
 pins=json.loads((ROOT/"integrations/cp25/ScriptProviderReleasePins.json").read_text())["providers"]
 base=work/"installed/r6/cache/final.redscripts"
@@ -90,10 +91,10 @@ for pin in pins:
 require(any(providers.rglob("*.reds")),"NO_PROVIDER_SOURCES")
 original=private/("1_batch_of_mods_for_2.5/r6/scripts" if uploaded else "r6/scripts")
 post=private/"base_after_generic/r6/scripts"
-require(original.is_dir() and (uploaded or post.is_dir()),"CORPUS_MISSING")
-identity_roots=(original,providers) if uploaded else (original,post,providers)
+require(original.is_dir() and (stock_check or uploaded or post.is_dir()),"CORPUS_MISSING")
+identity_roots=(original,providers) if uploaded or stock_check else (original,post,providers)
 identities=[digest_tree(x) for x in identity_roots]
-def compile_case(name,sources=None):
+def compile_case(name,sources=None,external=None,extra=None):
     root=work/("case-"+name); sandbox=root/"isolated"; scripts=sandbox/"r6/scripts"
     scripts.mkdir(parents=True)
     (sandbox/".grsp-r6-workspace").write_text("GRSP_R6_ISOLATED_WORKSPACE",encoding="ascii")
@@ -105,6 +106,10 @@ def compile_case(name,sources=None):
         copy_tree(providers/"r6/scripts",scripts)
         ext=sandbox/"red4ext/plugins"
         copy_tree(providers/"red4ext/plugins",ext)
+        if external is not None: copy_tree(external,ext)
+        if extra is not None:
+            copy_tree(extra/"r6/scripts",scripts)
+            copy_tree(extra/"red4ext/plugins",ext)
     except RuntimeError as ex:
         if str(ex)=="PROVIDER_SOURCE_COLLISION":
             shutil.rmtree(root)
@@ -283,6 +288,12 @@ def stage_uploaded_batch(sources):
     return {"first":summary(manifest),"repeat":summary(repeat),"compilerResults":results}
 
 results={"providersOnly":compile_case("providers")}
+if stock_check:
+    from stock_mod_compatibility import run
+    run(private, work, Path(sys.argv[5]).resolve(), results["providersOnly"],
+        compile_case, evidence)
+    require(identities==[digest_tree(x) for x in identity_roots],"SOURCE_DRIFT")
+    sys.exit(0)
 if uploaded:
     require(any(original.rglob("*.reds")), "UPLOADED_SCRIPT_BATCH_EMPTY")
     results["uploadedStockWithUpdatedProviders"] = (

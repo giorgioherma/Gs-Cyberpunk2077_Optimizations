@@ -223,7 +223,7 @@ jobs:
       group: cp25-updated-script-providers-${{ github.ref }}
       cancel-in-progress: false
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -234,7 +234,21 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Select stock-only request and exact private input
+        id: stock-mode
+        shell: pwsh
+        run: |
+          $lines=Get-Content .ci/checkpoints/cp25-mod-compatibility.txt
+          $stock=$lines[0] -eq 'stock'
+          $ref='ec8d09d6922ab5097503da4067c4ad5af975f16c'
+          if($stock){
+            if($lines.Count -ne 3 -or $lines[2] -cnotmatch '^[0-9a-f]{40}$'){throw 'Stock check requires exact private commit on line 3'}
+            $ref=$lines[2]
+          }
+          "stock=$($stock.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "private_ref=$ref" >> $env:GITHUB_OUTPUT
       - name: Checkout pinned private corpus
+        if: steps.stock-mode.outputs.stock != 'true'
         uses: actions/checkout@v4
         with:
           repository: giorgioherma/original_cet_source
@@ -248,19 +262,62 @@ jobs:
             r6/scripts
             base_after_generic/r6/scripts
           sparse-checkout-cone-mode: false
+      - name: Checkout complete stock source inputs
+        if: steps.stock-mode.outputs.stock == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: giorgioherma/original_cet_source
+          ref: ${{ steps.stock-mode.outputs.private_ref }}
+          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
+          persist-credentials: false
+          path: .cp25-private
+          sparse-checkout: |
+            Compiler_2.5/CP25-private-SCC-fixture.zip
+            r6/scripts
+            bin/x64/plugins/cyber_engine_tweaks/mods
+            1_batch_of_mods_for_2.5
+            CP25-mod-check
+          sparse-checkout-cone-mode: false
+      - name: Checkout exact CET Lua parser source for stock scan
+        if: steps.stock-mode.outputs.stock == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: openresty/luajit2
+          ref: 2cf5186418b1f51b6d2e8d5f6ca486e568c06398
+          path: .cp25-luajit
+          persist-credentials: false
+      - name: Build matching LuaJIT parser once
+        if: steps.stock-mode.outputs.stock == 'true'
+        shell: pwsh
+        run: ./scripts/cp25/ci/cet-author-release-1.ps1
       - name: Prepare verified SCC fixture and existing Resolver
         uses: ./.github/actions/cp25-scc-prepare
         with:
           work: ${{ runner.temp }}/cp25-providers
       - name: Verify author assets and actual Windows SCC
+        if: steps.stock-mode.outputs.stock != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           python scripts/cp25/probe-updated-script-providers.py .cp25-private "$env:RUNNER_TEMP/cp25-providers" src/GRedscript.Resolver/bin/Release/net10.0/GRedscript.Resolver.dll
           if ($LASTEXITCODE -ne 0) { throw 'CP25_PROVIDER_PROOF_FAILED' }
+      - name: Bulk stock compatibility only
+        if: steps.stock-mode.outputs.stock == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          python scripts/cp25/probe-updated-script-providers.py .cp25-private "$env:RUNNER_TEMP/cp25-providers" src/GRedscript.Resolver/bin/Release/net10.0/GRedscript.Resolver.dll --stock-compatibility .cp25-luajit/src/luajit.exe
+          if ($LASTEXITCODE -ne 0) { throw 'CP25_STOCK_COMPATIBILITY_INFRASTRUCTURE_FAILED' }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.stock-mode.outputs.stock == 'true'
+        with:
+          name: CP25-stock-compatibility-${{ github.sha }}
+          path: ${{ runner.temp }}/cp25-providers/stock-compatibility.json
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.stock-mode.outputs.stock != 'true'
         with:
           name: CP25-provider-aggregate-${{ github.sha }}
           path: ${{ runner.temp }}/cp25-providers/provider-summary.json
@@ -269,7 +326,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          foreach ($dir in @('.cp25-private', "$env:RUNNER_TEMP/cp25-providers")) {
+          foreach ($dir in @('.cp25-private', '.cp25-luajit', "$env:RUNNER_TEMP/cp25-providers")) {
             if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
           }
 
