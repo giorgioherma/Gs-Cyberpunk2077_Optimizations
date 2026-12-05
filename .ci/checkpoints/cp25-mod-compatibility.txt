@@ -1,3 +1,3 @@
 stock
-2026-12-05 baseline framework skip, repeated archive result cache and exact filename retrieval contracts
+2026-12-05 baseline and duplicate intake verification with corrected workflow insertion
 406c73c19e535562a3ca7b267241b7a3073a0541
