@@ -1,5 +1,5 @@
 stock
-2026-12-05 Batch 5 primary exact remote ZIP stock compatibility and cumulative results
-066b188f5cecd920650b1ef59c7485731b32a1d7
-mods_to_check_2.5_compatibility/CP25-batch5/batch5.zip
-4b923c3b938df0202d32817a677beaca9ad93c587b53b94df2ae85d4d319f326
+2026-12-05 Batch 8 stock compatibility and cumulative results
+1d4c572b22f9dbdb2dbad87e8c3ad68254fd3e33
+mods_to_check_2.5_compatibility/CP25-batch8/batch8.zip
+4704926c84bef0b6ff5f176e7ecd61ac313f36f033fa4bbc4ad38c10fc442872
