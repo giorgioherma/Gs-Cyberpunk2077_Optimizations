@@ -32,6 +32,9 @@ $hash = (Get-FileHash -LiteralPath "$out/G-Engine.dll" -Algorithm SHA256).Hash.T
   compiled=$true
   runtimeValidated=$false
   cp25PrivateDispatchAdmitted=$false
+  officialDiscoveryCandidate=$true
+  individualSuppression=$false
+  aggregateSuppression=$false
   packageReady=$false
 } | ConvertTo-Json | Set-Content "$out/provenance.json" -Encoding utf8
-Write-Host "Verified SDK-linked development candidate: $hash (not admitted for game installation)"
+Write-Host "Verified SDK-linked development candidate: $hash (official discovery-only candidate; runtime validation pending)"

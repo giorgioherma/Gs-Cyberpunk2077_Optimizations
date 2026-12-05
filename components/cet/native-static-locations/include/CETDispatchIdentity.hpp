@@ -263,11 +263,17 @@ static_assert(!ImageLayout(ImageKind::Cp25Official)&&!ImageLayout(ImageKind::Cp2
 // This CP2.5-only plugin must not admit the legacy 2.31 images, even
 // if their exact PE identities are verified by the offline research path.
 inline constexpr const DispatchImageLayout* LiveImageLayout(ImageKind kind) noexcept {
-    return kind==ImageKind::Cp25Official||kind==ImageKind::Cp25Profiler?ImageLayout(kind):nullptr;
+    // Stage D2.1: exact official image, discovery only. No skip edge
+    // is attached until the independently validated suppression stages.
+    return kind==ImageKind::Cp25Official?&Cp25OfficialCandidate:nullptr;
+}
+inline constexpr bool LiveDiscoveryOnly(ImageKind kind) noexcept {
+    return kind==ImageKind::Cp25Official;
 }
 static_assert(!LiveImageLayout(ImageKind::Official)&&!LiveImageLayout(ImageKind::PinnedProfiler104)&&
-              !LiveImageLayout(ImageKind::Cp25Official)&&!LiveImageLayout(ImageKind::Cp25Profiler),
-              "No legacy or unproven CP2.5 live dispatch admission");
+              LiveImageLayout(ImageKind::Cp25Official)==&Cp25OfficialCandidate&&
+              LiveDiscoveryOnly(ImageKind::Cp25Official)&&!LiveImageLayout(ImageKind::Cp25Profiler),
+              "Only exact official CP2.5 discovery is eligible");
 enum class OwnerStatus : int32_t {
     AbsentModule = 0, ReadySnapshot = 1, NotInitialized = 2,
     UnsupportedImage = -1, ReadFailure = -2, Inconsistent = -3

@@ -35,6 +35,14 @@ constexpr Range kProfilerRanges[] = {
     {0x6ce230,0x6ce258,false},{0x6ce270,0x6ce2a0,false},
     {0x6ce340,0x6ce370,false},{0x6ce410,0x6ce434,false},{0x186b50,0x186b60}
 };
+// Exact official CP2.5 normal dispatch and locked Clear extents from
+// matched PE/PDB, 47252613625/47253623331. Compare mapped code and
+// associated frame metadata before any attachment, not just patch bytes.
+constexpr Range kCp25OfficialRanges[] = {
+    {0x11c7c0,0x11cfac},{0x11cfb0,0x11dc2a},{0x11dc30,0x11e76d},
+    {0x152e60,0x1538e5},{0x152b80,0x152c7e},{0x5bf320,0x5bf384},
+    {0x6b0a00,0x6b0be0,false},{0x6b6200,0x6b6280,false}
+};
 struct ModuleRef {
     HMODULE value = nullptr;
     ~ModuleRef(){ if(value) FreeLibrary(value); }
@@ -43,7 +51,7 @@ struct Algorithm {
     BCRYPT_ALG_HANDLE value = nullptr;
     ~Algorithm(){ if(value) BCryptCloseAlgorithmProvider(value,0); }
 };
-const DispatchImageLayout* IdentifyFile(std::vector<unsigned char>& bytes,const DispatchImageLayout* privateCandidate=nullptr) {
+const DispatchImageLayout* IdentifyFile(std::vector<unsigned char>& bytes,const DispatchImageLayout* privateCandidate=nullptr,bool live=false) {
     Algorithm alg;
     if(BCryptOpenAlgorithmProvider(&alg.value,BCRYPT_SHA256_ALGORITHM,nullptr,0)!=0)
         throw std::runtime_error("SHA256 provider unavailable");
@@ -53,10 +61,13 @@ const DispatchImageLayout* IdentifyFile(std::vector<unsigned char>& bytes,const 
         throw std::runtime_error("SHA256 failed");
     constexpr char digits[]="0123456789abcdef";
     const std::array<const DispatchImageLayout*,2> legacy{&OfficialImage,&PinnedProfilerImage};
+    const std::array<const DispatchImageLayout*,1> discovery{LiveImageLayout(ImageKind::Cp25Official)};
     const std::span<const DispatchImageLayout* const> accepted=privateCandidate?
         std::span<const DispatchImageLayout* const>(&privateCandidate,1):
-        std::span<const DispatchImageLayout* const>(legacy);
+        live?std::span<const DispatchImageLayout* const>(discovery):
+             std::span<const DispatchImageLayout* const>(legacy);
     for(auto* layout:accepted){
+        if(!layout)continue;
         bool same=true;
         for(size_t i=0;i<digest.size();++i)
             if(layout->sha256[i*2]!=digits[digest[i]>>4]||layout->sha256[i*2+1]!=digits[digest[i]&15]){
@@ -106,7 +117,8 @@ bool WritableOwnerRange(uintptr_t address,size_t size) noexcept {
 }
 
 OwnerStatus InspectOwnerSnapshot(const void* verifiedImage,ImageKind kind) noexcept {
-    auto* layout=ImageLayout(kind);
+    const auto* layout=LiveImageLayout(kind);
+    if(!layout)layout=ImageLayout(kind); // retained offline legacy owner contract
     if(!layout)return OwnerStatus::UnsupportedImage;
     return InspectOwnerSnapshot(verifiedImage,*layout);
 }
@@ -155,7 +167,7 @@ static Identity CheckImageImpl(const std::filesystem::path& file,const void* map
         if(!in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size())))
             return Identity::ReadFailure;
         stage("sha256");
-        const auto* layout=IdentifyFile(bytes,privateCandidate);
+        const auto* layout=IdentifyFile(bytes,privateCandidate,live);
         if(!layout||(live&&!LiveImageLayout(layout->kind)))return Identity::UnsupportedFile;
         stage("PE header");
         IMAGE_DOS_HEADER dos{};
@@ -166,6 +178,13 @@ static Identity CheckImageImpl(const std::filesystem::path& file,const void* map
             nt.OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR64_MAGIC||
             nt.OptionalHeader.SizeOfImage!=layout->imageSize)
             return Identity::UnsupportedFile;
+        if(live){
+            stage("loaded image allocation");
+            MEMORY_BASIC_INFORMATION mbi{};
+            if(!mappedImage||VirtualQuery(mappedImage,&mbi,sizeof(mbi))!=sizeof(mbi)||
+               mbi.Type!=MEM_IMAGE||mbi.AllocationBase!=mappedImage)
+                return Identity::LoadedCodeMismatch;
+        }
         stage("mapped headers");
         auto headers=nt.OptionalHeader.SizeOfHeaders;
         if(!headers||headers>bytes.size()||!mappedImage)return Identity::LoadedCodeMismatch;
@@ -221,7 +240,8 @@ static Identity CheckImageImpl(const std::filesystem::path& file,const void* map
         }
 #endif
         stage("mapped dispatch code");
-        const std::span<const Range> ranges=layout->kind==ImageKind::Official?
+        const std::span<const Range> ranges=layout->kind==ImageKind::Cp25Official?
+            std::span<const Range>(kCp25OfficialRanges):layout->kind==ImageKind::Official?
             std::span<const Range>(kOfficialRanges):std::span<const Range>(kProfilerRanges);
         for(auto range:ranges){
             bool found=false;

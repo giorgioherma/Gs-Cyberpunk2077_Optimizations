@@ -36,6 +36,7 @@ static_assert(sizeof(std::atomic<uint8_t>)==1&&std::atomic<uint8_t>::is_always_l
 struct Session {
     ModuleRef cet,self;
     const DispatchImageLayout* layout=nullptr;
+    bool discoveryOnly=false;
     uintptr_t root=0;
     std::mutex requestsLock;
     ObserverRequests<> requests;
@@ -374,8 +375,19 @@ bool PrepareCode(Session& s,uint8_t* image,DWORD imageType,std::array<GuardEdit,
     attachIndividual(ObserverPhase::After,Tail+2304,Tail+1152,4,6);
     const bool twoClear=layout.ClearCount()==2;
     if(twoClear)attachClear(layout.ClearAt(1),Tail+3072,Tail+1408,5,7);
+    // Keep the established shared code/metadata preparation. Stage D2.1
+    // installs ONLY the two original ExecuteChain calls and the two
+    // locked Clear invalidations. Neither aggregate nor individual skip
+    // edge is reachable, even if a future demand API is misused.
+    size_t editCount=twoClear?8:7;
+    if(s.discoveryOnly){
+        GuardRequire(layout.kind==ImageKind::Cp25Official&&twoClear,"discovery-only layout");
+        const std::array<GuardEdit,8> discoveryEdits{edits[2],edits[3],edits[4],edits[7]};
+        edits=discoveryEdits;
+        editCount=4;
+    }
     if(preparedEdits)*preparedEdits=edits;
-    s.patches=std::make_unique<GuardTransaction<8>>(s.mutex,image,imageType,edits,twoClear?8:7);
+    s.patches=std::make_unique<GuardTransaction<8>>(s.mutex,image,imageType,edits,editCount);
     return s.arena->Seal(functions,twoClear?6:5);
 }
 void Disable(Session& s)noexcept {
@@ -394,7 +406,7 @@ void RetainOnUncertain(std::unique_ptr<Session>& s)noexcept {
 #ifdef GCET_DISPATCH_RESEARCH
 // Invoked only by the isolated Windows test build, never compiled into
 // a shipping plugin. No CET module is loaded and no generated code runs.
-void ExercisePrivateCandidateTransaction(const std::filesystem::path& path,uint8_t* image,ImageKind kind){
+void ExercisePrivateCandidateTransaction(const std::filesystem::path& path,uint8_t* image,ImageKind kind,bool discoveryOnly){
     const auto* layout=CandidateImageLayout(kind);
     GuardRequire(layout&&!ImageLayout(kind),"candidate unexpectedly admitted");
     GuardRequire(CheckImage(path,image)==Identity::UnsupportedFile,"live gate accepted a candidate");
@@ -411,7 +423,7 @@ void ExercisePrivateCandidateTransaction(const std::filesystem::path& path,uint8
     struct Table {RUNTIME_FUNCTION* p;~Table(){if(!RtlDeleteFunctionTable(p))std::abort();}} originalTable{table};
     SRWLOCK mutex=SRWLOCK_INIT;
     Session s;
-    s.layout=layout;s.mutex=&mutex;
+    s.layout=layout;s.mutex=&mutex;s.discoveryOnly=discoveryOnly;
     ExistingMutexLease lease(&mutex);
     GuardRequire(bool(lease),"private CET-shaped lease");
     std::array<GuardEdit,8> edits{};
@@ -426,19 +438,28 @@ void ExercisePrivateCandidateTransaction(const std::filesystem::path& path,uint8
                          found->EndAddress==entry.EndAddress&&found->UnwindData==entry.UnwindData,
                          "prepared island metadata identity");
         }
+        const int editCount=discoveryOnly?4:8;
         auto bytesMatch=[&](bool installed){
-            for(const auto& e:edits)
+            for(int i=0;i<editCount;++i){
+                const auto& e=edits[i];
                 if(!e.address||!e.length||std::memcmp(e.address,(installed?e.installed:e.stock).data(),e.length)!=0)return false;
+            }
+            if(discoveryOnly){
+                for(const auto& guard:layout->sites)
+                    if(std::memcmp(image+guard.guard,guard.bytes.data(),guard.length)!=0)return false;
+                for(auto* guard:{IndividualBefore(kind),IndividualAfter(kind)})
+                    if(!guard||std::memcmp(image+guard->guard,guard->stock.data(),guard->length)!=0)return false;
+            }
             return true;
         };
         GuardRequire(bytesMatch(false),"prepared stock spans");
-        for(int i=0;i<8;++i)
+        for(int i=0;i<editCount;++i)
             GuardRequire(s.patches->Change(lease,true,i)==GuardResult::RolledBack&&bytesMatch(false),
                          "exact-image attach rollback");
         GuardRequire(s.patches->Change(lease,true)==GuardResult::Success&&bytesMatch(true),"eight actual spans install");
         GuardRequire(CheckPrivateCandidateCopy(path,image,kind)==Identity::LoadedCodeMismatch,
                      "mutated actual image falsely verified");
-        for(int i=0;i<8;++i)
+        for(int i=0;i<editCount;++i)
             GuardRequire(s.patches->Change(lease,false,i)==GuardResult::RolledBack&&bytesMatch(true),
                          "exact-image restore rollback");
         GuardRequire(s.patches->Change(lease,false)==GuardResult::Success&&bytesMatch(false)&&!s.patches->MustRetain(),
@@ -448,7 +469,8 @@ void ExercisePrivateCandidateTransaction(const std::filesystem::path& path,uint8
         GuardRequire(s.arena->ReclaimMetadataAfterDrain()&&!s.arena->MustRetain(),"retire prepared metadata");
         GuardRequire(!session.load()&&!originalEntry.load(),"private fixture published global session");
         std::cout<<"CP2.5 "<<(kind==ImageKind::Cp25Official?"official":"profiler")
-                 <<" production PrepareCode + actual eight-site all-position rollback and full restoration PASS\n";
+                 <<(discoveryOnly?" discovery-only four-site; both suppression edges unchanged":" full eight-site candidate")
+                 <<" production PrepareCode + all-position rollback and full restoration PASS\n";
     }catch(...){
         if(s.patches&&s.patches->MustRetain()&&s.patches->Change(lease,false)!=GuardResult::Success)std::abort();
         if(s.arena&&!s.arena->ReclaimMetadataAfterDrain())std::abort();
@@ -494,6 +516,7 @@ static bool PrepareObserverImpl(uintptr_t parent,uint64_t fullName,bool ticketed
         if(imageIdentity!=Identity::ExactImage)return ImageRefusal(detail,imageIdentity);
         s->layout=LiveImageLayout(detail.kind);
         if(!s->layout)return Refuse("verified-image-layout-unavailable");
+        s->discoveryOnly=LiveDiscoveryOnly(detail.kind);
         const auto base=reinterpret_cast<uintptr_t>(s->cet.h);
         if(!Read(base+s->layout->rootSlot,s->root))return Refuse("owner-root-read-failed");
         if(!Root(*s)){
@@ -534,7 +557,8 @@ static bool PrepareObserverImpl(uintptr_t parent,uint64_t fullName,bool ticketed
             // No guard/callsite executes until the existing exclusive
             // lease releases. Retirement can now safely see stable state.
             if(closed.load(std::memory_order_acquire)){Disable(*stable);return Refuse("retired-after-publish");}
-            Status(stable->layout->kind==ImageKind::Official?"attached-official":"attached-pinned-profiler");
+            Status(stable->discoveryOnly?"attached-cp25-official-discovery-only":
+                stable->layout->kind==ImageKind::Official?"attached-official":"attached-pinned-profiler");
             return true;
         }
         std::snprintf(observerStatus,sizeof(observerStatus),"patch-transaction-refused code=%d",static_cast<int>(result));
@@ -621,7 +645,7 @@ static int32_t BindObserverImpl(uintptr_t expectedParent,uint64_t expectedName,i
     request->handle=static_cast<int32_t>(handle);
     // Still in the exact original shared invocation scope. Seal only when
     // every actual Before member has an independent individual binding.
-    const bool sealed=phase==ObserverPhase::Before&&!id&&s->arena->Individual().SealBefore(ObserverChain(currentChain),
+    const bool sealed=!s->discoveryOnly&&phase==ObserverPhase::Before&&!id&&s->arena->Individual().SealBefore(ObserverChain(currentChain),
         [](uintptr_t address,uintptr_t& value)noexcept{return Read(address,value);});
     RefreshDiscovery(*s);
     Status(phase==ObserverPhase::After?"bound-exact-individual-after":id?"bound-exact-sole-before":
@@ -653,6 +677,9 @@ bool CancelObserverTarget(uintptr_t parent,uint64_t fullName)noexcept{
 bool SetObserverDemand(int32_t handle,bool active) noexcept {
     auto* s=session.load(std::memory_order_acquire);
     if(!s||s->retiring||closed)return Refuse("demand-no-live-session");
+    // The current Lua router falls back on a false result. Never claim
+    // native sleep until the corresponding skip stage has been admitted.
+    if(s->discoveryOnly&&!active)return Refuse("discovery-only-sleep-refused");
     const bool ok=handle>0&&SetBindingDemand(*s,static_cast<uint64_t>(handle),active);
     // Unique handles cannot authorize another record. Invalid/stale
     // transitions must not revoke a different target's live sleep state.

@@ -40,7 +40,9 @@ static void CheckOwnerContract(){
     auto word=[](uint8_t* at,uintptr_t v){std::memcpy(at,&v,sizeof(v));};
     for(auto kind:{ImageKind::Unknown,ImageKind::Official,ImageKind::PinnedProfiler104,
                    ImageKind::Cp25Official,ImageKind::Cp25Profiler})
-        Check(!LiveImageLayout(kind),"legacy or unproven image admitted by live gate");
+        Check((LiveImageLayout(kind)!=nullptr)==(kind==ImageKind::Cp25Official),
+              "only official CP2.5 discovery layout may be admitted");
+    Check(LiveDiscoveryOnly(ImageKind::Cp25Official),"official live layout must remain discovery-only");
     Check(InspectOwnerSnapshot(nullptr)==OwnerStatus::ReadFailure,"null owner image");
     Check(InspectOwnerSnapshot(bytes)==OwnerStatus::NotInitialized,"empty owner slots");
     word(bytes+OwnerLayout::RootSlot,root);
@@ -65,7 +67,8 @@ static void CheckOwnerContract(){
     Check(VirtualProtect(data,OwnerLayout::CETSize,old,&unused)!=FALSE,"restore owner fixture");
     Check(InspectOwnerSnapshot(bytes)==OwnerStatus::ReadySnapshot,"restored owner rejected");
     std::cout<<"Owner snapshot absent/partial/startup/inconsistent/unreadable/coherent PASS\n";
-    // Independently matched official CP2.5 offsets, never an admitted image.
+    // Independently matched official CP2.5 offsets; owner snapshot alone
+    // is never a live attachment authorization.
     auto candidate=Cp25OfficialCandidate;
     Allocation image25{VirtualAlloc(nullptr,candidate.imageSize,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE)},
       owner25{VirtualAlloc(nullptr,candidate.owner.size,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE)};
@@ -80,7 +83,7 @@ static void CheckOwnerContract(){
     d25[candidate.owner.startup]=1;
     Check(InspectOwnerSnapshot(b25,candidate)==OwnerStatus::ReadySnapshot,"CP2.5 candidate offsets");
     Check(InspectOwnerSnapshot(b25,ImageKind::Unknown)==OwnerStatus::UnsupportedImage&&
-          InspectOwnerSnapshot(b25,ImageKind::Cp25Official)==OwnerStatus::UnsupportedImage&&
+          InspectOwnerSnapshot(b25,ImageKind::Cp25Official)==OwnerStatus::ReadySnapshot&&
           InspectOwnerSnapshot(b25,Cp25ProfilerCandidate)==OwnerStatus::UnsupportedImage,
           "candidate is not image admission; unknown profiler owner refused");
     auto bad=candidate;bad.owner.startup=bad.owner.size;
@@ -126,7 +129,8 @@ static void CheckPrivateTransaction(const std::filesystem::path& path,gcet::cet_
         if(s.SizeOfRawData)std::memcpy(image.p+s.VirtualAddress,disk.data()+s.PointerToRawData,s.SizeOfRawData);
     }
     Check(CheckPrivateCandidateCopy(path,image.p,kind)==Identity::ExactImage,"private exact identity");
-    Check(CheckLiveImage(path,image.p)==Identity::UnsupportedFile,"unproven candidate passed live gate");
+    Check(CheckLiveImage(path,image.p)==(kind==ImageKind::Cp25Official?
+          Identity::LoadedCodeMismatch:Identity::UnsupportedFile),"private allocation passed live gate");
     // Mutate one byte at each required guard, discovery call, Clear and
     // individual site. All must refuse before preparing anything.
     std::array<uint32_t,8> sites{layout->sites[0].guard,layout->sites[1].guard,
@@ -143,6 +147,7 @@ static void CheckPrivateTransaction(const std::filesystem::path& path,gcet::cet_
         DWORD old=0;
         Check(VirtualProtect(image.p+s.VirtualAddress,s.SizeOfRawData,PAGE_EXECUTE_READ,&old)!=0,"private candidate code RX");
     }
+    if(kind==ImageKind::Cp25Official)ExercisePrivateCandidateTransaction(path,image.p,kind,true);
     ExercisePrivateCandidateTransaction(path,image.p,kind);
 }
 #endif
@@ -172,6 +177,35 @@ int wmain(int argc,wchar_t** argv){
             return 0;
         }
 #endif
+        if(argc==3&&std::wstring(argv[2])==L"cp25-official-live"){
+            const std::filesystem::path path(argv[1]);
+            File file{CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr)};
+            Check(file.value!=INVALID_HANDLE_VALUE,"open exact CP2.5 official ASI");
+            Mapping mapping{CreateFileMappingW(file.value,nullptr,PAGE_READONLY|SEC_IMAGE_NO_EXECUTE,0,0,nullptr)};
+            Check(mapping.value!=nullptr,"create official non-executable PE mapping");
+            View view{MapViewOfFile(mapping.value,FILE_MAP_READ,0,0,0)};
+            Check(view.value!=nullptr,"map official ASI");
+            ProbeDetail detail;
+            const auto admitted=CheckLiveImage(path,view.value,&detail);
+            if(admitted!=Identity::ExactImage)
+                std::cerr<<"Official discovery identity "<<static_cast<int>(admitted)<<" stage="<<detail.stage
+                         <<" rva=0x"<<std::hex<<detail.rva<<" offset=0x"<<detail.offset
+                         <<" expected="<<unsigned(detail.expected)<<" actual="<<unsigned(detail.actual)
+                         <<" error="<<std::dec<<detail.error<<"\n";
+            Check(admitted==Identity::ExactImage&&detail.kind==ImageKind::Cp25Official,
+                  "exact official mapped discovery identity");
+            Check(InspectOwnerSnapshot(view.value,detail.kind)==OwnerStatus::NotInitialized,
+                  "inert official owner must not be ready");
+            Check(CheckImage(path,view.value)==Identity::UnsupportedFile,"offline legacy identity unexpectedly changed");
+            Check(CheckLiveImage(path,nullptr)==Identity::LoadedCodeMismatch,"null live image accepted");
+            auto foreign=path.parent_path()/L"gcet-discovery-test-foreign.bin";
+            {std::ofstream out(foreign,std::ios::binary);out<<"foreign CET";}
+            const auto refused=CheckLiveImage(foreign,view.value);
+            std::filesystem::remove(foreign);
+            Check(refused==Identity::UnsupportedFile,"foreign identity accepted");
+            std::cout<<"Exact official CP2.5 mapped discovery identity; inert owner and foreign refusal PASS\n";
+            return 0;
+        }
         const auto expected=argc==3?ImageKind::PinnedProfiler104:ImageKind::Official;
         Check(argc!=3||std::wstring(argv[2])==L"profiler","unknown expected image kind");
         const auto* layout=ImageLayout(expected);

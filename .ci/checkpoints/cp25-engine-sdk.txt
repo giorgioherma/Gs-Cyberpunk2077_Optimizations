@@ -1,2 +1,2 @@
-controller
-2026-12-05 automatic eight-second controller gate no menu or START
+engine
+2026-12-05 official CET CP2.5 discovery-only attachment stage D2.1
