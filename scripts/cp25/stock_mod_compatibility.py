@@ -194,6 +194,21 @@ def framework_family(label):
         return ("release",norm(m[1]))
     return None
 
+def is_baseline_family(family, known):
+    if family is None:
+        return False
+    if family in known:
+        return True
+    # A pinned official release name can also identify the exact same
+    # framework title in Nexus's versioned archive naming convention.
+    # Do not match substrings or infer other Nexus IDs from title alone
+    # when a known Nexus identity already exists.
+    if family[0]=="nexus":
+        title=family[1]
+        return ("release",title) in known and not any(
+            x[0]=="nexus" and x[1]==title for x in known)
+    return False
+
 def archive_context(provider_evidence,core_evidence,deps,baseline,legacy_baseline,rtti):
     # The workflow cache key also binds the actual checker, compiler/vanilla
     # fixture, provider bundle, RTTI dumps and resolver source inputs.
@@ -251,7 +266,7 @@ def archive_intake(inputs,baseline_hashes,baseline_families,previous,work):
         seen.add(h)
         family=framework_family(p.name)
         if (h in baseline_hashes or
-            family is not None and family in baseline_families or
+            is_baseline_family(family,baseline_families) or
             previous.get(h,{}).get("group")=="BASELINE"):
             skipped.append({"archiveSha256":h,"group":"BASELINE","state":"BASELINE"})
             stats["baselineSkipped"]+=1
@@ -270,6 +285,13 @@ def archive_intake(inputs,baseline_hashes,baseline_families,previous,work):
     return units,reused,skipped,stats
 
 def check_intake_contract(work):
+    require(is_baseline_family(framework_family("Codeware-7780-1-0-1750000000.zip"),
+                               {("release","codeware")}) and
+            not is_baseline_family(framework_family("Codeware Addon-9876-1-0-1750000000.zip"),
+                                   {("release","codeware")}) and
+            not is_baseline_family(framework_family("Codeware-9876-1-0-1750000000.zip"),
+                                   {("release","codeware"),("nexus","codeware","7780")}),
+            "STOCK_FRAMEWORK_IDENTITY_CONTRACT")
     folder=work/"intake-contract"
     folder.mkdir()
     def make(name,body):
@@ -686,4 +708,6 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     if cache_path is not None and cache_allowed and cumulative:
         cache_path.parent.mkdir(parents=True,exist_ok=True)
         cache_path.write_text(encoded,encoding="utf-8")
+    elif cache_path is not None:
+        cache_path.unlink(missing_ok=True)
 
