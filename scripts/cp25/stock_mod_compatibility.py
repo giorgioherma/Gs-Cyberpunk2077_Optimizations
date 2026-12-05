@@ -431,6 +431,9 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     require(parse_lua(parser,[probe],work)["state"]=="SYNTAX_REJECTED","STOCK_LUA_LOCAL_LIMIT_MISMATCH")
     probe.unlink()
     rules=inventory()
+    from cet_rtti_compatibility import Pair
+    rtti=Pair(private) if (private/"RTTI RESULTS").is_dir() else None
+    rtti_evidence=rtti.summary() if rtti else {"state":"NOT_SUPPLIED"}
     deps,extra,baseline,dependency_summary=dependency_inputs(private,work,parser,baseline,compile_case)
     incoming=private/"CP25-mod-check/mods"
     inputs=sorted(incoming.iterdir()) if incoming.is_dir() else []
@@ -468,8 +471,12 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         finally:
             if case.exists(): shutil.rmtree(case)
         state="ARCHIVE_UNSUPPORTED" if unit.get("archiveError") else result_state(unit,red,lua)
+        cet_rtti=rtti.scan(unit["lua"]) if rtti and unit["lua"] and lua["state"]!="SYNTAX_REJECTED" else {"state":"NOT_CHECKED"}
+        group=result_group(unit,state,red,legacy)
+        if group=="UNRESOLVED" and cet_rtti["state"]=="RTTI_MIGRATION_REVIEW":
+            group="CET_RTTI_MIGRATION_REVIEW"
         return {"id":ident,"input":unit["batch"],"scope":unit["kind"],
-                "group":result_group(unit,state,red,legacy),
+                "group":group,"cetRtti":cet_rtti,
                 "legacy231":legacy,
                 "archiveError":unit.get("archiveError"),
                 "archiveSha256":unit.get("archiveSha256"),
@@ -484,10 +491,12 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         rows=list(pool.map(check,enumerate(units)))
     counts=Counter(r["state"] for r in rows)
     grouped=Counter(r["group"] for r in rows)
-    summary={"schema":"gco.cp25.stock-compatibility.v2","target":"2.5",
+    cet_rtti_counts=Counter(r["cetRtti"]["state"] for r in rows if r["cet"]["files"])
+    summary={"schema":"gco.cp25.stock-compatibility.v3","target":"2.5",
              "scope":"STOCK_SOURCE_ONLY","providerBaseline":baseline,
              "providerPins":[{"owner":p["owner"],"assetSha256":p["assetSha256"]} for p in provider_evidence],
              "coreFrameworks":core_evidence,
+             "cetRttiInputs":rtti_evidence,"cetRttiGroups":dict(sorted(cet_rtti_counts.items())),
              "legacyProviderBaseline":legacy_baseline,
              "additionalDependencyPackages":len(deps),"additionalFrameworks":deps,
              "additionalFrameworkBaseline":dependency_summary,"sourceUnits":len(rows),
@@ -500,6 +509,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     print(json.dumps({"stockCompatibility":summary["counts"],"sourceUnits":len(rows),
         "providerBaseline":baseline["state"],"additionalFrameworkBaseline":dependency_summary,
         "groups":dict(sorted(grouped.items())),
+        "cetRttiInputs":rtti_evidence,"cetRttiGroups":dict(sorted(cet_rtti_counts.items())),
         "knownRuleIds":len(rules),
         "generationPerformed":False}),flush=True)
     require(baseline["state"]!="PROOF_FAILED" and legacy_baseline["state"]!="PROOF_FAILED" and not any(

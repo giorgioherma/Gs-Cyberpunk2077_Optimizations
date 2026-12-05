@@ -280,6 +280,7 @@ jobs:
             bin/x64/plugins/cyber_engine_tweaks/mods
             1_batch_of_mods_for_2.5
             CP25-mod-check
+            RTTI RESULTS
           sparse-checkout-cone-mode: false
       - name: Checkout exact CET Lua parser source for stock scan
         if: steps.stock-mode.outputs.stock == 'true'

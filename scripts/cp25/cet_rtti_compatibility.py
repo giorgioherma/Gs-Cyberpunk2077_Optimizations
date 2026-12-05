@@ -1,0 +1,261 @@
+"""Stock CET API migration evidence from private paired RED4 RTTI dumps.
+
+Only lexical literal references. No Lua execution, dynamic receiver inference,
+runtime compatibility claims, or private source/symbol publication.
+"""
+from collections import Counter, defaultdict
+from pathlib import Path
+import hashlib
+import json
+import re
+import zipfile
+
+DUMPS = {
+    "231": ("RTTI dumps 2.31.zip", "ffab360556c32ba5bd570106d0d0c2e254aa9ad72e065c3b7e7a49404d4132dd"),
+    "25": ("RTTI dumps 2.5.zip", "9edd3eb75f5e6e3e84c9bff0c7af94df10d1b84c88378ba0be0b98c0be9ac6e9"),
+}
+DIFF = "RTTI dumps 2.31-to-RTTI dumps 2.5-20261205-135531.zip"
+HOOKS = {"Observe", "ObserveBefore", "ObserveAfter", "Override"}
+
+def require(ok, code):
+    if not ok:
+        raise RuntimeError(code)
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            h.update(chunk)
+    return h.hexdigest()
+
+def member(z, suffix):
+    hits = [i for i in z.infolist() if not i.is_dir() and
+            i.filename.replace("\\", "/").endswith(suffix)]
+    require(len(hits) == 1, "RTTI_MEMBER_AMBIGUOUS")
+    return hits[0]
+
+def names(func):
+    full = func["fullName"]
+    short = func["shortName"]
+    unqualified = full.rsplit("::", 1)[-1]
+    return {full, short, unqualified}
+
+def signature(func):
+    # Parameter names and native index are not signatures. Flags are retained
+    # as a review signal; changed overload sets are not proof of call failure.
+    def arg(a):
+        return (a.get("type"), a.get("flags", 0))
+    return (func["fullName"], func.get("flags", 0),
+            tuple(arg(a) for a in func.get("params", [])),
+            arg(func.get("return") or {}))
+
+def methods(obj):
+    lookup = defaultdict(set)
+    for field in ("funcs", "staticFuncs"):
+        for func in obj.get(field, []):
+            require(isinstance(func.get("fullName"), str) and
+                    isinstance(func.get("shortName"), str), "RTTI_FUNCTION_SCHEMA")
+            sig = signature(func)
+            for name in names(func):
+                lookup[name].add(sig)
+    return dict(lookup)
+
+class Database:
+    def __init__(self, path):
+        self.classes = {}
+        self.field_counts = Counter()
+        self.function_count = 0
+        with zipfile.ZipFile(path) as z:
+            entries = [i for i in z.infolist() if not i.is_dir() and
+                       i.filename.replace("\\", "/").startswith("json/classes/") and
+                       i.filename.casefold().endswith(".json")]
+            require(len(entries) > 1000, "RTTI_CLASS_COVERAGE")
+            require(sum(i.file_size for i in entries) < 512 * 1024 * 1024, "RTTI_CLASS_SIZE")
+            for item in entries:
+                obj = json.loads(z.read(item))
+                self.field_counts.update(obj.keys())
+                name = obj.get("name")
+                require(isinstance(name, str) and name and name not in self.classes, "RTTI_CLASS_IDENTITY")
+                parent = obj.get("parent")
+                require(parent is None or isinstance(parent, str), "RTTI_PARENT_SCHEMA")
+                self.classes[name] = (parent, methods(obj))
+                self.function_count += sum(len(obj.get(f, [])) for f in ("funcs","staticFuncs"))
+            glob = json.loads(z.read(member(z, "json/globals.json"))) if not any(
+                i.filename == "nativedb/json/globals.json" for i in z.infolist()) else json.loads(z.read("json/globals.json"))
+            self.globals = methods(glob)
+            self.global_count = len(glob.get("funcs", []))
+        require("PlayerPuppet" in self.classes and "IScriptable" in self.classes and
+                self.function_count > 10000 and self.global_count > 100, "RTTI_FUNCTION_COVERAGE")
+        # If the producer exposes a new function container, refuse rather than
+        # report a missing method based on an incomplete index.
+        require(not any("func" in k.casefold() and k not in ("funcs","staticFuncs")
+                        for k in self.field_counts), "RTTI_UNSUPPORTED_FUNCTION_CONTAINER")
+
+    def lookup(self, kind, owner, name):
+        if kind == "type":
+            return {("type",)} if owner in self.classes else set()
+        if kind == "game":
+            return self.globals.get(name, set())
+        if owner not in self.classes:
+            return set()
+        seen = set()
+        result = set()
+        while owner and owner not in seen and owner in self.classes:
+            seen.add(owner)
+            parent, lookup = self.classes[owner]
+            result.update(lookup.get(name, ()))
+            owner = parent
+        return result
+
+    def summary(self):
+        return {"classes":len(self.classes),"functions":self.function_count,
+                "globalFunctions":self.global_count,"classFields":dict(self.field_counts)}
+
+# Tokenizer skips comments and long bracket strings, retains simple literal
+# quotes only. Escapes, concatenations and computed arguments stay unresolved.
+TOKEN = re.compile(
+    r"(?P<longcomment>--\[(?P<ce>=*)\[.*?\](?P=ce)\])"
+    r"|(?P<comment>--[^\r\n]*)"
+    r"|(?P<longstring>\[(?P<se>=*)\[.*?\](?P=se)\])"
+    r"""|(?P<quoted>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
+    r"|(?P<id>[A-Za-z_][A-Za-z0-9_]*)"
+    r"|(?P<space>\s+)|(?P<other>.)", re.DOTALL)
+
+def literal(t):
+    if t and t[0] == "quoted" and "\\" not in t[1]:
+        return t[1][1:-1]
+    return None
+
+def references(src):
+    ts = [(m.lastgroup,m.group()) for m in TOKEN.finditer(src)
+          if m.lastgroup not in ("longcomment","comment","space")]
+    # Named subgroups ce/se may be reported by some regex implementations;
+    # normalize according to the containing match.
+    def at(i):
+        return ts[i] if 0 <= i < len(ts) else ("","")
+    def val(i):
+        return at(i)[1]
+    refs = set()
+    dynamic = 0
+    for i,(kind,word) in enumerate(ts):
+        if kind != "id" or val(i-1) in (".",":","function"):
+            continue
+        if word in HOOKS and val(i+1) == "(":
+            cls,method = literal(at(i+2)),literal(at(i+4))
+            if cls and method and val(i+3) == "," and val(i+5) == ",":
+                refs.add(("hook",cls,method))
+            else:
+                dynamic += 1
+        elif word == "NewObject" and val(i+1) == "(":
+            cls = literal(at(i+2))
+            if cls and val(i+3) in (")",","):
+                refs.add(("type",cls,""))
+            else:
+                dynamic += 1
+        elif word == "Game" and val(i+1) == "." and at(i+2)[0] == "id" and val(i+3) == "(":
+            refs.add(("game","",val(i+2)))
+    return refs,dynamic
+
+def check_contract():
+    src = """-- Observe('Fake','Ignored',fn)
+--[=[ Override('Fake','LongComment',fn) ]=]
+local s = "Observe('Fake','String',fn)"
+local t = [=[Observe('Fake','LongString',fn)]=]
+Observe('Child','Method',fn)
+ObserveAfter('Child','Method;Int32',fn)
+Override('Child', computed, fn)
+NewObject("Child")
+NewObject("Child" .. suffix)
+Game.Example()
+obj.Observe("Fake","Method",fn)
+"""
+    refs,dynamic = references(src)
+    require(refs == {("hook","Child","Method"),("hook","Child","Method;Int32"),
+                     ("type","Child",""),("game","","Example")} and dynamic == 2,
+            "RTTI_LITERAL_LEXER_CONTRACT")
+    # Exercise inherited methods, overload sets, and directional changes
+    # without using actual private RTTI or source in the test fixture.
+    old = Database.__new__(Database)
+    new = Database.__new__(Database)
+    old.classes = {"Child":("Parent",{}),"Parent":(None,{"Method":{("old",)}})}
+    new.classes = {"Child":("Parent",{}),"Parent":(None,{"Method":{("new",)}})}
+    old.globals = {"Gone":{("a",)}}
+    new.globals = {}
+    require(compare(old,new,("hook","Child","Method")) == "CHANGED_SIGNATURE_OR_OVERLOAD" and
+            compare(old,new,("game","","Gone")) == "OLD_ONLY" and
+            compare(old,new,("type","Child","")) == "UNCHANGED" and
+            compare(old,new,("hook","Child","Missing")) == "NOT_FOUND_IN_EITHER",
+            "RTTI_DIRECTIONAL_CONTRACT")
+
+def compare(old,new,ref):
+    a,b = old.lookup(*ref),new.lookup(*ref)
+    if a and not b: return "OLD_ONLY"
+    if b and not a: return "NEW_ONLY"
+    if not a and not b: return "NOT_FOUND_IN_EITHER"
+    if a == b: return "UNCHANGED"
+    return "CHANGED_SIGNATURE_OR_OVERLOAD"
+
+class Pair:
+    def __init__(self, root):
+        check_contract()
+        folder = root/"RTTI RESULTS"
+        oldpath,newpath = (folder/DUMPS[k][0] for k in ("231","25"))
+        require(oldpath.is_file() and newpath.is_file(),"RTTI_PAIR_MISSING")
+        for key,path in (("231",oldpath),("25",newpath)):
+            require(digest(path) == DUMPS[key][1],"RTTI_ARCHIVE_HASH")
+        # The supplied manifest binds the two exact containers. Exporter
+        # labels were not independently verified; retain this limitation.
+        with zipfile.ZipFile(folder/DIFF) as z:
+            manifest = json.loads(z.read(member(z,"/rtti-diff-manifest.json")))
+            for key,side in (("231","old"),("25","new")):
+                require(manifest["sources"][side]["containerHash"] == DUMPS[key][1] and
+                        manifest["sources"][side]["adapterSchemaVersion"] == "red4-rttidumper-json-v1",
+                        "RTTI_MANIFEST_IDENTITY")
+            self.labels_verified = all(manifest["sources"][s]["labelVerified"] for s in ("old","new"))
+        self.old = Database(oldpath)
+        self.new = Database(newpath)
+
+    def summary(self):
+        return {"state":"LOADED","old":self.old.summary(),"new":self.new.summary(),
+                "oldArchiveSha256":DUMPS["231"][1],"newArchiveSha256":DUMPS["25"][1],
+                "exporterVersionLabelsVerified":self.labels_verified,
+                "scope":"literal hook targets, NewObject types and Game global name candidates",
+                "runtimeVerified":False}
+
+    def scan(self, files):
+        refs = set()
+        dynamic = 0
+        skipped = 0
+        for path in files:
+            try:
+                raw = path.read_bytes()
+                if raw.startswith(b"\x1b"):
+                    skipped += 1
+                    continue
+                found,n = references(raw.decode("utf-8-sig"))
+            except UnicodeError:
+                skipped += 1
+                continue
+            refs.update(found)
+            dynamic += n
+        counts = Counter()
+        by_kind = defaultdict(Counter)
+        findings = []
+        for ref in sorted(refs):
+            state = compare(self.old,self.new,ref)
+            counts[state] += 1
+            by_kind[ref[0]][state] += 1
+            if state != "UNCHANGED":
+                # No private game symbols or author source in a public artifact.
+                findings.append({"kind":ref[0],"state":state,
+                    "referenceId":hashlib.sha256("\0".join(ref).encode()).hexdigest()[:16]})
+        if counts["OLD_ONLY"] or counts["CHANGED_SIGNATURE_OR_OVERLOAD"]:
+            result = "RTTI_MIGRATION_REVIEW"
+        elif not refs or counts["NOT_FOUND_IN_EITHER"] or dynamic or skipped:
+            result = "RTTI_UNRESOLVED"
+        else:
+            result = "RTTI_CHECKED_LITERALS_COMPATIBLE"
+        return {"state":result,"references":len(refs),"counts":dict(counts),
+                "byKind":{k:dict(v) for k,v in by_kind.items()},"dynamicTargets":dynamic,
+                "unreadableOrBytecodeFiles":skipped,"findings":findings,
+                "runtimeVerified":False,"allGameCallsCovered":False}
