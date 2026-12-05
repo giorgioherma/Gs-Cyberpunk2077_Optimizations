@@ -1,5 +1,5 @@
 stock
-2026-12-05 Batch 4 primary stock compatibility and cumulative results
+2026-12-05 Batch 4 recovery stock compatibility and cumulative results
 066b188f5cecd920650b1ef59c7485731b32a1d7
-mods_to_check_2.5_compatibility/CP25-batch4/batch4.zip
-4de90ee21d479e22a86e2de0cefbf9131809f8f6c59c3c099963ad7dd8f9cc9d
+mods_to_check_2.5_compatibility/CP25-batch4/batch4-missing.zip
+8863b20982b515b99653a434ad1f9b82695835871cc9a7ffd77367e866bb774d
