@@ -273,6 +273,9 @@ jobs:
           path: .cp25-private
           sparse-checkout: |
             Compiler_2.5/CP25-private-SCC-fixture.zip
+            Compiler/ssc.zip
+            Compiler/finalCLEANbaseline.zip
+            Compiler/plugins.zip
             r6/scripts
             bin/x64/plugins/cyber_engine_tweaks/mods
             1_batch_of_mods_for_2.5

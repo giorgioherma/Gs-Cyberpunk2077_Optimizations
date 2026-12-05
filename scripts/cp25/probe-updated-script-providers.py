@@ -94,18 +94,19 @@ post=private/"base_after_generic/r6/scripts"
 require(original.is_dir() and (stock_check or uploaded or post.is_dir()),"CORPUS_MISSING")
 identity_roots=(original,providers) if uploaded or stock_check else (original,post,providers)
 identities=[digest_tree(x) for x in identity_roots]
-def compile_case(name,sources=None,external=None,extra=None):
+def compile_case(name,sources=None,external=None,extra=None,legacy_inputs=None):
+    selected_base,selected_native,selected_version,selected_providers = (base,native,"0.5.32",providers) if legacy_inputs is None else legacy_inputs
     root=work/("case-"+name); sandbox=root/"isolated"; scripts=sandbox/"r6/scripts"
     scripts.mkdir(parents=True)
     (sandbox/".grsp-r6-workspace").write_text("GRSP_R6_ISOLATED_WORKSPACE",encoding="ascii")
     cache=sandbox/"r6/cache/final.redscripts";cache.parent.mkdir(parents=True)
-    shutil.copyfile(base,cache)
+    shutil.copyfile(selected_base,cache)
     if sources: copy_tree(sources,scripts)
     # Exact overlapping paths must be identical; no silent old-provider overwrite.
     try:
-        copy_tree(providers/"r6/scripts",scripts)
+        copy_tree(selected_providers/"r6/scripts",scripts)
         ext=sandbox/"red4ext/plugins"
-        copy_tree(providers/"red4ext/plugins",ext)
+        copy_tree(selected_providers/"red4ext/plugins",ext)
         if external is not None: copy_tree(external,ext)
         if extra is not None:
             copy_tree(extra/"r6/scripts",scripts)
@@ -117,15 +118,15 @@ def compile_case(name,sources=None,external=None,extra=None):
         raise
     report=root/"result.json"
     args=["dotnet",str(dll),"scc-headless","--workspace",str(sandbox),"--r6",str(sandbox/"r6"),
-          "--cache",str(cache),"--compiled",str(cache)+".modded","--scc-native",str(native),"--scc-version","0.5.32",
+          "--cache",str(cache),"--compiled",str(cache)+".modded","--scc-native",str(selected_native),"--scc-version",selected_version,
           "--out",str(report),"--log",str(root/"errors.txt")]
     if ext.is_dir() and any(ext.rglob("*.reds")):args+=["--external-scripts",str(ext)]
     try:
         with (root/"console.raw").open("wb") as stream:
             status=subprocess.run(args,stdout=stream,stderr=subprocess.STDOUT,timeout=120).returncode
         e=json.loads(report.read_text(encoding="utf-8-sig")) if report.is_file() else {}
-        require(sha(cache)==sha(base),"CACHE_MUTATED")
-        actual=e.get("compilerVersion")=="0.5.32"
+        require(sha(cache)==sha(selected_base),"CACHE_MUTATED")
+        actual=e.get("compilerVersion")==selected_version
         ok=status==0 and actual and e.get("success") is True and e.get("generatedOutputPresent") is True and e.get("originalCacheUnchanged") is True and e.get("generatedOutputBytes",0)>=1048576
         codes=Counter()
         for log in (sandbox/"r6/logs").glob("*.log"):
@@ -322,8 +323,19 @@ def stage_uploaded_batch(sources):
 results={"providersOnly":compile_case("providers")}
 if stock_check:
     from stock_mod_compatibility import run
+    from legacy_stock_inputs import prepare_legacy_inputs
+    compiler31,_,cache31,old_providers=prepare_legacy_inputs(private,work/"legacy-stock")
+    # Keep old and new providers isolated. Never transplant CP2.31 providers
+    # into the CP2.5 target or interpret failed baseline as mod incompatibility.
+    legacy_stage=work/"legacy-stock-provider-layout"
+    legacy_stage.mkdir()
+    shutil.copytree(old_providers,legacy_stage/"red4ext/plugins")
+    old_inputs=(cache31,compiler31,"0.5.31",legacy_stage)
+    def compile_legacy(name,sources=None,external=None):
+        return compile_case(name,sources,external,legacy_inputs=old_inputs)
+    legacy_baseline=compile_legacy("legacy-stock-provider-control")
     run(private, work, Path(sys.argv[5]).resolve(), results["providersOnly"],
-        compile_case, evidence, core_frameworks())
+        compile_case, evidence, core_frameworks(), compile_legacy, legacy_baseline)
     require(identities==[digest_tree(x) for x in identity_roots],"SOURCE_DRIFT")
     sys.exit(0)
 if uploaded:

@@ -177,21 +177,19 @@ def sha_file(path):
             digest.update(chunk)
     return digest.hexdigest()
 
-def result_group(unit,state,red):
-    # "YES" means stock REDscript source compatibility, not gameplay or
-    # semantic admission. Only explicit import failures are dependency
-    # candidates; unresolved types/refs alone may be changed game APIs.
+def result_group(unit,state,red,legacy):
+    # Source-level groups, never game/runtime or semantic admission.
     if state=="STOCK_RED_SOURCE_COMPATIBLE":
         return "YES_SOURCE"
     if state=="STOCK_LUA_SYNTAX_REJECTED":
         return "NO_SOURCE"
-    if state=="STOCK_SCC_REJECTED_DEPENDENCY_OR_API":
+    if state in ("STOCK_SCC_REJECTED_DEPENDENCY_OR_API","STOCK_SCC_REJECTED"):
         codes=red.get("nativeDiagnosticCodeCounts",{})
+        if legacy.get("state")=="COMPILED":
+            return "MIGRATION_INCOMPATIBILITY_CANDIDATE"
         if codes.get("UNRESOLVED_IMPORT",0):
             return "DEPENDENCY_OR_CHANGED_IMPORT"
         return "UNRESOLVED"
-    if state=="STOCK_SCC_REJECTED":
-        return "NO_SOURCE"
     return "UNRESOLVED"
 
 def check_archive_contract(work):
@@ -294,8 +292,14 @@ def result_state(unit,red,lua):
         return "STOCK_RED_SOURCE_COMPATIBLE"
     return "NO_SUPPORTED_SOURCE"
 
-def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidence):
+def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidence,compile_legacy,legacy_baseline):
     check_archive_contract(work)
+    require(result_group({}, "STOCK_RED_SOURCE_COMPATIBLE",{}, {})=="YES_SOURCE" and
+            result_group({}, "STOCK_SCC_REJECTED",{}, {"state":"COMPILED"})=="MIGRATION_INCOMPATIBILITY_CANDIDATE" and
+            result_group({}, "STOCK_SCC_REJECTED_DEPENDENCY_OR_API",{"nativeDiagnosticCodeCounts":{"UNRESOLVED_IMPORT":1}},{"state":"COMPILER_REJECTED"})=="DEPENDENCY_OR_CHANGED_IMPORT" and
+            result_group({}, "STOCK_SCC_REJECTED_DEPENDENCY_OR_API",{"nativeDiagnosticCodeCounts":{"UNRESOLVED_TYPE":1}},{"state":"COMPILER_REJECTED"})=="UNRESOLVED" and
+            result_group({}, "CET_GAME_API_UNKNOWN",{}, {})=="UNRESOLVED",
+            "STOCK_CLASSIFICATION_CONTRACT")
     require(parser.is_file(),"STOCK_LUA_PARSER_MISSING")
     probe=work/"parser-probe.lua"
     values=["v"+str(i) for i in range(80)]
@@ -325,6 +329,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         ident=id_for(unit["batch"]+":"+unit["kind"]+":"+unit["name"]+":"+str(bool(unit["lua"])))
         case=work/("stock-input-"+str(i))
         red={"state":"NOT_PRESENT","files":0}
+        legacy={"state":"NOT_NEEDED"}
         lua=parse_lua(parser,unit["lua"],work)
         try:
             if unit["red"] or unit["external"]:
@@ -337,11 +342,16 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
                             copy_exact(f,case/rel/f.relative_to(unit["root"]/rel))
                     red=compile_case("stock-"+str(i),case/RED,case/EXT,extra if deps else None)
                     red["files"]=count
+                    if red["state"]=="COMPILER_REJECTED":
+                        legacy=(compile_legacy("legacy-stock-"+str(i),case/RED,case/EXT)
+                                if legacy_baseline["state"]=="COMPILED" else
+                                {"state":"BLOCKED_BY_LEGACY_PROVIDER_BASELINE"})
         finally:
             if case.exists(): shutil.rmtree(case)
         state="ARCHIVE_UNSUPPORTED" if unit.get("archiveError") else result_state(unit,red,lua)
         return {"id":ident,"input":unit["batch"],"scope":unit["kind"],
-                "group":result_group(unit,state,red),
+                "group":result_group(unit,state,red,legacy),
+                "legacy231":legacy,
                 "archiveError":unit.get("archiveError"),
                 "archiveSha256":unit.get("archiveSha256"),
                 "unvalidatedPayloadFiles":unit.get("unvalidatedPayloadFiles"),
@@ -359,6 +369,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
              "scope":"STOCK_SOURCE_ONLY","providerBaseline":baseline,
              "providerPins":[{"owner":p["owner"],"assetSha256":p["assetSha256"]} for p in provider_evidence],
              "coreFrameworks":core_evidence,
+             "legacyProviderBaseline":legacy_baseline,
              "additionalDependencyPackages":len(deps),"sourceUnits":len(rows),
              "groups":dict(sorted(grouped.items())),
              "counts":dict(sorted(counts.items())),"results":rows,
@@ -370,5 +381,5 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         "providerBaseline":baseline["state"],"groups":dict(sorted(grouped.items())),
         "knownRuleIds":len(rules),
         "generationPerformed":False}),flush=True)
-    require(baseline["state"]!="PROOF_FAILED" and not any(
-        r["redscript"]["state"]=="PROOF_FAILED" for r in rows),"STOCK_SCC_INFRASTRUCTURE_FAILED")
+    require(baseline["state"]!="PROOF_FAILED" and legacy_baseline["state"]!="PROOF_FAILED" and not any(
+        r["redscript"]["state"]=="PROOF_FAILED" or r["legacy231"]["state"]=="PROOF_FAILED" for r in rows),"STOCK_SCC_INFRASTRUCTURE_FAILED")
