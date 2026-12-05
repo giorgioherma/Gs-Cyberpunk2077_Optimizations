@@ -106,7 +106,8 @@ class SevenZipEntry:
         self.external_attr=0
         self.directory=fields.get("Folder")=="+" or fields.get("Attributes","").startswith("D")
         attrs=fields.get("Attributes","")
-        require(not any(k in fields for k in ("Symbolic Link","Hard Link","Alternate Stream")) and
+        require(not any(k in fields for k in ("Symbolic Link","Hard Link","Copy Link")) and
+                fields.get("Alternate Stream","-")=="-" and
                 not re.search(r"(?:^|\s)l[rwxstST-]{9}(?:$|\s)",attrs) and
                 "L" not in attrs.split(" ")[0] and fields.get("Encrypted","-")=="-",
                 "ZIP_LINK_OR_ENCRYPTED")
@@ -436,7 +437,7 @@ def archive_intake(inputs,baseline_hashes,baseline_families,previous,work):
             previous.get(h,{}).get("group")=="BASELINE"):
             skipped.append({"archiveSha256":h,"group":"BASELINE","state":"BASELINE"})
             stats["baselineSkipped"]+=1
-        elif h in previous and previous[h].get("archiveError")!="UNSUPPORTED_ARCHIVE_FORMAT" and not (previous[h].get("state")=="NO_SUPPORTED_SOURCE" and "assetOnly" not in previous[h]):
+        elif h in previous and previous[h].get("archiveError") not in {"UNSUPPORTED_ARCHIVE_FORMAT","ZIP_LINK_OR_ENCRYPTED"} and not (previous[h].get("state")=="NO_SUPPORTED_SOURCE" and "assetOnly" not in previous[h]):
             reused.append(previous[h])
             stats["reusedResults"]+=1
         else:
@@ -583,13 +584,24 @@ def check_sevenzip_contract(work):
                   diagnostic.stdout.decode("utf-8",errors="replace"),
                   diagnostic.stderr.decode("utf-8",errors="replace"),flush=True)
         raise RuntimeError("RAR_REAL_INTAKE_CONTRACT")
-    # Reject metadata links before any source streaming.
-    try:
-        SevenZipEntry({"Path":"bad","Size":"0","Symbolic Link":"target"})
-    except RuntimeError as exc:
-        require(str(exc)=="ZIP_LINK_OR_ENCRYPTED","SEVENZIP_LINK_CONTRACT")
-    else:
-        raise RuntimeError("SEVENZIP_LINK_CONTRACT")
+    # RAR5 emits Alternate Stream = - even for ordinary files.
+    ordinary=SevenZipEntry({"Path":"r6/scripts/test.reds","Size":"3",
+                           "Alternate Stream":"-","Encrypted":"-","Attributes":"A"})
+    require(ordinary.file_size==3 and not ordinary.is_dir(),"RAR5_FALSE_ALT_STREAM_CONTRACT")
+    # Reject actual links/streams/encryption and unknown flag values.
+    for extra in ({"Symbolic Link":"target"},{"Hard Link":"target"},{"Copy Link":"target"},
+                  {"Alternate Stream":"+"},{"Alternate Stream":"unknown"},
+                  {"Encrypted":"+"},{"Attributes":"A L"},{"Attributes":"A lrwxrwxrwx"}):
+        # Windows link flag occurs in the first attribute token; POSIX link
+        # mode is independently recognized. Test the actual supported syntax.
+        if extra.get("Attributes")=="A L":
+            extra={"Attributes":"AL"}
+        try:
+            SevenZipEntry({"Path":"bad","Size":"0",**extra})
+        except RuntimeError as exc:
+            require(str(exc)=="ZIP_LINK_OR_ENCRYPTED","SEVENZIP_LINK_CONTRACT")
+        else:
+            raise RuntimeError("SEVENZIP_LINK_CONTRACT")
     asset=work/"asset-contract.zip"
     with zipfile.ZipFile(asset,"w") as z:
         z.writestr("archive/pc/mod/Test.archive",b"asset")
@@ -860,15 +872,13 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     previous=load_archive_cache(cache_path,context) if cache_allowed else {}
     recovery=os.getenv("GCO_STOCK_RECOVERY")=="1"
     if recovery:
-        # Exact verified Batch 9 ledger: 78 unsupported formats, nine ZIP
-        # layout refusals, 116 packages without supported source. Preserve the
-        # layout refusals and all other verdicts rather than guessing at ownership.
+        # Exact verified recovery ledger; revisit only the overbroad
+        # link/stream guard, preserving unrelated verdicts.
         require(bool(batch_manifest) and cache_path is not None and
                 cache_path.is_file() and
-                sha_file(cache_path)=="7b795247a8934cca1f15362b8299cdc5a1c2cecb43901af0c196de347baf5024" and
+                sha_file(cache_path)=="bf1652437eaeff2e570a1ac9145e74895d0e12b5bb5706a5a08449ce4a2249fc" and
                 len(previous)==523 and
-                sum(r.get("archiveError")=="UNSUPPORTED_ARCHIVE_FORMAT" for r in previous.values())==78 and
-                sum(r.get("state")=="NO_SUPPORTED_SOURCE" for r in previous.values())==116,
+                sum(r.get("archiveError")=="ZIP_LINK_OR_ENCRYPTED" for r in previous.values())==37,
                 "STOCK_RECOVERY_LEDGER_MISSING_OR_WRONG")
     if batch_file:
         inputs=stage_stock_batch(Path(batch_file),batch_hash,work)
@@ -877,8 +887,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         manifest=json.loads(batch_manifest)
         require(isinstance(manifest,list) and 1<=len(manifest)<=32,"STOCK_BATCH_MANIFEST_INVALID")
         inputs=[]
-        targets={h for h,r in previous.items() if r.get("archiveError")=="UNSUPPORTED_ARCHIVE_FORMAT"
-                 or (r.get("state")=="NO_SUPPORTED_SOURCE" and "assetOnly" not in r)}
+        targets={h for h,r in previous.items() if r.get("archiveError")=="ZIP_LINK_OR_ENCRYPTED"}
         encountered=set()
         def retain(h):
             encountered.add(h)
