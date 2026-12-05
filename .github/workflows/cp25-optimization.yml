@@ -348,7 +348,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/cp25-stock-cache/archive-results.json
-          key: cp25-stock-archive-v1-9d4a431816aa1ff9081d89e5d62b906337d6bbbd768dddee7765d21f728f91c6-47572507458-1
+          key: cp25-stock-archive-v1-4446ba018c56c2df5240317e2d17f914b019a61b8b744a28e7b2e735afba6aa4-47580174521-1
           fail-on-cache-miss: true
       - name: Verify exact filename retrieval and duplicate-safe copying
         if: steps.stock-mode.outputs.stock == 'true'
