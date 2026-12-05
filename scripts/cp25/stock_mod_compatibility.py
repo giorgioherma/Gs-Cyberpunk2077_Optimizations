@@ -107,7 +107,7 @@ class SevenZipEntry:
         self.directory=fields.get("Folder")=="+" or fields.get("Attributes","").startswith("D")
         attrs=fields.get("Attributes","")
         require(not any(k in fields for k in ("Symbolic Link","Hard Link","Alternate Stream")) and
-                not re.search(r"(?:^|\\s)l[rwx-]{9}(?:$|\\s)",attrs) and
+                not re.search(r"(?:^|\s)l[rwxstST-]{9}(?:$|\s)",attrs) and
                 "L" not in attrs.split(" ")[0] and fields.get("Encrypted","-")=="-",
                 "ZIP_LINK_OR_ENCRYPTED")
         require(self.file_size>=0,"ZIP_INVALID_SIZE")
