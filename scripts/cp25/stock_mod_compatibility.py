@@ -860,8 +860,14 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     previous=load_archive_cache(cache_path,context) if cache_allowed else {}
     recovery=os.getenv("GCO_STOCK_RECOVERY")=="1"
     if recovery:
-        require(bool(batch_manifest) and len(previous)==523 and
-                sum(r.get("archiveError")=="UNSUPPORTED_ARCHIVE_FORMAT" for r in previous.values())==87 and
+        # Exact verified Batch 9 ledger: 78 unsupported formats, nine ZIP
+        # layout refusals, 116 packages without supported source. Preserve the
+        # layout refusals and all other verdicts rather than guessing at ownership.
+        require(bool(batch_manifest) and cache_path is not None and
+                cache_path.is_file() and
+                sha_file(cache_path)=="7b795247a8934cca1f15362b8299cdc5a1c2cecb43901af0c196de347baf5024" and
+                len(previous)==523 and
+                sum(r.get("archiveError")=="UNSUPPORTED_ARCHIVE_FORMAT" for r in previous.values())==78 and
                 sum(r.get("state")=="NO_SUPPORTED_SOURCE" for r in previous.values())==116,
                 "STOCK_RECOVERY_LEDGER_MISSING_OR_WRONG")
     if batch_file:
