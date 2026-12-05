@@ -39,7 +39,7 @@ The generated optimization ZIP does not contain profiler binaries or reports. It
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md) and [component contracts](docs/technical/COMPONENT-CONTRACTS.md)
-- [Validation](docs/VALIDATION.md) and [latest work](docs/LATEST-WORK.md)
+- [Validation](docs/VALIDATION.md) and [current task](CURRENT-TASK.md)
 - [Build provenance and distribution](docs/distribution/BUILD-PROVENANCE.md)
 - [Licensing and third-party notices](docs/distribution/LICENSING.md)
 - [Runtime security](docs/distribution/RUNTIME-SECURITY.md)
