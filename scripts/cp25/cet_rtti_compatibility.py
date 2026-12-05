@@ -95,7 +95,12 @@ class Database:
         if kind == "type":
             return {("type",)} if owner in self.classes else set()
         if kind == "game":
-            return self.globals.get(name, set())
+            # Game-facing names can resolve to global functions or reflected
+            # ScriptGameInstance functions. Compare the same lookup in both
+            # game dumps; this is migration evidence, not CET API validation.
+            # The exporter may combine static and instance functions, so the
+            # class fallback is a reflected-name candidate, not call proof.
+            return self.globals.get(name) or self.lookup("hook", "ScriptGameInstance", name)
         if owner not in self.classes:
             return set()
         seen = set()
@@ -179,8 +184,20 @@ obj.Observe("Fake","Method",fn)
     new = Database.__new__(Database)
     old.classes = {"Child":("Parent",{}),"Parent":(None,{"Method":{("old",)}})}
     new.classes = {"Child":("Parent",{}),"Parent":(None,{"Method":{("new",)}})}
-    old.globals = {"Gone":{("a",)}}
-    new.globals = {}
+    old.classes["ScriptGameInstance"] = (None, {
+        "GetExampleSystem":{("same",)}, "RemovedSystem":{("old",)},
+        "GlobalWins":{("shadowed-old",)}, "ChangedSystem":{("old",)}})
+    new.classes["ScriptGameInstance"] = (None, {
+        "GetExampleSystem":{("same",)}, "GlobalWins":{("shadowed-new",)},
+        "ChangedSystem":{("new",)}})
+    old.globals = {"Gone":{("a",)}, "GlobalWins":{("global",)}}
+    new.globals = {"GlobalWins":{("global",)}}
+    require(compare(old,new,("game","","GetExampleSystem")) == "UNCHANGED" and
+            compare(old,new,("game","","RemovedSystem")) == "OLD_ONLY" and
+            compare(old,new,("game","","ChangedSystem")) == "CHANGED_SIGNATURE_OR_OVERLOAD" and
+            compare(old,new,("game","","GlobalWins")) == "UNCHANGED" and
+            compare(old,new,("game","","Unmapped")) == "NOT_FOUND_IN_EITHER",
+            "RTTI_GAME_INSTANCE_LOOKUP_CONTRACT")
     require(compare(old,new,("hook","Child","Method")) == "CHANGED_SIGNATURE_OR_OVERLOAD" and
             compare(old,new,("game","","Gone")) == "OLD_ONLY" and
             compare(old,new,("type","Child","")) == "UNCHANGED" and
@@ -219,7 +236,7 @@ class Pair:
         return {"state":"LOADED","old":self.old.summary(),"new":self.new.summary(),
                 "oldArchiveSha256":DUMPS["231"][1],"newArchiveSha256":DUMPS["25"][1],
                 "exporterVersionLabelsVerified":self.labels_verified,
-                "scope":"literal hook targets, NewObject types and Game global name candidates",
+                "scope":"literal hook targets, NewObject types and Game global/ScriptGameInstance name candidates",
                 "runtimeVerified":False}
 
     def scan(self, files):
