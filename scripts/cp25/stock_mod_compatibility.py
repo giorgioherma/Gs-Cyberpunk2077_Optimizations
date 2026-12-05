@@ -245,6 +245,85 @@ def load_archive_cache(path,context):
     except (OSError,ValueError,TypeError,AttributeError,KeyError):
         return {}
 
+def stage_stock_batch(bundle, expected_hash, work):
+    # Outer transport ZIP contains original mod archives, not an installed stack.
+    # Preserve exact inner bytes and filenames; never execute or unpack mod code here.
+    require(re.fullmatch(r"[a-f0-9]{64}",expected_hash or "") is not None,
+            "STOCK_BATCH_HASH_REQUIRED")
+    require(bundle.is_file() and sha_file(bundle)==expected_hash,
+            "STOCK_BATCH_BYTES_MISSING_OR_MISMATCH")
+    root=work/"stock-batch"
+    root.mkdir()
+    try:
+        with zipfile.ZipFile(bundle) as z:
+            members=[]
+            seen=set()
+            for item in z.infolist():
+                if item.is_dir():
+                    continue
+                parts=item.filename.replace("\\","/").split("/")
+                require(len(parts)<=64 and all(
+                    p and p not in (".","..") and not p.endswith((" ",".")) and
+                    not any(c in p for c in ':<>|?*"') and
+                    not any(ord(c)<32 for c in p) and
+                    p.split(".")[0].casefold() not in
+                    {"con","prn","aux","nul",*[f"com{i}" for i in range(1,10)],*[f"lpt{i}" for i in range(1,10)]}
+                    for p in parts), "STOCK_BATCH_UNSAFE_PATH")
+                require(not stat.S_ISLNK(item.external_attr>>16),"STOCK_BATCH_SYMLINK")
+                name=parts[-1]
+                suffix=PurePosixPath(name).suffix.casefold()
+                if suffix in (".csv",".json",".txt"):
+                    continue
+                require(suffix in ARCHIVE_SUFFIXES,"STOCK_BATCH_UNEXPECTED_PAYLOAD")
+                key=name.casefold()
+                require(key not in seen,"STOCK_BATCH_FILENAME_COLLISION")
+                seen.add(key)
+                members.append((item,name))
+            require(0<len(members)<=2000 and sum(i.file_size for i,_ in members)<=8*1024**3,
+                    "STOCK_BATCH_COUNT_OR_SIZE")
+            for item,name in members:
+                with z.open(item) as src,(root/name).open("xb") as dst:
+                    shutil.copyfileobj(src,dst,1024*1024)
+        return sorted(root.iterdir())
+    except (RuntimeError,zipfile.BadZipFile,NotImplementedError,OSError) as exc:
+        shutil.rmtree(root,ignore_errors=True)
+        code=str(exc)
+        if not re.fullmatch(r"STOCK_BATCH_[A-Z_]+",code):
+            code="STOCK_BATCH_UNREADABLE"
+        raise RuntimeError(code) from None
+
+def check_stock_batch_contract(work):
+    fixture=work/"transport-contract.zip"
+    payload=b"original archive bytes"
+    with zipfile.ZipFile(fixture,"w") as z:
+        z.writestr("CP25-batch/Mod [a].zip",payload)
+        z.writestr("CP25-batch/Other.7z",b"other")
+        z.writestr("CP25-batch/collection-manifest.csv","metadata")
+    stage=work/"transport-contract-work"
+    stage.mkdir()
+    paths=stage_stock_batch(fixture,sha_file(fixture),stage)
+    require([p.name for p in paths]==["Mod [a].zip","Other.7z"] and
+            paths[0].read_bytes()==payload,"STOCK_BATCH_PRESERVATION_CONTRACT")
+    def refuse(label,expected):
+        target=work/("transport-refusal-"+label)
+        target.mkdir()
+        try:
+            stage_stock_batch(fixture,expected,target)
+        except RuntimeError as exc:
+            require(str(exc)==label,"STOCK_BATCH_REFUSAL_CONTRACT")
+        else:
+            raise RuntimeError("STOCK_BATCH_REFUSAL_CONTRACT")
+    refuse("STOCK_BATCH_BYTES_MISSING_OR_MISMATCH","0"*64)
+    with zipfile.ZipFile(fixture,"w") as z:
+        z.writestr("../escape.zip",payload)
+    refuse("STOCK_BATCH_UNSAFE_PATH",sha_file(fixture))
+    with zipfile.ZipFile(fixture,"w") as z:
+        z.writestr("a/Mod.zip",payload)
+        z.writestr("b/mod.ZIP",payload)
+    refuse("STOCK_BATCH_FILENAME_COLLISION",sha_file(fixture))
+    fixture.unlink()
+    shutil.rmtree(stage)
+
 def archive_intake(inputs,baseline_hashes,baseline_families,previous,work):
     units,reused,skipped=[],[],[]
     seen=set()
@@ -566,6 +645,7 @@ def result_state(unit,red,lua):
 def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidence,compile_legacy,legacy_baseline,base_provider_root=None):
     check_archive_contract(work)
     check_intake_contract(work)
+    check_stock_batch_contract(work)
     require(result_group({}, "STOCK_RED_SOURCE_COMPATIBLE",{}, {})=="YES_SOURCE" and
             result_group({}, "STOCK_SCC_REJECTED",{}, {"state":"COMPILED"})=="MIGRATION_INCOMPATIBILITY_CANDIDATE" and
             result_group({}, "STOCK_SCC_REJECTED_DEPENDENCY_OR_API",{"nativeDiagnosticCodeCounts":{"UNRESOLVED_IMPORT":1}},{"state":"COMPILER_REJECTED"})=="DEPENDENCY_OR_CHANGED_IMPORT" and
@@ -595,6 +675,12 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     extra_decl = Declarations.from_files(files(extra/RED,".reds") + files(extra/EXT,".reds")) if rtti and extra else Declarations()
     incoming=private/"CP25-mod-check/mods"
     inputs=sorted(incoming.iterdir()) if incoming.is_dir() else []
+    batch_file=os.getenv("GCO_STOCK_BATCH_FILE")
+    batch_hash=os.getenv("GCO_STOCK_BATCH_SHA256")
+    require(bool(batch_file)==bool(batch_hash),"STOCK_BATCH_INPUT_PAIR_REQUIRED")
+    if batch_file:
+        # Explicit batches are the only incoming mod inputs for this run.
+        inputs=stage_stock_batch(Path(batch_file),batch_hash,work)
     baseline_hashes={h for p in provider_evidence+core_evidence+deps
                      for h in (p.get("assetSha256"),p.get("archiveSha256")) if h}
     context=archive_context(provider_evidence,core_evidence,deps,baseline,legacy_baseline,rtti_evidence)
@@ -684,7 +770,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
              "counts":dict(sorted(counts.items())),"results":rows,
              "knownRuleIds":len(rules),"generationPerformed":False,
              "gameplayValidated":False,"productionLibraryModified":False,
-             "archiveIntake":intake,"unprocessedArchiveInputs":intake["nonArchiveInputs"]}
+             "archiveIntake":intake,"transportSha256":batch_hash,"unprocessedArchiveInputs":intake["nonArchiveInputs"]}
     (work/"stock-compatibility.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(json.dumps({"stockCompatibility":summary["counts"],"sourceUnits":len(rows),
         "providerBaseline":baseline["state"],"additionalFrameworkBaseline":dependency_summary,
