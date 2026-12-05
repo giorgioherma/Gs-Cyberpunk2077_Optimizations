@@ -1,5 +1,5 @@
 stock
-2026-12-05 batch 2 Nexus archive stock compatibility and semantic-owner candidate inventory
+2026-12-05 Batch 2 delta-only migration verdict regression and candidate inventory
 21afff0106fc696bc44056b014d0ce114757499e
 mods_to_check_2.5_compatibility/CP25-batch2/BATCH_2.zip
 589596103b5186a6de1f0cca4ad8838cf78fcc5f16572d5f3cc75b88582a5cd9
