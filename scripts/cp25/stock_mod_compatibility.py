@@ -99,13 +99,14 @@ def package(root):
 GAME_ROOTS = {"r6", "bin", "red4ext", "archive", "engine", "mods"}
 SCRIPT_SUFFIXES = {".reds", ".lua"}
 
-def archive_package(archive, work, index):
+def archive_package(archive, work, index, archive_hash=None):
     # Read only scripts into an isolated workspace; never extract executable
     # payloads or install anything. Preserve the package boundary, including
     # mixed r6/bin content and any single enclosing directory.
     root=work/"stock-archives"/str(index)
     root.mkdir(parents=True)
     label=archive.name
+    archive_hash=archive_hash or sha_file(archive)
     try:
         with zipfile.ZipFile(archive) as z:
             entries=[]
@@ -158,7 +159,7 @@ def archive_package(archive, work, index):
                 else:
                     other+=1
         unit=package(root)
-        unit.update(name=label, archiveSha256=sha_file(archive), nativeCount=natives,
+        unit.update(name=label, archiveSha256=archive_hash, nativeCount=natives,
                     unvalidatedPayloadFiles=other)
         return unit
     except (RuntimeError,zipfile.BadZipFile,NotImplementedError,OSError) as exc:
@@ -168,7 +169,7 @@ def archive_package(archive, work, index):
         shutil.rmtree(root,ignore_errors=True)
         return {"kind":"package","batch":"incoming","name":label,"root":root,
                 "red":[],"lua":[],"external":[],"native":[],"outside":[],
-                "red_names":[],"lua_names":[],"archiveError":code}
+                "red_names":[],"lua_names":[],"archiveError":code,"archiveSha256":archive_hash}
 
 def sha_file(path):
     digest=hashlib.sha256()
@@ -176,6 +177,132 @@ def sha_file(path):
         while chunk:=stream.read(1024*1024):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+ARCHIVE_SUFFIXES = {".zip", ".7z", ".rar"}
+ARCHIVE_RESULTS_SCHEMA = "gco.cp25.archive-results.v1"
+
+def framework_family(label):
+    # Known baseline archive identity, not a mod compatibility heuristic.
+    # Nexus archive titles include a stable mod ID followed by version/timestamp.
+    name=Path(label).name
+    m=re.fullmatch(r"(.+?)-([1-9]\d{2,})-(v?\d[\w.-]*)-(\d{10})\.(zip|7z|rar)",name,re.I)
+    if m:
+        return ("nexus",norm(m[1]),m[2])
+    m=re.fullmatch(r"(.+?)[_-]v?\d+(?:[.-]\d+){1,5}\.(zip|7z|rar)",name,re.I)
+    if m:
+        return ("release",norm(m[1]))
+    return None
+
+def archive_context(provider_evidence,core_evidence,deps,baseline,legacy_baseline,rtti):
+    # The workflow cache key also binds the actual checker, compiler/vanilla
+    # fixture, provider bundle, RTTI dumps and resolver source inputs.
+    payload={"providers":[(p["owner"],p["assetSha256"]) for p in provider_evidence],
+             "core":core_evidence,
+             "dependencies":[(d["id"],d.get("archiveSha256"),d["state"]) for d in deps],
+             "baseline":baseline["state"],"legacy":legacy_baseline["state"],"rtti":rtti}
+    return hashlib.sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
+
+def load_archive_cache(path,context):
+    if path is None or not path.is_file():
+        return {}
+    try:
+        data=json.loads(path.read_text(encoding="utf-8"))
+        if data.get("schema")!=ARCHIVE_RESULTS_SCHEMA or data.get("context")!=context:
+            return {}
+        rows=data["results"]
+        if not isinstance(rows,list):
+            return {}
+        found={}
+        for row in rows:
+            h=row.get("archiveSha256")
+            if not isinstance(h,str) or not re.fullmatch("[a-f0-9]{64}",h) or h in found:
+                return {}
+            if row.get("group")=="BASELINE":
+                if row.get("state")!="BASELINE": return {}
+            elif (row.get("scope")!="package" or
+                  row.get("group") not in {"YES_SOURCE","NO_SOURCE","UNRESOLVED",
+                      "DEPENDENCY_OR_CHANGED_IMPORT","MIGRATION_INCOMPATIBILITY_CANDIDATE","CET_RTTI_MIGRATION_REVIEW"} or
+                  not all(isinstance(row.get(k),dict) for k in ("redscript","cet","cetRtti","legacy231"))):
+                return {}
+            found[h]=row
+        return found
+    except (OSError,ValueError,TypeError,AttributeError,KeyError):
+        return {}
+
+def archive_intake(inputs,baseline_hashes,baseline_families,previous,work):
+    units,reused,skipped=[],[],[]
+    seen=set()
+    stats={"archiveInputs":0,"duplicateInputs":0,"baselineSkipped":0,
+           "reusedResults":0,"newArchives":0,"unsupportedArchives":0,
+           "nonArchiveInputs":0}
+    for i,p in enumerate(inputs):
+        if p.is_dir():
+            units.append(package(p))
+            continue
+        if not p.is_file() or p.suffix.casefold() not in ARCHIVE_SUFFIXES:
+            stats["nonArchiveInputs"]+=1
+            continue
+        stats["archiveInputs"]+=1
+        h=sha_file(p)
+        if h in seen:
+            stats["duplicateInputs"]+=1
+            continue
+        seen.add(h)
+        family=framework_family(p.name)
+        if (h in baseline_hashes or
+            family is not None and family in baseline_families or
+            previous.get(h,{}).get("group")=="BASELINE"):
+            skipped.append({"archiveSha256":h,"group":"BASELINE","state":"BASELINE"})
+            stats["baselineSkipped"]+=1
+        elif h in previous:
+            reused.append(previous[h])
+            stats["reusedResults"]+=1
+        elif p.suffix.casefold()==".zip":
+            units.append(archive_package(p,work,i,h))
+            stats["newArchives"]+=1
+        else:
+            units.append({"kind":"package","batch":"incoming","name":p.name,"root":p.parent,
+                          "red":[],"lua":[],"external":[],"native":[],"outside":[],
+                          "red_names":[],"lua_names":[],"archiveError":"UNSUPPORTED_ARCHIVE_FORMAT",
+                          "archiveSha256":h})
+            stats["unsupportedArchives"]+=1
+    return units,reused,skipped,stats
+
+def check_intake_contract(work):
+    folder=work/"intake-contract"
+    folder.mkdir()
+    def make(name,body):
+        p=folder/name
+        with zipfile.ZipFile(p,"w") as z:
+            z.writestr("r6/scripts/example.reds",body)
+        return p
+    base=make("Framework-1234-1-0-1750000000.zip","module Framework")
+    old=make("Framework-1234-0-9-1740000000.zip","module OlderFramework")
+    mod=make("My Mod [test]-9876-1-0-1750000000.zip","module Mod")
+    alias=folder/"renamed copy.zip"
+    shutil.copyfile(mod,alias)
+    update=make("My Mod [test]-9876-2-0-1750000001.zip","module UpdatedMod")
+    invalid=folder/"archive.7z"
+    invalid.write_bytes(b"unsupported")
+    h=sha_file(mod)
+    cached={"archiveSha256":h,"scope":"package","group":"YES_SOURCE","state":"STOCK_RED_SOURCE_COMPATIBLE",
+            "redscript":{},"cet":{},"cetRtti":{},"legacy231":{}}
+    units,reused,skipped,stats=archive_intake(
+        [base,old,mod,alias,update,invalid],{sha_file(base)},{framework_family(base.name)},
+        {h:cached},work/"intake-fixture")
+    require(stats=={"archiveInputs":6,"duplicateInputs":1,"baselineSkipped":2,
+                    "reusedResults":1,"newArchives":1,"unsupportedArchives":1,"nonArchiveInputs":0}
+            and reused==[cached] and len(skipped)==2 and len(units)==2
+            and units[0]["archiveSha256"]==sha_file(update)
+            and units[1]["archiveError"]=="UNSUPPORTED_ARCHIVE_FORMAT",
+            "STOCK_ARCHIVE_INTAKE_CONTRACT")
+    ledger=folder/"results.json"
+    ledger.write_text(json.dumps({"schema":ARCHIVE_RESULTS_SCHEMA,"context":"same","results":[cached]}),encoding="utf-8")
+    require(load_archive_cache(ledger,"same")=={h:cached} and not load_archive_cache(ledger,"different"),
+            "STOCK_ARCHIVE_CACHE_CONTEXT_CONTRACT")
+    shutil.rmtree(folder)
+    shutil.rmtree(work/"intake-fixture")
 
 def result_group(unit,state,red,legacy):
     # Source-level groups, never game/runtime or semantic admission.
@@ -295,11 +422,13 @@ def framework_bundle_inputs(private,work):
             inputs.append(unit)
     return inputs,sha_file(bundle)
 
-def dependency_inputs(private,work,parser,baseline,compile_case):
+def dependency_inputs(private,work,parser,baseline,compile_case,framework_families=None):
     root=private/"CP25-mod-check/dependencies"
     units=[package(p) for p in sorted(root.iterdir()) if p.is_dir()] if root.is_dir() else []
     bundled,bundle_hash=framework_bundle_inputs(private,work)
     units+=bundled
+    if framework_families is not None:
+        framework_families.update(f for u in bundled if (f:=framework_family(u["name"])) is not None)
     evidence=[]
     candidates=[]
     for unit in units:
@@ -414,6 +543,7 @@ def result_state(unit,red,lua):
 
 def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidence,compile_legacy,legacy_baseline,base_provider_root=None):
     check_archive_contract(work)
+    check_intake_contract(work)
     require(result_group({}, "STOCK_RED_SOURCE_COMPATIBLE",{}, {})=="YES_SOURCE" and
             result_group({}, "STOCK_SCC_REJECTED",{}, {"state":"COMPILED"})=="MIGRATION_INCOMPATIBILITY_CANDIDATE" and
             result_group({}, "STOCK_SCC_REJECTED_DEPENDENCY_OR_API",{"nativeDiagnosticCodeCounts":{"UNRESOLVED_IMPORT":1}},{"state":"COMPILER_REJECTED"})=="DEPENDENCY_OR_CHANGED_IMPORT" and
@@ -437,17 +567,24 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     # Index only providers whose source actually passed the target SCC.
     base_decl = Declarations.from_files(files(base_provider_root/RED,".reds") +
         files(base_provider_root/EXT,".reds")) if rtti and base_provider_root and baseline["state"]=="COMPILED" else Declarations()
-    deps,extra,baseline,dependency_summary=dependency_inputs(private,work,parser,baseline,compile_case)
+    framework_families={f for p in provider_evidence+core_evidence
+                        if (f:=framework_family(p.get("archiveName",""))) is not None}
+    deps,extra,baseline,dependency_summary=dependency_inputs(private,work,parser,baseline,compile_case,framework_families)
     extra_decl = Declarations.from_files(files(extra/RED,".reds") + files(extra/EXT,".reds")) if rtti and extra else Declarations()
     incoming=private/"CP25-mod-check/mods"
     inputs=sorted(incoming.iterdir()) if incoming.is_dir() else []
-    packages=[p for p in inputs if p.is_dir() or p.suffix.casefold()==".zip"]
-    # Future batches run only their new packages, not the entire old corpus.
-    units=[package(p) if p.is_dir() else archive_package(p,work,i)
-           for i,p in enumerate(packages)] if packages else (
-        list(groups(private,"historical"))+
-        list(groups(private/"1_batch_of_mods_for_2.5","supplied-25")))
-    require(bool(units),"STOCK_INPUT_EMPTY")
+    baseline_hashes={h for p in provider_evidence+core_evidence+deps
+                     for h in (p.get("assetSha256"),p.get("archiveSha256")) if h}
+    context=archive_context(provider_evidence,core_evidence,deps,baseline,legacy_baseline,rtti_evidence)
+    cache_path=Path(os.environ["GCO_STOCK_RESULT_CACHE"]) if os.getenv("GCO_STOCK_RESULT_CACHE") else None
+    cache_allowed=baseline["state"]=="COMPILED" and legacy_baseline["state"]=="COMPILED"
+    previous=load_archive_cache(cache_path,context) if cache_allowed else {}
+    units,reused,skipped,intake=archive_intake(inputs,baseline_hashes,framework_families,previous,work)
+    # A batch made entirely of known frameworks or repeated mods is a valid
+    # empty new scan. Do not silently fall back to the historical corpus.
+    if not inputs:
+        units=list(groups(private,"historical"))+list(groups(private/"1_batch_of_mods_for_2.5","supplied-25"))
+    require(bool(units or reused or skipped),"STOCK_INPUT_EMPTY")
     def check(i_unit):
         i,unit=i_unit
         red_rules=matches(rules,"REDscript",unit["red_names"])
@@ -497,7 +634,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
                 "sourceCompatibleRules":red_rules if state=="STOCK_RED_SOURCE_COMPATIBLE" else [],
                 "wholeModRuntimeVerified":False}
     with ThreadPoolExecutor(max_workers=2) as pool:
-        rows=list(pool.map(check,enumerate(units)))
+        rows=list(pool.map(check,enumerate(units)))+reused
     counts=Counter(r["state"] for r in rows)
     grouped=Counter(r["group"] for r in rows)
     cet_rtti_counts=Counter(r["cetRtti"]["state"] for r in rows if r["cet"]["files"])
@@ -525,14 +662,28 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
              "counts":dict(sorted(counts.items())),"results":rows,
              "knownRuleIds":len(rules),"generationPerformed":False,
              "gameplayValidated":False,"productionLibraryModified":False,
-             "unprocessedArchiveInputs":sum(1 for p in inputs if p not in packages)}
+             "archiveIntake":intake,"unprocessedArchiveInputs":intake["nonArchiveInputs"]}
     (work/"stock-compatibility.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(json.dumps({"stockCompatibility":summary["counts"],"sourceUnits":len(rows),
         "providerBaseline":baseline["state"],"additionalFrameworkBaseline":dependency_summary,
         "groups":dict(sorted(grouped.items())),
         "cetRttiInputs":rtti_evidence,"cetRttiGroups":dict(sorted(cet_rtti_counts.items())),
         "cetRttiTotals":rtti_totals,
-        "knownRuleIds":len(rules),
+        "knownRuleIds":len(rules),"archiveIntake":intake,
         "generationPerformed":False}),flush=True)
     require(baseline["state"]!="PROOF_FAILED" and legacy_baseline["state"]!="PROOF_FAILED" and not any(
         r["redscript"]["state"]=="PROOF_FAILED" or r["legacy231"]["state"]=="PROOF_FAILED" for r in rows),"STOCK_SCC_INFRASTRUCTURE_FAILED")
+    # A cumulative, hash-only ledger is safe for the public CI artifact.
+    # Exact private archive names are joined locally by the PowerShell helper.
+    cumulative=dict(previous)
+    for row in rows+skipped:
+        if row.get("archiveSha256"):
+            cumulative[row["archiveSha256"]]=row
+    ledger={"schema":ARCHIVE_RESULTS_SCHEMA,"context":context,
+            "results":[cumulative[h] for h in sorted(cumulative)]}
+    encoded=json.dumps(ledger,indent=2)
+    (work/"archive-results.json").write_text(encoded,encoding="utf-8")
+    if cache_path is not None and cache_allowed and cumulative:
+        cache_path.parent.mkdir(parents=True,exist_ok=True)
+        cache_path.write_text(encoded,encoding="utf-8")
+
