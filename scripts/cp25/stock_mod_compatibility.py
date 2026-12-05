@@ -189,6 +189,10 @@ def framework_family(label):
     m=re.fullmatch(r"(.+?)-([1-9]\d{2,})-(v?\d[\w.-]*)-(\d{10})\.(zip|7z|rar)",name,re.I)
     if m:
         return ("nexus",norm(m[1]),m[2])
+    # Nexus also emits space-separated filenames with ISO download timestamps.
+    m=re.fullmatch(r"(.+?) ([1-9]\d{2,}) (v?\d[\w.-]*) \d{4}-\d{2}-\d{2}T\d{2}-\d{2}Z [A-Za-z0-9_-]+\.(zip|7z|rar)",name,re.I)
+    if m:
+        return ("nexus",norm(m[1]),m[2])
     m=re.fullmatch(r"(.+?)[_-]v?\d+(?:[.-]\d+){1,5}\.(zip|7z|rar)",name,re.I)
     if m:
         return ("release",norm(m[1]))
@@ -364,6 +368,9 @@ def archive_intake(inputs,baseline_hashes,baseline_families,previous,work):
     return units,reused,skipped,stats
 
 def check_intake_contract(work):
+    require(framework_family("RedLogger 31920 1.5.1 2026-11-18T16-51Z OCk3C5s0P.zip")
+            ==framework_family("RedLogger-31920-1-5-1-1750000000.zip"),
+            "STOCK_FRAMEWORK_NEXUS_FILENAME_CONTRACT")
     require(is_baseline_family(framework_family("Codeware-7780-1-0-1750000000.zip"),
                                {("release","codeware")}) and
             not is_baseline_family(framework_family("Codeware Addon-9876-1-0-1750000000.zip"),
