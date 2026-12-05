@@ -1,2 +1,2 @@
 cet
-2026-12-04 raw wildcard admission member access fix and actual emitted regression
+2026-12-05 adaptive existing action router name/type demand

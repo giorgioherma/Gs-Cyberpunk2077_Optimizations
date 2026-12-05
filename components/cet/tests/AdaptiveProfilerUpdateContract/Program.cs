@@ -8,6 +8,78 @@ static void Check(bool condition, string reason)
     if (!condition) throw new InvalidOperationException(reason);
 }
 
+if (args.Length == 3 && args[0] == "--adaptive-action-demand")
+{
+    var template = Encoding.UTF8.GetString(Convert.FromBase64String(File.ReadAllText(args[1])));
+    Check(FixedZeroEngineRuntime.TryRelaxActionRouterDemand(template, out var complete) &&
+          complete != template, "Stock adaptive action demand missing");
+    Check(FixedZeroEngineRuntime.TryEnableRawWildcardRouting(template, out var raw) &&
+          FixedZeroEngineRuntime.TryRelaxActionRouterDemand(raw, out var upgraded) &&
+          upgraded == complete, "Existing raw router did not converge");
+    Check(FixedZeroEngineRuntime.TryRelaxActionRouterDemand(complete, out var repeat) &&
+          repeat == complete, "Completed adaptive router is not idempotent");
+    foreach (var fragment in new[] {
+        "local __gcetTypeSubscribers = { before = 0, after = 0 }\n",
+        "    if entry.active and entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] + 1 end\n",
+        "        if entry.active and entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] - 1 end\n",
+        "        if __gcetNameFollowsActivity then __gcetNameSubscribers[phase] = __gcetNameSubscribers[phase] + change end\n",
+        "        if entry.needsType then __gcetTypeSubscribers[phase] = __gcetTypeSubscribers[phase] + change end\n"
+    })
+    {
+        // Missing individual fragment inside a compound stage is ambiguous;
+        // canonical independently recognizable stage absence is tested below.
+        Check(complete.Contains(fragment, StringComparison.Ordinal), "Missing demand writer");
+    }
+    foreach (var phase in new[] {"before", "after"})
+    {
+        var prefix = "__gcetTypeSubscribers." + phase + " > 0 and (";
+        var bucket = phase == "before" ? "wildcard" : "afterWildcard";
+        var old = "if bucketNeedsType(exactBucket) or bucketNeedsType(" + bucket + ") then";
+        var next = "if " + prefix + "bucketNeedsType(exactBucket) or bucketNeedsType(" + bucket + ")) then";
+        var partial = complete.Replace(next, old, StringComparison.Ordinal);
+        Check(partial != complete && FixedZeroEngineRuntime.TryRelaxActionRouterDemand(partial, out var repaired) &&
+              repaired == complete, "Partial demand branch did not converge");
+    }
+    var comment = "-- independently customized owner comment\n";
+    var customized = template.Replace("local Logger = nil", comment + "local Logger = nil").Replace("\n", "\r\n");
+    Check(FixedZeroEngineRuntime.TryRelaxActionRouterDemand(customized, out var custom) &&
+          custom == complete.Replace("local Logger = nil", comment + "local Logger = nil").Replace("\n", "\r\n"),
+          "Compatible CRLF customization not preserved");
+    foreach (var drift in new[] {
+        template.Replace("entry.active = active", "entry.active = active\n        entry.active = true"),
+        template.Replace("invokeBucket(exactBucket, this, action, consumer, name, kind)\n    invokeBucket(wildcard, this, action, consumer, name, kind)",
+                         "invokeBucket(wildcard, this, action, consumer, name, kind)\n    invokeBucket(exactBucket, this, action, consumer, name, kind)"),
+        template.Replace("entry.cancelled = true", "entry.cancelled = true\n        entry.needsType = true")
+    })
+        Check(drift != template && !FixedZeroEngineRuntime.TryRelaxActionRouterDemand(drift, out var refused) &&
+              refused == drift, "Incompatible demand writer/order rewritten");
+    var files = new Dictionary<string, byte[]> {
+        ["0-Engine/modules/G-CET/ActionRouter.lua"] = Encoding.UTF8.GetBytes(raw)
+    };
+    var root = Path.Combine(Path.GetTempPath(), "gcet-adaptive-action-" + Guid.NewGuid().ToString("N"));
+    var live = Path.Combine(root, "0-Engine/modules/G-CET/ActionRouter.lua");
+    try {
+        Directory.CreateDirectory(Path.GetDirectoryName(live)!);
+        File.WriteAllText(live, raw);
+        var projected = new FixedZeroEngineBuild(files, "test", "", "", "");
+        var manifest = new List<object>();
+        Check(FixedZeroEngineRuntime.TryStageRelaxedActionRouterDemand(root, ref projected, manifest) == 1 &&
+              manifest.Count == 1 && File.ReadAllText(live) == raw &&
+              Encoding.UTF8.GetString(projected.Files["0-Engine/modules/G-CET/ActionRouter.lua"]) == complete,
+              "Installed router did not stage exactly one read-only upgrade");
+        Check(FixedZeroEngineRuntime.TryStageRelaxedActionRouterDemand(root, ref projected, manifest) == 0,
+              "Repeated projected generation changed completed router");
+        File.Delete(live);
+        projected = new FixedZeroEngineBuild(files, "test", "", "", "");
+        Check(FixedZeroEngineRuntime.TryStageRelaxedActionRouterDemand(root, ref projected, manifest) == 0 &&
+              Encoding.UTF8.GetString(projected.Files["0-Engine/modules/G-CET/ActionRouter.lua"]) == complete,
+              "Absent dependency must not advertise standalone work");
+    } finally { Directory.Delete(root, true); }
+    File.WriteAllText(args[2], complete, new UTF8Encoding(false));
+    Console.WriteLine("PASS adaptive action generator stock/raw, partial branches, custom, incompatible, staging and idempotence");
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--router-name-demand")
 {
     var template = Encoding.UTF8.GetString(Convert.FromBase64String(File.ReadAllText(args[1])));

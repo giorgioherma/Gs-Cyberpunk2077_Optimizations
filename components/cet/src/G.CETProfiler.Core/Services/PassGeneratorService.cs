@@ -209,6 +209,10 @@ public static class PassGeneratorService
         centralDemandTransforms += providerSessionTransforms;
         var sharedDerivedTransforms = ZeroEngineDemandSource.TryStageSharedDerivedProviders(modsRoot, ref fixedRuntime, staged, appliedTransformsByFile, transformManifest);
         centralDemandTransforms += sharedDerivedTransforms;
+        // Keep the existing router, but relax decode work at actual subscriber demand transitions.
+        var relaxedActionDemandTransforms = FixedZeroEngineRuntime.TryStageRelaxedActionRouterDemand(
+            modsRoot, ref fixedRuntime, transformManifest);
+        centralDemandTransforms += relaxedActionDemandTransforms;
         var observerDemandTransforms = ZeroEngineObserverDemandSource.TryStage(
             ref fixedRuntime, effectiveRuntime.Native?.HasObserverDemand == true,
             out var observerDemandIntegrated);

@@ -4,3 +4,11 @@ python components/cet/tests/test_cp25_ifp_emitted_lua.py "$env:RUNNER_TEMP/cp25-
 if ($LASTEXITCODE -ne 0) { throw 'IFP_LUAJIT_SYNTAX_FAILED' }
 python components/cet/tests/test_cp25_nif_emitted_lua.py "$env:RUNNER_TEMP/cp25-nif"
 if ($LASTEXITCODE -ne 0) { throw 'NIF_LUAJIT_SCENE_CONTRACT_FAILED' }
+
+# Execute the actual source-generated adaptive router, not a copied fixture.
+$router=Join-Path $env:RUNNER_TEMP 'cp25-adaptive-action-router.lua'
+dotnet run --project components/cet/tests/AdaptiveProfilerUpdateContract/AdaptiveProfilerUpdateContract.csproj -c Release -- --adaptive-action-demand components/cet/resolver-runtime/0-Engine/modules/ActionRouter.lua.b64 $router
+if ($LASTEXITCODE -ne 0) { throw 'ADAPTIVE_ACTION_SOURCE_GENERATION_FAILED' }
+& ".cp25-luajit/src/luajit.exe" components/cet/tests/ActionRouterAdaptiveDemandContract.lua $router
+if ($LASTEXITCODE -ne 0) { throw 'ADAPTIVE_ACTION_LUAJIT_CONTRACT_FAILED' }
+Remove-Item -LiteralPath $router -Force
