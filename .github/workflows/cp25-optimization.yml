@@ -148,6 +148,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Verify real archive format contracts before private downloads
+        if: steps.stock-mode.outputs.stock == 'true'
+        shell: pwsh
+        run: |
+          $env:GCO_STOCK_7ZIP=Join-Path $env:ProgramFiles '7-Zip/7z.exe'
+          if (!(Test-Path -LiteralPath $env:GCO_STOCK_7ZIP)) { throw 'Stock archive reader missing' }
+          python -c "import sys,tempfile; from pathlib import Path; sys.path.insert(0,'scripts/cp25'); import stock_mod_compatibility as s; t=tempfile.TemporaryDirectory(); w=Path(t.name); s.check_archive_contract(w); s.check_sevenzip_contract(w); s.check_intake_contract(w); s.check_stock_batch_contract(w); t.cleanup()"
+          if ($LASTEXITCODE -ne 0) { throw 'STOCK_ARCHIVE_FORMAT_CONTRACTS_FAILED' }
       - name: Checkout pinned private corpus and compiler inputs
         uses: actions/checkout@v4
         with:
