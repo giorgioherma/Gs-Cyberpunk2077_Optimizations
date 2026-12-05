@@ -572,8 +572,17 @@ def check_sevenzip_contract(work):
             zlib.crc32(payload),0,20,0x30,len(name),0x20)+name)+payload+
         header(0x7b,0,b""))
     rar_unit=archive_package(rar,work,"rar-contract")
-    require(len(rar_unit["red"])==1 and rar_unit["red"][0].read_bytes()==payload,
-            "RAR_REAL_INTAKE_CONTRACT")
+    if len(rar_unit["red"])!=1 or rar_unit["red"][0].read_bytes()!=payload:
+        # The archive contains only our synthetic fixture, no private names.
+        print("RAR fixture error:",rar_unit.get("archiveError"),flush=True)
+        for args in (["l","-slt","-sccUTF-8","--",str(rar)],
+                     ["x","-so","-spd","-sccUTF-8","--",str(rar),name.decode()]):
+            diagnostic=subprocess.run([reader.exe,*args],stdin=subprocess.DEVNULL,
+                                      capture_output=True,timeout=30)
+            print("RAR diagnostic:",diagnostic.returncode,
+                  diagnostic.stdout.decode("utf-8",errors="replace"),
+                  diagnostic.stderr.decode("utf-8",errors="replace"),flush=True)
+        raise RuntimeError("RAR_REAL_INTAKE_CONTRACT")
     # Reject metadata links before any source streaming.
     try:
         SevenZipEntry({"Path":"bad","Size":"0","Symbolic Link":"target"})
