@@ -78,25 +78,25 @@ if (args.Length == 3 && args[0] == "--adaptive-action-demand")
     var files = new Dictionary<string, byte[]> {
         ["0-Engine/modules/G-CET/ActionRouter.lua"] = Encoding.UTF8.GetBytes(raw)
     };
-    var root = Path.Combine(Path.GetTempPath(), "gcet-adaptive-action-" + Guid.NewGuid().ToString("N"));
-    var live = Path.Combine(root, "0-Engine/modules/G-CET/ActionRouter.lua");
+    var adaptiveRoot = Path.Combine(Path.GetTempPath(), "gcet-adaptive-action-" + Guid.NewGuid().ToString("N"));
+    var live = Path.Combine(adaptiveRoot, "0-Engine/modules/G-CET/ActionRouter.lua");
     try {
         Directory.CreateDirectory(Path.GetDirectoryName(live)!);
         File.WriteAllText(live, raw);
         var projected = new FixedZeroEngineBuild(files, "test", "", "", "");
         var manifest = new List<object>();
-        Check(FixedZeroEngineRuntime.TryStageRelaxedActionRouterDemand(root, ref projected, manifest) == 1 &&
+        Check(FixedZeroEngineRuntime.TryStageRelaxedActionRouterDemand(adaptiveRoot, ref projected, manifest) == 1 &&
               manifest.Count == 1 && File.ReadAllText(live) == raw &&
               Encoding.UTF8.GetString(projected.Files["0-Engine/modules/G-CET/ActionRouter.lua"]) == complete,
               "Installed router did not stage exactly one read-only upgrade");
-        Check(FixedZeroEngineRuntime.TryStageRelaxedActionRouterDemand(root, ref projected, manifest) == 0,
+        Check(FixedZeroEngineRuntime.TryStageRelaxedActionRouterDemand(adaptiveRoot, ref projected, manifest) == 0,
               "Repeated projected generation changed completed router");
         File.Delete(live);
         projected = new FixedZeroEngineBuild(files, "test", "", "", "");
-        Check(FixedZeroEngineRuntime.TryStageRelaxedActionRouterDemand(root, ref projected, manifest) == 0 &&
+        Check(FixedZeroEngineRuntime.TryStageRelaxedActionRouterDemand(adaptiveRoot, ref projected, manifest) == 0 &&
               Encoding.UTF8.GetString(projected.Files["0-Engine/modules/G-CET/ActionRouter.lua"]) == complete,
               "Absent dependency must not advertise standalone work");
-    } finally { Directory.Delete(root, true); }
+    } finally { Directory.Delete(adaptiveRoot, true); }
     File.WriteAllText(args[2], complete, new UTF8Encoding(false));
     Console.WriteLine("PASS adaptive action generator stock/raw, partial branches, custom, incompatible, staging and idempotence");
     return;

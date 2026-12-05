@@ -295,7 +295,8 @@ for owner in OWNERS:
             test = Path(__file__).with_name("ActionRouterRawWildcardContract.lua")
             # Exercise the actual emitted router using the same CET LuaJIT
             # interpreter as the source parser, not a second model.
-            subprocess.run([str(parser), str(test), str(router)], check=True, timeout=30)
+            require("__gcetTypeSubscribers" in router.read_text(encoding="utf-8-sig"), "AUTOLOOT_ADAPTIVE_ROUTER_NOT_EMITTED")
+            subprocess.run([str(parser), str(test), str(router), "adaptive"], check=True, timeout=30)
         repeat = run_case(owner, "repeat", mods, cap)
         summary[owner]["repeat"] = repeat
         require(not repeat["applied"] and repeat.get("changedModFiles",0)==0,

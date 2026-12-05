@@ -1,2 +1,2 @@
 cet
-2026-12-05 adaptive action demand preserves exact native Before/After composition
+2026-12-05 validate adaptive action source and existing uploaded-owner regression

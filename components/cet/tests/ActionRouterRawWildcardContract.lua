@@ -1,5 +1,6 @@
 -- Actual emitted router, executed with the pinned CET LuaJIT dialect.
 local route = assert(loadfile(assert(arg[1])))()
+local adaptive = arg[2] == "adaptive"
 local calls, names, kinds = {}, 0, 0
 local action = {
     GetName = function() names = names + 1; return {value="MoveX"} end,
@@ -20,7 +21,7 @@ local named=route.Subscribe({actions={"MoveX"},decodeType=false},function(_,_,_,
 end,"Exact")
 reset();emit();assert(names==1 and #calls==2 and calls[1][1]=="exact" and calls[2][1]=="raw")
 named.Pause();reset();emit()
-assert(names==1 and #calls==1,"registered sleeping named route preserves same-dispatch wake safety")
+assert(names==(adaptive and 0 or 1) and #calls==1,"sleeping exact demand must match the selected router contract")
 named.Cancel();reset();emit();assert(names==0 and #calls==1)
 -- A paused wildcard can be resumed during a raw callback. Name must already
 -- have been resolved at dispatch entry, as in the previous implementation.
