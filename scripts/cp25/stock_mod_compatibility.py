@@ -260,17 +260,134 @@ def copy_exact(src,dst):
     dst.parent.mkdir(parents=True,exist_ok=True)
     dst.write_bytes(data)
 
-def dependency_inputs(private,work):
-    # Only explicitly supplied current providers, never silent historical
-    # substitutions or overwrite of exact pinned framework sources.
+def framework_bundle_inputs(private,work):
+    # The owner may upload one flat ZIP containing original framework ZIPs.
+    # Only archive_package reads scripts; no native binary is ever extracted.
+    bundle=private/"CP25-mod-check/frameworks.zip"
+    if not bundle.is_file():
+        return [],None
+    staging=work/"framework-bundle"
+    staging.mkdir()
+    with zipfile.ZipFile(bundle) as z:
+        members=[i for i in z.infolist() if not i.is_dir()]
+        require(0<len(members)<=128,"FRAMEWORK_BUNDLE_COUNT")
+        require(sum(i.file_size for i in members)<=512*1024*1024,"FRAMEWORK_BUNDLE_SIZE")
+        seen=set()
+        inputs=[]
+        for i in members:
+            n=i.filename
+            require(PurePosixPath(n).name==n and "/" not in n and "\\" not in n and
+                    n.casefold().endswith(".zip") and not stat.S_ISLNK(i.external_attr>>16) and
+                    ":" not in n and n.casefold() not in seen and
+                    not any(ord(c)<32 for c in n),"FRAMEWORK_BUNDLE_MEMBER")
+            seen.add(n.casefold())
+            folder=staging/str(len(inputs))
+            folder.mkdir()
+            # Preserve the label for stable IDs; use a fixed safe disk filename.
+            path=folder/"package.zip"
+            with z.open(i) as src,path.open("xb") as dst:
+                shutil.copyfileobj(src,dst)
+            unit=archive_package(path,work,"framework-"+str(len(inputs)))
+            unit["name"]=n
+            inputs.append(unit)
+    return inputs,sha_file(bundle)
+
+def dependency_inputs(private,work,parser,baseline,compile_case):
     root=private/"CP25-mod-check/dependencies"
-    deps=[p for p in sorted(root.iterdir()) if p.is_dir()] if root.is_dir() else []
+    units=[package(p) for p in sorted(root.iterdir()) if p.is_dir()] if root.is_dir() else []
+    bundled,bundle_hash=framework_bundle_inputs(private,work)
+    units+=bundled
+    evidence=[]
+    candidates=[]
+    for unit in units:
+        lua=parse_lua(parser,unit["lua"],work)
+        row={"id":id_for("framework:"+unit["name"]),
+             "archiveSha256":unit.get("archiveSha256"),
+             "archiveError":unit.get("archiveError"),"cet":lua,
+             "nativeFiles":unit.get("nativeCount",len(unit["native"])),
+             "redFiles":len(unit["red"])+len(unit["external"]),
+             "state":"NO_REDSCRIPT_PROVIDER"}
+        evidence.append(row)
+        if unit.get("archiveError") or unit["outside"]:
+            row["state"]="LAYOUT_UNRESOLVED"
+        elif row["redFiles"]:
+            row["state"]="PENDING"
+            candidates.append((unit,row))
+    accepted=[]
     extra=work/"stock-dependencies"
-    for dep in deps:
-        for rel in (RED,EXT):
-            for f in files(dep/rel,".reds"):
-                copy_exact(f,extra/rel/f.relative_to(dep/rel))
-    return deps,extra
+    def attempt(items,sequence):
+        target=work/("framework-attempt-"+str(sequence))
+        target.mkdir()
+        try:
+            for unit,_ in items:
+                for rel,fs in ((RED,unit["red"]),(EXT,unit["external"])):
+                    for f in fs:
+                        copy_exact(f,target/rel/f.relative_to(unit["root"]/rel))
+            result=compile_case("framework-"+str(sequence),extra=target)
+            require(result["state"]!="PROOF_FAILED","FRAMEWORK_SCC_INFRASTRUCTURE_FAILED")
+            if result["state"]=="COMPILED":
+                if extra.exists(): shutil.rmtree(extra)
+                target.rename(extra)
+            return result
+        except RuntimeError as ex:
+            if str(ex)=="STOCK_DEPENDENCY_COLLISION":
+                return {"state":"SOURCE_COLLISION"}
+            raise
+        finally:
+            if target.exists(): shutil.rmtree(target)
+    aggregate={"state":"NOT_NEEDED"}
+    if candidates and baseline["state"]=="COMPILED":
+        aggregate=attempt(candidates,0)
+        if aggregate["state"]=="COMPILED":
+            accepted=list(candidates)
+            baseline=aggregate
+        else:
+            # One bad provider must not poison unrelated mod checks.
+            # Try with already verified providers and retry unresolved items
+            # after progress, retaining the last successful combined baseline.
+            remaining=list(candidates)
+            sequence=1
+            while remaining:
+                progress=False
+                for item in list(remaining):
+                    result=attempt(accepted+[item],sequence)
+                    sequence+=1
+                    item[1]["lastCompile"]=result
+                    if result["state"]=="COMPILED":
+                        accepted.append(item)
+                        remaining.remove(item)
+                        baseline=result
+                        progress=True
+                if not progress: break
+    for _,row in candidates:
+        row["state"]="REDSCRIPT_PROVIDER_COMPILED" if any(row is r for _,r in accepted) else "PROVIDER_UNRESOLVED"
+    return evidence,extra if accepted else None,baseline,{"bundleSha256":bundle_hash,
+            "aggregate":aggregate,"acceptedRedscriptProviders":len(accepted),
+            "candidateRedscriptProviders":len(candidates),"runtimeVerified":False}
+
+
+def check_framework_contract(work,parser):
+    fixture=work/"framework-contract"
+    folder=fixture/"CP25-mod-check"
+    folder.mkdir(parents=True)
+    import io
+    with zipfile.ZipFile(folder/"frameworks.zip","w") as outer:
+        for name in ("Good","Bad"):
+            data=io.BytesIO()
+            with zipfile.ZipFile(data,"w") as inner:
+                inner.writestr("r6/scripts/"+name+"/test.reds","module "+name)
+            outer.writestr(name+".zip",data.getvalue())
+    tmp=work/"framework-contract-work"
+    tmp.mkdir()
+    def compile_stub(name,sources=None,external=None,extra=None):
+        return {"state":"COMPILER_REJECTED" if (extra/RED/"Bad").exists() else "COMPILED"}
+    rows,extra,baseline,summary=dependency_inputs(fixture,tmp,parser,{"state":"COMPILED"},compile_stub)
+    require(summary["acceptedRedscriptProviders"]==1 and
+            [r["state"] for r in rows]==["REDSCRIPT_PROVIDER_COMPILED","PROVIDER_UNRESOLVED"] and
+            (extra/RED/"Good/test.reds").is_file() and not (extra/RED/"Bad").exists(),
+            "FRAMEWORK_ISOLATION_CONTRACT")
+    shutil.rmtree(fixture)
+    shutil.rmtree(tmp)
 
 def result_state(unit,red,lua):
     if lua["state"]=="SYNTAX_REJECTED":
@@ -301,6 +418,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
             result_group({}, "CET_GAME_API_UNKNOWN",{}, {})=="UNRESOLVED",
             "STOCK_CLASSIFICATION_CONTRACT")
     require(parser.is_file(),"STOCK_LUA_PARSER_MISSING")
+    check_framework_contract(work,parser)
     probe=work/"parser-probe.lua"
     values=["v"+str(i) for i in range(80)]
     probe.write_text("local "+",".join(values)+"\nlocal function f(); return "+
@@ -310,9 +428,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     require(parse_lua(parser,[probe],work)["state"]=="SYNTAX_REJECTED","STOCK_LUA_LOCAL_LIMIT_MISMATCH")
     probe.unlink()
     rules=inventory()
-    deps,extra=dependency_inputs(private,work)
-    if deps:
-        baseline=compile_case("stock-extra-providers",extra=extra)
+    deps,extra,baseline,dependency_summary=dependency_inputs(private,work,parser,baseline,compile_case)
     incoming=private/"CP25-mod-check/mods"
     inputs=sorted(incoming.iterdir()) if incoming.is_dir() else []
     packages=[p for p in inputs if p.is_dir() or p.suffix.casefold()==".zip"]
@@ -340,7 +456,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
                     for rel,fs in ((RED,unit["red"]),(EXT,unit["external"])):
                         for f in fs:
                             copy_exact(f,case/rel/f.relative_to(unit["root"]/rel))
-                    red=compile_case("stock-"+str(i),case/RED,case/EXT,extra if deps else None)
+                    red=compile_case("stock-"+str(i),case/RED,case/EXT,extra)
                     red["files"]=count
                     if red["state"]=="COMPILER_REJECTED":
                         legacy=(compile_legacy("legacy-stock-"+str(i),case/RED,case/EXT)
@@ -370,7 +486,8 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
              "providerPins":[{"owner":p["owner"],"assetSha256":p["assetSha256"]} for p in provider_evidence],
              "coreFrameworks":core_evidence,
              "legacyProviderBaseline":legacy_baseline,
-             "additionalDependencyPackages":len(deps),"sourceUnits":len(rows),
+             "additionalDependencyPackages":len(deps),"additionalFrameworks":deps,
+             "additionalFrameworkBaseline":dependency_summary,"sourceUnits":len(rows),
              "groups":dict(sorted(grouped.items())),
              "counts":dict(sorted(counts.items())),"results":rows,
              "knownRuleIds":len(rules),"generationPerformed":False,
@@ -378,7 +495,8 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
              "unprocessedArchiveInputs":sum(1 for p in inputs if p not in packages)}
     (work/"stock-compatibility.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(json.dumps({"stockCompatibility":summary["counts"],"sourceUnits":len(rows),
-        "providerBaseline":baseline["state"],"groups":dict(sorted(grouped.items())),
+        "providerBaseline":baseline["state"],"additionalFrameworkBaseline":dependency_summary,
+        "groups":dict(sorted(grouped.items())),
         "knownRuleIds":len(rules),
         "generationPerformed":False}),flush=True)
     require(baseline["state"]!="PROOF_FAILED" and legacy_baseline["state"]!="PROOF_FAILED" and not any(
