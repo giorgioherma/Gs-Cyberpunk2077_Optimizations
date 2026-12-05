@@ -1,5 +1,5 @@
 stock
-2026-12-06 targeted unresolved and RTTI evidence review plus Batch 10
+2026-12-06 targeted empty RAR5 link metadata correction; real RAR5 contract
 f190a78594a9da712ebd2b03008656ccb0ffb096
 mods_to_check_2.5_compatibility/CP25-batch2/BATCH_2.zip
 589596103b5186a6de1f0cca4ad8838cf78fcc5f16572d5f3cc75b88582a5cd9
