@@ -50,26 +50,27 @@ inline InputActivity ClassifyStick(Backend b,int x,int y,bool dormant=false) noe
     const auto radius=dormant?StickWakeRadius:StickSleepRadius;
     return nx*nx+ny*ny<=radius*radius?InputActivity::Neutral:InputActivity::Active;
 }
+inline constexpr std::uint64_t MaxSampleGap=250;
 struct SampleTracker {
     DormancyTrigger trigger{};
     bool priorValid{};
     std::uint32_t priorButtons{};
     std::uint64_t priorTime{};
     ControllerActivity Classify(const Sample& s,std::uint64_t now) noexcept {
-        ControllerActivity a{};
-        const bool continuous=priorValid && now>=priorTime && now-priorTime<=250;
+        const bool continuous=priorValid && now>=priorTime && now-priorTime<=MaxSampleGap;
         const bool edge=continuous && priorButtons!=s.buttons;
-        if(!s.valid) {priorValid=false;(void)trigger.Invalidate();return a;}
-        if(!continuous) (void)trigger.Invalidate();
-        priorValid=true;priorButtons=s.buttons;priorTime=now;
-        a.leftStick=ClassifyStick(s.backend,s.axes[0],s.axes[1],trigger.IsDormant());
-        a.rightStick=ClassifyStick(s.backend,s.axes[2],s.axes[3],trigger.IsDormant());
-        a.buttons=s.buttons||edge?InputActivity::Active:
-            continuous?InputActivity::Neutral:InputActivity::Unknown;
-        // Exact stock producer trigger cutoffs: XInput 30, PS 0.
-        const unsigned cutoff=s.backend==Backend::XInput?30u:0u;
-        a.triggers=s.lt>cutoff||s.rt>cutoff?InputActivity::Active:InputActivity::Neutral;
-        return a;
+        priorValid=s.valid;priorButtons=s.buttons;priorTime=now;
+        // The owner observes Unknown and receives the actual Wake transition.
+        // Never silently invalidate the trigger inside classification.
+        if(!s.valid || !continuous) return {};
+        const bool dormant=trigger.IsDormant();
+        return {
+            ClassifyStick(s.backend,s.axes[0],s.axes[1],dormant),
+            ClassifyStick(s.backend,s.axes[2],s.axes[3],dormant),
+            s.buttons||edge?InputActivity::Active:InputActivity::Neutral,
+            (s.lt>(s.backend==Backend::XInput?30u:0u) ||
+             s.rt>(s.backend==Backend::XInput?30u:0u))?InputActivity::Active:InputActivity::Neutral
+        };
     }
 };
 }

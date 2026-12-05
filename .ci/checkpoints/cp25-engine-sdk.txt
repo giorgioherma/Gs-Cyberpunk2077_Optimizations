@@ -1,2 +1,2 @@
 controller
-2026-12-05 automatic dormancy live candidate: coherent sample decision, drift hysteresis and existing suppression boundary
+2026-12-05 automatic eight-second controller gate no menu or START
