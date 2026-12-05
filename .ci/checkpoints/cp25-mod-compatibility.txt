@@ -1,5 +1,5 @@
 stock
-2026-12-05 Batch 7 stock compatibility and cumulative results
-9c70f0b6d1c13ec566ee25b23a6f2caa6ffda6f2
-mods_to_check_2.5_compatibility/CP25-batch7/batch7.zip
-de50f3ff000b36ed10608fa5908958a3f85160d21f115032eabbb88978951688
+2026-12-05 Batch 4 primary stock compatibility and cumulative results
+066b188f5cecd920650b1ef59c7485731b32a1d7
+mods_to_check_2.5_compatibility/CP25-batch4/batch4.zip
+4de90ee21d479e22a86e2de0cefbf9131809f8f6c59c3c099963ad7dd8f9cc9d
