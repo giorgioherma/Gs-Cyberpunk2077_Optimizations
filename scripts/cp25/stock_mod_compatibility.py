@@ -10,6 +10,9 @@ import re
 import shutil
 import subprocess
 import tempfile
+import stat
+import zipfile
+from pathlib import PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 LUA = Path("bin/x64/plugins/cyber_engine_tweaks/mods")
@@ -92,6 +95,127 @@ def package(root):
             "red":red,"lua":lua,"external":ext,"native":files(root,".dll")+files(root,".asi"),
             "outside":outside,"red_names":owners(red,RED),"lua_names":owners(lua,LUA)}
 
+
+GAME_ROOTS = {"r6", "bin", "red4ext", "archive", "engine", "mods"}
+SCRIPT_SUFFIXES = {".reds", ".lua"}
+
+def archive_package(archive, work, index):
+    # Read only scripts into an isolated workspace; never extract executable
+    # payloads or install anything. Preserve the package boundary, including
+    # mixed r6/bin content and any single enclosing directory.
+    root=work/"stock-archives"/str(index)
+    root.mkdir(parents=True)
+    label=archive.name
+    try:
+        with zipfile.ZipFile(archive) as z:
+            entries=[]
+            roots=set()
+            for item in z.infolist():
+                if item.is_dir(): continue
+                raw=item.filename.replace("\\","/")
+                parts=raw.split("/")
+                require(len(parts)<=64 and all(
+                    p and p not in (".","..") and not p.endswith((" ",".")) and
+                    not any(c in p for c in ':<>|?*"') and
+                    not any(ord(c)<32 for c in p) and
+                    p.split(".")[0].casefold() not in
+                    {"con","prn","aux","nul",*[f"com{i}" for i in range(1,10)],*[f"lpt{i}" for i in range(1,10)]}
+                    for p in parts), "ZIP_UNSAFE_PATH")
+                require(not stat.S_ISLNK(item.external_attr>>16),"ZIP_SYMLINK")
+                anchors=[i for i,p in enumerate(parts[:-1]) if p.casefold() in GAME_ROOTS]
+                if anchors:
+                    start=anchors[0]
+                    roots.add(tuple(p.casefold() for p in parts[:start]))
+                    entries.append((item,parts[start:]))
+                elif PurePosixPath(raw).suffix.casefold() in SCRIPT_SUFFIXES|{".dll",".asi"}:
+                    raise RuntimeError("ZIP_UNRECOGNIZED_SCRIPT_OR_NATIVE_LAYOUT")
+            require(len(roots)==1,"ZIP_NO_OR_MULTIPLE_GAME_ROOTS")
+            seen=set()
+            total=0
+            natives=0
+            other=0
+            for item,parts in entries:
+                key="/".join(parts).casefold()
+                require(key not in seen,"ZIP_CASE_COLLISION")
+                seen.add(key)
+                suffix=PurePosixPath(parts[-1]).suffix.casefold()
+                if suffix in (".dll",".asi"):
+                    natives+=1
+                elif suffix in SCRIPT_SUFFIXES:
+                    total+=item.file_size
+                    require(item.file_size<=16*1024*1024 and total<=128*1024*1024,
+                            "ZIP_SCRIPT_SIZE_LIMIT")
+                    # Canonicalize only game-root directory casing, not source names.
+                    for prefix in (LUA,RED,EXT):
+                        expected=prefix.parts
+                        if tuple(p.casefold() for p in parts[:len(expected)])==expected:
+                            parts=list(expected)+parts[len(expected):]
+                            break
+                    dst=root.joinpath(*parts)
+                    dst.parent.mkdir(parents=True,exist_ok=True)
+                    with dst.open("xb") as stream:
+                        stream.write(z.read(item))
+                else:
+                    other+=1
+        unit=package(root)
+        unit.update(name=label, archiveSha256=sha_file(archive), nativeCount=natives,
+                    unvalidatedPayloadFiles=other)
+        return unit
+    except (RuntimeError,zipfile.BadZipFile,NotImplementedError,OSError) as exc:
+        # Keep raw private paths/messages out of public CI reports.
+        code=str(exc)
+        if not re.fullmatch(r"ZIP_[A-Z_]+",code): code="ZIP_UNREADABLE_OR_UNSUPPORTED"
+        shutil.rmtree(root,ignore_errors=True)
+        return {"kind":"package","batch":"incoming","name":label,"root":root,
+                "red":[],"lua":[],"external":[],"native":[],"outside":[],
+                "red_names":[],"lua_names":[],"archiveError":code}
+
+def sha_file(path):
+    digest=hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk:=stream.read(1024*1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def result_group(unit,state,red):
+    # "YES" means stock REDscript source compatibility, not gameplay or
+    # semantic admission. Only explicit import failures are dependency
+    # candidates; unresolved types/refs alone may be changed game APIs.
+    if state=="STOCK_RED_SOURCE_COMPATIBLE":
+        return "YES_SOURCE"
+    if state=="STOCK_LUA_SYNTAX_REJECTED":
+        return "NO_SOURCE"
+    if state=="STOCK_SCC_REJECTED_DEPENDENCY_OR_API":
+        codes=red.get("nativeDiagnosticCodeCounts",{})
+        if codes.get("UNRESOLVED_IMPORT",0):
+            return "DEPENDENCY_OR_CHANGED_IMPORT"
+        return "UNRESOLVED"
+    if state=="STOCK_SCC_REJECTED":
+        return "NO_SOURCE"
+    return "UNRESOLVED"
+
+def check_archive_contract(work):
+    # Actual ZIP intake, mixed-owner preservation and narrow invalid archive refusal.
+    fixture=work/"archive-contract.zip"
+    with zipfile.ZipFile(fixture,"w") as z:
+        z.writestr("wrapper/r6/scripts/Example/Test.reds","module Example")
+        z.writestr("wrapper/bin/x64/plugins/cyber_engine_tweaks/mods/Example/init.lua","return {}")
+        z.writestr("wrapper/red4ext/plugins/Example/Example.dll",b"never extract")
+    unit=archive_package(fixture,work,"contract")
+    require(len(unit["red"])==len(unit["lua"])==unit["nativeCount"]==1 and
+            not files(unit["root"],".dll"),"ZIP_MIXED_CONTRACT")
+    with zipfile.ZipFile(fixture,"w") as z:
+        z.writestr("../r6/scripts/escape.reds","")
+    require(archive_package(fixture,work,"bad-contract").get("archiveError")=="ZIP_UNSAFE_PATH",
+            "ZIP_TRAVERSAL_CONTRACT")
+    with zipfile.ZipFile(fixture,"w") as z:
+        z.writestr("a/r6/scripts/x.reds","")
+        z.writestr("b/bin/x64/plugins/cyber_engine_tweaks/mods/x/init.lua","")
+    require(archive_package(fixture,work,"ambiguous-contract").get("archiveError")=="ZIP_NO_OR_MULTIPLE_GAME_ROOTS",
+            "ZIP_ROOT_CONTRACT")
+    fixture.unlink()
+    shutil.rmtree(unit["root"])
+
 # One VM per package, load source bytes without executing author chunks.
 # Binary framing avoids Windows stdin text translation and Unicode filenames.
 LUA_CHECK = r"""
@@ -162,7 +286,7 @@ def result_state(unit,red,lua):
         return "STOCK_CHECK_BLOCKED"
     if unit["outside"]:
         return "UNRECOGNIZED_SCRIPT_LAYOUT"
-    if unit["native"]:
+    if unit.get("nativeCount",len(unit["native"])):
         return "NATIVE_COMPATIBILITY_UNKNOWN"
     if lua["files"]:
         return "CET_GAME_API_UNKNOWN"
@@ -170,7 +294,8 @@ def result_state(unit,red,lua):
         return "STOCK_RED_SOURCE_COMPATIBLE"
     return "NO_SUPPORTED_SOURCE"
 
-def run(private,work,parser,baseline,compile_case,provider_evidence):
+def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidence):
+    check_archive_contract(work)
     require(parser.is_file(),"STOCK_LUA_PARSER_MISSING")
     probe=work/"parser-probe.lua"
     values=["v"+str(i) for i in range(80)]
@@ -185,9 +310,11 @@ def run(private,work,parser,baseline,compile_case,provider_evidence):
     if deps:
         baseline=compile_case("stock-extra-providers",extra=extra)
     incoming=private/"CP25-mod-check/mods"
-    packages=[p for p in sorted(incoming.iterdir()) if p.is_dir()] if incoming.is_dir() else []
+    inputs=sorted(incoming.iterdir()) if incoming.is_dir() else []
+    packages=[p for p in inputs if p.is_dir() or p.suffix.casefold()==".zip"]
     # Future batches run only their new packages, not the entire old corpus.
-    units=[package(p) for p in packages] if packages else (
+    units=[package(p) if p.is_dir() else archive_package(p,work,i)
+           for i,p in enumerate(packages)] if packages else (
         list(groups(private,"historical"))+
         list(groups(private/"1_batch_of_mods_for_2.5","supplied-25")))
     require(bool(units),"STOCK_INPUT_EMPTY")
@@ -212,9 +339,13 @@ def run(private,work,parser,baseline,compile_case,provider_evidence):
                     red["files"]=count
         finally:
             if case.exists(): shutil.rmtree(case)
-        state=result_state(unit,red,lua)
+        state="ARCHIVE_UNSUPPORTED" if unit.get("archiveError") else result_state(unit,red,lua)
         return {"id":ident,"input":unit["batch"],"scope":unit["kind"],
-                "redscript":red,"cet":lua,"nativeFiles":len(unit["native"]),
+                "group":result_group(unit,state,red),
+                "archiveError":unit.get("archiveError"),
+                "archiveSha256":unit.get("archiveSha256"),
+                "unvalidatedPayloadFiles":unit.get("unvalidatedPayloadFiles"),
+                "redscript":red,"cet":lua,"nativeFiles":unit.get("nativeCount",len(unit["native"])),
                 "unrecognizedScriptFiles":len(unit["outside"]),"state":state,
                 "candidateRules":red_rules+lua_rules,
                 # Owner-scoped candidates, NOT a global enable of a multi-owner rule.
@@ -223,17 +354,21 @@ def run(private,work,parser,baseline,compile_case,provider_evidence):
     with ThreadPoolExecutor(max_workers=2) as pool:
         rows=list(pool.map(check,enumerate(units)))
     counts=Counter(r["state"] for r in rows)
-    summary={"schema":"gco.cp25.stock-compatibility.v1","target":"2.5",
+    grouped=Counter(r["group"] for r in rows)
+    summary={"schema":"gco.cp25.stock-compatibility.v2","target":"2.5",
              "scope":"STOCK_SOURCE_ONLY","providerBaseline":baseline,
              "providerPins":[{"owner":p["owner"],"assetSha256":p["assetSha256"]} for p in provider_evidence],
+             "coreFrameworks":core_evidence,
              "additionalDependencyPackages":len(deps),"sourceUnits":len(rows),
+             "groups":dict(sorted(grouped.items())),
              "counts":dict(sorted(counts.items())),"results":rows,
              "knownRuleIds":len(rules),"generationPerformed":False,
              "gameplayValidated":False,"productionLibraryModified":False,
-             "unprocessedArchiveInputs":sum(1 for p in incoming.iterdir() if p.is_file()) if incoming.is_dir() else 0}
+             "unprocessedArchiveInputs":sum(1 for p in inputs if p not in packages)}
     (work/"stock-compatibility.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(json.dumps({"stockCompatibility":summary["counts"],"sourceUnits":len(rows),
-        "providerBaseline":baseline["state"],"knownRuleIds":len(rules),
+        "providerBaseline":baseline["state"],"groups":dict(sorted(grouped.items())),
+        "knownRuleIds":len(rules),
         "generationPerformed":False}),flush=True)
     require(baseline["state"]!="PROOF_FAILED" and not any(
         r["redscript"]["state"]=="PROOF_FAILED" for r in rows),"STOCK_SCC_INFRASTRUCTURE_FAILED")

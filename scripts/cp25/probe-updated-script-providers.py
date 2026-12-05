@@ -135,6 +135,38 @@ def compile_case(name,sources=None,external=None,extra=None):
                 "nativeDiagnosticCodeCounts":dict(codes),"elapsedSeconds":e.get("elapsedSeconds")}
     finally:
         shutil.rmtree(root)
+
+def core_frameworks():
+    # Use the same exact release identities already approved by GCO.
+    # This proves framework inputs, not game execution or RTTI compatibility.
+    pins_text=(ROOT/"integrations/three-profiler-test/Cet-PackagePins.psd1").read_text()
+    cp25=pins_text.split("Cp25 = @{",1)[1]
+    def pin(name):
+        m=re.search(r"(?m)^\s*"+re.escape(name)+r"\s*=\s*'([^']+)'",cp25)
+        require(m is not None,"CORE_FRAMEWORK_PIN_MISSING")
+        return m.group(1)
+    def inspect(owner,version,url,digest,member,member_digest=None):
+        data=get(url)
+        require(hashlib.sha256(data).hexdigest()==digest,"CORE_FRAMEWORK_ARCHIVE_MISMATCH")
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            hits=[i for i in z.infolist() if not i.is_dir() and
+                  PurePosixPath(i.filename.replace("\\","/")).name.casefold()==member.casefold()]
+            require(len(hits)==1,"CORE_FRAMEWORK_MEMBER_AMBIGUOUS")
+            actual=hashlib.sha256(z.read(hits[0])).hexdigest()
+        require(member_digest is None or actual==member_digest,"CORE_FRAMEWORK_MEMBER_MISMATCH")
+        return {"owner":owner,"version":version,"archiveSha256":digest,"memberSha256":actual,
+                "state":"VERIFIED_RELEASE_BYTES_NOT_EXECUTED"}
+    result=[
+        inspect("CET",pin("CetVersion"),pin("CetOfficialArchiveUrl"),pin("CetOfficialArchiveSha256"),
+                "cyber_engine_tweaks.asi",pin("CetOfficialSha256")),
+        inspect("RED4ext","1.31.1","https://github.com/wopss/RED4ext/releases/download/v1.31.1/red4ext-1.31.1.zip",
+                "ce10bda503fd48c8674ef3e517d635636a262c089055f189caabeb300eef7932","red4ext.dll"),
+        {"owner":"redscript","version":"0.5.32","memberSha256":sha(native),
+         "state":"EXACT_COMPILER_LIBRARY_USED_FOR_SCC"}
+    ]
+    print(json.dumps({"coreFrameworks":result}),flush=True)
+    return result
+
 def stage_uploaded_batch(sources):
     # Test-only capture admission, identical to the existing generation-plan
     # contracts. Never authorize a production ZIP or assert measured benefit.
@@ -291,7 +323,7 @@ results={"providersOnly":compile_case("providers")}
 if stock_check:
     from stock_mod_compatibility import run
     run(private, work, Path(sys.argv[5]).resolve(), results["providersOnly"],
-        compile_case, evidence)
+        compile_case, evidence, core_frameworks())
     require(identities==[digest_tree(x) for x in identity_roots],"SOURCE_DRIFT")
     sys.exit(0)
 if uploaded:
