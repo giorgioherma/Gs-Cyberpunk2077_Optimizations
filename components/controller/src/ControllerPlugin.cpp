@@ -1,4 +1,5 @@
 #include "ControllerGate.hpp"
+#include "ControllerSamples.hpp"
 #include <RED4ext/RED4ext.hpp>
 #include <Windows.h>
 #include <bcrypt.h>
@@ -19,6 +20,17 @@ static_assert(sizeof(RecordArray)==16 && offsetof(RecordArray,count)==12);
 using Append=void(*)(RecordArray*,const RecordArray*);
 Append original{};
 void* target{};
+using XRead=DWORD(WINAPI*)(DWORD,void*);
+using PSRead=std::int32_t(*)(std::int32_t,void*);
+using MenuWrite=bool(*)(void*,const std::uint64_t*,const bool*,bool);
+XRead xOriginal{};
+PSRead psOriginal{};
+MenuWrite menuOriginal{};
+void* xTarget{};void* psTarget{};void* menuTarget{};
+const void* xReturn{};const void* psReturn{};
+std::atomic<bool> admitted{false};
+// Candidate menu signal is logged, not trusted as complete context yet.
+std::atomic<int> menuCandidate{-1};
 const void* workerReturn{};
 const RED4ext::v1::Sdk* ownerSdk{};
 RED4ext::v1::PluginHandle owner{};
@@ -28,6 +40,84 @@ thread_local gcet::controller::Gate gate{initiallyEnabled.load(std::memory_order
 void Log(const char* message) {
     if(ownerSdk && ownerSdk->logger && ownerSdk->logger->Info)
         ownerSdk->logger->Info(owner,message);
+}
+using namespace gcet::controller;
+struct SampleSlot {
+    bool used{}, logged{};
+    Backend backend{};
+    std::uint32_t slot{};
+    SampleTracker tracker{};
+    std::uint64_t lastLog{}, samples{}, neutral{}, invalid{};
+    unsigned previousCode{~0u};
+};
+thread_local std::array<SampleSlot,16> sampleSlots{};
+unsigned ActivityCode(const ControllerActivity& a) {
+    return unsigned(a.leftStick)|(unsigned(a.rightStick)<<2)|
+        (unsigned(a.buttons)<<4)|(unsigned(a.triggers)<<6);
+}
+void ObserveSample(const Sample& s) {
+    SampleSlot* found=nullptr;
+    for(auto& slot:sampleSlots) {
+        if(slot.used && slot.backend==s.backend && slot.slot==s.slot) {found=&slot;break;}
+        if(!slot.used && !found) found=&slot;
+    }
+    if(!found) return;
+    if(!found->used) {found->used=true;found->backend=s.backend;found->slot=s.slot;}
+    auto& t=*found;
+    const auto now=GetTickCount64();
+    const auto activity=t.tracker.Classify(s,now);
+    // Production admission remains fail-awake until menu coverage is proven.
+    (void)t.tracker.trigger.Observe(activity,now,MenuState::Unknown);
+    ++t.samples;if(activity.AllNeutral()) ++t.neutral;if(!s.valid) ++t.invalid;
+    const auto code=ActivityCode(activity);
+    const auto elapsed=now-t.lastLog;
+    if(!t.logged || (code!=t.previousCode && elapsed>=250) || elapsed>=5000) {
+        char msg[320]{};
+        std::snprintf(msg,sizeof msg,
+            "G-Controller SAMPLE backend=%s slot=%u valid=%u axes=%d,%d,%d,%d buttons=0x%08x triggers=%u,%u activity=%02x menuCandidate=%d samples=%llu neutral=%llu invalid=%llu",
+            s.backend==Backend::XInput?"XInput":"PS",s.slot,unsigned(s.valid),
+            s.axes[0],s.axes[1],s.axes[2],s.axes[3],s.buttons,s.lt,s.rt,code,
+            menuCandidate.load(std::memory_order_relaxed),
+            static_cast<unsigned long long>(t.samples),static_cast<unsigned long long>(t.neutral),
+            static_cast<unsigned long long>(t.invalid));
+        Log(msg);t.logged=true;t.lastLog=now;t.previousCode=code;t.samples=t.neutral=t.invalid=0;
+    }
+}
+__declspec(noinline) DWORD WINAPI XReadHook(DWORD index,void* packet) {
+    const bool ours=_ReturnAddress()==xReturn;
+    const auto result=xOriginal(index,packet);
+    if(ours && admitted.load(std::memory_order_acquire))
+        ObserveSample(DecodeXInput(index,static_cast<const unsigned char*>(packet),result));
+    return result;
+}
+__declspec(noinline) std::int32_t PSReadHook(std::int32_t index,void* packet) {
+    const bool ours=_ReturnAddress()==psReturn;
+    const auto result=psOriginal(index,packet);
+    if(ours && admitted.load(std::memory_order_acquire))
+        ObserveSample(DecodePlayStation(static_cast<std::uint32_t>(index),
+            static_cast<const unsigned char*>(packet),result));
+    return result;
+}
+bool MenuWriteHook(void* board,const std::uint64_t* key,const bool* value,bool notify) {
+    const bool ours=admitted.load(std::memory_order_acquire) && key && value &&
+        *key==0xf166a8d28197e541ULL;
+    const bool requested=ours && *value;
+    const auto result=menuOriginal(board,key,value,notify);
+    if(ours) {
+        // Log every candidate write, including duplicate writes and failures.
+        menuCandidate.store(requested?1:0,std::memory_order_relaxed);
+        char msg[192]{};
+        std::snprintf(msg,sizeof msg,
+            "G-Controller MENU_CANDIDATE requested=%u result=%u notify=%u board=%p",
+            unsigned(requested),unsigned(result),unsigned(notify),board);
+        Log(msg);
+    }
+    return result;
+}
+bool RelativeCall(const unsigned char* base,std::uintptr_t site,std::uintptr_t targetRva) {
+    if(base[site]!=0xe8) return false;
+    std::int32_t delta{};std::memcpy(&delta,base+site+1,sizeof delta);
+    return static_cast<std::int64_t>(site)+5+delta==static_cast<std::int64_t>(targetRva);
 }
 bool ExactImage(HMODULE game,const std::filesystem::path& path) {
     // Private ABI admission, not a mod-version or source hash lock.
@@ -50,7 +140,10 @@ bool ExactImage(HMODULE game,const std::filesystem::path& path) {
     constexpr unsigned char appendEntry[]{0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x48,0x89,0x7c,0x24,0x18};
     constexpr unsigned char workerCall[]{0xe8,0x1b,0xf0,0xff,0xff};
     return std::memcmp(base+0x5D4C38,appendEntry,sizeof appendEntry)==0 &&
-           std::memcmp(base+0x5D5C18,workerCall,sizeof workerCall)==0;
+           std::memcmp(base+0x5D5C18,workerCall,sizeof workerCall)==0 &&
+           RelativeCall(base,0x2765f78,0x19aa910) &&
+           RelativeCall(base,0x10bb17d,0x1b6ea4) && RelativeCall(base,0x82edb9,0x1b6ea4) &&
+           base[0x5d5ca3]==0xff && base[0x5d5ca4]==0x15;
 }
 bool HasIgnoreFlag() {
     int argc=0;
@@ -83,7 +176,7 @@ StartupSettings ReadSettings() {
 // Every other caller (including Raw Input and the consumer) is unchanged.
 // Borrow contiguous runs rather than making an extra array or allocating.
 __declspec(noinline) void AppendHook(RecordArray* dest,const RecordArray* src) {
-    if(_ReturnAddress()!=workerReturn || !src || !dest || !src->data ||
+    if(!admitted.load(std::memory_order_acquire) || _ReturnAddress()!=workerReturn || !src || !dest || !src->data ||
        src->count>src->capacity || src->count==0) {
         original(dest,src);
         return;
@@ -109,16 +202,7 @@ __declspec(noinline) void AppendHook(RecordArray* dest,const RecordArray* src) {
         original(dest,&view);
     };
     gate.ProcessBatch(src->data,src->count,[]{return GetTickCount64();},forward,copy,
-        [](bool enabled){Log(enabled?"G-Controller: ON":"G-Controller: OFF");},
-        [](bool awake,std::uint64_t slot,const std::array<float,4>& axes,std::uint64_t dropped) {
-            // Diagnostics only on transitions, not every input sample.
-            char message[256]{};
-            std::snprintf(message,sizeof message,
-                "G-Controller: sticks %s slot=%llu LX=%.6f LY=%.6f RX=%.6f RY=%.6f discarded=%llu",
-                awake?"AWAKE":"DORMANT",static_cast<unsigned long long>(slot),
-                axes[0],axes[1],axes[2],axes[3],static_cast<unsigned long long>(dropped));
-            Log(message);
-        });
+        [](bool enabled){Log(enabled?"G-Controller: ON":"G-Controller: OFF");});
     flush();
 }
 }
@@ -140,12 +224,33 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle handle,
             }
             const auto base=reinterpret_cast<std::uintptr_t>(game);
             workerReturn=reinterpret_cast<const void*>(base+0x5D5C1D);
+            xReturn=reinterpret_cast<const void*>(base+0x5d5ca9);
+            psReturn=reinterpret_cast<const void*>(base+0x2765f7d);
             auto* candidate=reinterpret_cast<void*>(base+0x5D4C38);
-            if(!sdk->hooking->Attach(handle,candidate,reinterpret_cast<void*>(&AppendHook),
-                                     reinterpret_cast<void**>(&original))) {
-                Log("G-Controller: hook refused; vanilla input");return true;
+            auto* psCandidate=reinterpret_cast<void*>(base+0x19aa910);
+            auto* menuCandidateTarget=reinterpret_cast<void*>(base+0x1b6ea4);
+            void* xCandidate{};std::memcpy(&xCandidate,reinterpret_cast<const void*>(base+0x2ff3f80),sizeof xCandidate);
+            const auto xModule=GetModuleHandleW(L"xinput9_1_0.dll");
+            if(!xModule || xCandidate!=reinterpret_cast<void*>(GetProcAddress(xModule,"XInputGetState")) ||
+                !sdk->hooking->Detach) {
+                Log("G-Controller: sample import admission refused; vanilla input");return true;
             }
-            target=candidate;
+            auto attach=[&](void* site,void* hook,void** trampoline,void*& saved) {
+                if(!sdk->hooking->Attach(handle,site,hook,trampoline)) return false;
+                saved=site;return true;
+            };
+            auto rollback=[&]() {
+                for(auto** saved:{&target,&menuTarget,&psTarget,&xTarget})
+                    if(*saved && sdk->hooking->Detach(handle,*saved)) *saved=nullptr;
+            };
+            if(!attach(xCandidate,reinterpret_cast<void*>(&XReadHook),reinterpret_cast<void**>(&xOriginal),xTarget) ||
+               !attach(psCandidate,reinterpret_cast<void*>(&PSReadHook),reinterpret_cast<void**>(&psOriginal),psTarget) ||
+               !attach(menuCandidateTarget,reinterpret_cast<void*>(&MenuWriteHook),reinterpret_cast<void**>(&menuOriginal),menuTarget) ||
+               !attach(candidate,reinterpret_cast<void*>(&AppendHook),reinterpret_cast<void**>(&original),target)) {
+                rollback();Log("G-Controller: hook admission refused; vanilla input");return true;
+            }
+            admitted.store(true,std::memory_order_release);
+            Log("G-Controller: complete sample adapter admitted; automatic dormancy fail-awake pending menu coverage");
             Log(settings.startEnabled
                 ?"G-Controller: ON; hold START 2.5 seconds and release to toggle"
                 :"G-Controller: OFF; hold START 2.5 seconds and release to toggle");
@@ -153,9 +258,12 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle handle,
             Log("G-Controller: startup failed; vanilla input");
         }
     } else if(reason==RED4ext::v1::EMainReason::Unload) {
-        if(target && sdk && sdk->hooking && sdk->hooking->Detach) {
-            if(!sdk->hooking->Detach(handle,target)) return false;
-            target=nullptr;
+        admitted.store(false,std::memory_order_release);
+        if(sdk && sdk->hooking && sdk->hooking->Detach) {
+            for(auto** saved:{&target,&menuTarget,&psTarget,&xTarget}) {
+                if(*saved && !sdk->hooking->Detach(handle,*saved)) return false;
+                *saved=nullptr;
+            }
         }
         ownerSdk=nullptr;
     }

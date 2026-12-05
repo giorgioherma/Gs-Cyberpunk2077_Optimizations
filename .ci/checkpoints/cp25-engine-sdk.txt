@@ -1,2 +1,2 @@
-controller-research
-2026-12-05 exact UI_System IsInMenu native writer and board identity
+controller
+2026-12-05 controller production stage 1 coherent samples and menu evidence

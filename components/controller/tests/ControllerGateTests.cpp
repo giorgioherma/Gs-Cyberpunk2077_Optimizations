@@ -1,4 +1,5 @@
 #include "ControllerGate.hpp"
+#include "ControllerSamples.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <vector>
@@ -54,56 +55,47 @@ int main() {
     now=3000;activeFeed(R(Start,Press,1));now=5500;activeFeed(R(Start,Release));
     CHECK(enabledAtStartup.Enabled() && states.size()==2 && states[1]);
     CHECK(out.size()==2);
-    // Real worker-batch contract: all four native axes share one timer.
-    Gate sticks{true};
-    out.clear();states.clear();now=0;
-    std::vector<bool> stickStates;
-    std::uint64_t discarded=0;
-    auto batch=[&](std::initializer_list<Record> records) {
-        sticks.ProcessBatch(records.begin(),records.size(),[&]{return now;},
-            [&](const Record& r){out.push_back(r);},[&](const Record& r){out.push_back(r);},
-            [&](bool enabled){states.push_back(enabled);},
-            [&](bool awake,std::uint64_t,const std::array<float,4>&,std::uint64_t count){
-                stickStates.push_back(awake);discarded=count;
-            });
-    };
-    auto center=[&] {
-        batch({R(LeftX,Axis,1.f/255),R(LeftY,Axis,-1.f/255),
-               R(RightX,Axis,1.f/255),R(RightY,Axis,-1.f/255)});
-    };
-    center();now=4999;center();
-    CHECK(out.size()==8 && stickStates.empty());
-    now=5000;center();
-    CHECK(stickStates.size()==1 && !stickStates[0] && out.size()==12);
-    for(std::size_t i=8;i<12;++i) CHECK(out[i].value==0.0f);
-    out.clear();
-    for(int i=0;i<10000;++i) {++now;center();}
-    CHECK(out.empty() && stickStates.size()==1);
-    // Buttons, trigger axes and unknown keys do not wake or get filtered.
-    batch({R(136,Press,1),R(150,Axis,0.7f),R(136,Release)});
-    CHECK(out.size()==3 && stickStates.size()==1);
-    out.clear();
-    // Wake on the last axis: every record in the same batch survives,
-    // including the earlier left stick and a diagonal radial crossing.
-    batch({R(LeftX,Axis,0.003f),R(LeftY,Axis,0.004f),
-           R(RightX,Axis,0.04f),R(RightY,Axis,0.04f)});
-    CHECK(out.size()==4 && stickStates.size()==2 && stickStates[1] && discarded==40004);
-    now+=10000;batch({R(RightX,Axis,0.6f),R(RightY,Axis,0.2f)});
-    CHECK(stickStates.size()==2 && out.size()==6); // held movement never sleeps
-    center();now+=4999;center();CHECK(stickStates.size()==2);
-    ++now;center();CHECK(stickStates.size()==3 && !stickStates[2]);
-    // Distinct device slot with only partial observed axes remains stock.
-    auto other=R(LeftX,Axis,0.001f);other.slot=2;
-    out.clear();batch({other});now+=10000;batch({other});
-    CHECK(out.size()==2 && stickStates.size()==3);
-    // Global START gate retains priority and forgets dormant-state history.
-    batch({R(Start,Press,1)});now+=2500;batch({R(Start,Release)});
-    CHECK(!sticks.Enabled());out.clear();center();CHECK(out.empty());
-    batch({R(Start,Press,1)});now+=2500;batch({R(Start,Release)});
-    CHECK(sticks.Enabled());out.clear();center();CHECK(out.size()==4);
-    // Unknown/non-finite analog input is not suppressed.
-    now+=5000;center();CHECK(stickStates.size()==4 && !stickStates.back());
-    out.clear();batch({R(LeftX,Axis,2.0f),R(RightY,Axis,0.001f)});
-    CHECK(out.size()==2);
-    std::cout<<"PASS 30k OFF records; startup states; START toggle; shared four-axis 5s dormancy; neutral cleanup; 40k suppressed centered axes; radial wake batch; sustained input; triggers/buttons; slot isolation and unknown-value fallback\n";
+    // Native acquisition adapters classify complete packets, including PS
+    // quantization, failure/invalid flags, trigger cutoffs and button edges.
+    std::array<unsigned char,16> xi{};
+    xi[6]=30;xi[7]=30;
+    auto xs=DecodeXInput(1,xi.data(),0);
+    CHECK(xs.valid && xs.slot==1 && xs.axes[0]==0);
+    SampleTracker xt;
+    CHECK(!xt.Classify(xs,0).AllNeutral()); // first sample edge continuity unknown
+    CHECK(xt.Classify(xs,16).AllNeutral());
+    xi[6]=31;CHECK(xt.Classify(DecodeXInput(1,xi.data(),0),32).triggers==InputActivity::Active);
+    xi[6]=30;xi[4]=1;
+    CHECK(xt.Classify(DecodeXInput(1,xi.data(),0),48).buttons==InputActivity::Active);
+    xi[4]=0;CHECK(xt.Classify(DecodeXInput(1,xi.data(),0),64).buttons==InputActivity::Active);
+    CHECK(xt.Classify(DecodeXInput(1,xi.data(),0),80).AllNeutral());
+    CHECK(!DecodeXInput(1,xi.data(),1167).valid);
+    CHECK(!xt.Classify(DecodeXInput(1,xi.data(),1167),96).AllNeutral());
+    CHECK(!xt.Classify(xs,112).AllNeutral());
+    CHECK(xt.Classify(xs,128).AllNeutral());
+    CHECK(!xt.Classify(xs,1000).AllNeutral()); // gap invalidates prior sample
+    std::array<unsigned char,0x78> ps{};
+    ps[4]=127;ps[5]=128;ps[6]=128;ps[7]=127;ps[0x4c]=1;
+    auto psSample=DecodePlayStation(257,ps.data(),0);
+    CHECK(psSample.valid && psSample.slot==257);
+    SampleTracker pt;
+    (void)pt.Classify(psSample,0);
+    CHECK(pt.Classify(psSample,16).AllNeutral());
+    ps[5]=119;CHECK(pt.Classify(DecodePlayStation(257,ps.data(),0),32).leftStick==InputActivity::Active);
+    ps[5]=128;ps[8]=1;CHECK(pt.Classify(DecodePlayStation(257,ps.data(),0),48).triggers==InputActivity::Active);
+    ps[8]=0;ps[3]=0x80;CHECK(!DecodePlayStation(257,ps.data(),0).valid);
+    ps[3]=0;ps[0x4c]=0;CHECK(!DecodePlayStation(257,ps.data(),0).valid);
+    ps[0x4c]=1;CHECK(!DecodePlayStation(257,ps.data(),-1).valid);
+    // Unknown menu never admits automatic suppression in this staged build.
+    for(std::uint64_t tick=0;tick<10000;tick+=16)
+        CHECK(pt.trigger.Observe(pt.Classify(psSample,tick),tick,MenuState::Unknown)!=DormancyTransition::Sleep);
+    CHECK(!pt.trigger.IsDormant());
+    Gate enabledBatch{true};out.clear();
+    std::array<Record,4> records{R(LeftX,Axis,1.f/255),R(LeftY,Axis,-1.f/255),
+        R(RightX,Axis,1.f/255),R(RightY,Axis,-1.f/255)};
+    for(unsigned i=0;i<10000;++i) enabledBatch.ProcessBatch(records.data(),records.size(),
+        [&]{return now;},[&](const Record& r){out.push_back(r);},[&](const Record& r){out.push_back(r);},
+        [&](bool enabled){states.push_back(enabled);});
+    CHECK(out.size()==40000); // no legacy incomplete-event gate remains
+    std::cout<<"PASS manual controller gate; complete backend packet decoding; release edges; gap and invalidation; unknown-menu fail-awake; full enabled record forwarding\\n";
 }

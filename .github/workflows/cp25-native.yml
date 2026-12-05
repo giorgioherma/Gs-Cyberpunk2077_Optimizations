@@ -284,6 +284,7 @@ jobs:
         run: |
           $mode = (Get-Content .ci/checkpoints/cp25-engine-sdk.txt -TotalCount 1).Trim()
           "research=$($mode -eq 'controller-research' | ForEach-Object { $_.ToString().ToLowerInvariant() })" >> $env:GITHUB_OUTPUT
+          "controller=$($mode -eq 'controller' | ForEach-Object { $_.ToString().ToLowerInvariant() })" >> $env:GITHUB_OUTPUT
         working-directory: .
       - uses: actions/checkout@v4
         if: steps.controller_mode.outputs.research == 'true'
@@ -317,18 +318,30 @@ jobs:
         if: steps.controller_mode.outputs.research != 'true'
         with:
           arch: x64
+      - name: Build and verify production controller component only
+        if: steps.controller_mode.outputs.controller == 'true'
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/cp25/ci/controller-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: steps.controller_mode.outputs.controller == 'true'
+        with:
+          name: GCO-CP25-G-Controller-${{ github.sha }}
+          path: components/controller/build/candidate/
+          if-no-files-found: error
+          retention-days: 30
       - name: Compile actual G-Engine against exact RED4ext 1.31.0 SDK
-        if: steps.controller_mode.outputs.research != 'true'
+        if: steps.controller_mode.outputs.research != 'true' && steps.controller_mode.outputs.controller != 'true'
         shell: pwsh
         run: |
           & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/plugin-windows-1.ps1"
       - name: Verify actual DLL API, quiet build and exact candidate provenance
-        if: steps.controller_mode.outputs.research != 'true'
+        if: steps.controller_mode.outputs.research != 'true' && steps.controller_mode.outputs.controller != 'true'
         shell: pwsh
         run: |
           & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/plugin-windows-2.ps1"
       - uses: actions/upload-artifact@v4
-        if: steps.controller_mode.outputs.research != 'true'
+        if: steps.controller_mode.outputs.research != 'true' && steps.controller_mode.outputs.controller != 'true'
         with:
           name: GCO-CP25-G-Engine-SDK-candidate-${{ github.sha }}
           path: components/cet/build/cp25-sdk-candidate/
