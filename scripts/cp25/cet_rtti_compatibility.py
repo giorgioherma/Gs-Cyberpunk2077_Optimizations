@@ -492,6 +492,21 @@ public func Extra() -> Void {}
             and not declared_reference(("hook","Helper","Fake"), (provider,))
             and not declared_reference(("type","Fake",""), (provider,)),
             "RTTI_COMPILED_DECLARATION_CONTRACT")
+    # Distinguish retained signatures from type/flag changes, but retain
+    # the original review verdict for every changed reference.
+    exact=("Overload;Int32",0,(("Int32",0),),("Int32",0))
+    extra=("Overload;Float",0,(("Float",0),),("Int32",0))
+    old.globals["Overload"]={exact}
+    new.globals["Overload"]={exact,extra}
+    require(delta_reason(old,new,("game","","Overload"))=="ALL_OLD_SIGNATURES_RETAINED"
+            and compare(old,new,("game","","Overload"))=="CHANGED_SIGNATURE_OR_OVERLOAD",
+            "RTTI_ADDITIVE_EVIDENCE_CONTRACT")
+    new.globals["Overload"]={("Overload;Int32",1,(("Int32",0),),("Int32",0))}
+    require(delta_reason(old,new,("game","","Overload"))=="SAME_TYPE_SHAPES_FLAGS_CHANGED",
+            "RTTI_FLAG_EVIDENCE_CONTRACT")
+    new.globals["Overload"]={extra}
+    require(delta_reason(old,new,("game","","Overload"))=="NO_OLD_TYPE_SHAPE_RETAINED",
+            "RTTI_SIGNATURE_LOSS_EVIDENCE_CONTRACT")
     # Exercise the actual scan verdict, not just individual reference lookup.
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp)/"migration.lua"
@@ -525,6 +540,37 @@ def compare(old,new,ref):
     if not a and not b: return "NOT_FOUND_IN_EITHER"
     if a == b: return "UNCHANGED"
     return "CHANGED_SIGNATURE_OR_OVERLOAD"
+
+def delta_reason(old,new,ref):
+    # Evidence only. Do not equate an additive overload or a flag change
+    # with a safe CET call: dispatch/overload resolution is not proven here.
+    a,b=old.lookup(*ref),new.lookup(*ref)
+    if a and not b:
+        return "REMOVED_NAME"
+    if not a or not b or a==b:
+        return None
+    if a < b:
+        return "ALL_OLD_SIGNATURES_RETAINED"
+    if ref[0] in ("game","hook","method") and all(len(sig)==4 for sig in a|b):
+        def shape(sig):
+            return (sig[0],tuple(p[0] for p in sig[2]),sig[3][0])
+        aa,bb={shape(sig) for sig in a},{shape(sig) for sig in b}
+        if aa==bb:
+            return "SAME_TYPE_SHAPES_FLAGS_CHANGED"
+        if aa<bb:
+            return "OLD_TYPE_SHAPES_RETAINED_FLAGS_OR_ADDITIONS"
+        if a&b:
+            return "SOME_EXACT_SIGNATURES_RETAINED"
+        if aa&bb:
+            return "SOME_TYPE_SHAPES_RETAINED"
+        return "NO_OLD_TYPE_SHAPE_RETAINED"
+    if ref[0]=="property":
+        if {sig[1] for sig in a}=={sig[1] for sig in b}:
+            return "PROPERTY_FLAGS_CHANGED"
+        return "PROPERTY_TYPE_CHANGED"
+    if ref[0]=="enum":
+        return "ENUM_VALUE_CHANGED"
+    return "OTHER_SIGNATURE_CHANGE"
 
 class Pair:
     def __init__(self, root):
@@ -594,6 +640,7 @@ class Pair:
         counts = Counter()
         by_kind = defaultdict(Counter)
         findings = []
+        delta_reasons=Counter()
         for ref in sorted(refs):
             state = compare(self.old,self.new,ref)
             if state == "NOT_FOUND_IN_EITHER" and declared_reference(ref, declarations):
@@ -602,8 +649,13 @@ class Pair:
             by_kind[ref[0]][state] += 1
             if state != "UNCHANGED":
                 # No private game symbols or author source in a public artifact.
-                findings.append({"kind":ref[0],"state":state,
-                    "referenceId":hashlib.sha256("\0".join(ref).encode()).hexdigest()[:16]})
+                finding={"kind":ref[0],"state":state,
+                    "referenceId":hashlib.sha256("\0".join(ref).encode()).hexdigest()[:16]}
+                reason=delta_reason(self.old,self.new,ref)
+                if reason:
+                    finding["deltaReason"]=reason
+                    delta_reasons[reason]+=1
+                findings.append(finding)
         if counts["OLD_ONLY"] or counts["CHANGED_SIGNATURE_OR_OVERLOAD"]:
             result = "RTTI_MIGRATION_REVIEW"
         elif skipped or not files:
@@ -616,5 +668,5 @@ class Pair:
             result = "RTTI_CHECKED_LITERALS_COMPATIBLE"
         return {"state":result,"references":len(refs),"counts":dict(counts),
                 "byKind":{k:dict(v) for k,v in by_kind.items()},"dynamicTargets":dynamic,
-                "unreadableOrBytecodeFiles":skipped,"findings":findings,
+                "unreadableOrBytecodeFiles":skipped,"findings":findings,"deltaReasons":dict(delta_reasons),
                 "runtimeVerified":False,"allGameCallsCovered":False}
