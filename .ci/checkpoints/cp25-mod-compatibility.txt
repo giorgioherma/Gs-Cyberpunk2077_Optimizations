@@ -1,5 +1,5 @@
 stock
-2026-12-05 Batch 5 supplement migration-only stock check and cumulative archive results
+2026-12-05 Batch 5 missing archive stock compatibility and cumulative results
 066b188f5cecd920650b1ef59c7485731b32a1d7
-mods_to_check_2.5_compatibility/CP25-batch5/batch5-supplement.zip
-044999d510f59dda8fe634a62cab47e7393d2a951c4accc92daf00edb70d6304
+mods_to_check_2.5_compatibility/CP25-batch5/batch5-missing.zip
+d9a0112964f1099fcbecff0f1269c63bf3af4a82da4eda19154df2dc1d3d8c40
