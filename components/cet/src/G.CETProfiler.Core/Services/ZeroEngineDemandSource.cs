@@ -1922,10 +1922,19 @@ local function __gcetGetSharedProvider(key)
     return value
 end
 """;
-    private static string ProviderCacheCurrent =>
+    private static string ProviderCacheV1 =>
         NormalizeLf(ProviderCacheOld).Replace("value = getter()\n            if value ~= nil then\n                __gcetSharedProviderValues[key] = value",
             "local values = __gcetSharedProviderValues\n            value = getter()\n            if value ~= nil and values == __gcetSharedProviderValues then\n                values[key] = value",
             StringComparison.Ordinal);
+    // A main-menu script reload can leave both the player epoch and the
+    // observed session state unchanged. Never retain shared handles while
+    // outside a known loaded player session; reuse the existing epoch read
+    // and lifecycle flag, without a new engine call or reload callback.
+    private static string ProviderCacheCurrent => ProviderCacheV1
+        .Replace("    local value = __gcetSharedProviderValues[key]",
+            "    local cacheable = __gcetProviderSessionLoaded == true and __gcetSharedProviderEpoch ~= nil\n    local value = cacheable and __gcetSharedProviderValues[key] or nil",StringComparison.Ordinal)
+        .Replace("if value ~= nil and values == __gcetSharedProviderValues then",
+            "if value ~= nil and cacheable and values == __gcetSharedProviderValues then",StringComparison.Ordinal);
     private static string ProviderNamedOld(string api)=>NormalizeLf("""
 function API.GetScriptableSystem(name)
     __gcetSyncSharedProviderEpoch()
@@ -1943,11 +1952,16 @@ function API.GetScriptableSystem(name)
     return nil
 end
 """).Replace("API",api,StringComparison.Ordinal);
-    private static string ProviderNamedCurrent(string api)=>ProviderNamedOld(api)
+    private static string ProviderNamedV1(string api)=>ProviderNamedOld(api)
         .Replace("local container = "+api+".GetScriptableSystemsContainer()",
             "local values = __gcetScriptableSystemValues\n    local container = "+api+".GetScriptableSystemsContainer()",StringComparison.Ordinal)
         .Replace("__gcetScriptableSystemValues[key] = resolved",
             "if values == __gcetScriptableSystemValues then values[key] = resolved end",StringComparison.Ordinal);
+    private static string ProviderNamedCurrent(string api)=>ProviderNamedV1(api)
+        .Replace("    local value = __gcetScriptableSystemValues[key]",
+            "    local cacheable = __gcetProviderSessionLoaded == true and __gcetSharedProviderEpoch ~= nil\n    local value = cacheable and __gcetScriptableSystemValues[key] or nil",StringComparison.Ordinal)
+        .Replace("if values == __gcetScriptableSystemValues then",
+            "if cacheable and values == __gcetScriptableSystemValues then",StringComparison.Ordinal);
     private static string ProviderReset(string api,bool both)=>NormalizeLf("""
 function API.__gcetResetSharedProviderCaches()
     __gcetSharedProviderEpoch = nil
@@ -1978,6 +1992,8 @@ end
         var root=Regex.Matches(source,@"(?m)^local function __gcetGetSharedProvider\(key\)[ \t]*(?=\r*$)");
         var code=WithoutLuaTrivia(source);
         if(frame.Count!=1||root.Count!=1||frame[0].Index>=root[0].Index||
+           (hasAdapter&&(Count(source,"-- G-CET host compatibility bridge v1")!=1||
+            source.IndexOf("-- G-CET host compatibility bridge v1",StringComparison.Ordinal)<frame[0].Index))||
            Count(WithoutLuaTrivia(source),"local okLive, liveLoaded = pcall(GameSession.IsLoaded)")!=1||
            Count(WithoutLuaTrivia(source),"isSessionLoaded = liveLoaded")!=1||
            Count(WithoutLuaTrivia(source),"GameSession.On(function(state)")!=1||
@@ -1989,10 +2005,11 @@ end
            !Regex.IsMatch(code,@"Events\.PlayerInvalidated:subscribe\(function\(\)\s+DerivedState\.Reset\(\)"))
             return false;
         var candidate=source;
-        bool Upgrade(string old,string current)
+        bool Upgrade(string old,string previous,string current)
         {
             if(Count(Proof(candidate),NormalizeLf(current))==1)return true;
-            return ReplaceUniqueLines(ref candidate,old,current);
+            return ReplaceUniqueLines(ref candidate,previous,current)||
+                   ReplaceUniqueLines(ref candidate,old,current);
         }
         bool EnsureAfter(string anchor,string fragment)
         {
@@ -2009,10 +2026,10 @@ end
             if(Count(other,expected)!=0)return false;
             return AfterLine(ref candidate,anchor,fragment);
         }
-        if(!Upgrade(ProviderCacheOld,ProviderCacheCurrent)||
-           !Upgrade(ProviderNamedOld("Engine"),ProviderNamedCurrent("Engine")))return false;
-        if(hasAdapter&&(!Upgrade(Indent(ProviderCacheOld,8),Indent(ProviderCacheCurrent,8))||
-                        !Upgrade(Indent(ProviderNamedOld("__gcetApi"),8),Indent(ProviderNamedCurrent("__gcetApi"),8))))return false;
+        if(!Upgrade(ProviderCacheOld,ProviderCacheV1,ProviderCacheCurrent)||
+           !Upgrade(ProviderNamedOld("Engine"),ProviderNamedV1("Engine"),ProviderNamedCurrent("Engine")))return false;
+        if(hasAdapter&&(!Upgrade(Indent(ProviderCacheOld,8),Indent(ProviderCacheV1,8),Indent(ProviderCacheCurrent,8))||
+                        !Upgrade(Indent(ProviderNamedOld("__gcetApi"),8),Indent(ProviderNamedV1("__gcetApi"),8),Indent(ProviderNamedCurrent("__gcetApi"),8))))return false;
         // Insert/reset beside its own generated cache function. The root
         // dispatch clears both known namespaces at the same transition.
         bool AfterBlock(string body,string addition)
@@ -2079,7 +2096,8 @@ end
         framework=framework with{Files=files,FixedInitSha256=Convert.ToHexString(
             SHA256.HashData(files[InitPath])).ToLowerInvariant()};
         manifest.Add(new{type="FRAMEWORK_SHARED_PROVIDER_SESSION_LIFETIME",Owner="0-Engine",file=InitPath,
-            contract="GCET_SHARED_PROVIDER_SESSION_LIFETIME_V1",sourceProof=true,
+            contract="GCET_SHARED_PROVIDER_SESSION_LIFETIME_V2",sourceProof=true,
+            cachePolicy="ACTIVE_LOADED_PLAYER_SESSION_ONLY",
             extraNativeReads=false,extraCallbacks=false,callbackOrCadenceChanged=false,
             invalidation="EXISTING_HOST_SESSION_AND_PLAYER_INVALIDATED",runtimePerformance="NOT_MEASURED"});
         return 1;
@@ -2144,7 +2162,8 @@ end
         // cache shapes remain untouched until independently proven.
         var body="function Engine."+p.Getter+"()\n    return __gcetGetSharedProvider(\""+p.Provider+"\")\nend";
         var getter=p.Provider+" = function() return Game."+p.Getter+"() end,";
-        if(Count(text,NormalizeLf(epoch))!=1||(Count(text,NormalizeLf(cache))!=1&&Count(text,NormalizeLf(ProviderCacheCurrent))!=1)||
+        if(Count(text,NormalizeLf(epoch))!=1||(Count(text,NormalizeLf(cache))!=1&&
+            Count(text,NormalizeLf(ProviderCacheV1))!=1&&Count(text,NormalizeLf(ProviderCacheCurrent))!=1)||
             Count(text,body)!=1||Count(text,"    "+getter)!=1||
             Count(text,"local function GetPlayer()\n    return State.player()\nend")!=1)
             return false;

@@ -1,2 +1,2 @@
 replacements
-2026-12-06 provider admission corrected fixtures and reuse same analysis projection
+2026-12-06 session-only shared provider caching during main-menu script reload; root and adapter LuaJIT behavior

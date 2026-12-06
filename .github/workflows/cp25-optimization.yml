@@ -763,13 +763,19 @@ jobs:
       - name: Verify provider admission in actual generator contracts
         shell: pwsh
         run: |
+          $providerFixture=Join-Path $env:RUNNER_TEMP 'cp25-provider-lifetime'
           Push-Location components/cet
           try {
-            dotnet run --project tests/ZeroEngineDemandContract/ZeroEngineDemandContract.csproj -c Release -- --provider-lifetime
+            dotnet run --project tests/ZeroEngineDemandContract/ZeroEngineDemandContract.csproj -c Release -- --provider-lifetime $providerFixture
             if ($LASTEXITCODE -ne 0) { throw 'PROVIDER_LIFETIME_CONTRACT_FAILED' }
             dotnet run --project tests/NativeReadReuseContract/NativeReadReuseContract.csproj -c Release -- --provider-admission
             if ($LASTEXITCODE -ne 0) { throw 'PROVIDER_ADMISSION_CONTRACT_FAILED' }
           } finally { Pop-Location }
+          & .cp25-luajit/src/luajit.exe components/cet/tests/ZeroEngineDemandContract/ExecuteProviderLifecycle.lua $providerFixture
+          if ($LASTEXITCODE -ne 0) { throw 'PROVIDER_ROOT_MENU_CONTRACT_FAILED' }
+          & .cp25-luajit/src/luajit.exe components/cet/tests/ZeroEngineDemandContract/ExecuteProviderLifecycle.lua $providerFixture adapter
+          if ($LASTEXITCODE -ne 0) { throw 'PROVIDER_ADAPTER_MENU_CONTRACT_FAILED' }
+          Remove-Item -Recurse -Force $providerFixture
       - name: Prepare official SCC and existing managed REDscript Resolver
         uses: ./.github/actions/cp25-scc-prepare
         with:

@@ -193,7 +193,7 @@ return SpatialHash
     var moduleDir = Path.Combine(root, "0-Engine", "modules");
     Directory.CreateDirectory(moduleDir);
     var privateSource = args.Length == 2 && args[0] == "--stock";
-    var providerLifetimeOnly = args.Length == 1 && args[0] == "--provider-lifetime";
+    var providerLifetimeOnly = args.Length == 2 && args[0] == "--provider-lifetime";
     if (privateSource)
     {
         var author = Path.GetFullPath(args[1]);
@@ -333,6 +333,10 @@ function Engine.Update(player)
 end
 return Engine
 """;
+    // Explicit LF stock fixture; the mixed-EOL test below must not depend
+    // on the Windows checkout raw-string newline convention.
+    sharedHost=sharedHost.Replace("\r\n","\n",StringComparison.Ordinal);
+    if(!privateSource)sharedModule=sharedModule.Replace("\r\n","\n",StringComparison.Ordinal);
     Check(ZeroEngineDemandSource.TrySharedDerivedProviders(sharedModule,sharedHost,out var sd,out var sh,out var sg)
         && sg.OrderBy(x=>x).SequenceEqual(sharedGetterNames.OrderBy(x=>x)), "shared derived stable getter proof");
     Check(ZeroEngineDemandSource.TrySharedDerivedProviders(sd,sh,out var sdRepeat,out var shRepeat,out _)&&
@@ -414,10 +418,22 @@ end)
 Engine.Tick=UpdateFrame
 return Engine
 """);
+    sessionHost=sessionHost.Replace("\r\n","\n",StringComparison.Ordinal);
     Check(ZeroEngineDemandSource.TrySharedProviderLifecycle(sessionHost,out var sessionNext)&&sessionNext!=sessionHost,
         "canonical shared-provider session lifetime");
     Check(ZeroEngineDemandSource.TrySharedProviderLifecycle(sessionNext,out var sessionAgain)&&sessionAgain==sessionNext,
         "provider session repeat");
+    // Reverse only the new menu guard to reconstruct the previous installed
+    // v1 lifecycle shape, leaving the reentrant cache-fill checks intact.
+    string PreviousProviderLifetime(string value)=>System.Text.RegularExpressions.Regex.Replace(value,
+        @"(?m)^[ \t]*local cacheable = __gcetProviderSessionLoaded == true and __gcetSharedProviderEpoch ~= nil\r?\n","")
+        .Replace("cacheable and __gcetSharedProviderValues[key] or nil","__gcetSharedProviderValues[key]",StringComparison.Ordinal)
+        .Replace("cacheable and __gcetScriptableSystemValues[key] or nil","__gcetScriptableSystemValues[key]",StringComparison.Ordinal)
+        .Replace("if value ~= nil and cacheable and values ==","if value ~= nil and values ==",StringComparison.Ordinal)
+        .Replace("if cacheable and values ==","if values ==",StringComparison.Ordinal);
+    var previousProviderHost=PreviousProviderLifetime(sessionNext);
+    Check(previousProviderHost!=sessionNext&&ZeroEngineDemandSource.TrySharedProviderLifecycle(previousProviderHost,out var upgradedProviderHost)&&upgradedProviderHost==sessionNext,
+        "existing v1 provider lifetime upgrades directly to session-only caching");
     Check(ZeroEngineDemandSource.TrySharedProviderLifecycle(sessionNext.Replace("\r\n","\n").Replace(
         "    Engine.__gcetObserveProviderSession(loaded)\n",""),out var sessionPartial)&&sessionPartial==sessionNext.Replace("\r\n","\n"),
         "provider session missing event transition");
@@ -440,7 +456,7 @@ return Engine
     var adapterSource=canonicalSession[providerStart..providerEnd]+canonicalSession[namedStart..namedEnd];
     adapterSource=adapterSource.Replace("Engine.","__gcetApi.",StringComparison.Ordinal)
         .Replace("local player = GetPlayer()","local player = __gcetApi.GetPlayer()",StringComparison.Ordinal);
-    var adapterBlock="\n-- G-CET host compatibility bridge v1\ndo\n    local __gcetApi = {}\n    Engine.GCET = __gcetApi\n"+
+    var adapterBlock="\n-- G-CET host compatibility bridge v1\ndo\n    local __gcetApi = {}\n    __gcetApi.GetPlayer = GetPlayer\n    Engine.GCET = __gcetApi\n"+
         string.Join("\n",adapterSource.TrimEnd('\n').Split('\n').Select(line=>"        "+line))+"\nend\n";
     string AddAdapter(string host)
     {
@@ -457,6 +473,8 @@ return Engine
         "root-only partial gains adapter without duplicate reset");
     Check(ZeroEngineDemandSource.TrySharedProviderLifecycle(dualNext,out var dualRepeat)&&dualRepeat==dualNext,
         "dual namespace repeat");
+    Check(ZeroEngineDemandSource.TrySharedProviderLifecycle(PreviousProviderLifetime(dualNext),out var dualMigrated)&&dualMigrated==dualNext,
+        "both namespaces of existing v1 migrate in one run");
     // Exercise the actual staging API: no edits is NOT equivalent to refusal.
     FixedZeroEngineBuild ProviderFramework(string text) => new(
         new Dictionary<string,byte[]> { [ZeroEngineDemandSource.InitPath]=Encoding.UTF8.GetBytes(text) },
@@ -484,7 +502,10 @@ return Engine
         SharedProviderCatalog.AdmittedGetters(true).Count==26,"only memoized provider dependencies require lifetime proof");
     if(providerLifetimeOnly)
     {
-        Console.WriteLine("PASS provider lifecycle stock, complete, partial, source-drift refusal and independent admission");
+        Directory.CreateDirectory(args[1]);
+        File.WriteAllText(Path.Combine(args[1],"provider-session.lua"),sessionNext,new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(args[1],"provider-session-adapter.lua"),dualNext,new UTF8Encoding(false));
+        Console.WriteLine("PASS provider lifecycle stock, previous v1, complete, partial, source-drift refusal and independent admission");
         return;
     }
     if(!privateSource){
