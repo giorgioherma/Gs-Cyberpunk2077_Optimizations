@@ -1,2 +1,2 @@
 replacements
-2026-12-06 provider integrated replay diagnostic
+2026-12-06 provider lifetime lexical composition regression

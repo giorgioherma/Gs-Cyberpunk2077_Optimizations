@@ -239,7 +239,7 @@ $handoff=@{
 }|ConvertTo-Json -Depth 30
 Put (Join-Path $capture 'CET_Resolver_Input.json') $handoff
 $result=& $exe --capture $capture --mods $mods --generate-pass --json | ConvertFrom-Json
-if(!$result.ok -or !$result.pass){throw 'Experimental source pass generation failed'}
+if(!$result.ok -or !$result.pass){throw 'REPLAY_DAV_INITIAL_GENERATION_FAILED'}
 $manifest=Get-Content $result.pass.ManifestPath -Raw|ConvertFrom-Json
 foreach($id in @('hotscenes-ui-action-dormancy','driveaerialvehicle')){
  $matched=@($manifest.transforms|Where-Object {$_.type -eq 'SEMANTIC_RULE' -and $_.RuleId -eq $id})

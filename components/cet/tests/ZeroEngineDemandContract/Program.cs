@@ -423,6 +423,41 @@ return Engine
         "canonical shared-provider session lifetime");
     Check(ZeroEngineDemandSource.TrySharedProviderLifecycle(sessionNext,out var sessionAgain)&&sessionAgain==sessionNext,
         "provider session repeat");
+    // Real pose generator interposes a top-level helper at UpdateFrame;
+    // a demand declaration can also occupy that gap. The provider owner
+    // remains in the same scope, and repetition must preserve every byte.
+    var poseSession=sessionHost.Replace("isSessionLoaded = liveLoaded\n    end\nend", """
+isSessionLoaded = liveLoaded
+    end
+    local ok, position, orientation, yaw = pcall(function()
+        local p = player:GetWorldPosition()
+        local o = player:GetWorldOrientation()
+        return p, o, o:ToEulerAngles().yaw
+    end)
+    if not ok then return end
+    State.pos = position
+    State.orientation = orientation
+    State.yaw = yaw
+end
+""".TrimEnd());
+    Check(poseSession!=sessionHost,"provider/pose composition fixture");
+    Check(ZeroEngineDemandSource.TrySharedProviderLifecycle(poseSession,out var protectedPose),
+        "provider/pose lifetime staged");
+    foreach(var native in new[]{false,true})
+    {
+        Check(ZeroEngineDemandSource.TryComposePoseReader(protectedPose,native,out var posed)&&posed!=protectedPose,
+            "actual pose stage interposes helper");
+        var composed=posed.Replace("local function UpdateFrame(delta)",
+            "local __gcetDemand = require('modules/G-CET/Scheduler').Demand\nlocal function UpdateFrame(delta)");
+        Check(ZeroEngineDemandSource.TrySharedProviderLifecycle(composed,out var checkedComposed)&&checkedComposed==composed,
+            "provider proof survives actual pose and demand composition");
+    }
+    Check(!ZeroEngineDemandSource.TrySharedProviderLifecycle(sessionNext.Replace(
+        "local function UpdateFrame(delta)","end\nlocal function UpdateFrame(delta)"),out _),
+        "provider declaration scope exit refused");
+    Check(!ZeroEngineDemandSource.TrySharedProviderLifecycle(sessionNext.Replace(
+        "local function UpdateFrame(delta)","local __gcetProviderSessionLoaded\nlocal function UpdateFrame(delta)"),out _),
+        "provider declaration shadow refused");
     // Reverse only the new menu guard to reconstruct the previous installed
     // v1 lifecycle shape, leaving the reentrant cache-fill checks intact.
     string PreviousProviderLifetime(string value)=>System.Text.RegularExpressions.Regex.Replace(value,
