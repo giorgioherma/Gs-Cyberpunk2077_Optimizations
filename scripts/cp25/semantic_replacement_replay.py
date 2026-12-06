@@ -237,6 +237,12 @@ def command(label, args, work, env=None, timeout=600):
         # test harness. Only accept their bounded, source-free character set.
         markers=[line.decode("ascii") for line in raw.splitlines()
             if re.fullmatch(rb"REPLAY_STAGE_(?:OK|FAILURE) [A-Za-z0-9_.+<>| ]{1,1000}",line)]
+        if label=="dav-legacy-contract":
+            # This tracked synthetic fixture has no private author source. Publish
+            # only its source location, never arbitrary process output or paths.
+            clean=re.sub(rb"\x1b\[[0-9;]*m",b"",raw)
+            markers.extend("REPLAY_STAGE_FAILURE DAV fixture line "+x.decode("ascii") for x in
+                sorted(set(re.findall(rb"HotscenesDavActionSourceContract\.ps1:(\d+)",clean))))
         print(json.dumps({"stage":label,"exit":p.returncode,"codes":[x.decode("ascii") for x in codes[:30]],
                           "milestones":markers[-10:]}),flush=True)
         raise RuntimeError("REPLAY_COMMAND_FAILED_"+label)

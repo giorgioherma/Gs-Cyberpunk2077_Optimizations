@@ -1,2 +1,2 @@
-core
-2026-12-04 exact CP2.5 dispatch refusal generated Before After and scalar fallback
+dispatch
+2026-12-06 corrected profiler R12 exact candidate verification

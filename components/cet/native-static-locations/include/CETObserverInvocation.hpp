@@ -51,9 +51,11 @@ inline __declspec(noinline) BeforeFrameResult CaptureBeforeInvocation(
                 switch(target.shape){
                 case InvocationFrameShape::LegacyRspRsi:
                 case InvocationFrameShape::RspR14:
+                case InvocationFrameShape::RspR12:
                     if(sp>UINTPTR_MAX-target.chainStackOffset)return {};
                     slot=sp+target.chainStackOffset;
-                    iterator=static_cast<uintptr_t>(target.shape==InvocationFrameShape::RspR14?context.R14:context.Rsi);
+                    iterator=static_cast<uintptr_t>(target.shape==InvocationFrameShape::RspR12?context.R12:
+                        target.shape==InvocationFrameShape::RspR14?context.R14:context.Rsi);
                     break;
                 case InvocationFrameShape::RbpMinusR14:{
                     const auto bp=static_cast<uintptr_t>(context.Rbp);

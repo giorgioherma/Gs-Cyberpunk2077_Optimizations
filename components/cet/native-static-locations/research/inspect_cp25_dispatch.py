@@ -406,7 +406,8 @@ def compiled_cold_frame_evidence(pe, obj, profiled):
     record = (start, end, int(obj["unwind"],16))
     _, graph = instruction_graph(pe,[record])
     ordered = list(graph.values())
-    phases = (("Before",0x123556,0x1236e4,0x18),("After",0x123d40,0x123ec4,0x38)) if profiled else (
+    iterator = "r12" if profiled else "r14"
+    phases = (("Before",0x123518,0x1237e9,0x18),("After",0x123e91,0x124163,0x38)) if profiled else (
               ("Before",0x11dd30,0x11de5f,0x18),("After",0x11e470,0x11e596,0x38))
     expected_base, expected_disp = ("rsp",0x68) if profiled else ("rbp",-0x68)
     out={"frame":[hex(start),hex(end)],"unwind":obj["unwind"],"stages":{}}
@@ -478,7 +479,7 @@ def compiled_cold_frame_evidence(pe, obj, profiled):
         body=[x for x in ordered if guard<=x.address<advance]
         prior=[x for x in ordered if x.address<guard][-45:]
         item["iteratorCandidates"]=[{"rva":hex(x.address),"instruction":x.mnemonic+" "+x.op_str}
-            for x in prior if "r14" in {parent(x.reg_name(v)) for v in x.regs_access()[1]} or
+            for x in prior if iterator in {parent(x.reg_name(v)) for v in x.regs_access()[1]} or
             any(o.type==X86_OP_MEM and o.mem.disp in (member,member+8) for o in x.operands)]
         calls=[x for x in obj["calls"] if guard<=int(x["rva"],16)<advance and
                any("protected_function" in n for n in x.get("symbols",[]))]
@@ -494,15 +495,15 @@ def compiled_cold_frame_evidence(pe, obj, profiled):
                 # Context from an unrelated callback path.
                 before=[x for x in body if x.address<addr]
                 source=next((x for x in reversed(before) if "rcx" in {parent(x.reg_name(v)) for v in x.regs_access()[1]} or x.group(CS_GRP_CALL)),None)
-                require(source is not None and source.bytes.hex()=="498b0e",
+                require(source is not None and source.bytes.hex()==("498b0c24" if profiled else "498b0e"),
                         "protected callback RCX not proven from R14 iterator")
                 returns.append(hex(ins.address+ins.size))
-            require(graph[advance].bytes.hex()=="4983c608","iterator stride changed")
+            require(graph[advance].bytes.hex()==("4983c408" if profiled else "4983c608"),"iterator stride changed")
             for x in body:
                 writes={parent(x.reg_name(v)) for v in x.regs_access()[1]}
                 if x.group(CS_GRP_CALL):writes.discard("rsp")
-                require(not writes & {"r14","rsp","rbp"},f"phase frame/iterator clobber at {x.address:#x}")
-            return {"returns":returns,"iterator":"r14","stride":8,
+                require(not writes & {iterator,"rsp","rbp"},f"phase frame/iterator clobber at {x.address:#x}")
+            return {"returns":returns,"iterator":iterator,"stride":8,
                     "scope":"compiled direct invocation boundaries and stable nonvolatile loop registers"}
         stage(item,"protectedInvocation",phase_proof)
         def slot_proof():
@@ -807,7 +808,7 @@ def aggregate_dispatch_candidates(pe,code,layouts,owner_data,profiled):
     records=set(struct.iter_unpack("<III",pe.read_rva(*pe.exception_directory)))
     imports=pe.imports()
     execute=int(code["ExecuteChain"][0]["rva"],16)
-    specs=(("HookRunPureScriptFunction",0x122097,"488945e8"),("HandleOverridenFunction",0x122976,"48894500")) if profiled else (
+    specs=(("HookRunPureScriptFunction",0x122037,"488945e8"),("HandleOverridenFunction",0x122916,"48894500")) if profiled else (
            ("HookRunPureScriptFunction",0x11c97d,"488945d8"),("HandleOverridenFunction",0x11d238,"48894500"))
     result={}
     for name,guard,saved_bytes in specs:

@@ -1,2 +1,2 @@
 replacements
-2026-12-06 provider admission actual occurrence counts and existing menu/replay regression
+2026-12-06 provider integrated replay diagnostic

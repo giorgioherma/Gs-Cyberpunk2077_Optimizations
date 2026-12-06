@@ -58,7 +58,7 @@ bool ReadTrampolineTarget(ImageKind kind,uintptr_t trampoline,uintptr_t& parent,
 enum class PreMarshallingShape : uint8_t {
     R14Chain, R15Chain, RbxNodeRbpMinus28, RbxNodeRbpZero, RbxNodeRbpMinus18
 };
-enum class IndividualFrameShape : uint8_t { LegacyRspRsi, Cp25RbpR14, Cp25RspR14Getter };
+enum class IndividualFrameShape : uint8_t { LegacyRspRsi, Cp25RbpR14, Cp25RspR14Getter, Cp25RspR12Getter };
 struct DispatchSite {
     uint32_t guard,active,empty,start,end,unwind;
     bool r15;
@@ -130,8 +130,8 @@ inline constexpr DispatchImageLayout PinnedProfilerImage{
 };
 // Candidate coordinates from the independently matched CP2.5 PE/PDB
 // evidence and Windows replay. These are preparation data, NOT admission.
-// Profiled owner root/startup identity is still unresolved: explicit zero
-// sentinels must refuse owner probing rather than borrow a legacy layout.
+// Corrected profiler owner fields independently recovered from its exact
+// constructor and publication instructions; candidate only, not live admission.
 inline constexpr DispatchImageLayout Cp25OfficialCandidate{
     ImageKind::Cp25Official,"f0acdad154bd0033583e0f6e675ea18b4bdb60cda28133d792a4674e6d7f228a",
     7811072,0x7105c8,0x710600,0x11dc30,0x153034,0x152e60,0x6b6244,0x5bf320,0x5bf320,
@@ -145,18 +145,20 @@ inline constexpr DispatchImageLayout Cp25OfficialCandidate{
     Cp25OfficialOwnerOffsets,7,
     {0x152c4f,0x152b80,0x152c7e,0x6b6200,0,7,{0x49,0x8b,0x9e,0xe8,0x02,0,0}},0x1538e5
 };
+inline constexpr OwnerOffsets Cp25ProfilerOwnerOffsets{13384,11232,11928,12184,248,12328};
+static_assert(Cp25ProfilerOwnerOffsets.Valid());
 inline constexpr DispatchImageLayout Cp25ProfilerCandidate{
-    ImageKind::Cp25Profiler,"474ece2ad74d525f8947d8216a581c2dff865bc845a8783355f857ff9edac318",
-    21327872,0,0x764548,0x123470,0x15df9a,0x15ddc0,0x704b4c,0x6052d0,0x6052d0,
+    ImageKind::Cp25Profiler,"ed5a33c84d7747c37b926d669c1cdce7eb30abcb8293c7609e7aa3999a950e7d",
+    21323776,0x764508,0x764548,0x123410,0x15e3da,0x15e200,0x704c64,0x605a40,0x605a40,
     {0x90,0x4d,0x8b,0xbd,0x70,0x04,0,0},
     {{
-        {0x122097,0x1220a1,0x12269b,0x121ee0,0x1227b3,0x6fe78c,false,
-         {0x80,0x7b,0x78,0,0x0f,0x85,0xfa,0x05,0,0},PreMarshallingShape::RbxNodeRbpMinus18,10,0x122612},
-        {0x122976,0x122980,0x123355,0x1227c0,0x123462,0x6fe864,false,
-         {0x80,0x7b,0x78,0,0x0f,0x85,0xd5,0x09,0,0},PreMarshallingShape::RbxNodeRbpZero,10,0x1232d9}
+        {0x122037,0x122041,0x12263b,0x121e80,0x122753,0x6fe854,false,
+         {0x80,0x7b,0x78,0,0x0f,0x85,0xfa,0x05,0,0},PreMarshallingShape::RbxNodeRbpMinus18,10,0x1225b2},
+        {0x122916,0x122920,0x1232f5,0x122760,0x123402,0x6fe92c,false,
+         {0x80,0x7b,0x78,0,0x0f,0x85,0xd5,0x09,0,0},PreMarshallingShape::RbxNodeRbpZero,10,0x123279}
     }},
-    {0,0,0,0,0,0},8,
-    {0x15db80,0x15dac0,0x15dd87,0x704b10,0x60518a,8,{0x90,0x4c,0x8b,0xb5,0xe8,0x02,0,0}},0x15e88a
+    Cp25ProfilerOwnerOffsets,8,
+    {0x15dfc0,0x15df00,0x15e1c7,0x704c28,0x6058fa,8,{0x90,0x4c,0x8b,0xb5,0xe8,0x02,0,0}},0x15ecca
 };
 inline constexpr const DispatchImageLayout* CandidateImageLayout(ImageKind kind) noexcept {
     return kind==ImageKind::Cp25Official?&Cp25OfficialCandidate:
@@ -164,7 +166,7 @@ inline constexpr const DispatchImageLayout* CandidateImageLayout(ImageKind kind)
 }
 // Matched ExecuteChain frame and actual protected Lua invocation return
 // sites. These are admission data for cold stack discovery, not skip edges.
-enum class InvocationFrameShape : uint8_t { LegacyRspRsi, RbpMinusR14, RspR14 };
+enum class InvocationFrameShape : uint8_t { LegacyRspRsi, RbpMinusR14, RspR14, RspR12 };
 struct BeforeInvocationFrame {
     uint32_t start,end,unwind,chainStackOffset;
     std::array<uint32_t,2> returns;
@@ -193,10 +195,10 @@ inline constexpr BeforeInvocationFrame Cp25OfficialAfterFrame{
     0x11dc30,0x11e76d,0x6b0bb0,0x68,{0x11e48c,0x11e48c},InvocationFrameShape::RbpMinusR14
 };
 inline constexpr BeforeInvocationFrame Cp25ProfilerBeforeFrame{
-    0x123470,0x124081,0x6fe950,0x68,{0x12357d,0x1235be},InvocationFrameShape::RspR14
+    0x123410,0x12433a,0x6fea18,0x68,{0x12353e,0x123685},InvocationFrameShape::RspR12
 };
 inline constexpr BeforeInvocationFrame Cp25ProfilerAfterFrame{
-    0x123470,0x124081,0x6fe950,0x68,{0x123d6c,0x123db2},InvocationFrameShape::RspR14
+    0x123410,0x12433a,0x6fea18,0x68,{0x123ebe,0x12400d},InvocationFrameShape::RspR12
 };
 inline constexpr const BeforeInvocationFrame* AfterFrame(ImageKind kind)noexcept{
     return kind==ImageKind::Official?&OfficialAfterFrame:
@@ -237,10 +239,10 @@ inline constexpr IndividualBeforeSite Cp25OfficialIndividualAfter{
     0x11e470,0x11e475,0x11e596,0,5,{0x48,0x8b,0x44,0x24,0x50},IndividualFrameShape::Cp25RbpR14
 };
 inline constexpr IndividualBeforeSite Cp25ProfilerIndividualBefore{
-    0x123556,0x12355b,0x1236e4,0xaeaa0,5,{0xe8,0x45,0xb5,0xf8,0xff},IndividualFrameShape::Cp25RspR14Getter
+    0x123518,0x12351d,0x1237e9,0xaeaa0,5,{0xe8,0x83,0xb5,0xf8,0xff},IndividualFrameShape::Cp25RspR12Getter
 };
 inline constexpr IndividualBeforeSite Cp25ProfilerIndividualAfter{
-    0x123d40,0x123d45,0x123ec4,0xaeaa0,5,{0xe8,0x5b,0xad,0xf8,0xff},IndividualFrameShape::Cp25RspR14Getter
+    0x123e91,0x123e96,0x124163,0xaeaa0,5,{0xe8,0x0a,0xac,0xf8,0xff},IndividualFrameShape::Cp25RspR12Getter
 };
 inline constexpr const IndividualBeforeSite* IndividualAfter(ImageKind kind)noexcept{
     return kind==ImageKind::Official?&OfficialIndividualAfter:

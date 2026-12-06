@@ -258,8 +258,9 @@ public:
         const auto ep=reinterpret_cast<uintptr_t>(&epoch.EpochWord());
         const auto depth=reinterpret_cast<uintptr_t>(&epoch.ClearDepthWord());
         const bool cp25=frameShape==IndividualFrameShape::Cp25RbpR14;
-        const bool profiled25=frameShape==IndividualFrameShape::Cp25RspR14Getter;
-        const bool r14=cp25||profiled25;
+        const bool r12=frameShape==IndividualFrameShape::Cp25RspR12Getter;
+        const bool profiled25=r12||frameShape==IndividualFrameShape::Cp25RspR14Getter;
+        const bool r14=cp25||(profiled25&&!r12);
         if((cp25&&(originalGetter||chainStackOffset!=0x68))||
            (profiled25&&(!originalGetter||chainStackOffset!=0x68)))
             throw std::invalid_argument("unsupported CP2.5 individual frame");
@@ -281,12 +282,14 @@ public:
         Bytes({0x48,0x3b,0x41,0x68});Branch(0x87,fallback_);
         // Same direct-mapped index as IndividualObserverBindings::Index.
         // Phase is a compile-time island property, never a Lua predicate.
-        if(r14)Bytes({0x49,0x8b,0x06});
+        if(r12)Bytes({0x49,0x8b,0x04,0x24});
+        else if(r14)Bytes({0x49,0x8b,0x06});
         else if(originalGetter)Bytes({0x48,0x8b,0x06});
         else Bytes({0x48,0x89,0xf8});
         Bytes({0x48,0xc1,0xe8,4});
         loadChain();Bytes({0x48,0xc1,0xe9,4,0x48,0x31,0xc8});
-        if(r14)Bytes({0x49,0x8b,0x0e});
+        if(r12)Bytes({0x49,0x8b,0x0c,0x24});
+        else if(r14)Bytes({0x49,0x8b,0x0e});
         else if(originalGetter)Bytes({0x48,0x8b,0x0e});
         else Bytes({0x48,0x89,0xf9});
         Bytes({0x48,0xc1,0xe9,13,0x48,0x31,0xc8});
@@ -298,7 +301,9 @@ public:
         Bytes({0x48,0x8d,0x0d});Rip(table);Bytes({0x48,0x01,0xc8});
         // Acquire-published sleep precedes any immutable identity read.
         Bytes({0x48,0x83,0x78,static_cast<uint8_t>(authorized),0});E();
-        if(r14){
+        if(r12){
+            Bytes({0x49,0x8b,0x0c,0x24,0x48,0x39,0x48,static_cast<uint8_t>(context)});NE();
+        }else if(r14){
             Bytes({0x49,0x8b,0x0e,0x48,0x39,0x48,static_cast<uint8_t>(context)});NE();
         }else if(originalGetter){
             Bytes({0x48,0x8b,0x0e,0x48,0x39,0x48,static_cast<uint8_t>(context)});NE();

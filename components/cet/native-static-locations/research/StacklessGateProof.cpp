@@ -271,22 +271,22 @@ void ColdInvocationFrame(){
 }
 // Execute an RBP-relative chain slot and R14 iterator frame with real
 // Windows stack walking. The candidate descriptor is not in ImageLayout.
-void Cp25ColdInvocationFrame(){
+void Cp25ColdInvocationFrame(bool corrected=false){
     auto* p=static_cast<uint8_t*>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
     Check(p!=nullptr,"CP2.5 cold frame arena");
     // push rbp; push r14; sub rsp,0xa8; lea rbp,[rsp+0x90].
     // RBP is a general nonvolatile register (not UNWIND_INFO frame reg).
     // RCX=chain; RDX=iterator; R8=probe. Saved chain at RBP-0x68.
-    const uint8_t code[]={0x55,0x41,0x56,0x48,0x81,0xec,0xa8,0,0,0,
-        0x48,0x8d,0xac,0x24,0x90,0,0,0,0x49,0x89,0xd6,
+    const uint8_t code[]={0x55,0x41,static_cast<uint8_t>(corrected?0x54:0x56),0x48,0x81,0xec,0xa8,0,0,0,
+        0x48,0x8d,0xac,0x24,0x90,0,0,0,0x49,0x89,static_cast<uint8_t>(corrected?0xd4:0xd6),
         0x48,0x89,0x4d,0x98,0x49,0x8b,0xc8,
         0x48,0xb8,0,0,0,0,0,0,0,0,0xff,0xd0,
-        0x48,0x81,0xc4,0xa8,0,0,0,0x41,0x5e,0x5d,0xc3};
+        0x48,0x81,0xc4,0xa8,0,0,0,0x41,static_cast<uint8_t>(corrected?0x5c:0x5e),0x5d,0xc3};
     std::memcpy(p,code,sizeof(code));
     const auto fn=reinterpret_cast<uintptr_t>(&ColdProbe);
     std::memcpy(p+30,&fn,8);
     // UWOP_ALLOC_LARGE 0xa8, PUSH_NONVOL R14 and RBP.
-    const uint8_t unwind[]={1,10,4,0,10,0x01,0x15,0,3,0xe0,1,0x50};
+    const uint8_t unwind[]={1,10,4,0,10,0x01,0x15,0,3,static_cast<uint8_t>(corrected?0xc0:0xe0),1,0x50};
     std::memcpy(p+128,unwind,sizeof(unwind));
     RUNTIME_FUNCTION function{0,static_cast<DWORD>(sizeof(code)),128};
     DWORD old=0;Check(VirtualProtect(p,4096,PAGE_EXECUTE_READ,&old)!=0,"CP2.5 cold frame RX");
@@ -295,7 +295,8 @@ void Cp25ColdInvocationFrame(){
     using Invoke=uintptr_t(*)(uintptr_t,uintptr_t,ColdProbeArgs*);
     auto invoke=reinterpret_cast<Invoke>(p);
     ColdProbeArgs a{reinterpret_cast<uintptr_t>(p),0x1000,
-        {0,static_cast<uint32_t>(sizeof(code)),128,0x68,{40,40},InvocationFrameShape::RbpMinusR14}};
+        {0,static_cast<uint32_t>(sizeof(code)),128,corrected?0x28u:0x68u,{40,40},
+         corrected?InvocationFrameShape::RspR12:InvocationFrameShape::RbpMinusR14}};
     Check(invoke(0x1000,0x4008,&a)==0x4008&&a.result.status==BeforeFrameStatus::Found,
           "CP2.5 real unwind recovers R14 and RBP slot");
     Check(invoke(0x2000,0x4008,&a)==0&&a.result.status==BeforeFrameStatus::WrongChain,
@@ -306,12 +307,15 @@ void Cp25ColdInvocationFrame(){
     a.frame.returns={40,40};a.frame.unwind=132;
     Check(invoke(0x1000,0x4008,&a)==0&&a.result.status==BeforeFrameStatus::UnsupportedFrame,
           "CP2.5 wrong unwind identity refused");
-    a.frame.unwind=128;a.frame.chainStackOffset=0x98;
-    Check(invoke(0x1000,0x4008,&a)==0&&a.result.status==BeforeFrameStatus::UnsupportedFrame,
-          "CP2.5 below-current-frame slot refused");
+    a.frame.unwind=128;
+    if(!corrected){
+        a.frame.chainStackOffset=0x98;
+        Check(invoke(0x1000,0x4008,&a)==0&&a.result.status==BeforeFrameStatus::UnsupportedFrame,
+              "CP2.5 below-current-frame slot refused");
+    }
     // Same executed frame's RBP-0x68 aliases RSP+0x28. Exercise the
     // independent RSP/R14 recovery path without using a fake context.
-    a.frame.shape=InvocationFrameShape::RspR14;a.frame.chainStackOffset=0x28;
+    a.frame.shape=corrected?InvocationFrameShape::RspR12:InvocationFrameShape::RspR14;a.frame.chainStackOffset=0x28;
     Check(invoke(0x1000,0x4008,&a)==0x4008&&a.result.status==BeforeFrameStatus::Found,
           "CP2.5 profiled RSP/R14 frame recovered");
     Check(invoke(0x2000,0x4008,&a)==0&&a.result.status==BeforeFrameStatus::WrongChain,
@@ -467,7 +471,7 @@ void Cp25BiasedChainGate(bool profiled=false){
 }
 // Candidate-only exact official individual frame replay. This disposable
 // wrapper checks machine behavior, not actual CET liveness or attachment.
-void Cp25IndividualGate(ObserverPhase phase,bool profiled=false){
+void Cp25IndividualGate(ObserverPhase phase,bool profiled=false,bool corrected=false){
     auto* p=static_cast<uint8_t*>(VirtualAlloc(nullptr,65536,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
     Check(p!=nullptr,"CP2.5 individual arena");
     auto* data=new(p+4096) MultiData;
@@ -477,9 +481,9 @@ void Cp25IndividualGate(ObserverPhase phase,bool profiled=false){
     auto jump=[&](uint8_t* at,uint8_t* dst){*at=0xe9;WriteRelative(at+1,reinterpret_cast<uintptr_t>(dst));};
     auto* entry=p;auto* active=p+128;auto* skip=p+256;auto* fail=p+320;auto* island=p+512;
     // RBP = RSP+0xd0, saved chain at RBP-0x68. R14 is the iterator.
-    auto* x=emit(entry,{0x55,0x41,0x56,0x41,0x55,0x48,0x81,0xec,0xe0,0,0,0,
+    auto* x=emit(entry,{0x55,0x41,static_cast<uint8_t>(corrected?0x54:0x56),0x41,0x55,0x48,0x81,0xec,0xe0,0,0,0,
         0x48,0x8d,0xac,0x24,0xd0,0,0,0,0x48,0x89,0x4d,0x98,
-        0x49,0x89,0xd6,0x41,0xbd,0x78,0x56,0x34,0x12,
+        0x49,0x89,static_cast<uint8_t>(corrected?0xd4:0xd6),0x41,0xbd,0x78,0x56,0x34,0x12,
         0x48,0xc7,0x44,0x24,0x50,0x21,0x43,0x65,0x07});
     jump(x,island);
     auto* getter=p+1600;
@@ -487,6 +491,7 @@ void Cp25IndividualGate(ObserverPhase phase,bool profiled=false){
     StacklessGate gate(reinterpret_cast<uintptr_t>(island),data->bindings,data->epoch,
         reinterpret_cast<uintptr_t>(active),reinterpret_cast<uintptr_t>(skip),0x68,
         profiled?reinterpret_cast<uintptr_t>(getter):0,phase,
+        corrected?IndividualFrameShape::Cp25RspR12Getter:
         profiled?IndividualFrameShape::Cp25RspR14Getter:IndividualFrameShape::Cp25RbpR14);
     Check(gate.Code().size()<1024&&bool(gate.RelocatedReturn())==profiled,"CP2.5 individual candidate capacity/relocated return");
     std::memcpy(island,gate.Code().data(),gate.Code().size());
@@ -500,7 +505,7 @@ void Cp25IndividualGate(ObserverPhase phase,bool profiled=false){
         WriteRelative(x-4,reinterpret_cast<uintptr_t>(fail));
     }
     auto finish=[&](uint8_t* at,uint8_t value){
-        emit(at,{0xb8,value,0,0,0,0x48,0x81,0xc4,0xe0,0,0,0,0x41,0x5d,0x41,0x5e,0x5d,0xc3});
+        emit(at,{0xb8,value,0,0,0,0x48,0x81,0xc4,0xe0,0,0,0,0x41,0x5d,0x41,static_cast<uint8_t>(corrected?0x5c:0x5e),0x5d,0xc3});
     };
     finish(x,1);finish(skip,2);finish(fail,3);
     DWORD old=0;Check(VirtualProtect(p,4096,PAGE_EXECUTE_READ,&old)!=0,"CP2.5 individual RX");
@@ -647,7 +652,7 @@ void Cp25ExactUnwind(const std::filesystem::path& path){
           size_t(dos->e_lfanew)+sizeof(IMAGE_NT_HEADERS64)<=disk.size(),"PE DOS identity");
     auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(disk.data()+dos->e_lfanew);
     const auto size=nt->OptionalHeader.SizeOfImage;
-    const bool profiled=size==21327872;
+    const bool profiled=size==Cp25ProfilerCandidate.imageSize;
     Check(nt->Signature==IMAGE_NT_SIGNATURE&&nt->FileHeader.Machine==IMAGE_FILE_MACHINE_AMD64&&
           (size==7811072||profiled)&&nt->OptionalHeader.SizeOfHeaders<=disk.size()&&
           nt->OptionalHeader.SizeOfHeaders<=size,"exact CP2.5 PE layout");
@@ -681,20 +686,20 @@ void Cp25ExactUnwind(const std::filesystem::path& path){
         {0x11d238,0x11d242,0,0x11cfb0,0x11dc2a,0x6b0ad0,5}
     }};
     constexpr std::array<Site,6> profilerSites{{
-        {0x123556,0x12355b,0x1236e4,0x123470,0x124081,0x6fe950,0},
-        {0x123d40,0x123d45,0x123ec4,0x123470,0x124081,0x6fe950,1},
-        {0x15df9a,0x15dfa2,0,0x15ddc0,0x15e88a,0x704b4c,2},
-        {0x15db80,0x15db88,0,0x15dac0,0x15dd87,0x704b10,3},
-        {0x122097,0x1220a1,0,0x121ee0,0x1227b3,0x6fe78c,4},
-        {0x122976,0x122980,0,0x1227c0,0x123462,0x6fe864,5}
+        {0x123518,0x12351d,0x1237e9,0x123410,0x12433a,0x6fea18,0},
+        {0x123e91,0x123e96,0x124163,0x123410,0x12433a,0x6fea18,1},
+        {0x15e3da,0x15e3e2,0,0x15e200,0x15ecca,0x704c64,2},
+        {0x15dfc0,0x15dfc8,0,0x15df00,0x15e1c7,0x704c28,3},
+        {0x122037,0x122041,0,0x121e80,0x122753,0x6fe854,4},
+        {0x122916,0x122920,0,0x122760,0x123402,0x6fe92c,5}
     }};
     const auto& sites=profiled?profilerSites:officialSites;
     constexpr std::array<uint8_t,8> before{0x4c,0x89,0x6d,0xa8,0x4c,0x8d,0x45,0xa8};
     constexpr std::array<uint8_t,5> after{0x48,0x8b,0x44,0x24,0x50};
     constexpr std::array<uint8_t,7> clear1{0x49,0x8b,0x9d,0x70,0x04,0,0};
     constexpr std::array<uint8_t,7> clear2{0x49,0x8b,0x9e,0xe8,0x02,0,0};
-    constexpr std::array<uint8_t,5> profBefore{0xe8,0x45,0xb5,0xf8,0xff};
-    constexpr std::array<uint8_t,5> profAfter{0xe8,0x5b,0xad,0xf8,0xff};
+    constexpr std::array<uint8_t,5> profBefore{0xe8,0x83,0xb5,0xf8,0xff};
+    constexpr std::array<uint8_t,5> profAfter{0xe8,0x0a,0xac,0xf8,0xff};
     constexpr std::array<uint8_t,8> profClear1{0x90,0x4d,0x8b,0xbd,0x70,0x04,0,0};
     constexpr std::array<uint8_t,8> profClear2{0x90,0x4c,0x8b,0xb5,0xe8,0x02,0,0};
     for(size_t i=0;i<std::size(sites);++i){
@@ -722,7 +727,7 @@ void Cp25ExactUnwind(const std::filesystem::path& path){
                                  std::memcmp(image+s.guard,after.data(),after.size())==0,"exact individual replay bytes");
             StacklessGate gate(base+island,data->multi.bindings,data->multi.epoch,base+s.active,base+s.next,
                                0x68,profiled?base+0xaeaa0:0,s.kind==0?ObserverPhase::Before:ObserverPhase::After,
-                               profiled?IndividualFrameShape::Cp25RspR14Getter:IndividualFrameShape::Cp25RbpR14);
+                               profiled?IndividualFrameShape::Cp25RspR12Getter:IndividualFrameShape::Cp25RbpR14);
             codeSize=gate.Code().size();relocatedReturn=gate.RelocatedReturn();
             std::memcpy(image+island,gate.Code().data(),codeSize);
         }else if(s.kind<4){
@@ -816,11 +821,14 @@ int main(int argc,char** argv){
     Cp25IndividualGate(ObserverPhase::After);
     Cp25IndividualGate(ObserverPhase::Before,true);
     Cp25IndividualGate(ObserverPhase::After,true);
+    Cp25IndividualGate(ObserverPhase::Before,true,true);
+    Cp25IndividualGate(ObserverPhase::After,true,true);
     Cp25BiasedChainGate();
     Cp25BiasedChainGate(true);
     ObserverSiteTransaction();
     ColdInvocationFrame();
     Cp25ColdInvocationFrame();
+    Cp25ColdInvocationFrame(true);
     IndividualLoop();
     IndividualLoop(ObserverPhase::After);
     Check(__readgsqword(0x48)==GetCurrentThreadId(),"TEB owner thread identity");

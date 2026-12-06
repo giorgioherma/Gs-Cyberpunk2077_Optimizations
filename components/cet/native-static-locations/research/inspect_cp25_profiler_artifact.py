@@ -12,13 +12,13 @@ from inspect_cet_dispatch import PE, require, sha
 from inspect_cp25_dispatch import extent_evidence, compiled_cold_frame_evidence, stage, clear_inline_candidates, aggregate_dispatch_candidates, require_aggregate_lock_contract
 
 REPO = "giorgioherma/Gs-Cyberpunk2077_Optimizations"
-RUN = 47218499873
-SOURCE = "44efaeb52800fee229ac4755b5f8c3a3adcf3602"
-DLL = "474ece2ad74d525f8947d8216a581c2dff865bc845a8783355f857ff9edac318"
-PDB = "2ff8ade814d5c248837fc9b4934c972ad50317a98e1439c629a27739801852d3"
-PAYLOAD = (15782580966, "8904220a1bcfad5c45fb07c2a81123df1db42269a66ddbcacfc0f67da7b5378c",
+RUN = 47342589062
+SOURCE = "03cb4e71c5c2ff0d6683bfd6fbccf13f806a9e2f"
+DLL = "ed5a33c84d7747c37b926d669c1cdce7eb30abcb8293c7609e7aa3999a950e7d"
+PDB = "a706c1c76d3b9820897224d63a73e71f14192f70804b6330275eb0844fec01ef"
+PAYLOAD = (15846272929, "9c9c6eff86484121f5d7ca5f9cdaf9541c593b9a9cbb3f7593fbcd1a187504da",
            "GCET-CP25-GCO-native-")
-EVIDENCE = (15782805564, "c0c8860ef59e154f51d0bfc3ee80b3448656a4406dff881fe70a6848e65a0352",
+EVIDENCE = (15846522822, "e782aff66c7059776a257c06eef5ea4822d7c4459a392e7daa76a9c069bc1a81",
             "CP25-profiler-dispatch-evidence-")
 
 
@@ -44,6 +44,40 @@ def member(z, filename):
     names = [x for x in z.namelist() if PurePosixPath(x.replace("\\", "/")).name == filename]
     require(len(names) == 1, "Missing or ambiguous archive member: "+filename)
     return z.read(names[0])
+
+
+def compiled_owner(pe, records):
+    # Independently matched constructor, allocation, publication and
+    # startup witnesses from corrected PE. No neighboring-slot inference.
+    witnesses = {
+        0x2b660:"b948340000", 0x2b672:"488bc8e806a1fdff",
+        0x2b682:"4889057f8e7300", 0x57af:"488bf1",
+        0x595e:"488d9e582a0000", 0x5a85:"488d8b88010000",
+        0x5a9e:"e8dde91800", 0x5aa4:"66c783d00500000000",
+        0x1944bf:"488bf9", 0x19473a:"488d9fb8020000",
+        0x1947c5:"4889bbf8000000", 0x1947cf:"4c89ab00010000",
+        0x194846:"48891dfbfc5c00", 0x158015:"c685d005000001",
+    }
+    for at, raw in witnesses.items():
+        require(pe.read_rva(at,len(bytes.fromhex(raw))).hex()==raw,
+                f"Corrected profiler owner witness changed {at:#x}")
+        require(any(a<=at<b for a,b,_ in records),f"Owner witness outside linked extent {at:#x}")
+    def rel(at, size, offset):
+        return at+size+struct.unpack("<i",pe.read_rva(at+offset,4))[0]
+    def field(at, offset):
+        return struct.unpack("<I",pe.read_rva(at+offset,4))[0]
+    vm=field(0x595e,3)
+    scripting=vm+field(0x5a85,3)
+    override=scripting+field(0x19473a,3)
+    owner={"size":field(0x2b660,1),"scripting":scripting,"override":override,
+           "mutex":override+field(0x1947cf,3),"scriptingBackPointer":field(0x1947c5,3),
+           "startup":vm+field(0x158015,2),"root_slot":hex(rel(0x2b682,7,3)),
+           "singleton_slot":hex(rel(0x194846,7,3))}
+    require(owner=={"size":13384,"scripting":11232,"override":11928,"mutex":12184,
+                    "scriptingBackPointer":248,"startup":12328,
+                    "root_slot":"0x764508","singleton_slot":"0x764548"},
+            "Corrected profiler owner layout mismatch")
+    return owner
 
 
 def main():
@@ -105,6 +139,7 @@ def main():
             result["candidates"][key].append(item)
         require(result["candidates"][key], "No decoded profiler candidate: "+key)
     result["stages"]={}
+    stage(result,"compiledOwner",lambda:compiled_owner(pe,records))
     if len(code["ExecuteChain"])==1:
         stage(result,"compiledColdInvocation",lambda:compiled_cold_frame_evidence(pe,code["ExecuteChain"][0],True))
     # Matched profiler PDB callback member evidence must actually exist.
@@ -138,6 +173,7 @@ def main():
         for item in items:
             print("PROFILER CANDIDATE",key,json.dumps(item),flush=True)
     require_aggregate_lock_contract(result)
+    require(result['stages']['compiledOwner']['status']=='EVIDENCE','Corrected profiler owner proof failed')
 
 
 if __name__ == "__main__":

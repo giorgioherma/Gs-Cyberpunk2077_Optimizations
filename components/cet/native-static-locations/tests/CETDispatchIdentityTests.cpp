@@ -96,8 +96,22 @@ static void CheckOwnerContract(){
     Check(InspectOwnerSnapshot(b25,candidate)==OwnerStatus::ReadySnapshot,"CP2.5 candidate offsets");
     Check(InspectOwnerSnapshot(b25,ImageKind::Unknown)==OwnerStatus::UnsupportedImage&&
           InspectOwnerSnapshot(b25,ImageKind::Cp25Official)==OwnerStatus::ReadySnapshot&&
-          InspectOwnerSnapshot(b25,Cp25ProfilerCandidate)==OwnerStatus::UnsupportedImage,
-          "candidate is not image admission; unknown profiler owner refused");
+          !LiveImageLayout(ImageKind::Cp25Profiler),
+          "candidate is not live image admission");
+    const auto& profiler=Cp25ProfilerCandidate;
+    Allocation imageP{VirtualAlloc(nullptr,profiler.imageSize,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE)},
+      ownerP{VirtualAlloc(nullptr,profiler.owner.size,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE)};
+    Check(imageP.p&&ownerP.p,"corrected profiler owner fixture");
+    auto* bp=static_cast<uint8_t*>(imageP.p);auto* dp=static_cast<uint8_t*>(ownerP.p);
+    const auto rp=reinterpret_cast<uintptr_t>(dp);
+    word(bp+profiler.rootSlot,rp);
+    word(bp+profiler.overrideSlot,rp+profiler.owner.overrideOwner);
+    word(dp+profiler.owner.overrideOwner+profiler.owner.scriptingBackPointer,rp+profiler.owner.scripting);
+    Check(InspectOwnerSnapshot(bp,profiler)==OwnerStatus::NotInitialized,"corrected profiler startup incomplete");
+    dp[profiler.owner.startup]=1;
+    Check(InspectOwnerSnapshot(bp,profiler)==OwnerStatus::ReadySnapshot,"corrected profiler owner offsets");
+    word(bp+profiler.overrideSlot,rp+profiler.owner.overrideOwner+8);
+    Check(InspectOwnerSnapshot(bp,profiler)==OwnerStatus::Inconsistent,"corrected profiler foreign owner refused");
     auto bad=candidate;bad.owner.startup=bad.owner.size;
     Check(InspectOwnerSnapshot(b25,bad)==OwnerStatus::UnsupportedImage,"invalid owner offsets refused");
     bad=candidate;bad.owner.scriptingBackPointer=UINT32_MAX;
