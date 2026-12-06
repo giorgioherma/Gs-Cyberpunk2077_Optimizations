@@ -1,9 +1,9 @@
-enum
-2026-12-06 exact-source numeric enum context audit; baseline rows and real ledger preflight
+rtti
+2026-12-06 semantic-scope non-enum RTTI context; unchanged stock compiler and native evidence
 348e309cbd322960ebbbf4742145afe55ffa1ea0
-47601377856
-CP25-stock-compatibility-b5035d1b4f620df1b635e483d4dfd8bd6625180d
-33d1264d8a92088c068389f9b7ce34a797ffab9bc296899766960bef96ab5802
+47650579572
+CP25-enum-context-7d2221bfba25e0634917298cfacfb47245d1770e
+f471c69aedbb625bf02936f67598e53bb33e98be82f869ab457c0fce92e69efa
 mods_to_check_2.5_compatibility/CP25-batch2/BATCH_2.zip
 589596103b5186a6de1f0cca4ad8838cf78fcc5f16572d5f3cc75b88582a5cd9
 mods_to_check_2.5_compatibility/CP25-batch3/batch3.zip

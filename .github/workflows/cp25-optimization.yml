@@ -235,9 +235,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Validate targeted request and enum regression contracts
+      - name: Validate targeted request and source-context contracts
         id: enum-request
-        run: python scripts/cp25/audit_enum_context.py request .ci/checkpoints/cp25-mod-compatibility.txt
+        shell: pwsh
+        run: |
+          $mode=(Get-Content .ci/checkpoints/cp25-mod-compatibility.txt -TotalCount 1)
+          if ($mode -eq 'enum') {
+            $script='scripts/cp25/audit_enum_context.py'
+            $ledger='archive-results.json'
+            $prefix='CP25-enum-context'
+          } elseif ($mode -eq 'rtti') {
+            $script='scripts/cp25/audit_rtti_context.py'
+            $ledger='reviewed-active-ledger.json'
+            $prefix='CP25-rtti-context'
+          } else { throw 'CP25_CONTEXT_MODE' }
+          "script=$script" >> $env:GITHUB_OUTPUT
+          "ledger=$ledger" >> $env:GITHUB_OUTPUT
+          "prefix=$prefix" >> $env:GITHUB_OUTPUT
+          python $script request .ci/checkpoints/cp25-mod-compatibility.txt
+          if ($LASTEXITCODE -ne 0) { throw 'CP25_CONTEXT_REQUEST_FAILED' }
       - name: Download exact prior compatibility ledger
         uses: actions/download-artifact@v4
         with:
@@ -247,9 +263,12 @@ jobs:
           path: ${{ runner.temp }}/cp25-enum-input
       - name: Validate real ledger schema and exact target identities before private downloads
         shell: pwsh
+        env:
+          AUDIT_SCRIPT: ${{ steps.enum-request.outputs.script }}
+          AUDIT_LEDGER: ${{ steps.enum-request.outputs.ledger }}
         run: |
-          python scripts/cp25/audit_enum_context.py preflight .ci/checkpoints/cp25-mod-compatibility.txt --ledger "$env:RUNNER_TEMP/cp25-enum-input/archive-results.json"
-          if ($LASTEXITCODE -ne 0) { throw 'CP25_ENUM_LEDGER_PREFLIGHT_FAILED' }
+          python $env:AUDIT_SCRIPT preflight .ci/checkpoints/cp25-mod-compatibility.txt --ledger "$env:RUNNER_TEMP/cp25-enum-input/$env:AUDIT_LEDGER"
+          if ($LASTEXITCODE -ne 0) { throw 'CP25_CONTEXT_LEDGER_PREFLIGHT_FAILED' }
       - name: Checkout exact private RTTI and stock archive transports
         uses: actions/checkout@v4
         with:
@@ -263,16 +282,19 @@ jobs:
             RTTI RESULTS
             ${{ steps.enum-request.outputs.batch_paths }}
           sparse-checkout-cone-mode: false
-      - name: Review only enum-affected exact packages without SCC
+      - name: Review only selected exact packages without SCC
         shell: pwsh
+        env:
+          AUDIT_SCRIPT: ${{ steps.enum-request.outputs.script }}
+          AUDIT_LEDGER: ${{ steps.enum-request.outputs.ledger }}
         run: |
           $env:GCO_STOCK_7ZIP=Join-Path $env:ProgramFiles '7-Zip/7z.exe'
           if (!(Test-Path -LiteralPath $env:GCO_STOCK_7ZIP)) { throw 'Stock archive reader missing' }
-          python scripts/cp25/audit_enum_context.py audit .ci/checkpoints/cp25-mod-compatibility.txt --private .cp25-enum-private --ledger "$env:RUNNER_TEMP/cp25-enum-input/archive-results.json" --out "$env:RUNNER_TEMP/cp25-enum-output"
-          if ($LASTEXITCODE -ne 0) { throw 'CP25_ENUM_CONTEXT_AUDIT_FAILED' }
+          python $env:AUDIT_SCRIPT audit .ci/checkpoints/cp25-mod-compatibility.txt --private .cp25-enum-private --ledger "$env:RUNNER_TEMP/cp25-enum-input/$env:AUDIT_LEDGER" --out "$env:RUNNER_TEMP/cp25-enum-output"
+          if ($LASTEXITCODE -ne 0) { throw 'CP25_SOURCE_CONTEXT_AUDIT_FAILED' }
       - uses: actions/upload-artifact@v4
         with:
-          name: CP25-enum-context-${{ github.sha }}
+          name: ${{ steps.enum-request.outputs.prefix }}-${{ github.sha }}
           path: ${{ runner.temp }}/cp25-enum-output/
           if-no-files-found: error
       - name: Remove private source inputs

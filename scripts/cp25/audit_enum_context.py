@@ -18,15 +18,16 @@ import cet_rtti_compatibility as rtti
 import stock_mod_compatibility as stock
 
 
-def request(path):
+def request(path, mode="enum"):
     lines = path.read_text(encoding="utf-8").splitlines()
     stock.require(len(lines) >= 8 and (len(lines)-6)%2 == 0 and
-                  len(lines) <= 70 and lines[0] == "enum" and bool(lines[1]),
+                  len(lines) <= 70 and mode in ("enum","rtti") and lines[0] == mode and bool(lines[1]),
                   "ENUM_REQUEST_FORMAT")
     ref, run, artifact, ledger_hash = lines[2:6]
+    artifact_prefix = "CP25-stock-compatibility-" if mode=="enum" else "CP25-enum-context-"
     stock.require(re.fullmatch(r"[a-f0-9]{40}",ref) and
                   re.fullmatch(r"[0-9]+",run) and
-                  re.fullmatch(r"CP25-stock-compatibility-[a-f0-9]{40}",artifact) and
+                  re.fullmatch(artifact_prefix+r"[a-f0-9]{40}",artifact) and
                   re.fullmatch(r"[a-f0-9]{64}",ledger_hash), "ENUM_REQUEST_IDENTITY")
     batches = []
     seen = set()
