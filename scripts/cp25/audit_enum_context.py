@@ -41,7 +41,7 @@ def request(path):
 
 
 def old_enum_findings(row):
-    return {f["referenceId"]:f for f in row["cetRtti"].get("findings",[])
+    return {f["referenceId"]:f for f in (row.get("cetRtti") or {}).get("findings",[])
             if f["kind"]=="enum" and f["state"]=="CHANGED_SIGNATURE_OR_OVERLOAD"
             and f.get("deltaReason")=="ENUM_VALUE_CHANGED"}
 
@@ -101,6 +101,8 @@ def check_contract():
                       "counts":{"CHANGED_SIGNATURE_OR_OVERLOAD":1},
                       "byKind":{"enum":{"CHANGED_SIGNATURE_OR_OVERLOAD":1}},
                       "findings":[f],"unreadableOrBytecodeFiles":0}}
+    stock.require(old_enum_findings({"group":"BASELINE"})=={},
+                  "ENUM_BASELINE_WITHOUT_RTTI_CONTRACT")
     before = copy.deepcopy(row)
     fresh = {"findings":[dict(f,state=rtti.ENUM_RENUMBERED)],
              "unreadableOrBytecodeFiles":0,"enumNumericContext":{}}
@@ -133,8 +135,7 @@ def check_contract():
         raise RuntimeError("ENUM_LEDGER_MISSING_REFERENCE_ACCEPTED")
 
 
-def audit(checkpoint, private, ledger_path, out):
-    ref,run,artifact,ledger_hash,batches = request(checkpoint)
+def load_ledger(ledger_path, ledger_hash):
     data = ledger_path.read_bytes()
     stock.require(hashlib.sha256(data).hexdigest()==ledger_hash,"ENUM_LEDGER_HASH_MISMATCH")
     ledger = json.loads(data)
@@ -145,6 +146,18 @@ def audit(checkpoint, private, ledger_path, out):
                   "ENUM_LEDGER_ACTIVE_IDENTITY")
     targets = {h:r for h,r in active.items() if old_enum_findings(r)}
     stock.require(bool(targets),"ENUM_LEDGER_NO_TARGETS")
+    for row in targets.values():
+        stock.require(row["scope"]=="package" and not row["archiveError"] and
+                      row["cet"]["files"]>0 and
+                      row["cetRtti"]["unreadableOrBytecodeFiles"]==0 and
+                      row["unrecognizedScriptFiles"]==0,
+                      "ENUM_TARGET_LEDGER_SOURCE_CONTEXT")
+    return ledger,rows,targets
+
+
+def audit(checkpoint, private, ledger_path, out):
+    ref,run,artifact,ledger_hash,batches = request(checkpoint)
+    ledger,rows,targets = load_ledger(ledger_path,ledger_hash)
     pair = rtti.Pair(private)
     checked = {}
     for batch_idx,(p,h) in enumerate(batches):
@@ -205,7 +218,7 @@ def audit(checkpoint, private, ledger_path, out):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode",choices=("request","audit"))
+    parser.add_argument("mode",choices=("request","preflight","audit"))
     parser.add_argument("checkpoint",type=Path)
     parser.add_argument("--private",type=Path)
     parser.add_argument("--ledger",type=Path)
@@ -219,6 +232,11 @@ def main():
             print("private_ref="+ref,"run_id="+run,"artifact_name="+artifact,sep="\n",file=f)
             print("batch_paths<<CP25_ENUM_PATHS",*[p for p,h in batches],
                   "CP25_ENUM_PATHS",sep="\n",file=f)
+    elif args.mode=="preflight":
+        stock.require(args.ledger,"ENUM_LEDGER_ARGUMENT")
+        _,_,_,ledger_hash,_ = request(args.checkpoint)
+        _,rows,targets = load_ledger(args.ledger,ledger_hash)
+        print("Verified prior ledger:",len(rows),"active packages;",len(targets),"enum targets",flush=True)
     else:
         stock.require(args.private and args.ledger and args.out,"ENUM_AUDIT_ARGUMENTS")
         audit(args.checkpoint,args.private,args.ledger,args.out)

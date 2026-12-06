@@ -245,6 +245,11 @@ jobs:
           run-id: ${{ steps.enum-request.outputs.run_id }}
           name: ${{ steps.enum-request.outputs.artifact_name }}
           path: ${{ runner.temp }}/cp25-enum-input
+      - name: Validate real ledger schema and exact target identities before private downloads
+        shell: pwsh
+        run: |
+          python scripts/cp25/audit_enum_context.py preflight .ci/checkpoints/cp25-mod-compatibility.txt --ledger "$env:RUNNER_TEMP/cp25-enum-input/archive-results.json"
+          if ($LASTEXITCODE -ne 0) { throw 'CP25_ENUM_LEDGER_PREFLIGHT_FAILED' }
       - name: Checkout exact private RTTI and stock archive transports
         uses: actions/checkout@v4
         with:

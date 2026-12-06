@@ -1,5 +1,5 @@
 enum
-2026-12-06 exact-source numeric enum context audit without SCC
+2026-12-06 exact-source numeric enum context audit; baseline rows and real ledger preflight
 348e309cbd322960ebbbf4742145afe55ffa1ea0
 47601377856
 CP25-stock-compatibility-b5035d1b4f620df1b635e483d4dfd8bd6625180d
