@@ -1,2 +1,2 @@
-review
-2026-12-06 exact private source intake for remaining three semantic rules
+replacements
+2026-12-06 exact owner source review: author-satisfied NCA/SEC, geometry source drift adaptation

@@ -219,6 +219,32 @@ class Pass4IsolatedContracts(unittest.TestCase):
         self.assertIn("if (gcoInsideRestricted)",output[R_SYS])
         self.assertIn("OnPlayerDetach",output[R_SYS])
 
+    def test_geometry_without_unrelated_character_filter_and_optional_parentheses(self):
+        current=REIN_SYS.replace("    public let restrictedCharacters: array<TweakDBID>;\n","").replace(
+            "        let characterRecord = puppet.GetRecordID();\n        if ArrayContains(this.restrictedCharacters, characterRecord) {\n            return false;\n        }\n","").replace(
+            "if (IsPointInQuad(p, this.restrictedCordinates[i])) {",
+            "if IsPointInQuad(p, this.restrictedCordinates[i]) {")
+        initial={R_SYS:current,R_UTIL:REIN_UTIL}
+        r,out,_=self.run_pass(initial)
+        self.assertEqual(r["status"],"APPLIED",r)
+        self.assertEqual(set(out),{R_SYS,R_UTIL})
+        self.assertNotIn("restrictedCharacters",out[R_SYS])
+        self.assertIn("return false;",out[R_SYS])
+        self.assertIn("GcoIsPointInPreparedReinforcementSquare(",out[R_SYS])
+        partial={**initial,R_SYS:out[R_SYS]}
+        pr,po,_=self.run_pass(partial)
+        self.assertEqual(set(po),{R_UTIL},pr)
+        self.assertEqual(po[R_UTIL],out[R_UTIL])
+        r2,o2,_=self.run_pass({**initial,**out})
+        self.assertEqual(r2["status"],"COMPLETE",r2)
+        self.assertEqual(o2,{})
+        changed=current.replace("IsPointInQuad(p, this.restrictedCordinates[i])",
+                                "IsPointInQuad(p, this.restrictedCordinates[i]) && fastCall")
+        rr,refused,_=self.run_pass({R_SYS:changed,R_UTIL:REIN_UTIL,CHIP:CHIP_STOCK})
+        self.assertNotIn(R_SYS,refused,rr)
+        self.assertNotIn(R_UTIL,refused,rr)
+        self.assertIn(CHIP,refused,rr)
+
     def test_markerless_compatible_geometry_is_not_refused(self):
         # A generic marker is not a code/behavior proof; version-fluid
         # compatible geometry still participates in the semantic stage.

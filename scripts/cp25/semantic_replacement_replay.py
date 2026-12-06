@@ -324,6 +324,100 @@ def catalog_source_evidence(game, owners):
                 "completionMarkerPresent":bool(proof.get("alreadySatisfiedMarker")) and any(proof["alreadySatisfiedMarker"] in b for b in blobs)}
     return detail
 
+def author_satisfied(game, owners):
+    """Fixture-only evidence of upstream replacement of the *old operation*.
+    Check code tokens, not comments, version numbers or generator markers.
+    Keep author-satisfied separate from GCO emission and game compatibility.
+    """
+    def code(key, suffix):
+        paths=[game/p for p in owners[key]["paths"] if p.replace("\\","/").endswith(suffix)]
+        require(len(paths)==1,"REPLAY_AUTHOR_PROOF_FILE_"+key.upper().replace("-","_"))
+        return paths[0].read_text(encoding="utf-8-sig")
+
+    def compact(src):
+        # Token separators prevent a match inside a longer identifier.
+        return " "+" ".join(t[1] for t in tokens(src))+" "
+
+    def has(src,*fragments):
+        c=compact(src)
+        return all(compact(fragment) in c for fragment in fragments)
+
+    def absent(src,*fragments):
+        c=compact(src)
+        return all(compact(fragment) not in c for fragment in fragments)
+
+    def lua_sources(key):
+        return [(game/p).read_text(encoding="utf-8-sig")
+                for p in owners[key]["paths"] if p.lower().endswith(".lua")]
+
+    result=set()
+    nca="nca-missions"
+    init=code(nca,"NightCityAlliesMissions/init.lua")
+    store=code(nca,"/ncam/store.lua")
+    engine=code(nca,"/ncam/engine.lua")
+    # Database remains authoritative in memory; explicit loading/migration,
+    # dirty writes, elapsed-time save gate and lifecycle flush stay with author.
+    load=compact("S.load(").strip()
+    if (has(init,'local S = require("ncam/store")',
+                'registerForEvent("onInit", function() S.load()',
+                'registerForEvent("onUpdate", function(dt)',
+                'E.update(dt)','registerForEvent("onShutdown", function() pcall(S.flush, true)')
+            and has(store,"local db = nil","function S.get() if not db then S.load() end return db end",
+                "function S.touch() dirty = true end","function S.load() local raw = readFile(S.FILE)",
+                "function S.flush(force) if not db then return false end if not dirty and not force then return true end",
+                "pcall(json.encode, db, true)","local wrote = writeFile(S.FILE, text)",
+                "function S.update(dt) if not dirty then","sinceSave = sinceSave + (dt or 0)",
+                "if sinceSave >= S.SAVE_EVERY then S.flush(true) end")
+            and has(engine,'local S = require("ncam/store")',"function E.update(dt)","S.update(dt)")
+            and sum(compact(x).count(" "+load+" ") for x in lua_sources(nca))==3
+            and all(absent(x,"NCA_MissionDB","NCA_Missions:LoadMissions","NCA_Missions:SaveMissions") for x in lua_sources(nca))):
+        result.add("nightcity-allies-missions")
+
+    sec="straight-edged-controls"
+    init=code(sec,"Straight Edged Controls/init.lua")
+    lean=code(sec,"/modules/lean.lua")
+    inspection=code(sec,"/modules/inspection.lua")
+    attachments=code(sec,"/modules/attachments.lua")
+    settings=code(sec,"/modules/settings_poll.lua")
+    ui=code(sec,"/modules/ui_blocking.lua")
+    aiming=code(sec,"/modules/faster_aiming.lua")
+    hooks=[
+        (lean,"SECInputState","NotifyLeanInput","SECInputState.reds"),
+        (inspection,"SECInputState","NotifyInspectInput","SECInputState.reds"),
+        (inspection,"SECTimers","NotifyInspectHoldFire","SECTimers.reds"),
+        (attachments,"SECAttachments","NotifySuppressorInput","SECAttachments.reds"),
+        (attachments,"SECAttachments","NotifySightInput","SECAttachments.reds"),
+        (attachments,"SECTimers","NotifySuppressorHoldFire","SECTimers.reds"),
+        (attachments,"SECTimers","NotifySightHoldFire","SECTimers.reds"),
+        (attachments,"SECTimers","NotifyAttachmentStep","SECTimers.reds"),
+        (settings,"SECSettings","NotifyLuaSettingsChanged","SECSettings.reds"),
+        (ui,"SECUIWatch","NotifyBlocked","SECUIWatch.reds"),
+    ]
+    def producer(file,method):
+        red=code(sec,"/StraightEdgedControls/"+file)
+        # REDscript uses C-style comments, not Lua comments.
+        red=re.sub(r"//[^\r\n]*|/\*[\s\S]*?\*/","",red)
+        return has(red,"this."+method+"();","public func "+method+"()")
+    if (all(absent(x,"Lean.pollInput(","Inspection.pollInput(","SettingsPoll.poll(",
+                    "Attachments.update(","FasterAiming.tick(",
+                    'registerForEvent("onUpdate"',"registerForEvent('onUpdate'")
+            for x in lua_sources(sec))
+            and all(has(source,"ObserveAfter('StraightEdgedControls."+target+"', '"+method+"', function(")
+                    and producer(file,method) for source,target,method,file in hooks)
+            and has(init,"Lean.onSessionReset()","Inspection.reset()","Attachments.reset()",
+                    "SettingsPoll.invalidateZoom()","SettingsPoll.forceApply(true)","UIBlocking.reset()")
+            and has(lean,"if cachedInputState ~= nil then","function Lean.onSessionReset() cachedInputState = nil",
+                    "Lean.onKeyEvent(inputState.side, inputState.pressed, inputState.mode, inputState.switchSidesInstantly)")
+            and has(inspection,"if cachedInputState ~= nil then return cachedInputState end",
+                    "if not state.pendingInspect then return end","cachedInputState = nil")
+            and has(attachments,"if cachedSettings ~= nil then","if cachedBridge ~= nil then",
+                    "function Attachments.reset()","cachedSettings = nil","cachedBridge = nil")
+            and has(settings,"if cachedSettingsSys ~= nil then","function Settings.onSettingsChanged() return Settings.forceApply(false) end")
+            and has(aiming,"Observe('AimingStateEvents', 'OnEnter', function() if enabled then applyToCurrentWeapon() end",
+                    "Observe('PlayerPuppet', 'OnItemEquipped', function() if enabled then applyToCurrentWeapon() end")):
+        result.add("straight-edged-controls-input-dormancy")
+    return result
+
 def owner_probe(resolver, manager, package, game, cet, work, label, expected):
     cap=work/(label+"-cet")
     shutil.copytree(cet,cap)
@@ -388,6 +482,7 @@ def run(args):
         "-ResolverRoot",resolver],work,legacy_env,timeout=420)
     owners=intake(args.private.resolve(),work,game)
     stock_proof=catalog_source_evidence(game,owners)
+    stock_author=author_satisfied(game,owners)
     # Fixture input snapshot excludes the game executable and native assets
     # from any output artifact; only source is copied for scoped SCC validation.
     stock_root=work/"compile-input/stock"
@@ -456,6 +551,8 @@ def run(args):
     skipped_red={x["id"] for x in side["redscriptSkippedRules"]}
     red_diagnostics=[{"rule":x["id"],"reason":safe_reason(x.get("reason"))} for x in side["redscriptSkippedRules"] if x["id"] in {r for o in owners.values() if o["domain"]=="REDscript" for r in o["rules"]}]
     completion_proof=catalog_source_evidence(game,owners)
+    author_complete=stock_author & author_satisfied(game,owners)
+    require(not author_complete.intersection(first["applied"]),"REPLAY_AUTHOR_SATISFIED_RULE_EMITTED")
     composed_rules=set()
     yaiba=owners["yaiba"]
     if "native-location-yaiba-bathtub" in first["applied"]:
@@ -492,9 +589,10 @@ def run(args):
         applied=applied_red if red else set(first["applied"])
         skipped=skipped_red if red else set(first["skipped"])
         owner["applied"]=[r for r in owner["rules"] if r in applied]
-        owner["skipped"]=[r for r in owner["rules"] if r in skipped]
+        owner["authorSatisfied"]=[r for r in owner["rules"] if r in author_complete]
+        owner["skipped"]=[r for r in owner["rules"] if r in skipped and r not in author_complete]
         owner["composedComplete"]=[r for r in owner["rules"] if r in composed_rules and r not in applied]
-        owner["unproven"]=[r for r in owner["rules"] if r not in applied and r not in skipped and r not in composed_rules]
+        owner["unproven"]=[r for r in owner["rules"] if r not in applied and r not in skipped and r not in composed_rules and r not in author_complete]
         owner["changedSourceFiles"]=sum(changed.get(p,False) for p in owner["paths"])
         # Keep source-relative ownership privately for scoped compile input;
         # public report contains no archive filenames or author source paths.

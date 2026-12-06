@@ -18,7 +18,7 @@ internal static class ReinforcementsPass
     private static readonly Regex FieldAnchor=new(
         @"\bpublic\s+let\s+restrictedCordinates\s*:\s*array<SquareArea>\s*;");
     private static readonly Regex OriginalTest=new(
-        @"\bif\s*\(\s*IsPointInQuad\s*\(\s*p\s*,\s*this\s*\.\s*restrictedCordinates\s*\[\s*i\s*\]\s*\)\s*\)\s*\{");
+        @"\bif\s*(?<wrapped>\()?\s*IsPointInQuad\s*\(\s*p\s*,\s*this\s*\.\s*restrictedCordinates\s*\[\s*i\s*\]\s*\)(?(wrapped)\s*\))\s*\{");
     private static readonly Regex ChangedTest=new(
         @"\bGcoIsPointInPreparedReinforcementSquare\s*\(\s*p\s*,\s*this\s*\.\s*restrictedCordinates\s*\[\s*i\s*\]");
     private static readonly Regex PrepareCall=new(
@@ -49,10 +49,12 @@ internal static class ReinforcementsPass
         var attach=Pass4Source.FindMethod(source,"OnPlayerAttach");
         if(check is null||attach is null||
            !Pass4Source.Body(source,check).Contains("this.restrictedCordinates",StringComparison.Ordinal)||
-           !Pass4Source.Body(source,check).Contains("this.restrictedCharacters",StringComparison.Ordinal)||
            !Pass4Source.Body(source,attach).Contains("this.restrictedCordinates",StringComparison.Ordinal))
             return Pass4Rewrite.Refuse("RS_AREA_CALL_OR_ATTACH_UNPROVEN");
 
+        // Character restrictions are independent of geometry and may be absent.
+        // Match only the actual owner coordinate predicate (with or without
+        // an outer pair of parentheses); preserve the author's enclosing flow.
         string checkBody=Pass4Source.Body(source,check);
         if(ChangedTest.IsMatch(checkBody)) {
             if(!checkBody.Contains("IsPointInQuad(p, this.restrictedCordinates[i])",StringComparison.Ordinal))
