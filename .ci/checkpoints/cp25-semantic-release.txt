@@ -1,2 +1,2 @@
 replacements
-2026-12-06 session-only shared provider caching during main-menu script reload; root and adapter LuaJIT behavior
+2026-12-06 provider admission actual occurrence counts and existing menu/replay regression

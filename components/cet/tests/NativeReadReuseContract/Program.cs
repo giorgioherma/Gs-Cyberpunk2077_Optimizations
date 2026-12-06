@@ -48,15 +48,16 @@ try
         var admissionStaged=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
         var counts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
         var admissionManifest=new List<object>(); var admissionSkips=new List<object>();
-        Check((int)gated.Invoke(null,[report.RootElement,mods,admissionStaged,counts,admissionManifest,admissionSkips,false,headerFor])! ==1,
-            "mixed source must retain independent live and player optimizations");
+        var mixedCount=(int)gated.Invoke(null,[report.RootElement,mods,admissionStaged,counts,admissionManifest,admissionSkips,false,headerFor])!;
+        Check(mixedCount==2 && counts.GetValueOrDefault("Example/init.lua")==2 && admissionManifest.Count==2,
+            "mixed source must retain both independent live and player getter occurrences; actual="+mixedCount+"; diagnostics="+string.Join("; ",admissionSkips.Select(s=>JsonSerializer.Serialize(s))));
         var mixed=Encoding.UTF8.GetString(admissionStaged["Example/init.lua"]);
         Check(mixed.Contains("return __gcetGetPlayer(), Game.GetQuestsSystem(), Game.GetAllBlackboardDefs(), __gcetGetSystemRequestsHandler()") &&
             !mixed.Contains("-- G-CET shared provider: QUESTS_SYSTEM") && admissionSkips.Any(s=>JsonSerializer.Serialize(s).Contains("PROVIDER_LIFETIME_UNPROVEN")) && File.ReadAllText(modPath)==stock,
             "unproven cached getters must remain original and refusal must be explicit");
         Check((int)gated.Invoke(null,[report.RootElement,mods,admissionStaged,counts,new List<object>(),new List<object>(),false,headerFor])! ==0,
             "unproven mixed source repeat must not add changes");
-        Check((int)gated.Invoke(null,[report.RootElement,mods,admissionStaged,counts,new List<object>(),new List<object>(),true,headerFor])! ==1 &&
+        Check((int)gated.Invoke(null,[report.RootElement,mods,admissionStaged,counts,new List<object>(),new List<object>(),true,headerFor])! ==2 && counts.GetValueOrDefault("Example/init.lua")==4 &&
             Encoding.UTF8.GetString(admissionStaged["Example/init.lua"]).Contains("return __gcetGetPlayer(), __gcetGetQuestsSystem(), __gcetGetAllBlackboardDefs(), __gcetGetSystemRequestsHandler()"),
             "protected host must complete only missing cached providers");
         Check((int)gated.Invoke(null,[report.RootElement,mods,admissionStaged,counts,new List<object>(),new List<object>(),true,headerFor])! ==0,
