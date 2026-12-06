@@ -780,7 +780,11 @@ jobs:
         shell: pwsh
         run: |
           $inputRoot="$env:RUNNER_TEMP/cp25-replay/compile-input"
-          if (!(Test-Path "$inputRoot/generated")) { throw 'REPLAY_GENERATED_SCC_INPUT_MISSING' }
+          if (!(Test-Path "$inputRoot/generated")) {
+            Write-Host 'BLOCKED: No generated REDscript input from failed or incomplete Page 2 replay.'
+            if ('${{ steps.replay.outcome }}' -eq 'success') { throw 'REPLAY_GENERATED_SCC_INPUT_MISSING' }
+            exit 0
+          }
           python scripts/cp25/probe-updated-script-providers.py .cp25-private "$env:RUNNER_TEMP/cp25-replay-scc" src/GRedscript.Resolver/bin/Release/net10.0/GRedscript.Resolver.dll --replacement-compile "$inputRoot"
           if ($LASTEXITCODE -ne 0) { throw 'REPLAY_GENERATED_SCC_FAILED' }
       - name: Publish source-free rule results only

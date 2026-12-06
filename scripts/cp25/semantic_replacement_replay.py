@@ -232,7 +232,12 @@ def command(label, args, work, env=None, timeout=600):
         # private paths, or exception messages in public Actions logs.
         raw=log.read_bytes()
         codes=sorted(set(re.findall(rb"\b(?:GCO|GRSP|REPLAY|REDSCRIPT|CP25|SOURCE)_[A-Z0-9_]{5,100}\b",raw)))
-        print(json.dumps({"stage":label,"exit":p.returncode,"codes":[x.decode("ascii") for x in codes[:30]]}),flush=True)
+        # Stage breadcrumbs and exception-type metadata are authored by the
+        # test harness. Only accept their bounded, source-free character set.
+        markers=[line.decode("ascii") for line in raw.splitlines()
+            if re.fullmatch(rb"REPLAY_STAGE_(?:OK|FAILURE) [A-Za-z0-9_.+<>| ]{1,1000}",line)]
+        print(json.dumps({"stage":label,"exit":p.returncode,"codes":[x.decode("ascii") for x in codes[:30]],
+                          "milestones":markers[-10:]}),flush=True)
         raise RuntimeError("REPLAY_COMMAND_FAILED_"+label)
     return log
 
@@ -328,7 +333,7 @@ def run(args):
     (game/RED).mkdir(parents=True,exist_ok=True)
     session=package/"RESULTS"/SESSION
     require(not session.exists(),"REPLAY_SESSION_COLLISION")
-    cet=session/"G-CET"; native=session/"G-RED"
+    cet=session/"G-CET"; native=session/"G-REDscript"
     cet.mkdir(parents=True)
     count, unresolved=synthesize_cet(game,cet)
     reds=synthesize_red(game,native)

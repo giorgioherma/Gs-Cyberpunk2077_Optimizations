@@ -1,2 +1,2 @@
 replacements
-2026-12-06 full synthetic Page 2 semantic replacement regression
+2026-12-06 fix readable capture domain and expose replay stage diagnostics
