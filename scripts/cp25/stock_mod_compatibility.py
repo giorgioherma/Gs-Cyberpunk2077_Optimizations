@@ -1090,7 +1090,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
             if case.exists(): shutil.rmtree(case)
         state="ARCHIVE_UNSUPPORTED" if unit.get("archiveError") else result_state(unit,red,lua)
         own_decl = Declarations.from_files(unit["red"]+unit["external"]) if rtti and unit["lua"] and red["state"]=="COMPILED" else Declarations()
-        cet_rtti=rtti.scan(unit["lua"],(base_decl,extra_decl,own_decl)) if rtti and unit["lua"] and lua["state"]!="SYNTAX_REJECTED" else {"state":"NOT_CHECKED"}
+        cet_rtti=rtti.scan(unit["lua"],(base_decl,extra_decl,own_decl),unit["red"]+unit["external"]) if rtti and unit["lua"] and lua["state"]!="SYNTAX_REJECTED" else {"state":"NOT_CHECKED"}
         group=migration_group(unit,state,red,legacy,lua,cet_rtti)
         return {"id":ident,"input":unit["batch"],"scope":unit["kind"],
                 "group":group,"cetRtti":cet_rtti,
@@ -1133,7 +1133,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         "dynamicTargets":sum(r["cetRtti"].get("dynamicTargets",0) for r in rows),
         "groupsWithDynamicTargets":sum(bool(r["cetRtti"].get("dynamicTargets",0)) for r in rows)}
     summary={"schema":"gco.cp25.stock-compatibility.v3","target":"2.5",
-             "scope":"STOCK_SOURCE_ONLY","migrationPolicy":"GAME_VERSION_DELTA_ONLY_V1","providerBaseline":baseline,
+             "scope":"STOCK_SOURCE_ONLY","migrationPolicy":"GAME_VERSION_DELTA_ONLY_V2_ENUM_CONTEXT","providerBaseline":baseline,
              "providerPins":[{"owner":p["owner"],"assetSha256":p["assetSha256"]} for p in provider_evidence],
              "coreFrameworks":core_evidence,
              "cetRttiInputs":rtti_evidence,"cetRttiGroups":dict(sorted(cet_rtti_counts.items())),

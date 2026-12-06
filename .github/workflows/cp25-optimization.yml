@@ -23,6 +23,7 @@ jobs:
       legacy: ${{ steps.select.outputs.legacy }}
       discovery: ${{ steps.select.outputs.discovery }}
       providers: ${{ steps.select.outputs.providers }}
+      enum_context: ${{ steps.select.outputs.enum_context }}
       semantic_cet: ${{ steps.select.outputs.semantic_cet }}
       semantic_reds: ${{ steps.select.outputs.semantic_reds }}
     steps:
@@ -215,6 +216,65 @@ jobs:
           name: CP25-public-release-candidates-${{ github.sha }}
           path: .cp25-public/release-candidates.json
           if-no-files-found: error
+
+  enum-context:
+    needs: route
+    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.enum_context == 'true'
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: cp25-updated-script-providers-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate targeted request and enum regression contracts
+        id: enum-request
+        run: python scripts/cp25/audit_enum_context.py request .ci/checkpoints/cp25-mod-compatibility.txt
+      - name: Download exact prior compatibility ledger
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.enum-request.outputs.run_id }}
+          name: ${{ steps.enum-request.outputs.artifact_name }}
+          path: ${{ runner.temp }}/cp25-enum-input
+      - name: Checkout exact private RTTI and stock archive transports
+        uses: actions/checkout@v4
+        with:
+          repository: giorgioherma/original_cet_source
+          ref: ${{ steps.enum-request.outputs.private_ref }}
+          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
+          persist-credentials: false
+          path: .cp25-enum-private
+          lfs: true
+          sparse-checkout: |
+            RTTI RESULTS
+            ${{ steps.enum-request.outputs.batch_paths }}
+          sparse-checkout-cone-mode: false
+      - name: Review only enum-affected exact packages without SCC
+        shell: pwsh
+        run: |
+          $env:GCO_STOCK_7ZIP=Join-Path $env:ProgramFiles '7-Zip/7z.exe'
+          if (!(Test-Path -LiteralPath $env:GCO_STOCK_7ZIP)) { throw 'Stock archive reader missing' }
+          python scripts/cp25/audit_enum_context.py audit .ci/checkpoints/cp25-mod-compatibility.txt --private .cp25-enum-private --ledger "$env:RUNNER_TEMP/cp25-enum-input/archive-results.json" --out "$env:RUNNER_TEMP/cp25-enum-output"
+          if ($LASTEXITCODE -ne 0) { throw 'CP25_ENUM_CONTEXT_AUDIT_FAILED' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CP25-enum-context-${{ github.sha }}
+          path: ${{ runner.temp }}/cp25-enum-output/
+          if-no-files-found: error
+      - name: Remove private source inputs
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path .cp25-enum-private) { Remove-Item -Recurse -Force .cp25-enum-private }
 
   updated-script-providers:
     needs: route

@@ -307,6 +307,197 @@ RED_TOKEN = re.compile(
     r"""|(?P<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
     r"|(?P<id>[A-Za-z_][A-Za-z0-9_]*)|(?P<space>\s+)|(?P<other>.)", re.DOTALL)
 
+
+# CET .value is the symbolic name (Enum::GetValueName), not the integer.
+# EnumInt exposes the number; Enum.new(type, uint32) resolves by number.
+# This is a bounded diagnostic, not data-flow or persistence verification.
+ENUM_RENUMBERED = "ENUM_VALUE_RENUMBERED"
+ENUM_NUMERIC_REVIEW = "ENUM_NUMERIC_CONTEXT_REVIEW"
+ENUM_DELTA_STATES = {ENUM_RENUMBERED, ENUM_NUMERIC_REVIEW}
+
+
+def retained_enum_renumbering(old, new, ref):
+    if ref[0] != "enum":
+        return False
+    a, b = old.lookup(*ref), new.lookup(*ref)
+    return (len(a) == len(b) == 1 and a != b and
+            all(len(x) == 2 and x[0] == "enum" and isinstance(x[1], int)
+                for x in a | b))
+
+
+def enum_context(src, pair, owners, red=False):
+    """Report concrete numeric-context candidates by affected enum type.
+
+    Recognize explicit APIs, literal numeric reconstruction, and simple local
+    enum aliases. Unknown conversions are coverage evidence, not proof that
+    an unrelated enum changed. Comments and string contents are not code.
+    """
+    reasons = defaultdict(set)
+    unknown = 0
+    tokens = []
+    line = 1
+    for m in (RED_TOKEN if red else TOKEN).finditer(src):
+        k, v = m.lastgroup, m.group()
+        if k not in ("longcomment", "comment", "space"):
+            tokens.append(("quoted" if k == "string" else k, v, line))
+        line += v.count("\n")
+    n = len(tokens)
+    def val(i):
+        return tokens[i][1] if 0 <= i < n else ""
+    def kind(i):
+        return tokens[i][0] if 0 <= i < n else ""
+    def quote(i):
+        return literal(tokens[i][:2]) if 0 <= i < n else None
+    known = set(pair.old.enums) | set(pair.new.enums)
+
+    # Match balanced argument lists without treating nested commas as argument
+    # separators. A malformed/unrecognized expression is never a proven name.
+    def args(opening):
+        if val(opening) != "(":
+            return []
+        stack = [")"]
+        out = []
+        start = opening + 1
+        closes = {"(": ")", "[": "]", "{": "}"}
+        for i in range(start, n):
+            v = val(i)
+            if v in closes:
+                stack.append(closes[v])
+            elif v in (")", "]", "}"):
+                if not stack or v != stack.pop():
+                    return []
+                if not stack:
+                    out.append((start, i))
+                    return out
+            elif v == "," and len(stack) == 1:
+                out.append((start, i))
+                start = i + 1
+        return []
+
+    def direct_owner(start, end):
+        if (end == start + 3 and val(start) in known
+                and val(start+1) == "." and kind(start+2) == "id"):
+            return val(start)
+        return None
+
+    def constructor(i):
+        if val(i) != "Enum" or val(i-1) in (".", ":"):
+            return []
+        if val(i+1) == "." and val(i+2) == "new":
+            return args(i+3)
+        return args(i+1)
+
+    def constructor_owner(a):
+        if len(a) >= 2 and a[0][1] == a[0][0]+1:
+            owner = quote(a[0][0])
+            return owner if owner in known else None
+        return None
+
+    # A name reused or assigned elsewhere cannot establish even a bounded
+    # alias. Aliases are used only to raise review evidence, never for a proof
+    # of safety. No interprocedural propagation.
+    aliases = {}
+    writes = Counter()
+    if not red:
+        for i in range(n):
+            if (kind(i) == "id" and val(i-1) not in (".", ":")
+                    and val(i+1) == "=" and val(i+2) != "="):
+                writes[val(i)] += 1
+            if (val(i) == "local" and kind(i+1) == "id"
+                    and val(i+2) == "="):
+                start, end = i+3, i+6
+                owner = direct_owner(start, end)
+                if owner and (end >= n or val(end) == ";" or
+                              tokens[end][2] > tokens[end-1][2]):
+                    aliases[val(i+1)] = owner
+        aliases = {k:v for k,v in aliases.items() if writes[k] == 1}
+
+    def owner_of(span):
+        s, e = span
+        if e <= s:
+            return None
+        owner = direct_owner(s,e)
+        if owner:
+            return owner
+        if e == s+1:
+            return aliases.get(val(s))
+        if not red and val(s) == "Enum":
+            return constructor_owner(constructor(s))
+        return None
+
+    def mark(owner, reason):
+        if owner in owners:
+            reasons[owner].add(reason)
+
+    def numeric_literal(span):
+        s,e = span
+        value = "".join(val(i) for i in range(s,e))
+        if not re.fullmatch(r"[+-]?(?:0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*", value):
+            return None
+        raw = value.rstrip("uUlL")
+        return int(raw, 16 if raw.lstrip("+-").lower().startswith("0x") else 10)
+
+    def reconstruct(owner, span, domain):
+        if owner not in owners:
+            return
+        s,e = span
+        if e == s+1 and kind(s) == "quoted":
+            # The CET string overload performs lookup by member name.
+            if domain == "LUA":
+                return
+        if (domain == "LUA" and e == s+5
+                and direct_owner(s,s+3) and val(s+3) == "." and val(s+4) == "value"):
+            return
+        number = numeric_literal(span)
+        if number is not None:
+            def at_value(db):
+                return {name for name, values in db.enums.get(owner, {}).items()
+                        if ("enum", number) in values}
+            if at_value(pair.old) != at_value(pair.new):
+                mark(owner, domain+"_CHANGED_NUMERIC_LITERAL")
+        else:
+            mark(owner, domain+"_NONLITERAL_NUMERIC_OR_NAME_INPUT")
+
+    for i in range(n):
+        word = val(i)
+        if word in ("EnumInt", "tostring") and val(i-1) not in (".", ":"):
+            a = args(i+1)
+            if len(a) == 1:
+                owner = owner_of(a[0])
+                if owner:
+                    # tostring(Enum) also includes the numeric representation.
+                    mark(owner, ("RED_" if red else "LUA_") +
+                         ("ENUM_INT" if word == "EnumInt" else "ENUM_STRING_REPRESENTATION"))
+                elif word == "EnumInt":
+                    unknown += 1
+        if not red and word == "Enum":
+            a = constructor(i)
+            owner = constructor_owner(a)
+            if owner:
+                reconstruct(owner, a[1], "LUA")
+        if red and word == "IntEnum" and val(i+1) == "<" and val(i+3) == ">":
+            a = args(i+4)
+            if len(a) == 1:
+                reconstruct(val(i+2), a[0], "RED")
+        if red and word == "EnumValueToString":
+            a = args(i+1)
+            if len(a) == 2:
+                s,e = a[0]
+                if e == s+1:
+                    reconstruct(quote(s), a[1], "RED")
+    return reasons, unknown
+
+
+def rtti_result_state(counts, skipped, has_files):
+    if (counts.get("OLD_ONLY", 0) or
+            counts.get("CHANGED_SIGNATURE_OR_OVERLOAD", 0) or
+            counts.get(ENUM_NUMERIC_REVIEW, 0)):
+        return "RTTI_MIGRATION_REVIEW"
+    if skipped or not has_files:
+        return "RTTI_UNRESOLVED"
+    return "RTTI_CHECKED_LITERALS_COMPATIBLE"
+
+
 class Declarations:
     def __init__(self):
         self.aliases = defaultdict(set)
@@ -528,6 +719,41 @@ public func Extra() -> Void {}
                 scan(b"Game.RemovedSystem()\nGame.Unmapped()")["state"] == "RTTI_MIGRATION_REVIEW" and
                 scan(b"Game.ChangedSystem()")["state"] == "RTTI_MIGRATION_REVIEW",
                 "RTTI_MIGRATION_DIRECTIONAL_VERDICT_CONTRACT")
+        # A retained named value is not a signature loss. CET's .value is
+        # its name; explicit numeric APIs are independent review evidence.
+        old.enums["ExampleEnum"]["Moved"] = {("enum",5)}
+        new.enums["ExampleEnum"]["Moved"] = {("enum",7)}
+        named = b"local e = ExampleEnum.Moved\nlocal name = e.value"
+        direct = scan(named)
+        require(direct["state"] == "RTTI_CHECKED_LITERALS_COMPATIBLE" and
+                direct["counts"].get(ENUM_RENUMBERED) == 1 and
+                direct["findings"][0]["deltaReason"] == "ENUM_VALUE_CHANGED",
+                "RTTI_RETAINED_ENUM_NAME_CONTRACT")
+        for extra in (b"\nlocal n = EnumInt(e)",
+                      b"\nlocal n = EnumInt(ExampleEnum.Moved)",
+                      b"\nlocal n = Enum.new('ExampleEnum', 5)",
+                      b"\nlocal n = Enum.new('ExampleEnum', savedValue)",
+                      b"\nlocal n = tostring(ExampleEnum.Moved)"):
+            found = scan(named + extra)
+            require(found["state"] == "RTTI_MIGRATION_REVIEW" and
+                    found["counts"].get(ENUM_NUMERIC_REVIEW) == 1,
+                    "RTTI_ENUM_NUMERIC_CONTEXT_CONTRACT")
+        for extra in (b"\nlocal n = Enum.new('ExampleEnum', 'Moved')",
+                      b"\nlocal n = Enum.new('ExampleEnum', 1)",
+                      b"\nlocal n = Enum.new('ExampleEnum', ExampleEnum.Moved.value)",
+                      b"\n-- EnumInt(ExampleEnum.Moved)",
+                      b'\nlocal s = "EnumInt(ExampleEnum.Moved)"'):
+            require(scan(named + extra)["state"] == "RTTI_CHECKED_LITERALS_COMPATIBLE",
+                    "RTTI_ENUM_NAME_OR_UNCHANGED_NUMBER_CONTRACT")
+        require(scan(named+b"\nlocal removed = ExampleEnum.Gone")["state"] ==
+                "RTTI_MIGRATION_REVIEW" and
+                scan(named+b"\nGame.ChangedSystem()")["state"] ==
+                "RTTI_MIGRATION_REVIEW", "RTTI_ENUM_INDEPENDENT_BLOCKER_CONTRACT")
+        path.write_bytes(named)
+        redpath = path.with_suffix(".reds")
+        redpath.write_text("let e = IntEnum<ExampleEnum>(5);", encoding="utf-8")
+        require(pair.scan([path],red_files=[redpath])["counts"].get(ENUM_NUMERIC_REVIEW)==1,
+                "RTTI_ENUM_REDSCRIPT_CONTEXT_CONTRACT")
         require(scan(b"\x1bLua")["state"] == "RTTI_UNRESOLVED" and
                 scan(b"\xff")["state"] == "RTTI_UNRESOLVED" and
                 pair.scan([])["state"] == "RTTI_UNRESOLVED",
@@ -615,14 +841,15 @@ class Pair:
                 "oldArchiveSha256":DUMPS["231"][1],"newArchiveSha256":DUMPS["25"][1],
                 "exporterVersionLabelsVerified":self.labels_verified,
                 "scope":"literal targets and bounded reflected method/property/enum candidates",
-                "migrationPolicy":"GAME_VERSION_DELTA_ONLY_V1",
+                "migrationPolicy":"GAME_VERSION_DELTA_ONLY_V2_ENUM_CONTEXT",
                 "propertyCoverage":self.property_coverage,"enumCoverage":self.enum_coverage,
                 "runtimeVerified":False}
 
-    def scan(self, files, declarations=()):
+    def scan(self, files, declarations=(), red_files=()):
         refs = set()
         dynamic = 0
         skipped = 0
+        sources = []
         for path in files:
             try:
                 raw = path.read_bytes()
@@ -637,12 +864,41 @@ class Pair:
                 continue
             refs.update(found)
             dynamic += n
+            sources.append(src)
+        owners = {ref[1] for ref in refs if retained_enum_renumbering(self.old,self.new,ref)}
+        numeric = defaultdict(set)
+        context = {"scope":"BOUNDED_EXPLICIT_ENUM_NUMERIC_CONTEXT_V1",
+                   "luaFilesChecked":0,"redscriptFilesChecked":0,
+                   "unattributedLuaEnumIntCalls":0,"unattributedRedscriptEnumIntCalls":0,
+                   "unreadableRedscriptFiles":0}
+        if owners:
+            for src in sources:
+                found, unknown = enum_context(src,self,owners)
+                context["luaFilesChecked"] += 1
+                context["unattributedLuaEnumIntCalls"] += unknown
+                for owner, reasons in found.items():
+                    numeric[owner].update(reasons)
+            for path in red_files:
+                try:
+                    src = path.read_text(encoding="utf-8-sig")
+                except (UnicodeError, OSError):
+                    context["unreadableRedscriptFiles"] += 1
+                    for owner in owners:
+                        numeric[owner].add("REDSCRIPT_CONTEXT_UNREADABLE")
+                    continue
+                found, unknown = enum_context(src,self,owners,red=True)
+                context["redscriptFilesChecked"] += 1
+                context["unattributedRedscriptEnumIntCalls"] += unknown
+                for owner, reasons in found.items():
+                    numeric[owner].update(reasons)
         counts = Counter()
         by_kind = defaultdict(Counter)
         findings = []
         delta_reasons=Counter()
         for ref in sorted(refs):
             state = compare(self.old,self.new,ref)
+            if state == "CHANGED_SIGNATURE_OR_OVERLOAD" and retained_enum_renumbering(self.old,self.new,ref):
+                state = ENUM_NUMERIC_REVIEW if numeric.get(ref[1]) else ENUM_RENUMBERED
             if state == "NOT_FOUND_IN_EITHER" and declared_reference(ref, declarations):
                 state = "COMPILED_REDSCRIPT_DECLARATION_FOUND"
             counts[state] += 1
@@ -655,18 +911,14 @@ class Pair:
                 if reason:
                     finding["deltaReason"]=reason
                     delta_reasons[reason]+=1
+                if state == ENUM_NUMERIC_REVIEW:
+                    finding["numericContextReasons"] = sorted(numeric[ref[1]])
                 findings.append(finding)
-        if counts["OLD_ONLY"] or counts["CHANGED_SIGNATURE_OR_OVERLOAD"]:
-            result = "RTTI_MIGRATION_REVIEW"
-        elif skipped or not files:
-            result = "RTTI_UNRESOLVED"
-        else:
-            # Missing in both dumps and dynamic references are coverage
-            # limitations, not evidence of a change between game versions.
-            # A static pass means no detected migration break, not proof of
-            # runtime compatibility or of every referenced API's existence.
-            result = "RTTI_CHECKED_LITERALS_COMPATIBLE"
+        # Missing-both and dynamic references remain coverage limitations.
+        # A static pass is not proof of complete numeric use or runtime safety.
+        result = rtti_result_state(counts, skipped, bool(files))
         return {"state":result,"references":len(refs),"counts":dict(counts),
                 "byKind":{k:dict(v) for k,v in by_kind.items()},"dynamicTargets":dynamic,
                 "unreadableOrBytecodeFiles":skipped,"findings":findings,"deltaReasons":dict(delta_reasons),
+                "enumNumericContext":context,
                 "runtimeVerified":False,"allGameCallsCovered":False}

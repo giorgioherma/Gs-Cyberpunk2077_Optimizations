@@ -21,7 +21,7 @@ ROUTES = {
 }
 MODES = {
     "cp25-engine-core": {"core": ("core",), "dispatch": ("dispatch",), "all": ("core", "dispatch")},
-    "cp25-mod-compatibility": {"discovery": ("discovery",), "providers": ("providers",), "all": ("discovery", "providers"), "stock": ("providers",)},
+    "cp25-mod-compatibility": {"discovery": ("discovery",), "providers": ("providers",), "all": ("discovery", "providers"), "stock": ("providers",), "enum": ("enum_context",)},
     "cp25-semantic-release": {"cet": ("semantic_cet",), "reds": ("semantic_reds",), "all": ("semantic_cet", "semantic_reds")},
     "cp25-profiler-inputs": {"route-test": (), "owner": ("owner",), "snapshot": ("owner", "snapshot")},
 }
