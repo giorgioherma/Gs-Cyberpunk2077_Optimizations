@@ -1,5 +1,5 @@
 stock
-2026-12-06 batch11 exact manifest-backed replacement scan and active/history split
-ff1538ede5de89f10232c67b369c004b19adf4ec
+2026-12-06 reconcile 20 earlier manifest-backed supersessions using cumulative verified cache
+350b9417c6ef139f117c07ab6dafac95ad036add
 mods_to_check_2.5_compatibility/CP25-batch11/batch11.zip
 d5af72c3d1d0fb72df37ba099c9d6ec92976463f53559ee1cc6e278d65f131a4
