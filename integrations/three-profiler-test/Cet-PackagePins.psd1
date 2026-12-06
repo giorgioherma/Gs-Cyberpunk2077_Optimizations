@@ -23,7 +23,7 @@
         CetOfficialSha256 = 'f0acdad154bd0033583e0f6e675ea18b4bdb60cda28133d792a4674e6d7f228a'
         CetOfficialArchiveUrl = 'https://github.com/maximegmd/CyberEngineTweaks/releases/download/v1.38.1/cet_1_38_1.zip'
         CetOfficialArchiveSha256 = '2e52be4ed431fad787e64ecbf75db346b4224577d2b89894912bc3f159020e73'
-        # Exact central producer; retain the matched PE/PDB candidate for D3.
+        # Exact central producer; D3 corrected-profiler parity CI verified.
         CetNativeBranch = 'dev/cp25-compatibility'
         CetNativeSource = '03cb4e71c5c2ff0d6683bfd6fbccf13f806a9e2f'
         CetNativeWorkflow = '.github/workflows/cp25-native.yml'
@@ -55,20 +55,20 @@
         SccLibrarySha256 = '114851d192ec815119bbfa2272da572bf026fea8e5c0a910a4c8ad84b877dc09'
         # Compiled candidate identity is not runtime admission.
         EngineNativeBranch = 'dev/cp25-compatibility'
-        EngineNativeSource = 'c5520187e8e82a0056c1e1ae9a07a9fb8fea51a1'
+        EngineNativeSource = 'ff5cd2a37f551b52381bddf4a7d4c145aeccdf2a'
         EngineNativeWorkflow = '.github/workflows/cp25-native.yml'
-        EngineNativeRun = 47487709060
-        EngineNativeArtifact = 15918937747
-        EngineNativeArtifactName = 'GCO-CP25-G-Engine-SDK-candidate-c5520187e8e82a0056c1e1ae9a07a9fb8fea51a1'
-        EngineNativeArchiveSha256 = '2c2701f9d1ee6c6d622f9dc5cd96d6b469bbf0b1c3b153c0056a708e40a436c9'
-        EngineNativeDllSha256 = '97247693e5a243c533196aeb4d6b9c6c15727ab28d7bbe331b5804d68ad76403'
+        EngineNativeRun = 47678831980
+        EngineNativeArtifact = 15999364579
+        EngineNativeArtifactName = 'GCO-CP25-G-Engine-SDK-candidate-ff5cd2a37f551b52381bddf4a7d4c145aeccdf2a'
+        EngineNativeArchiveSha256 = '27374756e8edd8a29704357417c46ab4c1acb7b83f18ed06b49f43ac9c3b0948'
+        EngineNativeDllSha256 = '228b2046c60a08c774f7faf7b49bd874a661103e65284b05b881429862a25a5a'
         EngineSdkCommit = '0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e'
         # Admission to the development package only. The game still has to
         # pass the cold relocation gates and integrated runtime validation.
         EngineNativeAdmission = 'admitted'
-        EngineAdmissionEvidence = 'D2.3 c552018; SDK CI 47487709060 GREEN 10/10; exact official full eight-site transaction; official discovery and individual sleep live tested, aggregate live pending; development snapshot only'
+        EngineAdmissionEvidence = 'D3 ff5cd2a; SDK CI 47678831980 GREEN 10/10; exact official and corrected-profiler mapped admission and full eight-site transaction, rollback and restoration; engineering development snapshot only'
         EngineDispatchAdmission = 'refused'
-        EngineDispatchEvidence = 'Official CET exact SHA: full dispatch candidate compiled; discovery/individual sleep live accepted; aggregate live pending. Corrected CET profiler ed5a33c8 remains refused with stock/Lua fallback. Combined profiler dispatch admission remains refused; no full runtime or performance claim.'
+        EngineDispatchEvidence = 'Both exact CP2.5 binaries supported by compiled dispatch gates; evidence CI 47678459135 and SDK CI 47678831980. PrivateDispatchAdmission remains the conservative live-certification field, not a binary capability switch. Actual game runtime certification deferred; safe stock/Lua fallback retained on identity or runtime refusal.'
         # Reuse the exact owner-verified controller artifact rather than rebuilding.
         ControllerNativeBranch = 'dev/cp25-compatibility'
         ControllerNativeSource = 'd56579af332b0c39cc2c872598720880b0f62741'

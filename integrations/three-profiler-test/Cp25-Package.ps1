@@ -14,6 +14,8 @@ function Initialize-Cp25OwnerInputs([hashtable]$Pin,[string]$Work) {
         $proof.cet.dllSha256 -ne $Pin.CetNativeDllSha256 -or
         $proof.grsp.dllSha256 -ne $Pin.GrspNativeDllSha256 -or
         $proof.engine.dllSha256 -ne $Pin.EngineNativeDllSha256 -or
+        $proof.engine.correctedProfilerDispatchCandidate -ne $true -or
+        $proof.engine.correctedProfilerSha256 -ne $Pin.CetNativeDllSha256 -or
         $proof.controller.dllSha256 -ne $Pin.ControllerNativeDllSha256) {
       throw 'CP2.5 staged input identity mismatch'
     }
@@ -156,6 +158,8 @@ function Write-Cp25ComponentManifest([string]$Root,[hashtable]$Pin,$Proof,
     $resolverEntry.nativeSourceCommit=$Proof.engine.source
     $resolverEntry.nativeOwnerCiRun=$Proof.engine.run
     $resolverEntry.nativeOwnerArtifactId=$Proof.engine.artifact
+    $resolverEntry.correctedProfilerDispatchCandidate=$Proof.engine.correctedProfilerDispatchCandidate
+    $resolverEntry.correctedProfilerSha256=$Proof.engine.correctedProfilerSha256
     $resolverEntry.nativeDeploymentPath='red4ext/plugins/G-NativeRuntime/G-Engine.dll'
     $resolverEntry.nativeManifestPath='red4ext/plugins/G-NativeRuntime/G-Native.locations'
   }

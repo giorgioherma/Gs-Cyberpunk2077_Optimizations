@@ -140,6 +140,9 @@ def stage_engine_candidate(p, work):
             proof["dllSha256"] == digest and proof["compiled"] is True and
             proof.get("officialDiscoveryCandidate") is True and
             proof.get("individualSuppression") is True and proof.get("aggregateSuppression") is True and
+            proof.get("correctedProfilerDispatchCandidate") is True and
+            proof.get("correctedProfilerSha256") == p["CetNativeDllSha256"] and
+            proof["runtimeValidated"] is False and
             proof["cp25PrivateDispatchAdmitted"] is False,
             "G-Engine candidate identity/SDK/PE proof mismatch")
     engine = work / "engine"
@@ -148,7 +151,8 @@ def stage_engine_candidate(p, work):
     meta.update(sourcePath=root, dllSha256=digest, verifiedGeneratingFiles=count,
                 compiled=True, runtimeValidated=proof["runtimeValidated"],
                 privateDispatchAdmitted=proof["cp25PrivateDispatchAdmitted"],
-                officialDiscoveryCandidate=True, individualSuppression=True, aggregateSuppression=True)
+                officialDiscoveryCandidate=True, individualSuppression=True, aggregateSuppression=True,
+                correctedProfilerDispatchCandidate=True, correctedProfilerSha256=proof["correctedProfilerSha256"])
     # Do not place the candidate inside any owner payload. The package builder
     # must make a separate explicit service-admission decision.
     return meta

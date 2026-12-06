@@ -1,2 +1,2 @@
 snapshot
-2026-12-05 full GCO dev snapshot official full dispatch and verified automatic controller
+2026-12-06 final CP2.5 engineering integration corrected profiler parity and current generators

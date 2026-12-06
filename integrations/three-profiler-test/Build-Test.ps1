@@ -625,7 +625,9 @@ if ($Integrated) {
     $buildInfo['readyForIntegratedPackage']=$cp25Pin.ReadyForIntegratedPackage
     $buildInfo['nativeRuntimeValidated']=$false
     $buildInfo['privateDispatchAdmission']=$cp25Pin.EngineDispatchAdmission
-    $buildInfo['pendingValidation']=@('public collect/CONTINUE and current-target generation', 'integrated CP2.5 gameplay and optimized host behavior', 'native private dispatch parity')
+    $buildInfo['correctedProfilerDispatchCandidate']=$cp25Proof.engine.correctedProfilerDispatchCandidate
+    $buildInfo['correctedProfilerSha256']=$cp25Proof.engine.correctedProfilerSha256
+    $buildInfo['pendingValidation']=@('live runtime certification and matched measurement (deferred)', 'owner collection compatibility and combined SCC (separate milestone)')
     Write-Host 'CP2.5 developer handoff snapshot; integrated-gameplay acceptance remains pending'
   }
   $buildInfo | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding UTF8

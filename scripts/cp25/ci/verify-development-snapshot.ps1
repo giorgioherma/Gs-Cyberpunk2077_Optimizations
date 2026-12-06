@@ -22,6 +22,20 @@ if (@(Get-ChildItem -LiteralPath (Join-Path $root 'RESULTS') -Force).Count -ne 0
 $manifest=Join-Path $root 'components/manifest.json'
 $metadata=Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
 $pins=(Import-PowerShellDataFile -LiteralPath 'integrations/three-profiler-test/Cet-PackagePins.psd1').Cp25
+$engine=$metadata.analysisTools | Where-Object { $_.id -eq 'cet-resolver' }
+if ($engine.nativeSourceCommit -ne $pins.EngineNativeSource -or
+    $engine.nativeOwnerCiRun -ne [long]$pins.EngineNativeRun -or
+    $engine.nativeOwnerArtifactId -ne [long]$pins.EngineNativeArtifact -or
+    $engine.nativeSha256 -ne $pins.EngineNativeDllSha256 -or
+    $engine.correctedProfilerDispatchCandidate -ne $true -or
+    $engine.correctedProfilerSha256 -ne $pins.CetNativeDllSha256 -or
+    $build.correctedProfilerDispatchCandidate -ne $true -or
+    $build.correctedProfilerSha256 -ne $pins.CetNativeDllSha256) { throw 'Corrected profiler native candidate provenance mismatch' }
+$enginePath=Join-Path $root 'components/cet-resolver/app/runtime/native/G-Engine.dll'
+if ((Get-FileHash -LiteralPath $enginePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pins.EngineNativeDllSha256) {
+    throw 'G-Engine package DLL identity mismatch'
+}
+Write-Host 'PASS exact new G-Engine and matched corrected profiler candidate identity'
 if ($metadata.controllerPayload.sourceCommit -ne $pins.ControllerNativeSource -or
     $metadata.controllerPayload.ciRun -ne [long]$pins.ControllerNativeRun -or
     $metadata.controllerPayload.dllSha256 -ne $pins.ControllerNativeDllSha256 -or
