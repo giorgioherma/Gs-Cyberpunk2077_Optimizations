@@ -1,2 +1,2 @@
 replacements
-2026-12-06 preserve complete DerivedState binding and verify Yaiba composed worker
+2026-12-06 retain author-native DAV control architecture and complete existing action stage

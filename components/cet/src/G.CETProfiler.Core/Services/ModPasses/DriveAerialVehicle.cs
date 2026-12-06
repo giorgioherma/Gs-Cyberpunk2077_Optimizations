@@ -69,6 +69,19 @@ internal static partial class SemanticInjectors
                !body.Contains("if self:IsInVehicle() and not player:PSIsInDriverCombat() then",
                    StringComparison.Ordinal))
                 throw new InvalidOperationException("DAV unmount player-read ownership drift.");
+
+            // Current author code may already return before the player
+            // lookup. Verify the exact ordinary-vehicle fallback and don't
+            // duplicate it just to add our historical marker.
+            const string authorShortcut=
+                "        if self.current_situation ~= Def.Situation.InVehicle then\n"+
+                "            return wrapped_method(state_context, unmount_direction)\n"+
+                "        end\n";
+            if(body.Contains(authorShortcut+currentPrelude,StringComparison.Ordinal))
+                continue;
+            if(Regex.IsMatch(NativeSourceLexicalProof.MaskNonCode(body),
+                    @"\bself\s*\.\s*current_situation\s*~="))
+                throw new InvalidOperationException("DAV custom nonflight unmount guard needs review.");
             body=body.Replace(currentPrelude,shortcut+currentPrelude,StringComparison.Ordinal);
             result=result[..start]+body+result[end..];
         }
@@ -78,13 +91,34 @@ internal static partial class SemanticInjectors
     private static SemanticInjectionResult ApplyDriveAerialVehicle(
         SemanticPatchContext context)
     {
-        var init = context.FindFile(
-            "init.lua",
-            "DAV.core_obj.av_obj.engine_obj:Update(delta)",
-            "Def.Situation.Idle",
-            "Cron.Update(delta)");
 
-        var initText = init.Text.Contains("local __gcetSituation = __gcetEvent", StringComparison.Ordinal)
+        // Locate current owner sources independently of the old control
+        // architecture. Native physics + the author's paced heartbeat have
+        // superseded the old A/B Lua stages in compatible newer source.
+        var init = context.FindFile("init.lua", "Cron.Update(delta)");
+        var core = context.FindFile("Modules/core.lua",
+            "self.event_obj:CheckAllEvents()", "Def.Situation.Normal",
+            "function Core:SetInputListener()");
+        var initCode=NativeSourceLexicalProof.MaskNonCode(init.Text);
+        var coreCode=NativeSourceLexicalProof.MaskNonCode(core.Text);
+        var oldPhysics=initCode.Contains("DAV.core_obj.av_obj.engine_obj:Update(delta)",
+            StringComparison.Ordinal);
+        var authorControl=!oldPhysics &&
+            coreCode.Contains("function Core:ApplyTimeResolution(force)",StringComparison.Ordinal) &&
+            coreCode.Contains("function Core:ControlLoopState()",StringComparison.Ordinal) &&
+            coreCode.Contains("function Core:ControlTick()",StringComparison.Ordinal) &&
+            coreCode.Contains("self:ControlTick()",StringComparison.Ordinal) &&
+            coreCode.Contains("self:ControlLoopState()",StringComparison.Ordinal) &&
+            coreCode.Contains("engine_obj:Heartbeat(self.engine_heartbeat_interval)",StringComparison.Ordinal) &&
+            coreCode.Contains("self:ProcessPendingOperations()",StringComparison.Ordinal) &&
+            !coreCode.Contains("self:GetActions()",StringComparison.Ordinal);
+        if(!oldPhysics&&!authorControl)
+            throw new InvalidOperationException("DAV physics/control ownership is not source-proven.");
+        if(oldPhysics&&(!initCode.Contains("Def.Situation.Idle",StringComparison.Ordinal)||
+                       !coreCode.Contains("self:GetActions()",StringComparison.Ordinal)))
+            throw new InvalidOperationException("DAV legacy physics/control ownership is incomplete.");
+
+        var initText = authorControl || init.Text.Contains("local __gcetSituation = __gcetEvent", StringComparison.Ordinal)
             ? init.Text : RegexReplaceOnce(
             init.Text,
             @"(?m)^(?<indent>\s*)DAV\.core_obj\.av_obj\.engine_obj:Update\(delta\)\s*$",
@@ -96,14 +130,7 @@ internal static partial class SemanticInjectors
             "DriveAerialVehicle realtime physics state gate");
         context.Write(init, initText);
 
-        var core = context.FindFile(
-            "Modules/core.lua",
-            "Cron.Every(DAV.time_resolution",
-            "self.event_obj:CheckAllEvents()",
-            "self:GetActions()",
-            "Def.Situation.Normal");
-
-        var pattern =
+         var pattern =
             @"Cron\.Every\(DAV\.time_resolution\s*,\s*function\s*\(\s*\)\s*" +
             @"self\.event_obj:CheckAllEvents\(\)\s*" +
             @"self:GetActions\(\)\s*" +
@@ -137,7 +164,7 @@ internal static partial class SemanticInjectors
         var normalizedCore = coreCrLf
             ? core.Text.Replace("\r\n", "\n", StringComparison.Ordinal)
             : core.Text;
-        var coreText = normalizedCore.Contains("local __gcetIdleEventTick", StringComparison.Ordinal)
+        var coreText = authorControl || normalizedCore.Contains("local __gcetIdleEventTick", StringComparison.Ordinal)
             ? normalizedCore : RegexReplaceOnce(
             normalizedCore,
             pattern,
@@ -225,42 +252,19 @@ end
     -- Disable Iconic Cyberware
 """,
                 "DAV normal CET Observe fallback");
-            // All seven successful author SetSituation writes are a wake or
-            // sleep transition; preserve existing input ordering and returns.
-            const string token = "function Event:SetSituation(situation)";
-            var start = eventText.IndexOf(token, StringComparison.Ordinal);
-            if (start < 0) throw new InvalidOperationException("DAV SetSituation missing.");
-            var stop = eventText.IndexOf("\nend", start, StringComparison.Ordinal);
-            if (stop < 0) throw new InvalidOperationException("DAV SetSituation not bounded.");
-            var section = eventText[start..stop];
-            var writer = new Regex(
-                @"(?m)^(?<indent>[ \t]*)self\.current_situation\s*=\s*(?<state>Def\.Situation\.\w+)[ \t]*\r?\n(?<return>[ \t]*return true)",
-                RegexOptions.CultureInvariant);
-            if (writer.Matches(section).Count != 7)
-                throw new InvalidOperationException(
-                    "DAV situation setter changed; expected seven successful wake writers.");
-            var patched = writer.Replace(section, match =>
-                match.Groups["indent"].Value + "self.current_situation = " +
-                match.Groups["state"].Value + "\n" +
-                match.Groups["indent"].Value +
-                "if DAV.core_obj and DAV.core_obj.SyncActionListener then DAV.core_obj:SyncActionListener() end\n" +
-                match.Groups["return"].Value);
-            eventText = eventText[..start] + patched + eventText[stop..];
-            eventText = ReplaceOnce(eventText,
-                "        self.current_situation = Def.Situation.Normal\n\n    end)",
-                "        self.current_situation = Def.Situation.Normal\n" +
-                "        if DAV.core_obj and DAV.core_obj.SyncActionListener then DAV.core_obj:SyncActionListener() end\n\n    end)",
-                "DAV SessionStart direct state reset");
-            eventText = ReplaceOnce(eventText,
-                "        self.current_situation = Def.Situation.Idle\n    end)",
-                "        self.current_situation = Def.Situation.Idle\n" +
-                "        if DAV.core_obj and DAV.core_obj.SyncActionListener then DAV.core_obj:SyncActionListener() end\n    end)",
-                "DAV SessionEnd direct state reset");
         }
-        else if (!eventText.Contains("DAV.core_obj:SyncActionListener()", StringComparison.Ordinal) ||
-                 !coreText.Contains("phase = \"before\"", StringComparison.Ordinal) ||
-                 !coreText.Contains("Observe(\"PlayerPuppet\", \"OnAction\", __gcetDAVOnAction)", StringComparison.Ordinal))
+        else if (!coreText.Contains("phase = \"before\"", StringComparison.Ordinal) ||
+                 !coreText.Contains("Observe(\"PlayerPuppet\", \"OnAction\", __gcetDAVOnAction)", StringComparison.Ordinal) ||
+                 !coreText.Contains("function Core:SyncActionListener()",StringComparison.Ordinal) ||
+                 !coreText.Contains("pcall(h.SetActive, active)",StringComparison.Ordinal) ||
+                 !coreText.Contains("local action_name = routedName or action:GetName(action).value",StringComparison.Ordinal) ||
+                 !coreText.Contains("local action_type = routedType or action:GetType(action).value",StringComparison.Ordinal) ||
+                 !coreText.Contains("self:StorePlayerAction(action_name, action_type, action_value)",StringComparison.Ordinal))
             throw new InvalidOperationException("DAV partial action gate; fail closed.");
+
+        // Complete the independently owned event writers even when the core
+        // action bridge is already installed. No follow-up corrective pass.
+        eventText = SyncDavSituationWriters(eventText);
 
         // Phase 3: DAV no longer mirrors the player's custom map marker while on
         // foot. The game owns ordinary map tracking. Only an occupied aerial
@@ -336,10 +340,72 @@ end
             ? coreText.Replace("\n", "\r\n", StringComparison.Ordinal) : coreText);
         context.Write(events, eventCrLf
             ? eventText.Replace("\n", "\r\n", StringComparison.Ordinal) : eventText);
+        if(context.Changes.Count==0)
+            return SemanticInjectionResult.Skip("Source-proven DAV stages already complete.");
         return SemanticInjectionResult.Success(
-            "Existing flight physics/cadence preserved. New native action C route uses the existing 0-Engine before hook with wildcard delivery and direct CET fallback. " +
+            (authorControl
+                ? "Author-owned native flight physics, heartbeat and paced control loop preserved. "
+                : "Existing flight physics/cadence preserved. ") +
+            "Native action C route uses the existing 0-Engine before hook with wildcard delivery and direct CET fallback. " +
             "Source-proven Waiting/InVehicle transitions synchronously wake or suspend the subscriber; full in-game action consumption ordering still needs testing.");
 
+    }
+
+    private static string SyncDavSituationWriters(string source)
+    {
+        const string sync="if DAV.core_obj and DAV.core_obj.SyncActionListener then DAV.core_obj:SyncActionListener() end";
+        const string statePattern=@"\bself\s*\.\s*current_situation\s*=(?!=)";
+        var mask=NativeSourceLexicalProof.MaskNonCode(source);
+        var setter=Regex.Match(mask,@"(?m)^function[ \t]+Event:SetSituation[ \t]*\([ \t]*situation[ \t]*\)[ \t]*$");
+        if(!setter.Success)throw new InvalidOperationException("DAV SetSituation missing.");
+        var tail=Regex.Match(mask[setter.Index..],@"(?m)^end[ \t]*$");
+        if(!tail.Success)throw new InvalidOperationException("DAV SetSituation not bounded.");
+        var length=tail.Index+tail.Length;
+        var section=source.Substring(setter.Index,length);
+        var code=mask.Substring(setter.Index,length);
+        var writer=new Regex(
+            @"(?m)^(?<line>(?<indent>[ \t]*)self\.current_situation[ \t]*=[ \t]*Def\.Situation\.(?:Idle|Normal|Landing|Waiting|InVehicle|TalkingOff)[ \t]*)\n"+
+            @"(?:(?<sync>[ \t]*"+Regex.Escape(sync)+@")[ \t]*\n)?(?<return>[ \t]*return[ \t]+true[ \t]*$)",
+            RegexOptions.CultureInvariant);
+        var matches=writer.Matches(section);
+        var actual=Regex.Matches(code,statePattern);
+        if(matches.Count==0||matches.Count!=actual.Count||
+            matches.Cast<Match>().Any(m=>!Regex.IsMatch(
+                code.Substring(m.Index,m.Groups["line"].Length),statePattern))||
+            Regex.Matches(code,@"(?m)^[ \t]*return[ \t]+true[ \t]*$").Count!=matches.Count)
+            throw new InvalidOperationException("DAV situation setter wake writers are not source-proven.");
+        // Only the setter and the two proven direct session assignments may
+        // change this instance field. Unknown extra writers must fail closed.
+        if(Regex.Matches(mask,statePattern).Count!=actual.Count+2)
+            throw new InvalidOperationException("DAV situation field has unproven writers.");
+        var patched=writer.Replace(section,m=>m.Groups["sync"].Success?m.Value:
+            m.Groups["line"].Value+"\n"+m.Groups["indent"].Value+sync+"\n"+
+            m.Groups["return"].Value);
+        var result=source[..setter.Index]+patched+source[(setter.Index+length)..];
+        foreach(var (eventName,state) in new[]{("SessionStart","Normal"),("SessionEnd","Idle")})
+        {
+            var head="GameUI.Observe(\""+eventName+"\", function()";
+            var start=result.IndexOf(head,StringComparison.Ordinal);
+            if(start<0||result.IndexOf(head,start+head.Length,StringComparison.Ordinal)>=0)
+                throw new InvalidOperationException("DAV "+eventName+" observer ownership changed.");
+            var stop=result.IndexOf("\n    end)",start,StringComparison.Ordinal);
+            if(stop<0)throw new InvalidOperationException("DAV "+eventName+" observer not bounded.");
+            var body=result[start..stop];
+            var sessionMask=NativeSourceLexicalProof.MaskNonCode(body);
+            var direct=new Regex(@"(?m)^(?<line>(?<indent>[ \t]*)self\.current_situation[ \t]*=[ \t]*Def\.Situation\."+
+                state+@"[ \t]*$)(?:\n(?<sync>[ \t]*"+Regex.Escape(sync)+@")[ \t]*$)?");
+            var writers=direct.Matches(body);
+            if(writers.Count!=1||Regex.Matches(sessionMask,statePattern).Count!=1||
+                !Regex.IsMatch(sessionMask.Substring(writers[0].Index,writers[0].Groups["line"].Length),statePattern))
+                throw new InvalidOperationException("DAV "+eventName+" direct state reset is not source-proven.");
+            var match=writers[0];
+            if(!match.Groups["sync"].Success)
+            {
+                body=direct.Replace(body,m=>m.Groups["line"].Value+"\n"+m.Groups["indent"].Value+sync);
+                result=result[..start]+body+result[stop..];
+            }
+        }
+        return result;
     }
 
 }

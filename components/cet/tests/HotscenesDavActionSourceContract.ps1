@@ -425,6 +425,10 @@ if(([regex]::Matches($uAfter,'__gcetDAVNonFlightUnmountV1')).Count -ne 2 -or
 }
 $uAgain=[string]$unmount.Invoke($null,[object[]]@($uAfter))
 if($uAgain -cne $uAfter){throw 'DAV unmount no-work optimization not idempotent'}
+# Author-provided ordinary-vehicle guard (no G-CET marker) must be retained.
+$authorGuard=[regex]::Replace($uAfter,'(?m)^[ \t]*-- __gcetDAVNonFlightUnmountV1[^\r\n]*\r?\n','')
+$authorAgain=[string]$unmount.Invoke($null,@($authorGuard))
+if($authorAgain -cne $authorGuard){throw 'DAV author-completed nonflight guard was duplicated'}
 $uWithout=$uOriginal.Replace('function Event:IsInVehicle()','function Event:UnknownPredicate()')
 $uRefused=$false
 try{[void]$unmount.Invoke($null,[object[]]@($uWithout))}

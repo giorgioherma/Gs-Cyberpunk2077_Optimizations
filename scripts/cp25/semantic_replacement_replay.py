@@ -379,6 +379,13 @@ def run(args):
     game=args.game.resolve()
     resolver,manager=package_current(package,args.current.resolve())
     require(manager.is_file(),"REPLAY_REPORTER_MISSING")
+    # Retain historical DAV generation and partial/repeat coverage in this
+    # same regression job, with the current exact owner executable.
+    legacy_env=dict(os.environ,DOTNET_ROOT=str(package/"runtime"),
+        DOTNET_ROOT_X64=str(package/"runtime"),DOTNET_MULTILEVEL_LOOKUP="0")
+    command("dav-legacy-contract",["pwsh","-NoProfile","-File",
+        ROOT/"components/cet/tests/HotscenesDavActionSourceContract.ps1",
+        "-ResolverRoot",resolver],work,legacy_env,timeout=420)
     owners=intake(args.private.resolve(),work,game)
     stock_proof=catalog_source_evidence(game,owners)
     # Fixture input snapshot excludes the game executable and native assets
