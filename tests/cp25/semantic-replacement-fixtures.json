@@ -1,0 +1,232 @@
+{
+  "schema": "gco.cp25.semantic-replacement-fixtures.v1",
+  "scope": "Exact test fixtures only; not production admission, mod compatibility, or a semantic whitelist.",
+  "sourceMapCommit": "350b9417c6ef139f117c07ab6dafac95ad036add",
+  "sourceLedgerArtifact": 15967293212,
+  "reviewedLedgerArtifact": 15988805465,
+  "privateRef": "350b9417c6ef139f117c07ab6dafac95ad036add",
+  "transports": [
+    {
+      "path": "mods_to_check_2.5_compatibility/CP25-batch2/BATCH_2.zip",
+      "sha256": "589596103b5186a6de1f0cca4ad8838cf78fcc5f16572d5f3cc75b88582a5cd9"
+    },
+    {
+      "path": "mods_to_check_2.5_compatibility/CP25-batch4/batch4.zip",
+      "sha256": "4de90ee21d479e22a86e2de0cefbf9131809f8f6c59c3c099963ad7dd8f9cc9d"
+    },
+    {
+      "path": "mods_to_check_2.5_compatibility/CP25-batch4/batch4-missing.zip",
+      "sha256": "8863b20982b515b99653a434ad1f9b82695835871cc9a7ffd77367e866bb774d"
+    },
+    {
+      "path": "mods_to_check_2.5_compatibility/CP25-batch5/batch5-supplement.zip",
+      "sha256": "044999d510f59dda8fe634a62cab47e7393d2a951c4accc92daf00edb70d6304"
+    },
+    {
+      "path": "mods_to_check_2.5_compatibility/CP25-batch5/batch5-missing.zip",
+      "sha256": "d9a0112964f1099fcbecff0f1269c63bf3af4a82da4eda19154df2dc1d3d8c40"
+    },
+    {
+      "path": "mods_to_check_2.5_compatibility/CP25-batch5/batch5.zip",
+      "sha256": "4b923c3b938df0202d32817a677beaca9ad93c587b53b94df2ae85d4d319f326"
+    },
+    {
+      "path": "mods_to_check_2.5_compatibility/CP25-batch9/batch9.zip",
+      "sha256": "b5908f669fb239951b6573c056ba2be41e377b6aadf0bd041fed92fa102329c0"
+    },
+    {
+      "path": "mods_to_check_2.5_compatibility/CP25-batch10/batch10.zip",
+      "sha256": "3c1cb7198be428703e519094611acfda4dc7e6b0f1b29ff1c00837be51665a7a"
+    },
+    {
+      "path": "mods_to_check_2.5_compatibility/CP25-batch11/batch11.zip",
+      "sha256": "d5af72c3d1d0fb72df37ba099c9d6ec92976463f53559ee1cc6e278d65f131a4"
+    }
+  ],
+  "rows": [
+    {
+      "originalSha256": "695de4f33089bb022b04e1de0f0483b218167043426c9b238fe40b7649f35d9a",
+      "replacementSha256": "85a1f86d21d0e558056bd9c13f890df80f866c27213e1ed78fda28771ba22ff5",
+      "modId": "15450",
+      "originalFileId": "148579",
+      "replacementFileId": "173827",
+      "originalFilename": "Gambling System - Roulette 15450 1.1.3 2026-06-13T22-43Z 5em9eoS1b.zip",
+      "replacementFilename": "Gambling System - Roulette 15450 1.1.4 2026-11-05T02-23Z tvQTvsRxv.zip",
+      "domain": "CET",
+      "key": "roulette",
+      "rules": [
+        "roulette"
+      ],
+      "association": "HISTORICAL_RULE_ASSOCIATION",
+      "note": "RTTI warning unrelated to rule; actual output pending"
+    },
+    {
+      "originalSha256": "b2a50ee7f6a1506ba9865bb7a4cb0892d79a9777880c140d0653c27d67b8aac2",
+      "replacementSha256": "a61d31e8bd5232d678f8445162348bd0c1892561faf8165898ffa34ab80ed8ca",
+      "modId": "21532",
+      "originalFileId": "157600",
+      "replacementFileId": "180249",
+      "originalFilename": "Reinforcements System 21532 1.2.1 2026-08-24T21-54Z cB3xB0qyh.zip",
+      "replacementFilename": "Reinforcements System 21532 1.2.2 2026-11-18T01-46Z G5yE5Cv23.zip",
+      "domain": "REDscript",
+      "key": "reinforcements",
+      "rules": [
+        "pass4-reinforcements-geometry",
+        "pass7-chase-frame-floor"
+      ],
+      "association": "HISTORICAL_RULE_ASSOCIATION",
+      "note": "stock SCC 0.5.32 compiled; generated output pending"
+    },
+    {
+      "originalSha256": "0702b1dc9e050bfe9db2c2d1c0f179fe94fd73de68739efedef940d24a0f5d1a",
+      "replacementSha256": "47b540b6eabf05eb89ba869afc0ee853ba0ae7341d1887e482fe8b3e85b69cf9",
+      "modId": "30379",
+      "originalFileId": "156600",
+      "replacementFileId": "172672",
+      "originalFilename": "Yaiba Penthouse 30379 1.3.0 2026-08-17T08-26Z IieOigRQZ.zip",
+      "replacementFilename": "Yaiba Penthouse 30379 1.4.0 2026-11-02T16-55Z VquAqYEkT.zip",
+      "domain": "CET",
+      "key": "yaiba",
+      "rules": [
+        "yaiba-penthouse-distant-bathtub",
+        "native-location-yaiba-bathtub",
+        "yaiba-native-worker"
+      ],
+      "association": "HISTORICAL_RULE_ASSOCIATION",
+      "note": "requires verified native backend and composed generation"
+    },
+    {
+      "originalSha256": "d53f52b7f4f0ff7d36fc168f1d37d601973e02320de3d97cff68dd44167e2932",
+      "replacementSha256": "538fc543bc6592cab162198e28856a4ce311c9ec869c9f34af551e01c997c724",
+      "modId": "30988",
+      "originalFileId": "161400",
+      "replacementFileId": "176090",
+      "originalFilename": "GigCore 0.7.2 30988 0.7.2 2026-09-18T07-11Z sHlUHDljJ.zip",
+      "replacementFilename": "GigCore 0.7.5 30988 0.7.5 2026-11-09T15-42Z vD6JDHX32.zip",
+      "manifest": "mods_to_check_2.5_compatibility/CP25-batch2/collection-manifest.csv",
+      "manifestBlobSha": "4ac6c05e46536bce2d3a06d451f5d383ebae4670",
+      "sourceCommit": "ff1538ede5de89f10232c67b369c004b19adf4ec",
+      "domain": "CET",
+      "key": "gigcore",
+      "rules": [
+        "gigcore-blackboard-once"
+      ],
+      "association": "HISTORICAL_RULE_ASSOCIATION",
+      "note": "earlier supplied-source generation green; exact replacement equivalence unproven"
+    },
+    {
+      "originalSha256": "ca6df2b59ea10ab5da706f1bd8dd5a8463810647d8a3c0c26684683bdebdcb79",
+      "replacementSha256": "82748ec73348092f795ab4017a38bae328f76b7869dd26ea5805640b127da50c",
+      "modId": "13842",
+      "originalFileId": "162834",
+      "replacementFileId": "168852",
+      "originalFilename": "Drive an Aerial Vehicle 13842 3.3.0 2026-09-27T13-56Z FKtYKrysY.zip",
+      "replacementFilename": "Drive an Aerial Vehicle 13842 3.5.0 2026-10-26T16-09Z mPgaPVV1e.zip",
+      "manifest": "mods_to_check_2.5_compatibility/CP25-batch4/collection-manifest.csv",
+      "manifestBlobSha": "cd22e185bbf51593d4cc7b91d5edcd02fa6900b3",
+      "sourceCommit": "ff1538ede5de89f10232c67b369c004b19adf4ec",
+      "domain": "CET",
+      "key": "drive-aerial",
+      "rules": [
+        "driveaerialvehicle"
+      ],
+      "association": "HISTORICAL_RULE_ASSOCIATION",
+      "note": "stock REDscript compiled; native owner separate"
+    },
+    {
+      "originalSha256": "88323ef6f15d03f6b5e5db6bc6f0e392c57a531dc537c0a9ffe188be1796164b",
+      "replacementSha256": "d76afda3d771c0038f0ff7b73ed69ad217d2036fc5cdb3f828d0565d433333b8",
+      "modId": "23980",
+      "originalFileId": "121046",
+      "replacementFileId": "188316",
+      "originalFilename": "Drone Companions (Revamp)-23980-0-5-0-1757655327.rar",
+      "replacementFilename": "Drone Companions (Revamp) 2.5 23980 1.0.7 2026-12-05T18-12Z FKtYKrmFC.rar",
+      "manifest": "mods_to_check_2.5_compatibility/CP25-batch5/collection-manifest5.csv",
+      "manifestBlobSha": "b3154f68891b3bbd1b588e7df2a0c0bd6058346b",
+      "sourceCommit": "ff1538ede5de89f10232c67b369c004b19adf4ec",
+      "domain": "CET",
+      "key": "drone-companions",
+      "rules": [
+        "drone-companions-revamp"
+      ],
+      "association": "HISTORICAL_RULE_ASSOCIATION",
+      "note": "replacement has no CET Lua source; old rule retained"
+    },
+    {
+      "originalSha256": "f5494ae1054172cbbd8f9d6cb2629c985e40565b9722273be145294829343efc",
+      "replacementSha256": "6f1493475b6891d502246d3a77d3113b7277de042cd4ce451271cbea726a93d2",
+      "modId": "28572",
+      "originalFileId": "161482",
+      "replacementFileId": "172500",
+      "originalFilename": "NCA Missions 28572 2.3 2026-09-18T17-47Z Q6xF6lxBu.7z",
+      "replacementFilename": "NCA Missions 3.0.1 28572 3.1 2026-11-02T10-48Z RXDpXNzwJ.7z",
+      "manifest": "mods_to_check_2.5_compatibility/CP25-batch9/collection-manifest.csv",
+      "manifestBlobSha": "48b4a35fae69bccebf72aa173c136842935692d6",
+      "sourceCommit": "ff1538ede5de89f10232c67b369c004b19adf4ec",
+      "domain": "CET",
+      "key": "nca-missions",
+      "rules": [
+        "nightcity-allies-missions"
+      ],
+      "association": "HISTORICAL_RULE_ASSOCIATION",
+      "note": "archive title 3.0.1, release version 3.1"
+    },
+    {
+      "originalSha256": "eff7c8a56b83bbf681cda1b7f6b8d55a45ae751e6f0d1f3d1acf435740e0c975",
+      "replacementSha256": "c18db7cad15f586be93aec6fe98da3fcbd57c2f22ef1b951adaf5275c153ec5d",
+      "modId": "33044",
+      "originalFileId": "163576",
+      "replacementFileId": "168847",
+      "originalFilename": "StraightEdgedControls 33044 2.4 2026-10-01T18-37Z YfTif71gB.zip",
+      "replacementFilename": "StraightEdgedControls 33044 3.1 2026-10-26T15-49Z 5em9eooEt.zip",
+      "manifest": "mods_to_check_2.5_compatibility/CP25-batch9/collection-manifest.csv",
+      "manifestBlobSha": "48b4a35fae69bccebf72aa173c136842935692d6",
+      "sourceCommit": "ff1538ede5de89f10232c67b369c004b19adf4ec",
+      "domain": "CET",
+      "key": "straight-edged-controls",
+      "rules": [
+        "straight-edged-controls-input-dormancy"
+      ],
+      "association": "HISTORICAL_RULE_ASSOCIATION",
+      "note": "stock source compatible; generation pending"
+    },
+    {
+      "originalSha256": "ba062c84ee42ce480282f91d9453420269f509d10c236a3d0912092f9f65e69d",
+      "replacementSha256": "4d0664c07ae4701dd5b0b0d9d6fd05007f29a8219777b670ad7480553ba6bb92",
+      "modId": "31327",
+      "originalFileId": "161227",
+      "replacementFileId": "181069",
+      "originalFilename": "NPC Outfit Manager 2.1 31327 2.1 2026-09-16T20-47Z 5em9eomuI.7z",
+      "replacementFilename": "NPC Outfit Manager 2.5 31327 2.5 2026-11-20T02-05Z psSjsvlQY.7z",
+      "manifest": "mods_to_check_2.5_compatibility/CP25-batch10/collection-manifest.csv",
+      "manifestBlobSha": "1b0b3961ce50ba8641abfe8101223d030a1df62d",
+      "sourceCommit": "ff1538ede5de89f10232c67b369c004b19adf4ec",
+      "domain": "CET",
+      "key": "npc-outfit-manager",
+      "rules": [
+        "npc-outfit-manager-id-normalization",
+        "npc-outfit-manager-idle-state",
+        "npc-outfit-manager-radar-gc"
+      ],
+      "association": "HISTORICAL_RULE_ASSOCIATION",
+      "note": "stock source compatible; generation pending"
+    },
+    {
+      "originalSha256": "77c735ecb13b93d1542a76dad09c504b6fb6bdd886306ec9d540b90d38cf5bd3",
+      "replacementSha256": "8d9e5fd312b20fb5ba7e4e6071e7706ea5502a1f438c02060f98608af6ea5e35",
+      "modId": "10150",
+      "originalFileId": "96556",
+      "replacementFileId": "175005",
+      "originalFilename": "Judy Enhanced Body with 4K Texture-10150-1-0-4-1735924363.zip",
+      "replacementFilename": "Judy Enhanced Body with 4K Texture 10150 1.0.5 2026-11-07T15-20Z tvQTvsRFf.zip",
+      "domain": "CET",
+      "key": "judy-enhanced-body",
+      "rules": [
+        "appearance-menu-mod-preset-once",
+        "appearance-menu-mod-squeeze"
+      ],
+      "association": "UNPROVEN_OWNER",
+      "note": "association only, not a confirmed semantic owner; verify actual installed entrypoint"
+    }
+  ]
+}
