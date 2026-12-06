@@ -258,9 +258,12 @@ internal static class NativeReadReuseSource
             // or duplicate fallback definitions in the original source.
             if(text.Contains(GenericReadCoordinatorSource.Marker,StringComparison.Ordinal))
                 continue;
-            var refused = FindOperations(text).Where(x=>!admitted.Contains(x.Getter)).Select(x=>x.Getter).ToArray();
-            if(refused.Length>0)
-                skipped.Add(new {type="NATIVE_READ_REUSE",file=key,reason="PROVIDER_LIFETIME_UNPROVEN",getters=refused});
+            if(!lifetimeProven)
+            {
+                var refused = FindOperations(text).Where(x=>!admitted.Contains(x.Getter)).Select(x=>x.Getter).ToArray();
+                if(refused.Length>0)
+                    skipped.Add(new {type="NATIVE_READ_REUSE",file=key,reason="PROVIDER_LIFETIME_UNPROVEN",getters=refused});
+            }
             if(!TryTransformWithinBudgetSelected(text,headerForProvider,admitted,
                     out var result,out var operations,
                     out var fullPeak,out var deferredGetters))

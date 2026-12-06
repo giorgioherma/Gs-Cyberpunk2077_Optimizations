@@ -190,7 +190,7 @@ public static class ResolverService
         // when the selected capture has no entry for that owner.
         var scalarReadyFiles=PassGeneratorService.AnalyzeScalarObserverDemand(modsRoot,effectiveRuntime,
             out var scalarCandidates);
-        var readReadyFiles=PassGeneratorService.AnalyzeNativeReadReuse(modsRoot);
+        var readReadyFiles=PassGeneratorService.AnalyzeNativeReadReuseWithAdmission(modsRoot,effectiveRuntime.HasSharedProviderLifetime);
         string[] relaxedActionReadyFiles = [];
         if (effectiveRuntime.Framework is { } projectedFramework &&
             FixedZeroEngineRuntime.TryStageRelaxedActionRouterDemand(modsRoot,

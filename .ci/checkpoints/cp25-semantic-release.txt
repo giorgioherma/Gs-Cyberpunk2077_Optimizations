@@ -1,2 +1,2 @@
 replacements
-2026-12-06 scoped shared-provider lifetime admission and actual combined output regression
+2026-12-06 provider admission corrected fixtures and reuse same analysis projection

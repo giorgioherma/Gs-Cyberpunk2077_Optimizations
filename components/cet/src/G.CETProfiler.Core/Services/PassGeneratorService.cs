@@ -2355,12 +2355,14 @@ public static class PassGeneratorService
     // A lexical getter candidate is not necessarily generatable (local
     // budget, existing coordinator, and complete helper proof still apply).
     // Use the actual owner on a disposable projection, not its prefilter.
-    internal static string[] AnalyzeNativeReadReuse(string modsRoot)
+    internal static string[] AnalyzeNativeReadReuse(string modsRoot) =>
+        AnalyzeNativeReadReuseWithAdmission(modsRoot,EffectiveRuntimeView.Build(modsRoot).HasSharedProviderLifetime);
+
+    internal static string[] AnalyzeNativeReadReuseWithAdmission(string modsRoot,bool lifetimeProven)
     {
         var staged=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
         // Include the actual coordinator stage before ordinary read reuse.
         // Missing worker-only repairs must be visible to source readiness.
-        var lifetimeProven = EffectiveRuntimeView.Build(modsRoot).HasSharedProviderLifetime;
         GenericReadCoordinatorSource.TryStageWithAdmission(modsRoot,staged,
             new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase),
             new List<object>(),new List<object>(),lifetimeProven,
