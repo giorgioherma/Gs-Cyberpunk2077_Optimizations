@@ -324,6 +324,41 @@ def catalog_source_evidence(game, owners):
                 "completionMarkerPresent":bool(proof.get("alreadySatisfiedMarker")) and any(proof["alreadySatisfiedMarker"] in b for b in blobs)}
     return detail
 
+def nca_update_registrar(src):
+    """Recognize the original callback or the exact generic registrar shape.
+    The latter is emitted by PassGeneratorService, including CET fallback.
+    Do not accept an arbitrary renamed function or a generated marker alone.
+    """
+    def compact(value):
+        return " "+" ".join(t[1] for t in tokens(value))+" "
+    c=compact(src)
+    opening='("onUpdate", function(dt)'
+    if compact("registerForEvent"+opening) in c:
+        return True
+    owner='"NightCityAlliesMissions"'
+    common=('local __gcetOk, __gcetEngine = pcall(GetMod, "0-Engine") '
+            'local __gcetApi = __gcetEngine '
+            'if __gcetOk and type(__gcetEngine) == "table" and '
+            'type(__gcetEngine.GCET) == "table" and '
+            'type(__gcetEngine.GCET.MakeEventRegistrar) == "function" '
+            'then __gcetApi = __gcetEngine.GCET end '
+            'if __gcetOk and type(__gcetApi) == "table" and '
+            'type(__gcetApi.MakeEventRegistrar) == "function" then ')
+    for token in set(re.findall(r"(?<!\w)__gcetRegisterEvent_\d+(?!\w)",c)):
+        header=("local "+token+" = registerForEvent do "+common+
+                token+" = __gcetApi.MakeEventRegistrar("+owner+", registerForEvent) end end")
+        if compact(header) in c and compact(token+opening) in c:
+            return True
+    # Saturated Lua chunks use the generator's equivalent inline factory.
+    # Its semicolons are intentional and are kept in the lexical proof.
+    scoped=('((function() local __gcetRegister = registerForEvent; '+
+            common.replace('GetMod, "0-Engine") ', 'GetMod, "0-Engine"); ')
+                  .replace('local __gcetApi = __gcetEngine ', 'local __gcetApi = __gcetEngine; ')
+                  .replace('then __gcetApi = __gcetEngine.GCET end ', 'then __gcetApi = __gcetEngine.GCET end; ')+
+            '__gcetRegister = __gcetApi.MakeEventRegistrar('+owner+', registerForEvent) end; '
+            'return __gcetRegister end)())'+opening)
+    return compact(scoped) in c
+
 def author_satisfied(game, owners):
     """Fixture-only evidence of upstream replacement of the *old operation*.
     Check code tokens, not comments, version numbers or generator markers.
@@ -360,8 +395,8 @@ def author_satisfied(game, owners):
     load=compact("S.load(").strip()
     if (has(init,'local S = require("ncam/store")',
                 'registerForEvent("onInit", function() S.load()',
-                'registerForEvent("onUpdate", function(dt)',
                 'E.update(dt)','registerForEvent("onShutdown", function() pcall(S.flush, true)')
+            and nca_update_registrar(init)
             and has(store,"local db = nil","function S.get() if not db then S.load() end return db end",
                 "function S.touch() dirty = true end","function S.load() local raw = readFile(S.FILE)",
                 "function S.flush(force) if not db then return false end if not dirty and not force then return true end",
@@ -480,9 +515,16 @@ def run(args):
     command("dav-legacy-contract",["pwsh","-NoProfile","-File",
         ROOT/"components/cet/tests/HotscenesDavActionSourceContract.ps1",
         "-ResolverRoot",resolver],work,legacy_env,timeout=420)
+    # The geometry adaptation also has an isolated stock/custom/partial/refusal
+    # contract; execute it in the same scoped replay rather than merely adding it.
+    command("pass4-build",["dotnet","build",ROOT/"src/GRedscript.Pass4/GRedscript.Pass4.csproj",
+        "-c","Release"],work,timeout=240)
+    command("pass4-contract",[sys.executable,ROOT/"tests/GRedscript.Resolver.Tests/test_pass4_isolated.py"],
+        work,timeout=420)
     owners=intake(args.private.resolve(),work,game)
     stock_proof=catalog_source_evidence(game,owners)
     stock_author=author_satisfied(game,owners)
+    print(json.dumps({"stockAuthorSatisfied":sorted(stock_author)}),flush=True)
     # Fixture input snapshot excludes the game executable and native assets
     # from any output artifact; only source is copied for scoped SCC validation.
     stock_root=work/"compile-input/stock"
@@ -551,7 +593,10 @@ def run(args):
     skipped_red={x["id"] for x in side["redscriptSkippedRules"]}
     red_diagnostics=[{"rule":x["id"],"reason":safe_reason(x.get("reason"))} for x in side["redscriptSkippedRules"] if x["id"] in {r for o in owners.values() if o["domain"]=="REDscript" for r in o["rules"]}]
     completion_proof=catalog_source_evidence(game,owners)
-    author_complete=stock_author & author_satisfied(game,owners)
+    generated_author=author_satisfied(game,owners)
+    author_complete=stock_author & generated_author
+    print(json.dumps({"stockAuthorSatisfied":sorted(stock_author),
+        "generatedAuthorSatisfied":sorted(generated_author)}),flush=True)
     require(not author_complete.intersection(first["applied"]),"REPLAY_AUTHOR_SATISFIED_RULE_EMITTED")
     composed_rules=set()
     yaiba=owners["yaiba"]

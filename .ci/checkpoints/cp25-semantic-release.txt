@@ -1,2 +1,2 @@
 replacements
-2026-12-06 exact owner source review: author-satisfied NCA/SEC, geometry source drift adaptation
+2026-12-06 recognize exact generic NCA frame registrar in author proof; execute geometry isolated contracts
