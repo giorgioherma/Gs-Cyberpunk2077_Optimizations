@@ -1,2 +1,2 @@
 replacements
-2026-12-06 recognize exact generic NCA frame registrar in author proof; execute geometry isolated contracts
+2026-12-06 scoped shared-provider lifetime admission and actual combined output regression

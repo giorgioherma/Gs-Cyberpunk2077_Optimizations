@@ -193,6 +193,7 @@ return SpatialHash
     var moduleDir = Path.Combine(root, "0-Engine", "modules");
     Directory.CreateDirectory(moduleDir);
     var privateSource = args.Length == 2 && args[0] == "--stock";
+    var providerLifetimeOnly = args.Length == 1 && args[0] == "--provider-lifetime";
     if (privateSource)
     {
         var author = Path.GetFullPath(args[1]);
@@ -359,7 +360,7 @@ return Engine
         "independent provider refusal must not reject all other dependencies");
     Check(!ZeroEngineDemandSource.TrySharedDerivedProviders("local Game = {}\n"+sharedModule,sharedHost,out _,out _,out _),
         "shadowed Game refused");
-    if(!privateSource)
+    if(!privateSource && !providerLifetimeOnly)
     {
         File.WriteAllText(Path.Combine(root,"shared-stock-module.lua"),sharedModule);
         File.WriteAllText(Path.Combine(root,"shared-generated-module.lua"),sd);
@@ -456,6 +457,36 @@ return Engine
         "root-only partial gains adapter without duplicate reset");
     Check(ZeroEngineDemandSource.TrySharedProviderLifecycle(dualNext,out var dualRepeat)&&dualRepeat==dualNext,
         "dual namespace repeat");
+    // Exercise the actual staging API: no edits is NOT equivalent to refusal.
+    FixedZeroEngineBuild ProviderFramework(string text) => new(
+        new Dictionary<string,byte[]> { [ZeroEngineDemandSource.InitPath]=Encoding.UTF8.GetBytes(text) },
+        "", "", "", "");
+    var providerFramework = ProviderFramework(sessionHost);
+    var providerManifest = new List<object>();
+    Check(ZeroEngineDemandSource.CanStageSharedProviderLifecycle(providerFramework) &&
+        ZeroEngineDemandSource.TryStageSharedProviderLifecycle(ref providerFramework,providerManifest,out var provedNow)==1 &&
+        provedNow && providerManifest.Count==1 &&
+        Encoding.UTF8.GetString(providerFramework.Files[ZeroEngineDemandSource.InitPath])==sessionNext,
+        "stock provider host must be protected before admission");
+    Check(ZeroEngineDemandSource.TryStageSharedProviderLifecycle(ref providerFramework,providerManifest,out var provedAgain)==0 &&
+        provedAgain && providerManifest.Count==1,"complete host must remain admitted with zero edits");
+    var partialProviderFramework=ProviderFramework(missingReset);
+    Check(ZeroEngineDemandSource.TryStageSharedProviderLifecycle(ref partialProviderFramework,new(),out var partialProved)==1 &&
+        partialProved && Encoding.UTF8.GetString(partialProviderFramework.Files[ZeroEngineDemandSource.InitPath])==recoveredReset,
+        "partial provider protection must complete in one generation");
+    var customProviderFramework=ProviderFramework(sessionHost.Replace("value = getter()","value = customGetter()"));
+    var originalCustomProvider=customProviderFramework;
+    Check(!ZeroEngineDemandSource.CanStageSharedProviderLifecycle(customProviderFramework) &&
+        ZeroEngineDemandSource.TryStageSharedProviderLifecycle(ref customProviderFramework,new(),out var refusedProof)==0 &&
+        !refusedProof && ReferenceEquals(customProviderFramework,originalCustomProvider),
+        "unknown lifecycle must refuse without changing host");
+    Check(SharedProviderCatalog.AdmittedGetters(false).SetEquals(new[]{"GetPlayer","GetSystemRequestsHandler"}) &&
+        SharedProviderCatalog.AdmittedGetters(true).Count==26,"only memoized provider dependencies require lifetime proof");
+    if(providerLifetimeOnly)
+    {
+        Console.WriteLine("PASS provider lifecycle stock, complete, partial, source-drift refusal and independent admission");
+        return;
+    }
     if(!privateSource){
         File.WriteAllText(Path.Combine(root,"provider-session.lua"),sessionNext);
         var providerPsi=new ProcessStartInfo("lua5.4"){UseShellExecute=false};

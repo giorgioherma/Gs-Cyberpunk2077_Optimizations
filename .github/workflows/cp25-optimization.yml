@@ -760,6 +760,16 @@ jobs:
       - name: Publish current managed CET Resolver
         shell: pwsh
         run: dotnet publish components/cet/src/G.CETResolver.App/G.CETResolver.App.csproj -c Release -o "$env:RUNNER_TEMP/cp25-replay-current" --self-contained false
+      - name: Verify provider admission in actual generator contracts
+        shell: pwsh
+        run: |
+          Push-Location components/cet
+          try {
+            dotnet run --project tests/ZeroEngineDemandContract/ZeroEngineDemandContract.csproj -c Release -- --provider-lifetime
+            if ($LASTEXITCODE -ne 0) { throw 'PROVIDER_LIFETIME_CONTRACT_FAILED' }
+            dotnet run --project tests/NativeReadReuseContract/NativeReadReuseContract.csproj -c Release -- --provider-admission
+            if ($LASTEXITCODE -ne 0) { throw 'PROVIDER_ADMISSION_CONTRACT_FAILED' }
+          } finally { Pop-Location }
       - name: Prepare official SCC and existing managed REDscript Resolver
         uses: ./.github/actions/cp25-scc-prepare
         with:

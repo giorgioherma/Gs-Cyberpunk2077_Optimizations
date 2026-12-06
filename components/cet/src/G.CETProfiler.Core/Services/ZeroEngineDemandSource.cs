@@ -2061,11 +2061,19 @@ end
         next=candidate;return true;
     }
 
-    internal static int TryStageSharedProviderLifecycle(ref FixedZeroEngineBuild framework,List<object> manifest)
+    internal static bool CanStageSharedProviderLifecycle(FixedZeroEngineBuild? framework) =>
+        framework is not null && framework.Files.TryGetValue(InitPath,out var bytes) &&
+        TrySharedProviderLifecycle(Encoding.UTF8.GetString(bytes),out _);
+
+    internal static int TryStageSharedProviderLifecycle(ref FixedZeroEngineBuild framework,List<object> manifest,
+        out bool lifetimeProven)
     {
+        lifetimeProven=false;
         if(!framework.Files.TryGetValue(InitPath,out var bytes))return 0;
         var source=Encoding.UTF8.GetString(bytes);
-        if(!TrySharedProviderLifecycle(source,out var next)||next==source)return 0;
+        if(!TrySharedProviderLifecycle(source,out var next))return 0;
+        lifetimeProven=true;
+        if(next==source)return 0;
         var files=framework.Files.ToDictionary(p=>p.Key,p=>p.Value,StringComparer.OrdinalIgnoreCase);
         files[InitPath]=Encoding.UTF8.GetBytes(next);
         framework=framework with{Files=files,FixedInitSha256=Convert.ToHexString(
@@ -2255,6 +2263,7 @@ end
         if(!File.Exists(path)||!framework.Files.TryGetValue(InitPath,out var hb))return 0;
         var module=Encoding.UTF8.GetString(staged.TryGetValue(relative,out var pb)?pb:File.ReadAllBytes(path));
         var host=Encoding.UTF8.GetString(hb);
+        if(!TrySharedProviderLifecycle(host,out var protectedHost)||protectedHost!=host)return 0;
         if(!TrySharedDerivedProviders(module,host,out var mn,out var hn,out var getters)||
            (module==mn&&host==hn))return 0;
         if(module!=mn){

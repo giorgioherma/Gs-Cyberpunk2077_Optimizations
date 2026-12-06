@@ -15,6 +15,7 @@ internal sealed class EffectiveRuntimeView
     internal string? FrameworkError { get; }
     internal bool HasFramework => Framework is not null;
     internal bool HasNative => Native is not null;
+    internal bool HasSharedProviderLifetime { get; }
 
     private EffectiveRuntimeView(
         FixedZeroEngineBuild? framework,
@@ -24,6 +25,8 @@ internal sealed class EffectiveRuntimeView
         Framework = framework;
         Native = native;
         FrameworkError = frameworkError;
+        HasSharedProviderLifetime = frameworkError is null &&
+            ZeroEngineDemandSource.CanStageSharedProviderLifecycle(framework);
     }
 
     internal static EffectiveRuntimeView Build(string modsRoot)
@@ -69,6 +72,7 @@ internal sealed class EffectiveRuntimeView
         projectedFrameworkCountsAsAlreadyOptimized = false,
         profilerInstallOrRestoreModified = false,
         frameworkReady = HasFramework,
+        sharedProviderLifetimeProven = HasSharedProviderLifetime,
         frameworkMode = Framework?.LiveState,
         frameworkError = FrameworkError,
         projectedFrameworkFiles = Framework?.Files.Keys
