@@ -33,8 +33,10 @@ $hash = (Get-FileHash -LiteralPath "$out/G-Engine.dll" -Algorithm SHA256).Hash.T
   runtimeValidated=$false
   cp25PrivateDispatchAdmitted=$false
   officialDiscoveryCandidate=$true
+  correctedProfilerDispatchCandidate=$true
+  correctedProfilerSha256='ed5a33c84d7747c37b926d669c1cdce7eb30abcb8293c7609e7aa3999a950e7d'
   individualSuppression=$true
   aggregateSuppression=$true
   packageReady=$false
 } | ConvertTo-Json | Set-Content "$out/provenance.json" -Encoding utf8
-Write-Host "Verified SDK-linked development candidate: $hash (official full-dispatch candidate; runtime validation pending)"
+Write-Host "Verified SDK-linked development candidate: $hash (official and corrected profiler full-dispatch candidates; runtime validation pending)"

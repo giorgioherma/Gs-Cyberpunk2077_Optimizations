@@ -1,2 +1,2 @@
 engine
-2026-12-05 official CET full eight-site dispatch D2.3
+2026-12-06 exact corrected profiler D3 production gate SDK validation

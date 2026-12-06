@@ -265,13 +265,14 @@ static_assert(!ImageLayout(ImageKind::Cp25Official)&&!ImageLayout(ImageKind::Cp2
 // This CP2.5-only plugin must not admit the legacy 2.31 images, even
 // if their exact PE identities are verified by the offline research path.
 inline constexpr const DispatchImageLayout* LiveImageLayout(ImageKind kind) noexcept {
-    // Exact official CP2.5 identity only; stage controls which edges
-    // may be patched and which demand handles may sleep.
-    return kind==ImageKind::Cp25Official?&Cp25OfficialCandidate:nullptr;
+    // Exact official and corrected profiler CP2.5 identities; both
+    // independently verified by the same transaction/unwind contracts.
+    return kind==ImageKind::Cp25Official?&Cp25OfficialCandidate:
+           kind==ImageKind::Cp25Profiler?&Cp25ProfilerCandidate:nullptr;
 }
 enum class DispatchStage : uint8_t { Discovery, Individual, Full };
 inline constexpr DispatchStage LiveDispatchStage(ImageKind kind) noexcept {
-    return kind==ImageKind::Cp25Official?DispatchStage::Full:DispatchStage::Discovery;
+    return LiveImageLayout(kind)?DispatchStage::Full:DispatchStage::Discovery;
 }
 inline constexpr bool UsesSoleBinding(DispatchStage stage,bool sole) noexcept {
     return sole&&stage!=DispatchStage::Individual;
@@ -282,8 +283,9 @@ inline constexpr bool AllowsSleep(DispatchStage stage,bool individual) noexcept 
 static_assert(!LiveImageLayout(ImageKind::Official)&&!LiveImageLayout(ImageKind::PinnedProfiler104)&&
               LiveImageLayout(ImageKind::Cp25Official)==&Cp25OfficialCandidate&&
               LiveDispatchStage(ImageKind::Cp25Official)==DispatchStage::Full&&
-              !LiveImageLayout(ImageKind::Cp25Profiler),
-              "Only exact official CP2.5 full dispatch is eligible");
+              LiveImageLayout(ImageKind::Cp25Profiler)==&Cp25ProfilerCandidate&&
+              LiveDispatchStage(ImageKind::Cp25Profiler)==DispatchStage::Full,
+              "Only two exact CP2.5 full dispatch images are eligible");
 enum class OwnerStatus : int32_t {
     AbsentModule = 0, ReadySnapshot = 1, NotInitialized = 2,
     UnsupportedImage = -1, ReadFailure = -2, Inconsistent = -3

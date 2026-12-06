@@ -40,13 +40,13 @@ static void CheckOwnerContract(){
     auto word=[](uint8_t* at,uintptr_t v){std::memcpy(at,&v,sizeof(v));};
     for(auto kind:{ImageKind::Unknown,ImageKind::Official,ImageKind::PinnedProfiler104,
                    ImageKind::Cp25Official,ImageKind::Cp25Profiler})
-        Check((LiveImageLayout(kind)!=nullptr)==(kind==ImageKind::Cp25Official),
-              "only official CP2.5 discovery layout may be admitted");
+        Check((LiveImageLayout(kind)!=nullptr)==(kind==ImageKind::Cp25Official||kind==ImageKind::Cp25Profiler),
+              "only exact CP2.5 official and corrected profiler may be admitted");
     Check(LiveDispatchStage(ImageKind::Cp25Official)==DispatchStage::Full&&
-          LiveDispatchStage(ImageKind::Cp25Profiler)==DispatchStage::Discovery&&
+          LiveDispatchStage(ImageKind::Cp25Profiler)==DispatchStage::Full&&
           LiveDispatchStage(ImageKind::Official)==DispatchStage::Discovery&&
           LiveDispatchStage(ImageKind::PinnedProfiler104)==DispatchStage::Discovery,
-          "only exact official CP2.5 layout may admit full dispatch");
+          "only exact CP2.5 layouts may admit full dispatch");
     Check(!AllowsSleep(DispatchStage::Discovery,false)&&!AllowsSleep(DispatchStage::Discovery,true)&&
           !AllowsSleep(DispatchStage::Individual,false)&&AllowsSleep(DispatchStage::Individual,true)&&
           AllowsSleep(DispatchStage::Full,false)&&AllowsSleep(DispatchStage::Full,true),
@@ -96,8 +96,8 @@ static void CheckOwnerContract(){
     Check(InspectOwnerSnapshot(b25,candidate)==OwnerStatus::ReadySnapshot,"CP2.5 candidate offsets");
     Check(InspectOwnerSnapshot(b25,ImageKind::Unknown)==OwnerStatus::UnsupportedImage&&
           InspectOwnerSnapshot(b25,ImageKind::Cp25Official)==OwnerStatus::ReadySnapshot&&
-          !LiveImageLayout(ImageKind::Cp25Profiler),
-          "candidate is not live image admission");
+          !ImageLayout(ImageKind::Cp25Profiler),
+          "CP2.5 does not change legacy offline admission");
     const auto& profiler=Cp25ProfilerCandidate;
     Allocation imageP{VirtualAlloc(nullptr,profiler.imageSize,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE)},
       ownerP{VirtualAlloc(nullptr,profiler.owner.size,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE)};
@@ -155,8 +155,7 @@ static void CheckPrivateTransaction(const std::filesystem::path& path,gcet::cet_
         if(s.SizeOfRawData)std::memcpy(image.p+s.VirtualAddress,disk.data()+s.PointerToRawData,s.SizeOfRawData);
     }
     Check(CheckPrivateCandidateCopy(path,image.p,kind)==Identity::ExactImage,"private exact identity");
-    Check(CheckLiveImage(path,image.p)==(kind==ImageKind::Cp25Official?
-          Identity::LoadedCodeMismatch:Identity::UnsupportedFile),"private allocation passed live gate");
+    Check(CheckLiveImage(path,image.p)==Identity::LoadedCodeMismatch,"private allocation passed live gate");
     // Mutate one byte at each required guard, discovery call, Clear and
     // individual site. All must refuse before preparing anything.
     std::array<uint32_t,8> sites{layout->sites[0].guard,layout->sites[1].guard,
@@ -206,7 +205,8 @@ int wmain(int argc,wchar_t** argv){
             return 0;
         }
 #endif
-        if(argc==3&&std::wstring(argv[2])==L"cp25-official-live"){
+        if(argc==3&&(std::wstring(argv[2])==L"cp25-official-live"||std::wstring(argv[2])==L"cp25-profiler-live")){
+            const auto expected=std::wstring(argv[2])==L"cp25-official-live"?ImageKind::Cp25Official:ImageKind::Cp25Profiler;
             const std::filesystem::path path(argv[1]);
             File file{CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr)};
             Check(file.value!=INVALID_HANDLE_VALUE,"open exact CP2.5 official ASI");
@@ -221,8 +221,8 @@ int wmain(int argc,wchar_t** argv){
                          <<" rva=0x"<<std::hex<<detail.rva<<" offset=0x"<<detail.offset
                          <<" expected="<<unsigned(detail.expected)<<" actual="<<unsigned(detail.actual)
                          <<" error="<<std::dec<<detail.error<<"\n";
-            Check(admitted==Identity::ExactImage&&detail.kind==ImageKind::Cp25Official,
-                  "exact official mapped discovery identity");
+            Check(admitted==Identity::ExactImage&&detail.kind==expected,
+                  "exact CP2.5 mapped identity");
             Check(InspectOwnerSnapshot(view.value,detail.kind)==OwnerStatus::NotInitialized,
                   "inert official owner must not be ready");
             Check(CheckImage(path,view.value)==Identity::UnsupportedFile,"offline legacy identity unexpectedly changed");
@@ -232,7 +232,8 @@ int wmain(int argc,wchar_t** argv){
             const auto refused=CheckLiveImage(foreign,view.value);
             std::filesystem::remove(foreign);
             Check(refused==Identity::UnsupportedFile,"foreign identity accepted");
-            std::cout<<"Exact official CP2.5 mapped discovery identity; inert owner and foreign refusal PASS\n";
+            std::cout<<"Exact "<<(expected==ImageKind::Cp25Profiler?"corrected profiler":"official")
+                     <<" CP2.5 mapped identity; inert owner and foreign refusal PASS\n";
             return 0;
         }
         const auto expected=argc==3?ImageKind::PinnedProfiler104:ImageKind::Official;

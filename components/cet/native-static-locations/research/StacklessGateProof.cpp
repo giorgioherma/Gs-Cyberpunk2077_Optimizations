@@ -322,7 +322,8 @@ void Cp25ColdInvocationFrame(bool corrected=false){
           "CP2.5 profiled wrong chain refused");
     Check(RtlDeleteFunctionTable(&function)!=0,"CP2.5 cold frame retirement");
     VirtualFree(p,0,MEM_RELEASE);
-    std::cout<<"CP2.5 RBP/R14 cold invocation: real Windows stack unwind and identity refusals PASS\n";
+    std::cout<<(corrected?"CP2.5 RSP/R12":"CP2.5 RBP/R14 and RSP/R14")
+             <<" cold invocation: real Windows stack unwind and identity refusals PASS\n";
 }
 void ObserverSiteTransaction(){
     // Same transaction type and capacity used by production. Exercise
@@ -531,7 +532,7 @@ void Cp25IndividualGate(ObserverPhase phase,bool profiled=false,bool corrected=f
     {DispatchEpoch::Invalidation clear(data->epoch);Check(run(id,&member)==1,"CP2.5 individual Clear stock");}
     Check(run(id,&member)==1,"CP2.5 individual stale authorization refused");
     data->~MultiData();VirtualFree(p,0,MEM_RELEASE);
-    std::cout<<"CP2.5 R14/RBP individual "<<(phase==ObserverPhase::Before?"Before":"After")<<" candidate machine replay PASS\n";
+    std::cout<<(corrected?"CP2.5 RSP/R12 individual ":profiled?"CP2.5 RSP/R14 individual ":"CP2.5 RBP/R14 individual ")<<(phase==ObserverPhase::Before?"Before":"After")<<" candidate machine replay PASS\n";
 }
 // Execute both actual CP2.5 seven-byte locked Clear replay candidates.
 // The caller owns a real SRW exclusive lock; the actual CET image is not used.

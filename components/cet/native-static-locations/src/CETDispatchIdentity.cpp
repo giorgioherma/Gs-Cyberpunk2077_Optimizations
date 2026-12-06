@@ -43,6 +43,19 @@ constexpr Range kCp25OfficialRanges[] = {
     {0x152e60,0x1538e5},{0x152b80,0x152c7e},{0x5bf320,0x5bf384},
     {0x6b0a00,0x6b0be0,false},{0x6b6200,0x6b6280,false}
 };
+// Independently matched corrected profiler PE/PDB, CI 47678459135.
+ // These file-backed spans contain no image base relocations. Verify the
+ // actual dispatch, getter, Clear, personalities and their unwind records
+ // before permitting the same native guard transaction.
+constexpr Range kCp25ProfilerRanges[] = {
+    {0x121e80,0x122753},{0x122760,0x123402},{0x123410,0x12433a},
+    {0x15df00,0x15e1c7},{0x15e200,0x15ecca},
+    {0xaeaa0,0xafa6c},{0x6058fa,0x605900},{0x605a40,0x605aa8},
+    {0x6fe854,0x6feb74,false},{0x704c28,0x704d1c,false},
+    {0x6f528c,0x6f5368,false},{0x6e78b4,0x6e78d0,false},
+    {0x141940c,0x1419418,false},{0x141d120,0x141d144,false},
+    {0x141f484,0x141f49c,false},{0x144bd94,0x144bda0,false}
+};
 struct ModuleRef {
     HMODULE value = nullptr;
     ~ModuleRef(){ if(value) FreeLibrary(value); }
@@ -61,7 +74,8 @@ const DispatchImageLayout* IdentifyFile(std::vector<unsigned char>& bytes,const 
         throw std::runtime_error("SHA256 failed");
     constexpr char digits[]="0123456789abcdef";
     const std::array<const DispatchImageLayout*,2> legacy{&OfficialImage,&PinnedProfilerImage};
-    const std::array<const DispatchImageLayout*,1> discovery{LiveImageLayout(ImageKind::Cp25Official)};
+    const std::array<const DispatchImageLayout*,2> discovery{LiveImageLayout(ImageKind::Cp25Official),
+        LiveImageLayout(ImageKind::Cp25Profiler)};
     const std::span<const DispatchImageLayout* const> accepted=privateCandidate?
         std::span<const DispatchImageLayout* const>(&privateCandidate,1):
         live?std::span<const DispatchImageLayout* const>(discovery):
@@ -241,7 +255,8 @@ static Identity CheckImageImpl(const std::filesystem::path& file,const void* map
 #endif
         stage("mapped dispatch code");
         const std::span<const Range> ranges=layout->kind==ImageKind::Cp25Official?
-            std::span<const Range>(kCp25OfficialRanges):layout->kind==ImageKind::Official?
+            std::span<const Range>(kCp25OfficialRanges):layout->kind==ImageKind::Cp25Profiler?
+            std::span<const Range>(kCp25ProfilerRanges):layout->kind==ImageKind::Official?
             std::span<const Range>(kOfficialRanges):std::span<const Range>(kProfilerRanges);
         for(auto range:ranges){
             bool found=false;

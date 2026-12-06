@@ -15,3 +15,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Discovery transaction configuration failed' }
 cmake --build build/cp25-discovery --config Release --target gcet_cet_dispatch_identity_test --parallel 2
 if ($LASTEXITCODE -ne 0) { throw 'Discovery transaction build failed' }
 & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/windows-dispatch-regression-2.ps1" -BuildDirectory 'build/cp25-discovery' -DiscoveryOnly -PluginBuildDirectory 'build/cp25-sdk'
+
+& "$env:GITHUB_WORKSPACE/scripts/cp25/ci/windows-dispatch-regression-3.ps1" -BuildDirectory 'build/cp25-discovery' -DiscoveryOnly -PluginBuildDirectory 'build/cp25-sdk'

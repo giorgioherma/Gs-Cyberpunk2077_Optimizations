@@ -266,6 +266,9 @@ jobs:
   plugin-windows:
     needs: route
     if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.sdk == 'true'
+    permissions:
+      contents: read
+      actions: read
     concurrency:
       group: cp25-plugin-windows-${{ github.ref }}
       cancel-in-progress: false
@@ -333,6 +336,8 @@ jobs:
       - name: Compile actual G-Engine against exact RED4ext 1.31.0 SDK
         if: steps.controller_mode.outputs.research != 'true' && steps.controller_mode.outputs.controller != 'true'
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           & "$env:GITHUB_WORKSPACE/scripts/cp25/ci/plugin-windows-1.ps1"
       - name: Verify actual DLL API, quiet build and exact candidate provenance
