@@ -21,7 +21,16 @@ internal static class Cp25SemanticReplacementReplay
         var sourceBefore = Snapshot(game);
         var captureBefore = Snapshot(session);
         var cet = await new CetReadOnlyAnalysisService().AnalyzeAsync(package, game, id);
-        var red = RedscriptGenerationPlan.Create(game, plan);
+        // Match the WPF Analyze publication protocol: build a fresh plan
+        // and atomically replace the previous derived plan on repeat.
+        var tempPlan = Path.Combine(session, "REDscript_GenerationPlan." + Guid.NewGuid().ToString("N") + ".tmp");
+        RedscriptGenerationPlan.Document red;
+        try
+        {
+            red = RedscriptGenerationPlan.Create(game, tempPlan);
+            File.Move(tempPlan, plan, overwrite: true);
+        }
+        finally { if (File.Exists(tempPlan)) File.Delete(tempPlan); }
         var combined = new CombinedOptimizationPassService();
         var available = await combined.InspectAvailableAsync(package, game, id);
         CheckUnchanged(sourceBefore, game, "GCO_REPLAY_ANALYZE_MUTATED_GAME");
@@ -33,7 +42,7 @@ internal static class Cp25SemanticReplacementReplay
         // Exercise Generate even if Analyze reports no work: the only acceptable
         // no-op is the production NoNewOptimizationsException, with no ZIP.
         var existing = Directory.Exists(Path.Combine(package, "generated_optimizations"))
-            ? Snapshot(Path.Combine(package, "generated_optimizations")) : new();
+            ? Snapshot(Path.Combine(package, "generated_optimizations")) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             var pass = await combined.GenerateAsync(package, game, id);

@@ -343,14 +343,15 @@ def run(args):
         "syntheticRedDeclarations":reds,"archives":len(owners),"gameplayValidated":False}),flush=True)
     expected={rid for x in owners.values() if x["domain"]=="CET" for rid in x["rules"]}
     before=inventory(game)
-    first,owner_zip=owner_probe(resolver,manager,package,game,cet,work,"stock",expected)
-    require(inventory(game)==before,"REPLAY_CET_PROBE_MUTATED_SOURCE")
     def page(label):
         out=work/(label+".json")
         command(label,["dotnet","run","--project",ROOT/"tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj",
             "-c","Release","--","--cp25-semantic-replay",package,game,SID,out],work,timeout=900)
         return json.loads(out.read_text(encoding="utf-8-sig"))
     result=page("page2-stock")
+    require(inventory(game)==before,"REPLAY_PAGE2_MUTATED_SOURCE")
+    first,owner_zip=owner_probe(resolver,manager,package,game,cet,work,"stock",expected)
+    require(inventory(game)==before,"REPLAY_CET_PROBE_MUTATED_SOURCE")
     passed=result["pass"]
     require(passed is not None,"REPLAY_STOCK_NO_OUTPUT")
     zpath=Path(passed["ZipPath"])
@@ -408,12 +409,16 @@ def run(args):
         del owner["paths"]
     # Preserve the exact same synthetic capture for the repeat; the real
     # Resolver must discover the optimized current source, not a new workload.
-    repeat=page("page2-repeat")
     public={"syntheticCapture":True,"gameplayValidated":False,"owners":owners,
         "cetAnalysis":first,"first":{"cetTransforms":passed["CetTransforms"],"redscriptEdits":passed["RedscriptEdits"],
-        "generatedFiles":passed["GeneratedFiles"]},"repeatNoOp":repeat["pass"] is None}
+        "generatedFiles":passed["GeneratedFiles"]},"repeatNoOp":None}
+    # Preserve bounded stock evidence even if repeat hits a real blocker.
     write_json(work/"summary.json",public)
     print(json.dumps(public),flush=True)
+    repeat=page("page2-repeat")
+    public["repeatNoOp"]=repeat["pass"] is None
+    write_json(work/"summary.json",public)
+    print(json.dumps({"repeatNoOp":public["repeatNoOp"]}),flush=True)
     require(repeat["pass"] is None,"REPLAY_REPEAT_NOT_IDEMPOTENT")
     # Missing rules are explicit findings, not proof of success. Keep CI red
     # for compatible-owner rules not generated until their source-state is
