@@ -22,7 +22,7 @@ ROUTES = {
 MODES = {
     "cp25-engine-core": {"core": ("core",), "dispatch": ("dispatch",), "all": ("core", "dispatch")},
     "cp25-mod-compatibility": {"discovery": ("discovery",), "providers": ("providers",), "all": ("discovery", "providers"), "stock": ("providers",), "enum": ("enum_context",), "rtti": ("enum_context",)},
-    "cp25-semantic-release": {"replacements": ("semantic_replacements",), "cet": ("semantic_cet",), "reds": ("semantic_reds",), "all": ("semantic_cet", "semantic_reds")},
+    "cp25-semantic-release": {"review": ("semantic_source_review",), "replacements": ("semantic_replacements",), "cet": ("semantic_cet",), "reds": ("semantic_reds",), "all": ("semantic_cet", "semantic_reds")},
     "cp25-profiler-inputs": {"route-test": (), "owner": ("owner",), "snapshot": ("owner", "snapshot")},
 }
 ALL = sorted({route for routes in ROUTES.values() for route in routes} |

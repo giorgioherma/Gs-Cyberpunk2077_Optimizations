@@ -1,2 +1,2 @@
-replacements
-2026-12-06 retain author-native DAV control architecture and complete existing action stage
+review
+2026-12-06 exact private source intake for remaining three semantic rules

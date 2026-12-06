@@ -27,6 +27,7 @@ jobs:
       semantic_cet: ${{ steps.select.outputs.semantic_cet }}
       semantic_reds: ${{ steps.select.outputs.semantic_reds }}
       semantic_replacements: ${{ steps.select.outputs.semantic_replacements }}
+      semantic_source_review: ${{ steps.select.outputs.semantic_source_review }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -801,5 +802,48 @@ jobs:
         shell: pwsh
         run: |
           foreach ($dir in @('.cp25-private','.cp25-runtime','.cp25-luajit',"$env:RUNNER_TEMP/cp25-replay","$env:RUNNER_TEMP/cp25-replay-package","$env:RUNNER_TEMP/cp25-replay-game","$env:RUNNER_TEMP/cp25-replay-current","$env:RUNNER_TEMP/cp25-replay-scc")) {
+            if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+          }
+
+  semantic-private-source-review:
+    needs: route
+    if: github.ref == 'refs/heads/dev/cp25-compatibility' && needs.route.outputs.semantic_source_review == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Read only two exact private archive transports
+        uses: actions/checkout@v4
+        with:
+          repository: giorgioherma/original_cet_source
+          ref: 350b9417c6ef139f117c07ab6dafac95ad036add
+          token: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
+          persist-credentials: false
+          lfs: true
+          path: .cp25-private-review
+          sparse-checkout: |
+            mods_to_check_2.5_compatibility/CP25-batch9/batch9.zip
+            mods_to_check_2.5_compatibility/CP25-batch11/batch11.zip
+          sparse-checkout-cone-mode: false
+      - name: Materialize exact unresolved scripts within existing private repository only
+        env:
+          GCO_REVIEW_SOURCE_TOKEN: ${{ secrets.GCET_STACK_SOURCES_TOKEN }}
+        shell: pwsh
+        run: |
+          $env:GCO_STOCK_7ZIP=Join-Path $env:ProgramFiles '7-Zip/7z.exe'
+          python scripts/cp25/private_semantic_source_review.py .cp25-private-review "$env:RUNNER_TEMP/cp25-private-review"
+          if ($LASTEXITCODE -ne 0) { throw 'REVIEW_PRIVATE_SOURCE_INTAKE_FAILED' }
+      - name: Clean private archive and script working copies
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($dir in @('.cp25-private-review',"$env:RUNNER_TEMP/cp25-private-review")) {
             if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
           }
