@@ -394,6 +394,70 @@ def load_archive_cache(path,context):
     except (OSError,ValueError,TypeError,AttributeError,KeyError):
         return {}
 
+def split_superseded(cumulative, replacements):
+    """Produce the active view and retain exact old results separately.
+
+    Only owner-provided, manifest-backed identity pairs are accepted. A
+    replacement must itself have a checked archive row (including a negative
+    result or baseline exclusion). No filename/version guessing is involved.
+    """
+    require(isinstance(replacements,list),"STOCK_SUPERSESSION_FORMAT")
+    links={}
+    for pair in replacements:
+        require(isinstance(pair,dict),"STOCK_SUPERSESSION_PAIR")
+        old,new=pair.get("originalSha256"),pair.get("replacementSha256")
+        require(all(isinstance(h,str) and re.fullmatch(r"[a-f0-9]{64}",h)
+                    for h in (old,new)) and old!=new and old not in links,
+                "STOCK_SUPERSESSION_IDENTITY")
+        require(all(isinstance(pair.get(k),str) and re.fullmatch(r"[1-9][0-9]*",pair[k])
+                    for k in ("modId","originalFileId","replacementFileId")) and
+                pair["originalFileId"]!=pair["replacementFileId"],
+                "STOCK_SUPERSESSION_NEXUS_IDENTITY")
+        links[old]=new
+    endpoints={}
+    for old in links:
+        seen={old}
+        new=links[old]
+        while new in links:
+            require(new not in seen,"STOCK_SUPERSESSION_CYCLE")
+            seen.add(new)
+            new=links[new]
+        require(new in cumulative,"STOCK_SUPERSESSION_REPLACEMENT_NOT_CHECKED")
+        endpoints[old]=new
+    active={h:r for h,r in cumulative.items() if h not in endpoints}
+    historical={h:dict(r,supersededByArchiveSha256=endpoints[h])
+                for h,r in cumulative.items() if h in endpoints}
+    return active,historical
+
+def check_supersession_contract():
+    a,b,c,d=("a"*64,"b"*64,"c"*64,"d"*64)
+    def pair(old,new,old_id="1",new_id="2"):
+        return {"originalSha256":old,"replacementSha256":new,
+                "modId":"123","originalFileId":old_id,"replacementFileId":new_id}
+    ledger={a:{"group":"YES_SOURCE"},b:{"group":"UNRESOLVED"},
+            c:{"group":"BASELINE"}}
+    active,historical=split_superseded(ledger,[pair(a,b)])
+    require(set(active)=={b,c} and active[b]["group"]=="UNRESOLVED" and
+            historical[a]["group"]=="YES_SOURCE" and
+            historical[a]["supersededByArchiveSha256"]==b and
+            split_superseded(ledger,[pair(a,b)])==(active,historical) and
+            ledger[a]=={"group":"YES_SOURCE"},
+            "STOCK_SUPERSESSION_ACTIVE_HISTORY_CONTRACT")
+    chain_active,chain_old=split_superseded(ledger,[pair(a,b),pair(b,c,"2","3")])
+    require(set(chain_active)=={c} and set(chain_old)=={a,b} and
+            all(r["supersededByArchiveSha256"]==c for r in chain_old.values()),
+            "STOCK_SUPERSESSION_CHAIN_CONTRACT")
+    for pairs,code in (([pair(a,d)],"STOCK_SUPERSESSION_REPLACEMENT_NOT_CHECKED"),
+                       ([pair(a,b),pair(b,a)],"STOCK_SUPERSESSION_CYCLE"),
+                       ([pair(a,b),pair(a,c)],"STOCK_SUPERSESSION_IDENTITY"),
+                       ([pair(a,a)],"STOCK_SUPERSESSION_IDENTITY")):
+        try:
+            split_superseded(ledger,pairs)
+        except RuntimeError as error:
+            require(str(error)==code,"STOCK_SUPERSESSION_REFUSAL_DIAGNOSTIC")
+        else:
+            raise RuntimeError("STOCK_SUPERSESSION_UNSAFE_ACCEPTANCE")
+
 def stage_stock_batch(bundle, expected_hash, work, retain=None):
     # Outer transport ZIP contains original mod archives, not an installed stack.
     # Preserve exact inner bytes and filenames; never execute or unpack mod code here.
@@ -899,6 +963,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     check_sevenzip_contract(work)
     check_intake_contract(work)
     check_stock_batch_contract(work)
+    check_supersession_contract()
     require(result_group({}, "STOCK_RED_SOURCE_COMPATIBLE",{}, {})=="YES_SOURCE" and
             result_group({}, "STOCK_SCC_REJECTED",{}, {"state":"COMPILED"})=="MIGRATION_INCOMPATIBILITY_CANDIDATE" and
             result_group({}, "STOCK_SCC_REJECTED_DEPENDENCY_OR_API",{"nativeDiagnosticCodeCounts":{"UNRESOLVED_IMPORT":1}},{"state":"COMPILER_REJECTED"})=="DEPENDENCY_OR_CHANGED_IMPORT" and
@@ -953,6 +1018,14 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
     cache_path=Path(os.environ["GCO_STOCK_RESULT_CACHE"]) if os.getenv("GCO_STOCK_RESULT_CACHE") else None
     cache_allowed=baseline["state"]=="COMPILED" and legacy_baseline["state"]=="COMPILED"
     previous=load_archive_cache(cache_path,context) if cache_allowed else {}
+    supersession_path=private/"mods_to_check_2.5_compatibility/CP25-active-supersession.json"
+    replacements=[]
+    if supersession_path.is_file():
+        supersession=json.loads(supersession_path.read_text(encoding="utf-8"))
+        require(supersession.get("schema")=="gco.cp25.supersession.v1",
+                "STOCK_SUPERSESSION_SCHEMA")
+        replacements=supersession["replacements"]
+        require(cache_allowed,"STOCK_SUPERSESSION_PROVIDER_BASELINE")
     recovery=os.getenv("GCO_STOCK_RECOVERY")=="1"
     targets=set()
     if recovery:
@@ -1036,6 +1109,15 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
                 "wholeModRuntimeVerified":False}
     with ThreadPoolExecutor(max_workers=2) as pool:
         rows=list(pool.map(check,enumerate(units)))+reused
+    # Retain all checked identities in the cache; publish only active identities.
+    require(baseline["state"]!="PROOF_FAILED" and legacy_baseline["state"]!="PROOF_FAILED" and not any(
+        r["redscript"]["state"]=="PROOF_FAILED" or r["legacy231"]["state"]=="PROOF_FAILED" for r in rows),"STOCK_SCC_INFRASTRUCTURE_FAILED")
+    cumulative=dict(previous)
+    for row in rows+skipped:
+        if row.get("archiveSha256"):
+            cumulative[row["archiveSha256"]]=row
+    active,historical=split_superseded(cumulative,replacements)
+    rows=[r for r in rows if r.get("archiveSha256") not in historical]
     counts=Counter(r["state"] for r in rows)
     grouped=Counter(r["group"] for r in rows)
     cet_rtti_counts=Counter(r["cetRtti"]["state"] for r in rows if r["cet"]["files"])
@@ -1063,6 +1145,7 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
              "counts":dict(sorted(counts.items())),"results":rows,
              "knownRuleIds":len(rules),"generationPerformed":False,
              "gameplayValidated":False,"productionLibraryModified":False,
+             "supersession":{"activeArchiveCount":len(active),"historicalArchiveCount":len(historical),"replacementPairs":len(replacements)},
              "archiveIntake":intake,"transportSha256":batch_hash,"transportSha256s":batch_hashes,"unprocessedArchiveInputs":intake["nonArchiveInputs"]}
     (work/"stock-compatibility.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
     print(json.dumps({"stockCompatibility":summary["counts"],"sourceUnits":len(rows),
@@ -1071,22 +1154,20 @@ def run(private,work,parser,baseline,compile_case,provider_evidence,core_evidenc
         "cetRttiInputs":rtti_evidence,"cetRttiGroups":dict(sorted(cet_rtti_counts.items())),
         "cetRttiTotals":rtti_totals,
         "knownRuleIds":len(rules),"archiveIntake":intake,
+        "supersession":summary["supersession"],
         "generationPerformed":False}),flush=True)
-    require(baseline["state"]!="PROOF_FAILED" and legacy_baseline["state"]!="PROOF_FAILED" and not any(
-        r["redscript"]["state"]=="PROOF_FAILED" or r["legacy231"]["state"]=="PROOF_FAILED" for r in rows),"STOCK_SCC_INFRASTRUCTURE_FAILED")
-    # A cumulative, hash-only ledger is safe for the public CI artifact.
-    # Exact private archive names are joined locally by the PowerShell helper.
-    cumulative=dict(previous)
-    for row in rows+skipped:
-        if row.get("archiveSha256"):
-            cumulative[row["archiveSha256"]]=row
+    # Private filenames never enter the public compatibility artifacts.
     ledger={"schema":ARCHIVE_RESULTS_SCHEMA,"context":context,
-            "results":[cumulative[h] for h in sorted(cumulative)]}
-    encoded=json.dumps(ledger,indent=2)
-    (work/"archive-results.json").write_text(encoded,encoding="utf-8")
+            "results":[active[h] for h in sorted(active)]}
+    (work/"archive-results.json").write_text(json.dumps(ledger,indent=2),encoding="utf-8")
+    history={"schema":"gco.cp25.superseded-archive-results.v1","context":context,
+             "results":[historical[h] for h in sorted(historical)]}
+    (work/"superseded-archive-results.json").write_text(json.dumps(history,indent=2),encoding="utf-8")
     if cache_path is not None and cache_allowed and cumulative:
         cache_path.parent.mkdir(parents=True,exist_ok=True)
-        cache_path.write_text(encoded,encoding="utf-8")
+        cache_ledger={"schema":ARCHIVE_RESULTS_SCHEMA,"context":context,
+                      "results":[cumulative[h] for h in sorted(cumulative)]}
+        cache_path.write_text(json.dumps(cache_ledger,indent=2),encoding="utf-8")
     elif cache_path is not None:
         cache_path.unlink(missing_ok=True)
 

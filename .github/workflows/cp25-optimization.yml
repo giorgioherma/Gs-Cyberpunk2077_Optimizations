@@ -275,7 +275,7 @@ jobs:
         run: |
           $env:GCO_STOCK_7ZIP=Join-Path $env:ProgramFiles '7-Zip/7z.exe'
           if (!(Test-Path -LiteralPath $env:GCO_STOCK_7ZIP)) { throw 'Stock archive reader missing' }
-          python -c "import sys,tempfile; from pathlib import Path; sys.path.insert(0,'scripts/cp25'); import stock_mod_compatibility as s; t=tempfile.TemporaryDirectory(); w=Path(t.name); s.check_archive_contract(w); s.check_sevenzip_contract(w); s.check_intake_contract(w); s.check_stock_batch_contract(w); t.cleanup()"
+          python -c "import sys,tempfile; from pathlib import Path; sys.path.insert(0,'scripts/cp25'); import stock_mod_compatibility as s; t=tempfile.TemporaryDirectory(); w=Path(t.name); s.check_archive_contract(w); s.check_sevenzip_contract(w); s.check_intake_contract(w); s.check_stock_batch_contract(w); s.check_supersession_contract(); t.cleanup()"
           if ($LASTEXITCODE -ne 0) { throw 'STOCK_ARCHIVE_FORMAT_CONTRACTS_FAILED' }
       - name: Checkout pinned private corpus
         if: steps.stock-mode.outputs.stock != 'true'
@@ -310,6 +310,7 @@ jobs:
             bin/x64/plugins/cyber_engine_tweaks/mods
             1_batch_of_mods_for_2.5
             CP25-mod-check
+            mods_to_check_2.5_compatibility/CP25-active-supersession.json
             RTTI RESULTS
           sparse-checkout-cone-mode: false
       - name: Checkout selected private stock batch (LFS)
@@ -349,6 +350,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/cp25-stock-cache/archive-results.json
           key: cp25-stock-archive-v1-0565e760f861d712bcff085097bbbfc3bfc96f88f0f46735e17b81fea8027d11-47582331054-1
+          fail-on-cache-miss: true
+      - name: Seed batch 11 from the verified pre-supersession ledger
+        if: steps.stock-mode.outputs.stock == 'true' && steps.stock-mode.outputs.batch_path == 'mods_to_check_2.5_compatibility/CP25-batch11/batch11.zip' && steps.stock-cache.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/cp25-stock-cache/archive-results.json
+          key: cp25-stock-archive-v1-a6d81edf8fdcdd8fc3fe1b4bba70c82be8638ab7048c6068515a24ef8917022c-47583352674-1
           fail-on-cache-miss: true
       - name: Verify exact filename retrieval and duplicate-safe copying
         if: steps.stock-mode.outputs.stock == 'true'
@@ -414,6 +422,7 @@ jobs:
           path: |
             ${{ runner.temp }}/cp25-providers/stock-compatibility.json
             ${{ runner.temp }}/cp25-providers/archive-results.json
+            ${{ runner.temp }}/cp25-providers/superseded-archive-results.json
             ${{ runner.temp }}/cp25-providers/Collect-CP25Packages.ps1
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
