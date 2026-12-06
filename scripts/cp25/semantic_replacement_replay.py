@@ -1,0 +1,435 @@
+"""CI-only simulated workload -> actual GCO Analyze -> Generate -> repeat.
+No author chunks or game executable are executed. Fixture hashes identify test
+inputs, not runtime rule admission. Raw output and source stay in runner temp.
+"""
+import argparse
+import csv
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+import stock_mod_compatibility as stock
+import cet_rtti_compatibility as rtti
+from audit_rtti_context import tokens
+
+ROOT = Path(__file__).resolve().parents[2]
+MANIFEST = ROOT / "tests/cp25/semantic-replacement-fixtures.json"
+LUA = stock.LUA
+RED = stock.RED
+EXT = stock.EXT
+TITLE = "CI_SYNTHETIC_SEMANTIC_REPLAY"
+SESSION = "GCO-Capture-06122026_120000"
+SID = "c025" * 8
+
+def require(ok, reason):
+    if not ok:
+        raise RuntimeError(reason)
+
+def sha(path):
+    return stock.sha_file(path)
+
+def write_json(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, indent=2), encoding="utf-8")
+
+def csv_rows(path, columns, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=columns.split(","), extrasaction="raise")
+        writer.writeheader()
+        writer.writerows(rows)
+
+def copy_exact(src, dst):
+    if dst.exists():
+        require(dst.is_file() and sha(dst) == sha(src), "REPLAY_SOURCE_COLLISION")
+    else:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+
+def inventory(root):
+    return {p.relative_to(root).as_posix(): sha(p) for p in root.rglob("*") if p.is_file()}
+
+def intake(private, work, game):
+    manifest = json.loads(MANIFEST.read_text())
+    require(manifest["schema"] == "gco.cp25.semantic-replacement-fixtures.v1", "REPLAY_FIXTURE_SCHEMA")
+    targets = {x["replacementSha256"]: x for x in manifest["rows"]}
+    require(len(targets) == len(manifest["rows"]), "REPLAY_DUPLICATE_TARGET")
+    found = {}
+    owners = {}
+    for i, batch in enumerate(manifest["transports"]):
+        with tempfile.TemporaryDirectory(prefix="cp25-replay-intake-", dir=work) as tmp:
+            stage = Path(tmp)
+            archives = stock.stage_stock_batch(private / batch["path"], batch["sha256"],
+                stage, retain=lambda h: h in targets and h not in found)
+            for j, archive in enumerate(archives):
+                digest = sha(archive)
+                row = targets[digest]
+                unit = stock.archive_package(archive, stage, j, digest)
+                require(not unit.get("archiveError") and not unit["outside"],
+                    "REPLAY_ARCHIVE_LAYOUT_" + row["key"])
+                require(unit["lua"] or unit["red"] or unit["external"],
+                    "REPLAY_NO_SOURCES_" + row["key"])
+                paths = []
+                for f in unit["lua"] + unit["red"] + unit["external"]:
+                    rel = f.relative_to(unit["root"])
+                    copy_exact(f, game / rel)
+                    paths.append(rel.as_posix())
+                found[digest] = row["key"]
+                owners[row["key"]] = dict(rules=row["rules"], domain=row["domain"],
+                    association=row["association"], lua=len(unit["lua"]), reds=len(unit["red"]),
+                    external=len(unit["external"]), nativeFilesNotExecuted=unit["nativeCount"],
+                    paths=paths)
+    require(set(found) == set(targets), "REPLAY_MISSING_REPLACEMENT_ARCHIVE")
+    return owners
+
+def registrations(source):
+    """Literal inline callback boundaries from the same lexical tokenizer as
+    RTTI review. No guesses for dynamic target or unresolved named callbacks."""
+    ts = tokens(source)
+    def val(i):
+        return ts[i][1] if 0 <= i < len(ts) else ""
+    def lit(i):
+        return rtti.literal(ts[i][:2]) if 0 <= i < len(ts) else None
+    ends, stack = {}, []
+    for i, (kind, v, line) in enumerate(ts):
+        if kind != "other":
+            continue
+        if v in ("(", "[", "{"):
+            stack.append((i, {"(":")", "[":"]", "{":"}"}[v]))
+        elif v in (")", "]", "}"):
+            if not stack or v != stack[-1][1]:
+                return [], 1
+            start, _ = stack.pop()
+            ends[start] = i
+    hits, unresolved = [], 0
+    for i, (kind, v, _) in enumerate(ts):
+        if kind != "id" or val(i-1) in (".", ":", "function") or val(i+1) != "(":
+            continue
+        if v == "registerForEvent":
+            target, cb, hook = lit(i+2), i+4, "event"
+            if val(i+3) != ",":
+                target = None
+        elif v in rtti.HOOKS:
+            cls, method = lit(i+2), lit(i+4)
+            target = cls + "::" + method if cls and method and val(i+3)=="," and val(i+5)=="," else None
+            cb, hook = i+6, v
+        else:
+            continue
+        end = ends.get(i+1)
+        if not target or end is None or val(cb) != "function" or val(end-1) != "end" or cb >= end:
+            unresolved += 1
+            continue
+        hits.append((hook, target, ts[cb][2], ts[end-1][2]))
+    return hits, unresolved
+
+def registration_contract():
+    sample = """-- registerForEvent('bad', function() end)
+local s = "Observe('X','Y', function() end)"
+registerForEvent("onUpdate", function(dt)
+  if dt then f(g()) end
+end)
+ObserveAfter('C','M', function(self) return end)
+registerForEvent("onDraw", named)
+"""
+    hits, missing = registrations(sample)
+    require(hits == [("event","onUpdate",3,5),("ObserveAfter","C::M",6,6)] and missing == 1,
+        "REPLAY_CALLBACK_BOUNDARY_CONTRACT")
+
+def synthesize_cet(game, cet):
+    runtime = cet / "Data/Runtime"
+    (cet / "CaptureTitle.txt").write_text(TITLE, encoding="utf-8")
+    rows, unresolved = [], 0
+    mods = game / LUA
+    for path in sorted(mods.rglob("*.lua")):
+        owner = path.relative_to(mods).parts[0]
+        if owner.casefold() in {"0-engine", "g-gc"}:
+            continue
+        try:
+            src = path.read_text(encoding="utf-8-sig")
+        except UnicodeError:
+            unresolved += 1
+            continue
+        hits, missing = registrations(src)
+        unresolved += missing
+        for kind, target, start, end in hits:
+            lifecycle = kind == "event" and target in ("onInit", "onShutdown", "onOverlayOpen", "onOverlayClose")
+            rate, ms = (1/60, 0.02) if lifecycle else (120, 20)
+            rows.append(dict(RegistrationId=len(rows)+1, Mod=owner, Kind=kind,
+                Target=target, SourceFile=path.relative_to(mods/owner).as_posix(),
+                SourceLineStart=start, SourceLineEnd=end, Calls=round(rate*60),
+                CallsPerSecond=rate, ExclusiveMsPerSecond=ms, AvgExclusiveUs=ms*1000/rate,
+                MaxExclusiveMs=max(1, ms/rate), ElapsedSeconds=60))
+    require(rows, "REPLAY_NO_LITERAL_CALLBACKS")
+    csv_rows(runtime/"CET_Runtime_Profile_Detail.csv",
+        "RegistrationId,Mod,Kind,Target,SourceFile,SourceLineStart,SourceLineEnd,Calls,CallsPerSecond,ExclusiveMsPerSecond,AvgExclusiveUs,MaxExclusiveMs,ElapsedSeconds", rows)
+    by_owner = {}
+    for row in rows:
+        agg = by_owner.setdefault(row["Mod"], dict(Mod=row["Mod"], Calls=0, CallsPerSecond=0,
+            ExclusiveMsPerSecond=0, ElapsedSeconds=60, MaxExclusiveMs=0))
+        for k in ("Calls","CallsPerSecond","ExclusiveMsPerSecond"):
+            agg[k] += row[k]
+        agg["MaxExclusiveMs"] = max(agg["MaxExclusiveMs"],row["MaxExclusiveMs"])
+    csv_rows(runtime/"CET_Runtime_Profile_ByMod.csv",
+        "Mod,Calls,CallsPerSecond,ExclusiveMsPerSecond,ElapsedSeconds,MaxExclusiveMs", by_owner.values())
+    return len(rows), unresolved
+
+def synthesize_red(game, native):
+    """Minimal owner-format synthetic tables. REDscript rules are source-first
+    (CaptureGatedExistingRules == 0). Do not invent receiver/target proof."""
+    meta, dev, runtime = native/"Data/Metadata", native/"Data/Developer", native/"Data/Runtime"
+    meta.mkdir(parents=True)
+    (meta/"GCO-F11-Complete.flag").write_text("F11_STOP\n", encoding="ascii")
+    (meta/"GRSP_Status.txt").write_text("State: COMPLETE\n", encoding="ascii")
+    write_json(native/"GRSP_Summary.json", {"capture":{"scenario":TITLE,"durationSeconds":60},
+        "health":{"frameQuality":"GOOD","shardMergeOk":True,"droppedSpikes":0,"droppedHotPaths":0}})
+    # Use an actual declaration from the fixture, but explicitly unresolved
+    # outgoing work; it does not authorize rewriting that declaration.
+    rows = []
+    for file in sorted((game/RED).rglob("*.reds")):
+        src = file.read_text(encoding="utf-8-sig",errors="replace")
+        match = re.search(r"(?m)^\s*(?:(?:public|private|protected|static|final|native|cb)\s+)*func\s+([A-Za-z_]\w*)\s*\(",src)
+        if match:
+            rel = file.relative_to(game/RED).as_posix()
+            line = src.count("\n",0,match.start(1))+1
+            rows.append(dict(capture_id=TITLE,stable_callsite_id="SIM-"+str(len(rows)+1),
+                stable_function_id="SIM-F-"+str(len(rows)+1),owner=rel.split("/")[0],
+                source_path=rel,source_function=match.group(1),source_line=line,
+                exclusive_instrumented_ms=0,calls_per_sec=0,calls=0,
+                target_resolution="UNRESOLVED_STATIC",call_kind="static",target="CI_UNRESOLVED"))
+    require(rows, "REPLAY_NO_REDSCRIPT_DECLARATIONS")
+    csv_rows(dev/"RSP_CallSites.csv",
+        "capture_id,stable_callsite_id,stable_function_id,owner,source_path,source_function,source_line,exclusive_instrumented_ms,calls_per_sec,calls,target_resolution,call_kind,target", rows)
+    csv_rows(dev/"RSP_FunctionMap.csv","capture_id,stable_function_id,owner,source_path,source_function,source_line",
+        [{k:v for k,v in x.items() if k in {"capture_id","stable_function_id","owner","source_path","source_function","source_line"}} for x in rows])
+    csv_rows(dev/"RSP_Cadence.csv","capture_id,stable_function_id",[{"capture_id":TITLE,"stable_function_id":rows[0]["stable_function_id"]}])
+    csv_rows(dev/"RSP_WorkMap.csv","capture_id,stable_function_id",[{"capture_id":TITLE,"stable_function_id":rows[0]["stable_function_id"]}])
+    csv_rows(dev/"RSP_CallbackPressure.csv","capture_id,callback_family,outgoing_call_edges",
+        [{"capture_id":TITLE,"callback_family":"CI_UNRESOLVED","outgoing_call_edges":0}])
+    csv_rows(dev/"RSP_CallbackTargets.csv","capture_id,stable_callsite_id,stable_function_id,owner,source_function,source_path,source_line,callback_family,target,target_resolution,call_kind,outgoing_edges,outgoing_edges_per_sec,exclusive_instrumented_ms,active_frame_pct,max_outgoing_edges_per_frame,attribution_note",[])
+    csv_rows(runtime/"GRSP_ByFunction.csv","capture_id,stable_function_id",[{"capture_id":TITLE,"stable_function_id":rows[0]["stable_function_id"]}])
+    csv_rows(runtime/"GRSP_Frames.csv","capture_id,frame",[{"capture_id":TITLE,"frame":1}])
+    csv_rows(runtime/"GRSP_ByMod.csv","capture_id,owner",[{"capture_id":TITLE,"owner":rows[0]["owner"]}])
+    csv_rows(runtime/"GRSP_Markers.csv","capture_id,event",[{"capture_id":TITLE,"event":x} for x in ("START","STOP_REQUEST")])
+    return len(rows)
+
+def indexed(root):
+    return {"SourceArchive":str(root), "Files":[{"Path":p.relative_to(root).as_posix(),
+        "Bytes":p.stat().st_size,"Sha256":sha(p)} for p in sorted(root.rglob("*")) if p.is_file()]}
+
+def command(label, args, work, env=None, timeout=600):
+    log = work/(label+".raw")
+    with log.open("wb") as stream:
+        p = subprocess.run([str(x) for x in args],stdout=stream,stderr=subprocess.STDOUT,env=env,timeout=timeout)
+    if p.returncode:
+        # Fixed test/owner diagnostic categories only. No raw author source,
+        # private paths, or exception messages in public Actions logs.
+        raw=log.read_bytes()
+        codes=sorted(set(re.findall(rb"\b(?:GCO|GRSP|REPLAY|REDSCRIPT|CP25|SOURCE)_[A-Z0-9_]{5,100}\b",raw)))
+        print(json.dumps({"stage":label,"exit":p.returncode,"codes":[x.decode("ascii") for x in codes[:30]]}),flush=True)
+        raise RuntimeError("REPLAY_COMMAND_FAILED_"+label)
+    return log
+
+def package_current(package, current):
+    # Reuse the verified integrated runtime and native backend. Replace only
+    # the current managed resolver publish in a private test copy and bind the
+    # fixture manifest to its actual bytes. Never publish this fixture package.
+    mf = package/"components/manifest.json"
+    manifest=json.loads(mf.read_text(encoding="utf-8-sig"))
+    require(manifest["targetGame"]=="2.5" and sha(mf)=="6933a433d2907104557f5a848f7e5d32533ceba3c693a51c9ebce578eb533a18",
+        "REPLAY_PACKAGE_BASE_IDENTITY")
+    entry=manifest["analysisTools"][0]
+    resolver=package/"components/cet-resolver/app"
+    native=resolver/"runtime/native/G-Engine.dll"
+    require(sha(native)=="97247693e5a243c533196aeb4d6b9c6c15727ab28d7bbe331b5804d68ad76403",
+        "REPLAY_NATIVE_IDENTITY")
+    for f in current.rglob("*"):
+        if not f.is_file(): continue
+        rel=f.relative_to(current)
+        require(rel.parts[:2]!=("runtime","native"),"REPLAY_MANAGED_PUBLISH_NATIVE_COLLISION")
+        dest=resolver/rel
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(f,dest)
+    entry["sha256"]=sha(package/entry["executable"])
+    entry["files"]=[{"path":f.relative_to(package).as_posix(),"sha256":sha(f)} for f in sorted(resolver.rglob("*")) if f.is_file()]
+    entry["sourceCommit"]=os.environ["GITHUB_SHA"]
+    write_json(mf,manifest)
+    return resolver, package/manifest["components"][0]["executable"] if manifest["components"][0]["id"]=="cet" else package/next(x["executable"] for x in manifest["components"] if x["id"]=="cet")
+
+def lua_syntax(parser, content):
+    p=subprocess.run([str(parser),"-e",'local f,e=loadstring(io.read("*a"),"@source.lua"); if not f then os.exit(1) end'],
+        input=content.removeprefix(b"\xef\xbb\xbf"),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30)
+    return p.returncode==0
+
+def owner_probe(resolver, manager, package, game, cet, work, label, expected):
+    cap=work/(label+"-cet")
+    shutil.copytree(cet,cap)
+    env=dict(os.environ,DOTNET_ROOT=str(package/"runtime"),DOTNET_ROOT_X64=str(package/"runtime"),DOTNET_MULTILEVEL_LOOKUP="0")
+    command(label+"-report",[manager,"--report","--capture",cap,"--json"],work,env)
+    exe=resolver/"G-CET-Resolver.exe"
+    log=command(label+"-resolve",[exe,"--capture",cap,"--game",game,"--json"],work,env)
+    cli=json.loads(log.read_text(encoding="utf-8-sig"))
+    require(cli.get("ok") is True,"REPLAY_OWNER_ANALYSIS_REFUSED")
+    report=json.loads(Path(cli["ResolverPath"]).read_text(encoding="utf-8-sig"))
+    # Collect only expected rule identities and source proof/admission flags.
+    matches={}
+    def walk(v):
+        if isinstance(v,dict):
+            rid=v.get("RuleId",v.get("ruleId"))
+            if rid in expected:
+                flags={k:v[k] for k in ("Matched","SourceProofSatisfied","GenerationEnabled","AlreadySatisfied","PartialState","generationReady") if k in v and isinstance(v[k],(bool,int))}
+                if flags: matches.setdefault(rid,[]).append(flags)
+            for x in v.values(): walk(x)
+        elif isinstance(v,list):
+            for x in v: walk(x)
+    walk(report)
+    # The complete owner's real generation (not a direct semantic injector)
+    # supplies the per-rule manifest, which GCO's public ZIP omits by design.
+    raw=work/(label+"-owner.raw")
+    err=work/(label+"-owner.err")
+    out=work/(label+"-owner.zip")
+    with raw.open("wb") as stdout,err.open("wb") as stderr:
+        p=subprocess.run([str(exe),"--capture",str(cap),"--game",str(game),"--generate-pass","--pass-output",str(out),"--json"],
+            stdout=stdout,stderr=stderr,env=env,timeout=240)
+    if p.returncode:
+        msg=err.read_text(encoding="utf-8-sig",errors="replace")
+        if "The resolver produced no applicable generic or source-proven semantic transforms. No ZIP was generated." in msg and not out.exists():
+            return {"matches":matches,"applied":[],"skipped":[],"noOp":True},None
+        raise RuntimeError("REPLAY_CET_OWNER_GENERATION_FAILED_"+label)
+    cli=json.loads(raw.read_text(encoding="utf-8-sig"))
+    require(cli.get("ok") is True,"REPLAY_OWNER_GENERATION_REFUSED")
+    doc=json.loads(Path(cli["pass"]["ManifestPath"]).read_text(encoding="utf-8-sig"))
+    applied=sorted({x["RuleId"] for x in doc["transforms"] if x.get("RuleId") in expected and x.get("type")=="SEMANTIC_RULE"})
+    skipped=sorted({x["RuleId"] for x in doc["skipped"] if x.get("RuleId") in expected})
+    return {"matches":matches,"applied":applied,"skipped":skipped,"noOp":False},Path(cli["pass"]["ZipPath"])
+
+def run(args):
+    registration_contract()
+    work=args.work.resolve()
+    work.mkdir(parents=True,exist_ok=False)
+    package=args.package.resolve()
+    game=args.game.resolve()
+    resolver,manager=package_current(package,args.current.resolve())
+    require(manager.is_file(),"REPLAY_REPORTER_MISSING")
+    owners=intake(args.private.resolve(),work,game)
+    # Fixture input snapshot excludes the game executable and native assets
+    # from any output artifact; only source is copied for scoped SCC validation.
+    stock_root=work/"compile-input/stock"
+    for key in owners:
+        for rel in owners[key]["paths"]:
+            p=game/rel
+            if p.suffix.lower()==".reds": copy_exact(p,stock_root/key/rel)
+    (game/RED).mkdir(parents=True,exist_ok=True)
+    session=package/"RESULTS"/SESSION
+    require(not session.exists(),"REPLAY_SESSION_COLLISION")
+    cet=session/"G-CET"; native=session/"G-RED"
+    cet.mkdir(parents=True)
+    count, unresolved=synthesize_cet(game,cet)
+    reds=synthesize_red(game,native)
+    env=dict(os.environ,DOTNET_ROOT=str(package/"runtime"),DOTNET_ROOT_X64=str(package/"runtime"),DOTNET_MULTILEVEL_LOOKUP="0")
+    command("initial-reporter",[manager,"--report","--capture",cet,"--json"],work,env)
+    require((cet/"CET_Summary.json").is_file(),"REPLAY_CET_SUMMARY_MISSING")
+    write_json(session/"collection.json",{"SessionId":SID,"GameRoot":str(game),"Cet":indexed(cet),
+        "Redscript":indexed(native),"FrameTimeCsv":None,"Restored":True,"CollectionAttempted":True,
+        "PresentMonStopVerified":True,"CollectInvoked":True,"Skipped":[],"TargetGame":"2.5",
+        "PackageManifestSha256":sha(package/"components/manifest.json")})
+    print(json.dumps({"syntheticCapture":True,"literalCallbacks":count,"unresolvedCallbackForms":unresolved,
+        "syntheticRedDeclarations":reds,"archives":len(owners),"gameplayValidated":False}),flush=True)
+    expected={rid for x in owners.values() if x["domain"]=="CET" for rid in x["rules"]}
+    before=inventory(game)
+    first,owner_zip=owner_probe(resolver,manager,package,game,cet,work,"stock",expected)
+    require(inventory(game)==before,"REPLAY_CET_PROBE_MUTATED_SOURCE")
+    def page(label):
+        out=work/(label+".json")
+        command(label,["dotnet","run","--project",ROOT/"tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj",
+            "-c","Release","--","--cp25-semantic-replay",package,game,SID,out],work,timeout=900)
+        return json.loads(out.read_text(encoding="utf-8-sig"))
+    result=page("page2-stock")
+    passed=result["pass"]
+    require(passed is not None,"REPLAY_STOCK_NO_OUTPUT")
+    zpath=Path(passed["ZipPath"])
+    side=json.loads(Path(str(zpath)+".ownership.json").read_text(encoding="utf-8-sig"))
+    changed={}
+    with zipfile.ZipFile(zpath) as z:
+        if owner_zip is not None:
+            with zipfile.ZipFile(owner_zip) as cz:
+                # Any changed non-framework owner Lua in the isolated owner
+                # result must survive GCO's combined composition byte-for-byte.
+                for name in cz.namelist():
+                    parts=PurePosixPath(name).parts
+                    if tuple(parts[:len(LUA.parts)])!=LUA.parts or len(parts)<=len(LUA.parts):continue
+                    if parts[len(LUA.parts)].casefold() in {"0-engine","g-gc"}:continue
+                    if name.lower().endswith(".lua") and (not (game/name).is_file() or cz.read(name)!=(game/name).read_bytes()):
+                        require(name in z.namelist() and z.read(name)==cz.read(name),"REPLAY_CET_COMPOSITION_DRIFT")
+        for member in z.infolist():
+            if member.is_dir():continue
+            data=z.read(member)
+            p=game/member.filename
+            if member.filename.lower().endswith(".lua"):
+                require(lua_syntax(args.parser,data),"REPLAY_EMITTED_LUAJIT_SYNTAX")
+            changed[member.filename]=not p.is_file() or p.read_bytes()!=data
+        # Apply the real combined ZIP only after validating the full inventory.
+        for member in z.infolist():
+            if member.is_dir():continue
+            p=game/member.filename
+            require(p.resolve().is_relative_to(game),"REPLAY_OVERLAY_ESCAPE")
+            p.parent.mkdir(parents=True,exist_ok=True)
+            p.write_bytes(z.read(member))
+    applied_red={x["id"] for x in side["redscriptAppliedRules"] if x["rewrittenExpressions"]>0 or x["newFiles"]>0}
+    skipped_red={x["id"] for x in side["redscriptSkippedRules"]}
+    for key,owner in owners.items():
+        red=owner["domain"]=="REDscript"
+        applied=applied_red if red else set(first["applied"])
+        skipped=skipped_red if red else set(first["skipped"])
+        owner["applied"]=[r for r in owner["rules"] if r in applied]
+        owner["skipped"]=[r for r in owner["rules"] if r in skipped]
+        owner["unproven"]=[r for r in owner["rules"] if r not in applied and r not in skipped]
+        owner["changedSourceFiles"]=sum(changed.get(p,False) for p in owner["paths"])
+        # Keep source-relative ownership privately for scoped compile input;
+        # public report contains no archive filenames or author source paths.
+        if any(changed.get(p,False) and p.lower().endswith(".reds") for p in owner["paths"]):
+            dest=work/"compile-input/generated"/key
+            for rel in owner["paths"]:
+                if rel.lower().endswith(".reds"):copy_exact(game/rel,dest/rel)
+            # Include owner-added REDscript helpers, using the same top-level
+            # source owner and the actual final published ZIP paths.
+            roots={tuple(PurePosixPath(p).parts[:3]) for p in owner["paths"] if p.startswith("r6/scripts/")}
+            for rel in changed:
+                if rel.lower().endswith(".reds") and tuple(PurePosixPath(rel).parts[:3]) in roots:
+                    copy_exact(game/rel,dest/rel)
+            for p in (game/RED/"G-RedRuntime").rglob("*.reds"):
+                copy_exact(p,dest/p.relative_to(game))
+        del owner["paths"]
+    # Preserve the exact same synthetic capture for the repeat; the real
+    # Resolver must discover the optimized current source, not a new workload.
+    repeat=page("page2-repeat")
+    public={"syntheticCapture":True,"gameplayValidated":False,"owners":owners,
+        "cetAnalysis":first,"first":{"cetTransforms":passed["CetTransforms"],"redscriptEdits":passed["RedscriptEdits"],
+        "generatedFiles":passed["GeneratedFiles"]},"repeatNoOp":repeat["pass"] is None}
+    write_json(work/"summary.json",public)
+    print(json.dumps(public),flush=True)
+    require(repeat["pass"] is None,"REPLAY_REPEAT_NOT_IDEMPOTENT")
+    # Missing rules are explicit findings, not proof of success. Keep CI red
+    # for compatible-owner rules not generated until their source-state is
+    # independently classified. No assumption that a non-emission is a defect.
+    require(all(not x["unproven"] and not x["skipped"] for x in owners.values()
+        if x["association"]=="HISTORICAL_RULE_ASSOCIATION" and
+        not (x["domain"]=="CET" and x["lua"]==0)),"REPLAY_RULES_REQUIRE_REVIEW")
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    for name in ("private","work","package","game","current","parser"):
+        p.add_argument("--"+name,type=Path,required=True)
+    a=p.parse_args()
+    try: run(a)
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        # Never publish private raw diagnostics.
+        code=str(exc)
+        print(code if re.fullmatch(r"REPLAY_[A-Za-z0-9_-]+",code) else "REPLAY_INFRASTRUCTURE_FAILED_"+type(exc).__name__,flush=True)
+        sys.exit(1)

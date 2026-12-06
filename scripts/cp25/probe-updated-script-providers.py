@@ -20,7 +20,8 @@ ROOT=Path(__file__).resolve().parents[2]
 private,work,dll=(Path(p).resolve() for p in sys.argv[1:4])
 uploaded = sys.argv[4:] == ["--uploaded-batch"]
 stock_check = len(sys.argv) == 6 and sys.argv[4] == "--stock-compatibility"
-if len(sys.argv) != (6 if stock_check else 5 if uploaded else 4):
+replacement_compile = len(sys.argv) == 6 and sys.argv[4] == "--replacement-compile"
+if len(sys.argv) != (6 if stock_check or replacement_compile else 5 if uploaded else 4):
     raise SystemExit("INVALID_PROVIDER_PROOF_ARGUMENTS")
 pins=json.loads((ROOT/"integrations/cp25/ScriptProviderReleasePins.json").read_text())["providers"]
 base=work/"installed/r6/cache/final.redscripts"
@@ -91,8 +92,8 @@ for pin in pins:
 require(any(providers.rglob("*.reds")),"NO_PROVIDER_SOURCES")
 original=private/("1_batch_of_mods_for_2.5/r6/scripts" if uploaded else "r6/scripts")
 post=private/"base_after_generic/r6/scripts"
-require(original.is_dir() and (stock_check or uploaded or post.is_dir()),"CORPUS_MISSING")
-identity_roots=(original,providers) if uploaded or stock_check else (original,post,providers)
+require(replacement_compile or (original.is_dir() and (stock_check or uploaded or post.is_dir())),"CORPUS_MISSING")
+identity_roots=(providers,) if replacement_compile else (original,providers) if uploaded or stock_check else (original,post,providers)
 identities=[digest_tree(x) for x in identity_roots]
 def compile_case(name,sources=None,external=None,extra=None,legacy_inputs=None):
     selected_base,selected_native,selected_version,selected_providers = (base,native,"0.5.32",providers) if legacy_inputs is None else legacy_inputs
@@ -321,6 +322,28 @@ def stage_uploaded_batch(sources):
     return {"first":summary(manifest),"repeat":summary(repeat),"compilerResults":results}
 
 results={"providersOnly":compile_case("providers")}
+if replacement_compile:
+    inputs=Path(sys.argv[5]).resolve()
+    require(results["providersOnly"]["state"]=="COMPILED","REPLAY_PROVIDER_BASELINE_FAILED")
+    generated=inputs/"generated"
+    require(generated.is_dir(),"REPLAY_GENERATED_INPUT_MISSING")
+    cases={}
+    for owner in sorted(generated.iterdir()):
+        require(owner.is_dir() and re.fullmatch(r"[a-z0-9-]+",owner.name),"REPLAY_COMPILER_OWNER_INVALID")
+        before=inputs/"stock"/owner.name
+        require(before.is_dir(),"REPLAY_COMPILER_STOCK_INPUT_MISSING")
+        stock_result=compile_case("replacement-"+owner.name+"-stock",extra=before)
+        after_result=compile_case("replacement-"+owner.name+"-generated",extra=owner)
+        cases[owner.name]={"stock":stock_result,"generated":after_result}
+    require(bool(cases),"REPLAY_COMPILER_NO_CASES")
+    summary={"syntheticCapture":True,"gameplayValidated":False,"providerBaseline":results["providersOnly"],"cases":cases}
+    (work/"replacement-compiler-summary.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
+    print(json.dumps(summary),flush=True)
+    require(identities==[digest_tree(x) for x in identity_roots],"SOURCE_DRIFT")
+    # Distinguish an existing author/dependency failure from a generated regression.
+    require(all(v["generated"]["state"]=="COMPILED" for v in cases.values() if v["stock"]["state"]=="COMPILED"),"REPLAY_GENERATED_COMPILER_REGRESSION")
+    require(all(v["stock"]["state"]=="COMPILED" and v["generated"]["state"]=="COMPILED" for v in cases.values()),"REPLAY_COMPILER_PROOF_INCOMPLETE")
+    sys.exit(0)
 if stock_check:
     from stock_mod_compatibility import run
     from legacy_stock_inputs import prepare_legacy_inputs

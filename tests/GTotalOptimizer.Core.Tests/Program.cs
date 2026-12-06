@@ -1,5 +1,11 @@
 using GTotalOptimizer.Core;
 
+if (args.Length == 5 && args[0] == "--cp25-semantic-replay")
+{
+    await Cp25SemanticReplacementReplay.RunAsync(args[1], args[2], args[3], args[4]);
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--verify-cp25-bundle")
 {
     var bundle = ComponentBundleVerifier.Inspect(args[1]);

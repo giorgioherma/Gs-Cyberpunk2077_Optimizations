@@ -1,2 +1,2 @@
-cet
-2026-12-05 validate adaptive action source and existing uploaded-owner regression
+replacements
+2026-12-06 full synthetic Page 2 semantic replacement regression
