@@ -449,6 +449,36 @@ def run(args):
     skipped_red={x["id"] for x in side["redscriptSkippedRules"]}
     red_diagnostics=[{"rule":x["id"],"reason":safe_reason(x.get("reason"))} for x in side["redscriptSkippedRules"] if x["id"] in {r for o in owners.values() if o["domain"]=="REDscript" for r in o["rules"]}]
     completion_proof=catalog_source_evidence(game,owners)
+    composed_rules=set()
+    yaiba=owners["yaiba"]
+    if "native-location-yaiba-bathtub" in first["applied"]:
+        baths=[game/p for p in yaiba["paths"] if PurePosixPath(p).name.casefold()=="bathtub.lua"]
+        require(len(baths)==1,"REPLAY_YAIBA_BATHTUB_SCOPE")
+        bath=baths[0].read_text(encoding="utf-8-sig")
+        worker=baths[0].parent/"GCET_Semantic/yaiba_native_worker.lua"
+        # Coordinator resides at the actual owner root, not necessarily
+        # beside a nested bathtub file.
+        owner_folder=(game/LUA)/baths[0].relative_to(game/LUA).parts[0]
+        worker=owner_folder/"GCET_Semantic/yaiba_native_worker.lua"
+        body=worker.read_text(encoding="utf-8-sig") if worker.is_file() else ""
+        bridge=(
+            "-- G-CET semantic:yaiba-native-worker-v1",
+            'require("GCET_Semantic/yaiba_native_worker").attach(lookup,',
+            "function(near) __gcetBathNativeFar=not near end",
+            "function() __gcetBathNativeFar=nil;return true end",
+            "function bathtub.init()","function bathtub.update(player, pPos)",
+            "if __gcetBathNativeFar == true then return end",
+            "if __gcetBathNativeFar == nil then","ui.update()")
+        worker_anchors=("function M.attach(host, onKnown, onUnknown)",
+            "host:attachCompiled(10037, 1,","function() onKnown(true) end",
+            "function() onKnown(false) end","onUnknown)",
+            "return ok and attached == true")
+        if (all(x in bath for x in bridge) and bath.count(bridge[0])==1
+                and body.startswith(("-- G-CET semantic coordinator:native-location-yaiba-bathtub\n",
+                                     "-- G-CET semantic coordinator:yaiba-native-worker\n"))
+                and all(x in body for x in worker_anchors)
+                and body.rstrip().endswith("return M")):
+            composed_rules.add("yaiba-native-worker")
     owner_prefixes={key:{tuple(PurePosixPath(p).parts[:len(LUA.parts)+1]) if p.startswith(LUA.as_posix()+"/") else tuple(PurePosixPath(p).parts[:3]) for p in x["paths"]} for key,x in owners.items()}
     for key,owner in owners.items():
         red=owner["domain"]=="REDscript"
@@ -456,7 +486,8 @@ def run(args):
         skipped=skipped_red if red else set(first["skipped"])
         owner["applied"]=[r for r in owner["rules"] if r in applied]
         owner["skipped"]=[r for r in owner["rules"] if r in skipped]
-        owner["unproven"]=[r for r in owner["rules"] if r not in applied and r not in skipped]
+        owner["composedComplete"]=[r for r in owner["rules"] if r in composed_rules and r not in applied]
+        owner["unproven"]=[r for r in owner["rules"] if r not in applied and r not in skipped and r not in composed_rules]
         owner["changedSourceFiles"]=sum(changed.get(p,False) for p in owner["paths"])
         # Keep source-relative ownership privately for scoped compile input;
         # public report contains no archive filenames or author source paths.
@@ -488,6 +519,7 @@ def run(args):
         residual_path=Path(residual["ZipPath"])
         residual_side=json.loads(Path(str(residual_path)+".ownership.json").read_text(encoding="utf-8-sig"))
         counts=Counter()
+        framework_changes=[]
         with zipfile.ZipFile(residual_path) as z:
             for name in z.namelist():
                 parts=PurePosixPath(name).parts
@@ -495,8 +527,19 @@ def run(args):
                 bucket="+".join(sorted(keys)) if keys else ("cet-framework" if tuple(parts[:len(LUA.parts)])==LUA.parts else "red-framework" if tuple(parts[:2])==RED.parts else "native-or-other")
                 identical=(game/name).is_file() and (game/name).read_bytes()==z.read(name)
                 counts[bucket+(":identical" if identical else ":changed")]+=1
+                if bucket=="cet-framework" and not identical:
+                    # Framework paths are our own public source, not third-party source.
+                    relative=PurePosixPath(name).relative_to(PurePosixPath(LUA.as_posix()))
+                    if relative.parts[0].casefold()=="0-engine":
+                        data=z.read(name)
+                        original=(game/name).read_bytes() if (game/name).is_file() else b""
+                        framework_changes.append({"path":relative.as_posix(),
+                            "oldBytes":len(original),"newBytes":len(data),
+                            "normalizedEolEqual":original.replace(b"\r\n",b"\n")==data.replace(b"\r\n",b"\n"),
+                            "oldBindingCount":original.count(b"G-CET derived shared provider binding v1"),
+                            "newBindingCount":data.count(b"G-CET derived shared provider binding v1")})
         public["repeat"]={"cetTransforms":residual["CetTransforms"],"redscriptEdits":residual["RedscriptEdits"],
-            "files":residual["GeneratedFiles"],"fileGroups":dict(counts),
+            "files":residual["GeneratedFiles"],"fileGroups":dict(counts),"frameworkChanges":framework_changes,
             "redRules":[{"id":x["id"],"edits":x["rewrittenExpressions"],"newFiles":x["newFiles"]} for x in residual_side["redscriptAppliedRules"]],
             "controllerPayload":residual["ControllerPayloadIncluded"],"nativeReplacement":residual["NativeRuntimeReplacementIncluded"]}
         write_json(work/"summary.json",public)

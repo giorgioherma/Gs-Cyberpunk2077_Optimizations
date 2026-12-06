@@ -1,2 +1,2 @@
 replacements
-2026-12-06 classify exact replacement refusal reasons and residual repeat work
+2026-12-06 preserve complete DerivedState binding and verify Yaiba composed worker

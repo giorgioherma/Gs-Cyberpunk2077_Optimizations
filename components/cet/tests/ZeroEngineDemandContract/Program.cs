@@ -336,6 +336,19 @@ return Engine
         && sg.OrderBy(x=>x).SequenceEqual(sharedGetterNames.OrderBy(x=>x)), "shared derived stable getter proof");
     Check(ZeroEngineDemandSource.TrySharedDerivedProviders(sd,sh,out var sdRepeat,out var shRepeat,out _)&&
         sd==sdRepeat&&sh==shRepeat,"shared derived repeated generation");
+    // Mixed newline/trivia is valid author source and must not cause another
+    // transform. The complete binding is already at its proven init site.
+    var mixedSharedHost=sh.Replace("local Engine = {}\n","local Engine = {}\r\n",StringComparison.Ordinal);
+    Check(mixedSharedHost!=sh&&ZeroEngineDemandSource.TrySharedDerivedProviders(sd,mixedSharedHost,
+        out var mixedModule,out var mixedHost,out _)&&mixedModule==sd&&mixedHost==mixedSharedHost,
+        "shared derived complete mixed-EOL host must remain byte-identical");
+    var partialBinding=sh.Replace("        GetCameraSystem = Engine.GetCameraSystem,\n","",StringComparison.Ordinal);
+    Check(partialBinding!=sh&&ZeroEngineDemandSource.TrySharedDerivedProviders(sd,partialBinding,
+        out var fixedModule,out var fixedHost,out _)&&fixedModule==sd&&fixedHost==sh,
+        "shared derived missing binding entry completed");
+    var extraAlias=sh.Replace("return Engine","DerivedState.__gcetSetSharedProviders({})\nreturn Engine",StringComparison.Ordinal);
+    Check(!ZeroEngineDemandSource.TrySharedDerivedProviders(sd,extraAlias,out _,out _,out _),
+        "shared derived custom setter use must be refused");
     Check(ZeroEngineDemandSource.TrySharedDerivedProviders(sharedModule,sh,out var sdPartial,out var shPartial,out _)&&
         sd==sdPartial&&sh==shPartial,"shared derived host-only partial");
     Check(ZeroEngineDemandSource.TrySharedDerivedProviders(sd,sharedHost,out sdPartial,out shPartial,out _)&&
