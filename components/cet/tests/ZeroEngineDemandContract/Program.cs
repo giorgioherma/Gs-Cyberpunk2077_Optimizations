@@ -472,7 +472,7 @@ return Engine
         provedAgain && providerManifest.Count==1,"complete host must remain admitted with zero edits");
     var partialProviderFramework=ProviderFramework(missingReset);
     Check(ZeroEngineDemandSource.TryStageSharedProviderLifecycle(ref partialProviderFramework,new(),out var partialProved)==1 &&
-        partialProved && Encoding.UTF8.GetString(partialProviderFramework.Files[ZeroEngineDemandSource.InitPath])==recoveredReset,
+        partialProved && Encoding.UTF8.GetString(partialProviderFramework.Files[ZeroEngineDemandSource.InitPath])==sessionNext.Replace("\r\n","\n"),
         "partial provider protection must complete in one generation");
     var customProviderFramework=ProviderFramework(sessionHost.Replace("value = getter()","value = customGetter()"));
     var originalCustomProvider=customProviderFramework;

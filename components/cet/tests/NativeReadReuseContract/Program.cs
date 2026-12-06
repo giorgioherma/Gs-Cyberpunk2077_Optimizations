@@ -28,47 +28,47 @@ try
     }
     if(args.Length==1 && args[0]=="--provider-admission")
     {
-        var recipeType=core.GetType("GCETRuntimeProfiler.Core.Services.PassGeneratorService+SharedProviderRecipe",true)!;
-        var makeRecipe=recipeType.GetMethod("Create",BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public)!;
+        var admissionRecipeType=core.GetType("GCETRuntimeProfiler.Core.Services.PassGeneratorService+SharedProviderRecipe",true)!;
+        var makeRecipe=admissionRecipeType.GetMethod("Create",BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public)!;
         var makeHeader=typeof(PassGeneratorService).GetMethod("BuildSharedProviderHeader",BindingFlags.Static|BindingFlags.NonPublic)!;
-        var catalog=core.GetType("GCETRuntimeProfiler.Core.Services.SharedProviderCatalog",true)!;
-        var entries=(Array)catalog.GetField("Authorized",BindingFlags.Static|BindingFlags.NonPublic)!.GetValue(null)!;
-        var headers=new Dictionary<string,IEnumerable<string>>(StringComparer.Ordinal);
+        var admissionCatalog=core.GetType("GCETRuntimeProfiler.Core.Services.SharedProviderCatalog",true)!;
+        var entries=(Array)admissionCatalog.GetField("Authorized",BindingFlags.Static|BindingFlags.NonPublic)!.GetValue(null)!;
+        var admissionHeaders=new Dictionary<string,IEnumerable<string>>(StringComparer.Ordinal);
         foreach(var entry in entries)
         {
             var p=(string)entry!.GetType().GetProperty("Provider")!.GetValue(entry)!;
             var g=(string)entry.GetType().GetProperty("Getter")!.GetValue(entry)!;
-            headers[p]=(IEnumerable<string>)makeHeader.Invoke(null,[makeRecipe.Invoke(null,[p,g,"__gcet"+g])!])!;
+            admissionHeaders[p]=(IEnumerable<string>)makeHeader.Invoke(null,[makeRecipe.Invoke(null,[p,g,"__gcet"+g])!])!;
         }
-        Func<string,IEnumerable<string>> headerFor=p=>headers[p];
+        Func<string,IEnumerable<string>> headerFor=p=>admissionHeaders[p];
         var gated=M("TryStageWithAdmission");
         using var report=JsonDocument.Parse("{}");
         var stock="return Game.GetPlayer(), Game.GetQuestsSystem(), Game.GetAllBlackboardDefs(), Game.GetSystemRequestsHandler()\n";
         var modPath=Save("Example/init.lua",stock);
-        var staged=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
+        var admissionStaged=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
         var counts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
-        var manifest=new List<object>(); var skips=new List<object>();
-        Check((int)gated.Invoke(null,[report.RootElement,mods,staged,counts,manifest,skips,false,headerFor])! ==1,
+        var admissionManifest=new List<object>(); var admissionSkips=new List<object>();
+        Check((int)gated.Invoke(null,[report.RootElement,mods,admissionStaged,counts,admissionManifest,admissionSkips,false,headerFor])! ==1,
             "mixed source must retain independent live and player optimizations");
-        var mixed=Encoding.UTF8.GetString(staged["Example/init.lua"]);
+        var mixed=Encoding.UTF8.GetString(admissionStaged["Example/init.lua"]);
         Check(mixed.Contains("return __gcetGetPlayer(), Game.GetQuestsSystem(), Game.GetAllBlackboardDefs(), __gcetGetSystemRequestsHandler()") &&
-            !mixed.Contains("-- G-CET shared provider: QUESTS_SYSTEM") && skips.Any(s=>JsonSerializer.Serialize(s).Contains("PROVIDER_LIFETIME_UNPROVEN")) && File.ReadAllText(modPath)==stock,
+            !mixed.Contains("-- G-CET shared provider: QUESTS_SYSTEM") && admissionSkips.Any(s=>JsonSerializer.Serialize(s).Contains("PROVIDER_LIFETIME_UNPROVEN")) && File.ReadAllText(modPath)==stock,
             "unproven cached getters must remain original and refusal must be explicit");
-        Check((int)gated.Invoke(null,[report.RootElement,mods,staged,counts,new List<object>(),new List<object>(),false,headerFor])! ==0,
+        Check((int)gated.Invoke(null,[report.RootElement,mods,admissionStaged,counts,new List<object>(),new List<object>(),false,headerFor])! ==0,
             "unproven mixed source repeat must not add changes");
-        Check((int)gated.Invoke(null,[report.RootElement,mods,staged,counts,new List<object>(),new List<object>(),true,headerFor])! ==1 &&
-            Encoding.UTF8.GetString(staged["Example/init.lua"]).Contains("return __gcetGetPlayer(), __gcetGetQuestsSystem(), __gcetGetAllBlackboardDefs(), __gcetGetSystemRequestsHandler()"),
+        Check((int)gated.Invoke(null,[report.RootElement,mods,admissionStaged,counts,new List<object>(),new List<object>(),true,headerFor])! ==1 &&
+            Encoding.UTF8.GetString(admissionStaged["Example/init.lua"]).Contains("return __gcetGetPlayer(), __gcetGetQuestsSystem(), __gcetGetAllBlackboardDefs(), __gcetGetSystemRequestsHandler()"),
             "protected host must complete only missing cached providers");
-        Check((int)gated.Invoke(null,[report.RootElement,mods,staged,counts,new List<object>(),new List<object>(),true,headerFor])! ==0,
+        Check((int)gated.Invoke(null,[report.RootElement,mods,admissionStaged,counts,new List<object>(),new List<object>(),true,headerFor])! ==0,
             "protected mixed source repeat must be zero");
         // Force the actual worker generator through the same admission policy.
-        var workerType=core.GetType("GCETRuntimeProfiler.Core.Services.GenericReadCoordinatorSource",true)!;
-        var rewrite=workerType.GetMethod("TryRewriteWithAdmission",BindingFlags.Static|BindingFlags.NonPublic)!;
+        var admissionWorkerType=core.GetType("GCETRuntimeProfiler.Core.Services.GenericReadCoordinatorSource",true)!;
+        var admissionRewrite=admissionWorkerType.GetMethod("TryRewriteWithAdmission",BindingFlags.Static|BindingFlags.NonPublic)!;
         var workerStock="local "+string.Join(",",Enumerable.Range(1,198).Select(i=>"author"+i))+"\n"+stock;
-        object?[] workerArgs=[mods,"Worker/init.lua",workerStock,new Dictionary<string,byte[]>(),headerFor,false,null,null,null,0,0,0,null];
-        Check((bool)rewrite.Invoke(null,workerArgs)! &&
-            ((string)workerArgs[6]!).Contains("return __gcetNativeReads.GetPlayer(), Game.GetQuestsSystem(), Game.GetAllBlackboardDefs(), __gcetNativeReads.GetSystemRequestsHandler()") &&
-            !((string)workerArgs[7]!).Contains("-- G-CET shared provider: QUESTS_SYSTEM"),
+        object?[] admissionWorkerArgs=[mods,"Worker/init.lua",workerStock,new Dictionary<string,byte[]>(),headerFor,false,null,null,null,0,0,0,null];
+        Check((bool)admissionRewrite.Invoke(null,admissionWorkerArgs)! &&
+            ((string)admissionWorkerArgs[6]!).Contains("return __gcetNativeReads.GetPlayer(), Game.GetQuestsSystem(), Game.GetAllBlackboardDefs(), __gcetNativeReads.GetSystemRequestsHandler()") &&
+            !((string)admissionWorkerArgs[7]!).Contains("-- G-CET shared provider: QUESTS_SYSTEM"),
             "worker must preserve unproven cached getters while emitting independent safe reads");
         Console.WriteLine("PASS actual inline and worker provider admission, mixed safe/unsafe source, completion and repeat");
         return;
