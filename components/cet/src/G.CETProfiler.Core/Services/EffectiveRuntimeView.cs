@@ -22,7 +22,8 @@ internal sealed class EffectiveRuntimeView
         NativeRuntimeBundle? native,
         string? frameworkError)
     {
-        Framework = framework;
+        // A prepared projection that failed verification is not an admitted framework.
+        Framework = frameworkError is null ? framework : null;
         Native = native;
         FrameworkError = frameworkError;
         HasSharedProviderLifetime = frameworkError is null &&

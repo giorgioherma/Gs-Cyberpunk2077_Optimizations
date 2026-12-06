@@ -1,2 +1,2 @@
 replacements
-2026-12-06 provider lifetime lexical composition regression
+2026-12-06 framework verification admission regression

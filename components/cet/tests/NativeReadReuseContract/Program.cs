@@ -28,6 +28,24 @@ try
     }
     if(args.Length==1 && args[0]=="--provider-admission")
     {
+        // Reproduce the post-Prepare verification failure: non-null projection plus
+        // validation error must never advertise readiness or pass RequireFramework.
+        const BindingFlags viewFlags=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+        var viewType=core.GetType("GCETRuntimeProfiler.Core.Services.EffectiveRuntimeView",true)!;
+        var fixedType=core.GetType("GCETRuntimeProfiler.Core.Services.FixedZeroEngineBuild",true)!;
+        var invalidProjection=Activator.CreateInstance(fixedType,[new Dictionary<string,byte[]>(), "fixture", "fixture", "fixture", "fixture"])!;
+        const string verifyError="Projected 0-Engine has no namespaced G-CET Scheduler dependency.";
+        var rejected=viewType.GetConstructors(viewFlags).Single().Invoke([invalidProjection,null,verifyError]);
+        Check(viewType.GetProperty("Framework",viewFlags)!.GetValue(rejected) is null &&
+            !(bool)viewType.GetProperty("HasFramework",viewFlags)!.GetValue(rejected)! &&
+            !(bool)viewType.GetProperty("HasSharedProviderLifetime",viewFlags)!.GetValue(rejected)! &&
+            (string)viewType.GetProperty("FrameworkError",viewFlags)!.GetValue(rejected)! == verifyError,
+            "failed framework verification must invalidate the projection and preserve the reason");
+        bool frameworkRefused=false;
+        try { viewType.GetMethod("RequireFramework",viewFlags)!.Invoke(rejected,null); }
+        catch(TargetInvocationException ex) when(ex.InnerException is InvalidOperationException &&
+            ex.InnerException.Message.Contains(verifyError)) { frameworkRefused=true; }
+        Check(frameworkRefused,"generation must reject a prepared but invalid framework with the original reason");
         var admissionRecipeType=core.GetType("GCETRuntimeProfiler.Core.Services.PassGeneratorService+SharedProviderRecipe",true)!;
         var makeRecipe=admissionRecipeType.GetMethod("Create",BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public)!;
         var makeHeader=typeof(PassGeneratorService).GetMethod("BuildSharedProviderHeader",BindingFlags.Static|BindingFlags.NonPublic)!;
