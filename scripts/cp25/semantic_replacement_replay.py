@@ -3,6 +3,7 @@ No author chunks or game executable are executed. Fixture hashes identify test
 inputs, not runtime rule admission. Raw output and source stay in runner temp.
 """
 import argparse
+from collections import Counter
 import csv
 import hashlib
 import json
@@ -272,6 +273,57 @@ def lua_syntax(parser, content):
         input=content.removeprefix(b"\xef\xbb\xbf"),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30)
     return p.returncode==0
 
+def rule_id(row):
+    # Both owner-authored casing variants occur in the canonical manifest.
+    return row.get("RuleId", row.get("ruleId"))
+
+def manifest_contract():
+    require(rule_id({"ruleId":"native-location-yaiba-bathtub"})=="native-location-yaiba-bathtub"
+        and rule_id({"RuleId":"roulette"})=="roulette","REPLAY_MANIFEST_RULE_ID_CONTRACT")
+
+def safe_reason(message):
+    """Report only fixed labels from checked-in generators, never mod text,
+    exception paths or arbitrary source snippets."""
+    message=str(message or "")
+    codes=sorted(set(re.findall(r"\b(?:RS|PASS4|GCO|GRSP|REDSCRIPT|REPLAY|SOURCE)_[A-Z0-9_]{3,100}\b",message)))
+    labels=[]
+    # These are developer-authored literals, read from tracked generator
+    # source. Match complete literal text, not an author source excerpt.
+    sources=ROOT/"components/cet/src/G.CETProfiler.Core/Services/ModPasses"
+    for filename in ("DriveAerialVehicle.cs","NightCityAlliesMissions.cs","StraightEdgedControls.cs",
+                     "YaibaDistantBathtub.cs","YaibaNativeWorker.cs"):
+        for literal in re.findall(r'"([^"\\\r\n]{8,180})"',(sources/filename).read_text(encoding="utf-8-sig")):
+            if re.fullmatch(r"(?:DAV|NCA Missions|Straight Edged Controls|Yaiba)[A-Za-z0-9 _().,:;/+-]{4,170}",literal) and literal in message:
+                labels.append(literal)
+    return {"codes":codes[:12],"labels":sorted(set(labels))[:8],
+            "reasonFingerprint":hashlib.sha256(message.encode()).hexdigest()[:16] if message else None}
+
+def catalog_source_evidence(game, owners):
+    library=json.loads((ROOT/"components/cet/resolver-knowledge/semantic-library.json").read_text(encoding="utf-8-sig"))
+    entries={x["id"]:x for x in library["entries"]}
+    detail={}
+    for key,owner in owners.items():
+        if owner["domain"]!="CET":continue
+        lua=[game/p for p in owner["paths"] if p.lower().endswith(".lua")]
+        # Keep actual folder identities private; report only normalized
+        # identity match and declared literal anchors from our own catalogue.
+        names={p.relative_to(game/LUA).parts[0] for p in lua}
+        norm=lambda s:re.sub(r"[^a-z0-9]","",s.casefold())
+        blobs=[p.read_text(encoding="utf-8-sig",errors="replace") for p in lua]
+        registered=Counter((k,t) for blob in blobs for k,t,_,_ in registrations(blob)[0])
+        detail[key]={}
+        for rid in owner["rules"]:
+            rule=entries[rid]
+            proof=rule.get("sourceProof",{})
+            hints=rule.get("identityHints",[])
+            detail[key][rid]={
+                "identityHintExactNormalized":any(norm(a)==norm(b) for a in names for b in hints),
+                "declaredLiteralCallbacks":sum(registered[(c["kind"],c["target"])] for c in rule.get("callbacks",[])),
+                "missingCatalogAnchors":[i for i,a in enumerate(proof.get("ownerAll",[])) if not any(a in b for b in blobs)],
+                "missingCompletionAnchors":[i for i,a in enumerate(proof.get("satisfiedAll",[])) if not any(a in b for b in blobs)],
+                "completionMarkerPresent":bool(proof.get("alreadySatisfiedMarker")) and any(proof["alreadySatisfiedMarker"] in b for b in blobs)}
+    return detail
+
 def owner_probe(resolver, manager, package, game, cet, work, label, expected):
     cap=work/(label+"-cet")
     shutil.copytree(cet,cap)
@@ -310,12 +362,17 @@ def owner_probe(resolver, manager, package, game, cet, work, label, expected):
     cli=json.loads(raw.read_text(encoding="utf-8-sig"))
     require(cli.get("ok") is True,"REPLAY_OWNER_GENERATION_REFUSED")
     doc=json.loads(Path(cli["pass"]["ManifestPath"]).read_text(encoding="utf-8-sig"))
-    applied=sorted({x["RuleId"] for x in doc["transforms"] if x.get("RuleId") in expected and x.get("type")=="SEMANTIC_RULE"})
-    skipped=sorted({x["RuleId"] for x in doc["skipped"] if x.get("RuleId") in expected})
-    return {"matches":matches,"applied":applied,"skipped":skipped,"noOp":False},Path(cli["pass"]["ZipPath"])
+    applied=sorted({rule_id(x) for x in doc["transforms"] if rule_id(x) in expected and x.get("type")=="SEMANTIC_RULE"})
+    skipped=sorted({rule_id(x) for x in doc["skipped"] if rule_id(x) in expected})
+    diagnostics=[{"rule":rule_id(x),"reason":safe_reason(x.get("reason",x.get("Reason")))}
+        for x in doc["skipped"] if rule_id(x) in expected]
+    types=Counter(x.get("type","UNKNOWN") for x in doc["transforms"])
+    return {"matches":matches,"applied":applied,"skipped":skipped,"skipDiagnostics":diagnostics,
+        "transformTypes":dict(types),"noOp":False},Path(cli["pass"]["ZipPath"])
 
 def run(args):
     registration_contract()
+    manifest_contract()
     work=args.work.resolve()
     work.mkdir(parents=True,exist_ok=False)
     package=args.package.resolve()
@@ -323,6 +380,7 @@ def run(args):
     resolver,manager=package_current(package,args.current.resolve())
     require(manager.is_file(),"REPLAY_REPORTER_MISSING")
     owners=intake(args.private.resolve(),work,game)
+    stock_proof=catalog_source_evidence(game,owners)
     # Fixture input snapshot excludes the game executable and native assets
     # from any output artifact; only source is copied for scoped SCC validation.
     stock_root=work/"compile-input/stock"
@@ -389,6 +447,9 @@ def run(args):
             p.write_bytes(z.read(member))
     applied_red={x["id"] for x in side["redscriptAppliedRules"] if x["rewrittenExpressions"]>0 or x["newFiles"]>0}
     skipped_red={x["id"] for x in side["redscriptSkippedRules"]}
+    red_diagnostics=[{"rule":x["id"],"reason":safe_reason(x.get("reason"))} for x in side["redscriptSkippedRules"] if x["id"] in {r for o in owners.values() if o["domain"]=="REDscript" for r in o["rules"]}]
+    completion_proof=catalog_source_evidence(game,owners)
+    owner_prefixes={key:{tuple(PurePosixPath(p).parts[:len(LUA.parts)+1]) if p.startswith(LUA.as_posix()+"/") else tuple(PurePosixPath(p).parts[:3]) for p in x["paths"]} for key,x in owners.items()}
     for key,owner in owners.items():
         red=owner["domain"]=="REDscript"
         applied=applied_red if red else set(first["applied"])
@@ -415,16 +476,36 @@ def run(args):
     # Preserve the exact same synthetic capture for the repeat; the real
     # Resolver must discover the optimized current source, not a new workload.
     public={"syntheticCapture":True,"gameplayValidated":False,"owners":owners,
-        "cetAnalysis":first,"first":{"cetTransforms":passed["CetTransforms"],"redscriptEdits":passed["RedscriptEdits"],
+        "cetAnalysis":first,"redSkipDiagnostics":red_diagnostics,"stockCatalogProof":stock_proof,"generatedCatalogProof":completion_proof,"first":{"cetTransforms":passed["CetTransforms"],"redscriptEdits":passed["RedscriptEdits"],
         "generatedFiles":passed["GeneratedFiles"]},"repeatNoOp":None}
     # Preserve bounded stock evidence even if repeat hits a real blocker.
     write_json(work/"summary.json",public)
     print(json.dumps(public),flush=True)
     repeat=page("page2-repeat")
-    public["repeatNoOp"]=repeat["pass"] is None
+    residual=repeat["pass"]
+    public["repeatNoOp"]=residual is None
+    if residual is not None:
+        residual_path=Path(residual["ZipPath"])
+        residual_side=json.loads(Path(str(residual_path)+".ownership.json").read_text(encoding="utf-8-sig"))
+        counts=Counter()
+        with zipfile.ZipFile(residual_path) as z:
+            for name in z.namelist():
+                parts=PurePosixPath(name).parts
+                keys=[key for key,prefixes in owner_prefixes.items() if any(tuple(parts[:len(prefix)])==prefix for prefix in prefixes)]
+                bucket="+".join(sorted(keys)) if keys else ("cet-framework" if tuple(parts[:len(LUA.parts)])==LUA.parts else "red-framework" if tuple(parts[:2])==RED.parts else "native-or-other")
+                identical=(game/name).is_file() and (game/name).read_bytes()==z.read(name)
+                counts[bucket+(":identical" if identical else ":changed")]+=1
+        public["repeat"]={"cetTransforms":residual["CetTransforms"],"redscriptEdits":residual["RedscriptEdits"],
+            "files":residual["GeneratedFiles"],"fileGroups":dict(counts),
+            "redRules":[{"id":x["id"],"edits":x["rewrittenExpressions"],"newFiles":x["newFiles"]} for x in residual_side["redscriptAppliedRules"]],
+            "controllerPayload":residual["ControllerPayloadIncluded"],"nativeReplacement":residual["NativeRuntimeReplacementIncluded"]}
+        write_json(work/"summary.json",public)
+        print(json.dumps({"repeat":public["repeat"]}),flush=True)
+        repeated, _=owner_probe(resolver,manager,package,game,cet,work,"repeat",expected)
+        public["repeat"]["cetOwner"]=repeated
     write_json(work/"summary.json",public)
-    print(json.dumps({"repeatNoOp":public["repeatNoOp"]}),flush=True)
-    require(repeat["pass"] is None,"REPLAY_REPEAT_NOT_IDEMPOTENT")
+    print(json.dumps({"repeatNoOp":public["repeatNoOp"],"repeat":public.get("repeat")}),flush=True)
+    require(residual is None,"REPLAY_REPEAT_NOT_IDEMPOTENT")
     # Missing rules are explicit findings, not proof of success. Keep CI red
     # for compatible-owner rules not generated until their source-state is
     # independently classified. No assumption that a non-emission is a defect.
