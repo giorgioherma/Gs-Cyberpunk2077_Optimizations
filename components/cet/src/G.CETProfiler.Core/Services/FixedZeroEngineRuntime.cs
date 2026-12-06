@@ -29,6 +29,10 @@ internal static class FixedZeroEngineRuntime
     internal const string BaseVersion = "0.18.6";
     internal const string FixedVersion = "0.18.14-ADDITIVE-WORKLOAD-SERVICES";
 
+    internal const string CanonicalSchedulerAlias =
+        "-- G-CET canonical scheduler alias v1\n" +
+        "return require('modules/G-CET/Scheduler')\n";
+
     private const string SharedSystemMarker =
         "-- G-CET shared providers v2";
 
@@ -249,11 +253,8 @@ internal static class FixedZeroEngineRuntime
         {
             // Lua require() caches modules/G-CET/Scheduler and both import
             // paths therefore return the SAME scheduler instance.
-            const string rootSchedulerAlias =
-                "-- G-CET canonical scheduler alias v1\n" +
-                "return require('modules/G-CET/Scheduler')\n";
             files["0-Engine/modules/Scheduler.lua"] =
-                Encoding.UTF8.GetBytes(rootSchedulerAlias);
+                Encoding.UTF8.GetBytes(CanonicalSchedulerAlias);
         }
     }
 

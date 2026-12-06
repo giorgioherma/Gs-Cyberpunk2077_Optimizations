@@ -1,2 +1,2 @@
 replacements
-2026-12-06 framework verification admission regression
+2026-12-06 canonical Scheduler alias verification ownership correction

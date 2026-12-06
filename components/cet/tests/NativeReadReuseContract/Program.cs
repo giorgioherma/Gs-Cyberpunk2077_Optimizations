@@ -46,7 +46,37 @@ try
         catch(TargetInvocationException ex) when(ex.InnerException is InvalidOperationException &&
             ex.InnerException.Message.Contains(verifyError)) { frameworkRefused=true; }
         Check(frameworkRefused,"generation must reject a prepared but invalid framework with the original reason");
-        var admissionRecipeType=core.GetType("GCETRuntimeProfiler.Core.Services.PassGeneratorService+SharedProviderRecipe",true)!;
+        // The existing fixed-runtime owner emits the canonical root alias.
+        // Verify that this intentional deployment is not mistaken for an
+        // arbitrary upstream-module replacement.
+        var verify=viewType.GetMethod("VerifyFramework",BindingFlags.Static|BindingFlags.NonPublic)!;
+        var runtimeType=core.GetType("GCETRuntimeProfiler.Core.Services.FixedZeroEngineRuntime",true)!;
+        var canonicalAlias=(string)runtimeType.GetField("CanonicalSchedulerAlias",BindingFlags.Static|BindingFlags.NonPublic)!.GetRawConstantValue()!;
+        var projectionFiles=new Dictionary<string,byte[]> {
+            ["0-Engine/init.lua"]=Encoding.UTF8.GetBytes("MakeEventRegistrar SubscribeAction Schedule GCETNativeLocationHost GCETWorkQueue"),
+            ["0-Engine/modules/G-CET/ActionRouter.lua"]=new byte[1],
+            ["0-Engine/modules/GCETNativeLocationHost.lua"]=new byte[1],
+            ["0-Engine/modules/G-CET/Scheduler.lua"]=new byte[1]
+        };
+        bool AdmitsProjection(string state)
+        {
+            var projection=Activator.CreateInstance(fixedType,[projectionFiles,state,"fixture","fixture","fixture"])!;
+            try { verify.Invoke(null,[projection]); return true; }
+            catch(TargetInvocationException ex) when(ex.InnerException is InvalidOperationException) { return false; }
+        }
+        projectionFiles["0-Engine/modules/Scheduler.lua"]=Encoding.UTF8.GetBytes(canonicalAlias);
+        Check(AdmitsProjection("SOURCE_PROVEN_GCET_RUNTIME") &&
+            AdmitsProjection("PROFILER_MANAGED_SOURCE_PROVEN_GCET_RUNTIME") &&
+            !AdmitsProjection("STRUCTURAL_COMPAT"),
+            "only proven fixed-runtime ownership can publish the canonical Scheduler alias");
+        projectionFiles["0-Engine/modules/Scheduler.lua"]=Encoding.UTF8.GetBytes("return {}");
+        Check(!AdmitsProjection("SOURCE_PROVEN_GCET_RUNTIME"),"foreign root Scheduler must remain refused");
+        projectionFiles.Remove("0-Engine/modules/Scheduler.lua");
+        projectionFiles["0-Engine/modules/ActionRouter.lua"]=new byte[1];
+        Check(!AdmitsProjection("SOURCE_PROVEN_GCET_RUNTIME"),"root ActionRouter must remain refused");
+        projectionFiles.Remove("0-Engine/modules/ActionRouter.lua");
+        Check(AdmitsProjection("STRUCTURAL_COMPAT"),"ordinary structural host must still admit");
+                var admissionRecipeType=core.GetType("GCETRuntimeProfiler.Core.Services.PassGeneratorService+SharedProviderRecipe",true)!;
         var makeRecipe=admissionRecipeType.GetMethod("Create",BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public)!;
         var makeHeader=typeof(PassGeneratorService).GetMethod("BuildSharedProviderHeader",BindingFlags.Static|BindingFlags.NonPublic)!;
         var admissionCatalog=core.GetType("GCETRuntimeProfiler.Core.Services.SharedProviderCatalog",true)!;
