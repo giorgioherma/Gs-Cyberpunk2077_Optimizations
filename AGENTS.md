@@ -52,6 +52,12 @@ An explicit DISCOVERY RESET means investigation only: inspect actual source, com
 
 Continuously assess whether additional source, documentation, runtime evidence, tools, permissions or user-side experiments would materially improve accuracy or efficiency. Request decisive evidence when beneficial, not only when indispensable. State exactly what is needed, how to obtain it, why it matters, which uncertainty it resolves and whether essential or optional. Prefer a small justified request over repeated speculation; do not ask for material already accessible, routine user work or repeated approval. Respect explicit integrated-delivery and capture constraints below and in CURRENT-TASK. Autonomy includes identifying and acquiring resources, not avoiding user involvement.
 
+### Architectural policy changes require explicit owner approval
+
+- Engineering autonomy covers implementation, not inventing product policy. Do not introduce or broaden exclusions, skip/admission conditions, required-payload omission, fallback policy, blocking conditions, version gates, user options, or changes in deployment behavior without an explicit owner decision. Cite that decision in the living assignment and update the architectural contract before implementing it. Existing source or a green test is not authorization for a new policy.
+- Mandatory support components are delivery invariants, not optional optimizations. G-Controller DLL plus default INI must accompany every generated supported-game pass, independent of existing directories, files, hashes, or user settings. Do not turn installed-state detection into a delivery veto. Existing MO2/Direct routing must keep the pair together, and generation must never write the live game. A complete identical installed DLL does not by itself create new optimization work.
+- Tests must enforce approved product behavior, not legitimize an unapproved restriction. On uncertain policy, continue independently authorized work and ask for an owner decision on that specific policy rather than silently implementing it.
+
 ### CI architecture and workflow containment
 
 Treat CI as a permanent architectural subsystem, not disposable infrastructure for individual development tasks.

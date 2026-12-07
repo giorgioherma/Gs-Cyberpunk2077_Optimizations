@@ -5,8 +5,8 @@ using System.Text.Json;
 namespace GTotalOptimizer.Core;
 
 // Independently owned game payload, outside profiler install/restore.
-// Automatically stage a new compatible owner with the automatic dormancy default.
-// Preserve a whole existing owner, including mutable settings.
+// Required support payload in every generated CP2.5 pass, independent of installed state.
+// Staging writes only the new overlay; deployment and rollback remain user-controlled.
 internal sealed class ControllerPayload
 {
     internal const string BundlePrefix = "components/cet-resolver/app/runtime/native/";
@@ -105,36 +105,30 @@ internal sealed class ControllerPayload
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    private static bool OwnerMissing(string root)
+    // Availability is only a reason to create a pass, never a delivery veto.
+    // A user-customized INI alone is not a new optimization. Every actual
+    // pass nevertheless carries the verified default template and DLL.
+    internal bool NeedsDelivery(string effective)
     {
-        if (!Directory.Exists(root) || !Missing(Path.Combine(root, OwnerDirectory))) return false;
-        string plugins = Path.Combine(root, "red4ext", "plugins");
-        if (!Directory.Exists(plugins)) return true;
         try
         {
-            return !Directory.EnumerateFiles(plugins, "G-Controller.dll", new EnumerationOptions
-            {
-                RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint,
-                IgnoreInaccessible = false
-            }).Any();
+            string dll = Path.Combine(effective, DllPath);
+            string ini = Path.Combine(effective, IniPath);
+            return !File.Exists(ini) || !File.Exists(dll) ||
+                !File.ReadAllBytes(dll).AsSpan().SequenceEqual(files[DllPath]);
         }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
     }
-    internal bool CanStage(string physical, string effective) =>
-        OwnerMissing(physical) &&
-        (string.Equals(physical, effective, StringComparison.OrdinalIgnoreCase) || OwnerMissing(effective));
 
-    internal void Stage(string physical, string effective, string overlay, Dictionary<string, string> owners)
+    internal void Stage(string overlay, Dictionary<string, string> owners)
     {
-        if (!CanStage(physical, effective))
-            throw new InvalidDataException("G-Controller owner changed; existing files preserved.");
         foreach (var (relative, bytes) in files)
         {
             var target = Path.Combine(overlay, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             using var stream = new FileStream(target, FileMode.CreateNew, FileAccess.Write);
-            // Exact verified template; the installed mutable INI is never overwritten.
+            // Exact verified template in the new overlay, not a live game write.
             stream.Write(bytes);
             owners.Add(relative, "G-Controller");
         }

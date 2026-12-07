@@ -1,2 +1,2 @@
 snapshot
-2026-12-06 final CP2.5 engineering integration corrected profiler parity and current generators
+2026-12-07 mandatory G-Controller delivery owner correction and regression verification
