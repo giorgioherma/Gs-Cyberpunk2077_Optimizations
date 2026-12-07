@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $release=(Resolve-Path 'publish/release').Path
-$root=(Resolve-Path (Join-Path $release "G's Cyberpunk 2077 Optimization")).Path
+$root=(Resolve-Path (Join-Path $release "G's Cyberpunk 2077 Optimization for v2.5")).Path
 $guide=Join-Path $release 'GCO-INSTRUCTIONS.pdf'
 $top=@(Get-ChildItem -LiteralPath $release -Force)
 if ($top.Count -ne 2 -or !(Test-Path -LiteralPath $guide -PathType Leaf)) { throw 'Invalid portable snapshot topology' }

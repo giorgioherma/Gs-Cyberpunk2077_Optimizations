@@ -430,6 +430,8 @@ public sealed class CombinedOptimizationPassService
                         captureSession = sessionId,
                         redscriptSourceStackSha256 = red.SourceStackSha256,
                         cetFiles, redscriptFiles = redFiles,
+                        cetTransforms = cetResult.OptimizationTransformCount,
+                        cetOptimizedMods = cetResult.OptimizedModNames,
                         controllerPayloadIncluded = publication.Entries.Any(e => ControllerPayload.IsPath(e.Path)),
                         nativeRuntimeReplacement = cetResult.NativeReplacement is { } replacement ? new {
                             path = replacement.DllPath,
@@ -492,6 +494,10 @@ public sealed class CombinedOptimizationPassService
                         }).ToArray()
                     }, new JsonSerializerOptions { WriteIndented = true }),
                     new UTF8Encoding(false));
+                    using var reportData = JsonDocument.Parse(File.ReadAllText(manifest));
+                    File.WriteAllText(pending + ".report.txt",
+                        OptimizationPassTextReport.Render(reportData.RootElement, publication.Name),
+                        new UTF8Encoding(false));
                 }
                 if (written != indexed.Count)
                     throw new InvalidDataException("GCO_PASS_ARCHIVE_INVENTORY_MISMATCH");

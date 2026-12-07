@@ -9,7 +9,7 @@ if ($DevelopmentSnapshot) {
     if ($LASTEXITCODE -ne 0) { throw 'CP2.5 developer snapshot build failed' }
     # Keep the actual downloadable package pristine. All owner mutations and
     # captures occur in a disposable copy of those same compiled bytes.
-    $source=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization").Path
+    $source=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization for v2.5").Path
     $target="$env:RUNNER_TEMP/cp25-owner/package"
     if (Test-Path -LiteralPath $target) { throw 'Disposable snapshot test root exists' }
     Copy-Item -LiteralPath $source -Destination $target -Recurse

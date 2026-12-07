@@ -8,6 +8,9 @@ $ErrorActionPreference = 'Stop'
 if (!$Integrated) { throw 'Standalone triple-test retired; use the integrated GCO build.' }
 Set-StrictMode -Version Latest
 $cp25 = $Target -eq 'Cp25'
+$gameLabel=if ($cp25) { '2.5' } else { '2.31' }
+$launcherFile="Gs-Cyberpunk2077_Optimizer_v$gameLabel.exe"
+$packageFolder="G's Cyberpunk 2077 Optimization for v$gameLabel"
 $cp25Ledger=Join-Path $PSScriptRoot '../../integrations/cp25/ImportedSourceLedger.json'
 $central=Test-Path -LiteralPath $cp25Ledger -PathType Leaf
 if ($central -ne $cp25) { throw 'Explicit package target must match the central CP2.5 or production source tree; no fallback' }
@@ -432,12 +435,12 @@ $vs=(& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.V
 if (-not $vs) { throw 'Required x64 compiler missing on runner' }
 $vcvars=Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
 $rcPath=Join-Path $temp 'launcher.rc'
-$rcTxt=(Get-Content 'src/GTotalOptimizer.Launcher/launcher.rc.in' -Raw).Replace('@VERSION_COMMAS@',$version.Replace('.',',')).Replace('@VERSION_DOTS@',$version).Replace('@ICON_PATH@',$iconSource.Replace('\','\\'))
+$rcTxt=(Get-Content 'src/GTotalOptimizer.Launcher/launcher.rc.in' -Raw).Replace('@VERSION_COMMAS@',$version.Replace('.',',')).Replace('@VERSION_DOTS@',$version).Replace('@LAUNCHER_FILENAME@',$launcherFile).Replace('@ICON_PATH@',$iconSource.Replace('\','\\'))
 Set-Content $rcPath $rcTxt -Encoding ascii
 $nativeSource=(Resolve-Path 'src/GTotalOptimizer.Launcher/launcher.c').Path
 $nativeRes=Join-Path $temp 'launcher.res'
 $nativeObj=Join-Path $temp 'launcher.obj'
-$nativeExe=Join-Path $root 'Gs-Cyberpunk2077_Optimizer.exe'
+$nativeExe=Join-Path $root $launcherFile
 $cmdPath=Join-Path $temp 'build.cmd'
 $buildLines=@(
   '@echo off'
@@ -598,7 +601,7 @@ if ($Integrated) {
   # adjacent user guide. Never copy the guide into the game optimization ZIP.
   $releaseRoot=Join-Path (Get-Location) 'publish/release'
   New-Item -ItemType Directory -Force $releaseRoot | Out-Null
-  $finalApp=Join-Path $releaseRoot "G's Cyberpunk 2077 Optimization"
+  $finalApp=Join-Path $releaseRoot $packageFolder
   if (Test-Path $finalApp) { throw 'Existing final app folder would be overwritten' }
   Move-Item -LiteralPath $root -Destination $finalApp
   $root=$finalApp
@@ -618,7 +621,9 @@ if ($Integrated) {
     githubRunId=[string]$env:GITHUB_RUN_ID
     githubRunAttempt=[string]$env:GITHUB_RUN_ATTEMPT
     cetPackageMode=if($cp25){'cp25'}else{'current'}
-    targetGame=if($cp25){'2.5'}else{'2.31'}
+    targetGame=$gameLabel
+    launcherFile=$launcherFile
+    packageFolder=$packageFolder
   }
   if ($DevelopmentSnapshot) {
     $buildInfo['developmentSnapshot']=$true

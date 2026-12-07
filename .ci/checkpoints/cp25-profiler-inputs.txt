@@ -1,2 +1,2 @@
 snapshot
-2026-12-07 mandatory G-Controller delivery owner correction and regression verification
+2026-12-07 CP2.5 target-labelled distribution and report finishing touches

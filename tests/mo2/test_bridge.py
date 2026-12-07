@@ -508,7 +508,7 @@ class TestAuthenticatedMo2Bridge(unittest.TestCase):
         try:
             session = TestSelectedProfileOneShotMapper.SESSION
             package = root / "GCO"
-            launcher = package / "Gs-Cyberpunk2077_Optimizer.exe"
+            launcher = package / "Gs-Cyberpunk2077_Optimizer_v2.5.exe"
             app = package / "app" / "G-Total-Optimizer.App.exe"
             app.parent.mkdir(parents=True)
             launcher.write_bytes(b"fixture launcher")

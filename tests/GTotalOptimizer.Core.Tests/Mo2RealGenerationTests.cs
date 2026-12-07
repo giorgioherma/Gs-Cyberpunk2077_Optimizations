@@ -98,6 +98,15 @@ internal static class Mo2RealGenerationTests
                 if (!reader.ReadToEnd().Contains("GCO-GENERIC:STABLE_ARRAY_BOUND_V1", StringComparison.Ordinal))
                     throw new InvalidDataException("MO2_REAL_DIRECT_TRANSFORM_MISSING");
             }
+            foreach (string archive in new[] { pass.ZipPath, pass.DirectZipPath! })
+            {
+                using var metadata = JsonDocument.Parse(File.ReadAllText(archive + ".ownership.json"));
+                string readable = File.ReadAllText(archive + ".report.txt");
+                if (readable != OptimizationPassTextReport.Render(metadata.RootElement, Path.GetFileName(archive)) ||
+                    !readable.Contains("Prepared payload", StringComparison.Ordinal) ||
+                    !readable.Contains("Not applied", StringComparison.Ordinal))
+                    throw new InvalidDataException("GCO_READABLE_PASS_REPORT_MISMATCH");
+            }
             using (var directSidecar = JsonDocument.Parse(File.ReadAllText(pass.DirectZipPath + ".ownership.json")))
             {
                 var entry = directSidecar.RootElement.GetProperty("files").EnumerateArray()

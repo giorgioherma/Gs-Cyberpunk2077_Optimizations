@@ -146,14 +146,19 @@ jobs:
         shell: pwsh
         run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --mo2-real-owner-overlay "$env:RUNNER_TEMP/cp25-owner/package" "$env:RUNNER_TEMP/cp25-owner/official.asi"
       - name: Verify final developer snapshot layout, identity and launchers
+        id: snapshot_identity
         if: needs.route.outputs.snapshot == 'true'
         shell: pwsh
-        run: ./scripts/cp25/ci/verify-development-snapshot.ps1
+        run: |
+          ./scripts/cp25/ci/verify-development-snapshot.ps1
+          $version=(Get-Content -LiteralPath "publish/release/G's Cyberpunk 2077 Optimization for v2.5/VERSION.txt" -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid packaged GCO version' }
+          "version=$version" >> $env:GITHUB_OUTPUT
       - name: Upload full GCO CP2.5 package
         if: needs.route.outputs.snapshot == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: GCO-CP25-${{ github.sha }}-run${{ github.run_number }}-a${{ github.run_attempt }}
+          name: Gs-Cyberpunk2077_v2.5_Optimizer-v${{ steps.snapshot_identity.outputs.version }}-run${{ github.run_number }}-a${{ github.run_attempt }}
           path: publish/release/
           if-no-files-found: error
       - name: Retain verified input identity only

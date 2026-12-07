@@ -451,6 +451,20 @@ public static class GcoProfilerReportService
             if (stagedFrameHandoff is not null)
                 File.Copy(stagedFrameHandoff,
                     Path.Combine(publishing, GcoPresentMonFrameEvidence.ContractFile));
+            // Keep canonical source-owner reports in the sealed capture.
+            // Reporters still run on copies to obtain current correlated evidence.
+            string cetOriginal = CollectedCaptureStore.DomainFolder(packageRoot, sessionId, "CET");
+            string redOriginal = CollectedCaptureStore.DomainFolder(packageRoot, sessionId, "REDscript");
+            string cetReportLink = OwnerReportLink(cet, cetOriginal, publishing, "CET_Report.html", cancellationToken);
+            string cetInputLink = OwnerReportLink(cet, cetOriginal, publishing, "CET_Resolver_Input.json", cancellationToken);
+            string redReportLink = OwnerReportLink(red, redOriginal, publishing, "GRSP_Report.html", cancellationToken);
+            string redSummaryLink = OwnerReportLink(red, redOriginal, publishing, "GRSP_Summary.json", cancellationToken);
+            string? chronologySha256 = null;
+            if (stagedFrameHandoff is not null)
+            {
+                using var chronologyStream = File.OpenRead(stagedFrameHandoff);
+                chronologySha256 = Convert.ToHexString(SHA256.HashData(chronologyStream)).ToLowerInvariant();
+            }
             var report = new
             {
                 schemaVersion = "gco.profiler.report.v1",
@@ -462,6 +476,7 @@ public static class GcoProfilerReportService
                     source = mon?.SourceFile,
                     sha256 = mon?.SourceSha256,
                     chronologyFile = mon is null ? null : GcoPresentMonFrameEvidence.ContractFile,
+                    chronologySha256,
                     clock = mon?.Clock,
                     intervalSemantics = mon?.IntervalSemantics,
                     correlation = mon?.Correlation,
@@ -472,10 +487,14 @@ public static class GcoProfilerReportService
                 bucketWidthMs = BucketMs,
                 correlationPolicy = "COMMON_F11_WINDOW_50MS_ASSOCIATION_ONLY_NOT_CAUSATION",
                 cpuPolicy = "CET_GRSP_MEASURED_SCOPES_OVERLAP_NOT_ADDITIVE",
-                cetReport = "CET/CET_Report.html",
-                cetResolverInput = "CET/CET_Resolver_Input.json",
-                grspReport = "GRSP/GRSP_Report.html",
-                grspNativeSummary = "GRSP/GRSP_Summary.json",
+                cetReport = cetReportLink,
+                cetResolverInput = cetInputLink,
+                grspReport = redReportLink,
+                grspNativeSummary = redSummaryLink,
+                // Evidence from the actual temporary owner runs, not a second
+                // persistent copy of their potentially large report JSON.
+                cetReportFrameEvidence = inputFrame.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : inputFrame,
+                grspReportFrameEvidence = grspFrame.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : grspFrame,
                 cetWindows = cetWindows,
                 redscriptFrames = grspFrames,
                 digest = digest.Data,
@@ -492,18 +511,10 @@ public static class GcoProfilerReportService
                     timelineJson, grspFrames, cetWindows,
                     digest.Html, JsonSerializer.Serialize(digest.SpikeMarkers, Json),
                     rankings is null ? "" :
-                        "<h2>Source-owned hotspot rankings</h2>" + RankingsHtml(rankings)),
+                        "<h2>Source-owned hotspot rankings</h2>" + RankingsHtml(rankings),
+                    cetReportLink, redReportLink, cetInputLink),
                 new UTF8Encoding(false));
             progress?.Report(new(9, 10, "COLLECT / COMBINED REPORT WRITTEN"));
-            // Keep the owner reports and all derived files. Byte-identical
-            // raw CSVs already exist in the hash-sealed owner capture, so link
-            // to that canonical copy instead of multiplying results storage.
-            PublishOwnerReport(cet, Path.Combine(publishing, "CET"),
-                CollectedCaptureStore.DomainFolder(packageRoot, sessionId, "CET"),
-                cancellationToken);
-            PublishOwnerReport(red, Path.Combine(publishing, "GRSP"),
-                CollectedCaptureStore.DomainFolder(packageRoot, sessionId, "REDscript"),
-                cancellationToken);
             if (Directory.Exists(outputFolder))
                 throw new IOException("Another report already exists for this capture; no overwrite.");
             Directory.Move(publishing, outputFolder);
@@ -633,75 +644,41 @@ public static class GcoProfilerReportService
         return SHA256.HashData(a).AsSpan().SequenceEqual(SHA256.HashData(b));
     }
 
-    private static void PublishOwnerReport(
-        string source, string destination, string sealedOriginals,
-        CancellationToken token)
+    private static string OwnerReportLink(string source, string originals,
+        string publishing, string name, CancellationToken token)
     {
-        // Report writers operate only on temporary, verified copies. Preserve
-        // every derived file, including summary JSON and original HTML.
-        // Only omit a CSV when its path AND contents match its sealed original.
-        // The HTML's downloadable CSV links then resolve back to the source
-        // capture, whose hash-indexed inventory remains unchanged.
-        string rawFolder = Path.GetFileName(
-            sealedOriginals.TrimEnd(Path.DirectorySeparatorChar));
-        var links = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(source, "*",
-                     SearchOption.AllDirectories))
+        string prefix = "../" + Path.GetFileName(originals.TrimEnd(Path.DirectorySeparatorChar)) + "/";
+        string original = Path.Combine(originals, name);
+        if (File.Exists(original) &&
+            (File.GetAttributes(original) & FileAttributes.ReparsePoint) == 0)
+            return prefix + name;
+
+        // Older captures may lack a standalone report. Preserve accessibility
+        // without creating duplicate owner folders or copying native raw data.
+        string generated = Path.Combine(source, name);
+        string destination = Path.Combine(publishing, name);
+        if (!name.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+        {
+            File.Copy(generated, destination, overwrite: false);
+            return name;
+        }
+        string html = File.ReadAllText(generated);
+        foreach (var file in Directory.EnumerateFiles(source, "*.csv", SearchOption.AllDirectories))
         {
             token.ThrowIfCancellationRequested();
-            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("Linked report output refused.");
             string relative = Path.GetRelativePath(source, file).Replace('\\', '/');
-            if (relative.Split('/').Any(part => part is "" or "." or ".."))
-                throw new InvalidDataException("Unsafe report output path.");
-            string original = Path.Combine(sealedOriginals,
-                relative.Replace('/', Path.DirectorySeparatorChar));
-            if (relative.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) &&
-                File.Exists(original) &&
-                (File.GetAttributes(original) & FileAttributes.ReparsePoint) == 0 &&
-                SameBytesByHash(file, original))
+            string canonical = Path.Combine(originals, relative.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(canonical) &&
+                (File.GetAttributes(canonical) & FileAttributes.ReparsePoint) == 0 &&
+                SameBytesByHash(file, canonical))
             {
-                links.Add(relative, "../../" + rawFolder + "/" + relative);
-                continue;
+                html = html.Replace("href=\"" + relative + "\"",
+                    "href=\"" + prefix + relative + "\"", StringComparison.Ordinal)
+                    .Replace("href='" + relative + "'", "href='" + prefix + relative + "'", StringComparison.Ordinal);
             }
-
-            string target = Path.Combine(destination,
-                relative.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target, overwrite: false);
         }
-
-        // Owner HTML reports provide raw CSV download hyperlinks. Repoint
-        // only exact href targets, never rewrite source reports, measurements,
-        // embedded chart data, or an unrelated relative URL.
-        foreach (var html in Directory.EnumerateFiles(
-                     destination, "*.html", SearchOption.AllDirectories))
-        {
-            token.ThrowIfCancellationRequested();
-            string document = File.ReadAllText(html);
-            string localFolder = Path.GetRelativePath(destination,
-                Path.GetDirectoryName(html)!).Replace('\\', '/');
-            foreach (var (relative, originalLink) in links)
-            {
-                string localLink = localFolder == "." ? relative :
-                    Path.GetRelativePath(Path.GetDirectoryName(html)!,
-                        Path.Combine(destination,
-                            relative.Replace('/', Path.DirectorySeparatorChar)))
-                        .Replace('\\', '/');
-                string href = originalLink;
-                if (localFolder != ".")
-                {
-                    // Each ancestor below the report root needs one more "../".
-                    int depth = localFolder.Split('/').Length;
-                    href = string.Concat(Enumerable.Repeat("../", depth)) + originalLink;
-                }
-                document = document.Replace("href=\"" + localLink + "\"",
-                    "href=\"" + href + "\"", StringComparison.Ordinal);
-                document = document.Replace("href='" + localLink + "'",
-                    "href='" + href + "'", StringComparison.Ordinal);
-            }
-            File.WriteAllText(html, document, new UTF8Encoding(false));
-        }
+        File.WriteAllText(destination, html, new UTF8Encoding(false));
+        return name;
     }
 
     private static void TryDelete(string root)
@@ -762,7 +739,8 @@ public static class GcoProfilerReportService
 
     private static string HtmlReport(string provider, int monFrames,
         string timelineJson, int grspFrames, int cetWindows,
-        string digestHtml, string markersJson, string rankingHtml)
+        string digestHtml, string markersJson, string rankingHtml,
+        string cetReportLink, string redReportLink, string cetInputLink)
     {
         // Standalone/offline HTML: no CDN, network, external scripts or files.
         // Three independent y-axis ranges with ONE shared F11 time axis.
@@ -863,9 +841,9 @@ __DIGEST__
 <p class="muted">Combined view scales each source to its own visible peak to compare <strong>timing patterns</strong>, not CPU cost. Three-track mode shows each source in measured milliseconds with independent axes and verified native spike timestamps. Short dashed colored connectors across missing 50 ms samples are <strong>unobserved time, not interpolated measurements</strong>; solid segments contain actual observations. GRSP uses absolute Unix F11 anchors; no frame-index lag fitting or CapFrameX substitution.</p>
 __NATIVE_RANKINGS__
 <h2>Full source-owned profiler reports</h2>
-<nav><a href="CET/CET_Report.html">Full CET report (native/GC/allocations/callbacks)</a>
-<a href="GRSP/GRSP_Report.html">Full REDscript report (functions/frames/spikes)</a>
-<a href="CET/CET_Resolver_Input.json">CET Resolver input (native PresentMon evidence)</a>
+<nav><a href="__CET_REPORT_LINK__">Archived CET report (native/GC/allocations/callbacks)</a>
+<a href="__RED_REPORT_LINK__">Archived REDscript report (functions/frames/spikes)</a>
+<a href="__CET_INPUT_LINK__">Archived CET Resolver input</a>
 <a href="GCO_Profiler_Report.json">Consolidated machine data</a></nav>
 <p class="muted">GCO owns this combined view. CET and GRSP own their measurements and report producers. Standalone profiler input support is unchanged.</p>
 </main>
@@ -1050,6 +1028,9 @@ requestAnimationFrame(resize);
             .Replace("__TIMELINE__", timelineJson, StringComparison.Ordinal)
             .Replace("__DIGEST__", digestHtml, StringComparison.Ordinal)
             .Replace("__NATIVE_RANKINGS__", rankingHtml, StringComparison.Ordinal)
-            .Replace("__SPIKES__", markersJson, StringComparison.Ordinal);
+            .Replace("__SPIKES__", markersJson, StringComparison.Ordinal)
+            .Replace("__CET_REPORT_LINK__", WebUtility.HtmlEncode(cetReportLink), StringComparison.Ordinal)
+            .Replace("__RED_REPORT_LINK__", WebUtility.HtmlEncode(redReportLink), StringComparison.Ordinal)
+            .Replace("__CET_INPUT_LINK__", WebUtility.HtmlEncode(cetInputLink), StringComparison.Ordinal);
     }
 }

@@ -3568,8 +3568,6 @@ public partial class MainWindow : Window
                 " transforms | REDscript: " + pass.RedscriptEdits + " edits.";
             if (pass.NativeRuntimeReplacementIncluded)
                 summary += " | Verified native runtime replacement included.";
-            if (pass.ControllerPayloadIncluded)
-                summary += " | G-Controller included (automatic dormancy).";
             // Publish access only after the combined owner returns a real ZIP.
             generatedPassZipPath = File.Exists(pass.ZipPath) ? pass.ZipPath : null;
             if (generatedPassZipPath is not null)

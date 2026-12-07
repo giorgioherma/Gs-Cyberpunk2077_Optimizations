@@ -133,14 +133,9 @@ try {
     # available to the GRSP Resolver, not only the staged CET reporter.
     # This is derived report evidence, never a modified capture or release ZIP.
     $framePath=Join-Path $reportFolder 'GCO-PresentMon-Frames.v1.json'
-    $cetFramePath=Join-Path $reportFolder 'CET/PresentMon/GCO-PresentMon-Frames.v1.json'
-    if(!(Test-Path -LiteralPath $framePath -PathType Leaf) -or
-       !(Test-Path -LiteralPath $cetFramePath -PathType Leaf)) {
-        throw 'Missing genuine shared PresentMon chronology for GRSP Resolver.'
-    }
-    if((Get-FileHash -LiteralPath $framePath -Algorithm SHA256).Hash -ne
-       (Get-FileHash -LiteralPath $cetFramePath -Algorithm SHA256).Hash) {
-        throw 'GCO reported GRSP frame chronology differs from CET owner input.'
+    if (!(Test-Path -LiteralPath $framePath -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $framePath -Algorithm SHA256).Hash -ne $json.frameEvidence.chronologySha256) {
+        throw 'Published chronology differs from actual staged CET owner input.'
     }
     $chronology=Get-Content -LiteralPath $framePath -Raw |
         ConvertFrom-Json -Depth 80
@@ -157,14 +152,11 @@ try {
        [double]$frames[0].intervalMs -le 0) {
         throw 'GRSP frame evidence is not identical to sealed genuine PresentMon chronology.'
     }
-    foreach($file in @(
-        'GCO_Profiler_Report.html',
-        'CET/CET_Report.html',
-        'CET/CET_Resolver_Input.json',
-        'GRSP/GRSP_Report.html',
-        'GRSP/GRSP_Summary.json'
-    )){
-        if(!(Test-Path -LiteralPath (Join-Path $reportFolder $file) -PathType Leaf)){
+    if (@(Get-ChildItem -LiteralPath $reportFolder -Directory).Count -ne 0) {
+        throw 'Duplicate profiler report directories remain.'
+    }
+    foreach ($relative in @($json.cetReport,$json.cetResolverInput,$json.grspReport,$json.grspNativeSummary)) {
+        if (!(Test-Path -LiteralPath (Join-Path $reportFolder $relative) -PathType Leaf)) {
             throw 'Combined report omitted an original owner report or machine handoff.'
         }
     }

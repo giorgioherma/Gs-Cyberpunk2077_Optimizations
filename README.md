@@ -20,7 +20,7 @@ GCO is a portable Windows profiling and optimization tool for Cyberpunk 2077 v2.
 
 ## Usage
 
-1. Extract the complete archive to a writable folder and run `Gs-Cyberpunk2077_Optimizer.exe`.
+1. Extract the complete archive to a writable folder and run `Gs-Cyberpunk2077_Optimizer_v2.5.exe`.
 2. Select the game folder or verify MO2 instance/profile. INSTALL PROFILERS uses the owner lifecycle and backs up supported originals.
 3. START CYBERPUNK; in-game F11 starts and stops capture. Close the game, COLLECT RESULTS, then CONTINUE verifies original state restoration.
 4. ANALYZE current source and captured evidence; GENERATE creates game-relative overlay ZIP(s). Mixed physical/MO2 sources may require two outputs. Keep original mods and use reversible overlays; generated files are not installed silently.
