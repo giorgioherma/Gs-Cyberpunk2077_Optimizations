@@ -1,1 +1,1 @@
-checkpoint=cp231-1.2.8-final-ui-analyze-v-silhouette-20261207
+checkpoint=cp231-1.2.8-final-ui-native-window-verification-20261207
