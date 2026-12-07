@@ -396,8 +396,8 @@ public partial class MainWindow : Window
 
     private void LoadOriginalArtwork()
     {
-        // Images must remain the two exact aligned originals supplied by the
-        // user; there is deliberately no generated replacement/silhouette.
+        // Keep the exact aligned owner originals. Derive a transparent
+        // color-only overlay once; the original black background stays fixed.
         BitmapImage? ImageFile(string folder, string name)
         {
             var full = Path.Combine(packageRoot, "assets", "ui", folder, name);
@@ -416,11 +416,12 @@ public partial class MainWindow : Window
         }
         var colored = ImageFile("images", "V_background_1_color.png");
         var black = ImageFile("images", "V_background_1_black.png");
-        if (colored is not null && black is not null &&
-            colored.PixelWidth == black.PixelWidth && colored.PixelHeight == black.PixelHeight)
+        VBlackImage.Source = black;
+        if (colored is not null && black is not null)
         {
-            VColorImage.Source = colored;
-            VBlackImage.Source = black;
+            VColorImage.Source = CreatePortraitOverlay(black, colored);
+            if (VColorImage.Source is null)
+                Trace.TraceWarning("V portrait originals do not share an opaque change mask; retaining static black artwork.");
         }
         GcoHeaderLogo.Source = ImageFile("elements", "Logo_GCO_Official.png");
         if (GcoHeaderLogo.Source is null)
@@ -459,12 +460,45 @@ public partial class MainWindow : Window
         else StartGlitchIfVisible();
     }
 
-    private void RenderPortrait(double color)
+    // The aligned owner PNGs share identical background/alpha pixels.
+    // Only fully opaque changed pixels may enter the animated overlay.
+    // This preserves the original translucent perimeter and avoids the
+    // double-opacity coverage hole at intermediate signal strengths.
+    internal static BitmapSource? CreatePortraitOverlay(BitmapSource black, BitmapSource colored)
     {
-        // Explicit endpoints prevent color leaking through the black PNG's
-        // transparent perimeter. Interior weak pulses use the original pair.
+        if (black.PixelWidth != colored.PixelWidth ||
+            black.PixelHeight != colored.PixelHeight ||
+            black.DpiX != colored.DpiX || black.DpiY != colored.DpiY)
+            return null;
+
+        int width = black.PixelWidth, height = black.PixelHeight;
+        int stride = checked(width * 4);
+        var basePixels = new byte[checked(stride * height)];
+        var overlay = new byte[basePixels.Length];
+        new FormatConvertedBitmap(black, PixelFormats.Bgra32, null, 0)
+            .CopyPixels(basePixels, stride, 0);
+        new FormatConvertedBitmap(colored, PixelFormats.Bgra32, null, 0)
+            .CopyPixels(overlay, stride, 0);
+        for (int i = 0; i < overlay.Length; i += 4)
+        {
+            if (basePixels[i] == overlay[i] && basePixels[i + 1] == overlay[i + 1] &&
+                basePixels[i + 2] == overlay[i + 2] && basePixels[i + 3] == overlay[i + 3])
+            {
+                overlay[i] = overlay[i + 1] = overlay[i + 2] = overlay[i + 3] = 0;
+            }
+            else if (basePixels[i + 3] != 255 || overlay[i + 3] != 255)
+                return null; // No guessed silhouette or altered background.
+        }
+        var result = BitmapSource.Create(width, height, black.DpiX, black.DpiY,
+            PixelFormats.Bgra32, null, overlay, stride);
+        result.Freeze();
+        return result;
+    }
+
+    internal void RenderPortrait(double color)
+    {
+        // A single frozen overlay changes opacity. The base never fades.
         if (VColorImage.Opacity != color) VColorImage.Opacity = color;
-        if (VBlackImage.Opacity != 1 - color) VBlackImage.Opacity = 1 - color;
     }
 
     private void PausePortrait()
@@ -3317,26 +3351,66 @@ public partial class MainWindow : Window
         }
     }
 
+    // Acquire the single-flight UI gate before any capture hashing or await.
+    // Refresh/back/generate already respect this same analysisRunning owner.
+    internal bool TryBeginAnalysis()
+    {
+        if (analysisRunning || generationRunning || !AnalyzeButton.IsEnabled)
+            return false;
+        analysisRunning = true;
+        AnalyzeButton.IsEnabled = false;
+        AnalyzeButton.Content = "ANALYZING";
+        GenerateButton.IsEnabled = false;
+        CloseAfterGenerationButton.Visibility = Visibility.Collapsed;
+        return true;
+    }
+
     private async void Analyze_Click(object sender, RoutedEventArgs e)
     {
-        if (analysisRunning || generationRunning || !captureAndRestoreVerified ||
-            completedSessionId is null || completedGameRoot is null ||
-            analyzedSessionId == completedSessionId) return;
+        string? sessionId = completedSessionId;
+        string? game = completedGameRoot;
+        if (!captureAndRestoreVerified || sessionId is null || game is null ||
+            analyzedSessionId == sessionId || !TryBeginAnalysis()) return;
+
+        Exception? failure = null;
         try
         {
-            // Manual user decision. CONTINUE and reopening never launch a
-            // Resolver. The original captures remain hash-sealed.
-            var saved = CollectedCaptureStore.ReadRestored(
-                packageRoot, completedGameRoot, completedSessionId);
+            // Hash verification is read-only and can be large. Keep the
+            // dispatcher responsive so the disabled state paints immediately.
+            var saved = await Task.Run(() =>
+                CollectedCaptureStore.ReadRestored(packageRoot, game, sessionId));
+            if (!IsLoaded || completedSessionId != sessionId) return;
             await RunReadOnlyAnalysisAsync(saved);
         }
         catch (Exception ex)
         {
-            // Verify safety first, then retain the actual error in the
-            // console if the captured workspace is still usable.
-            RefreshCompletedWorkspace(); // disables actions if provenance failed
-            SetResultsConsoleStatus("Cannot analyze: " + ex.Message);
+            failure = ex;
             Trace.TraceWarning("Manual Analyze refused: " + ex);
+        }
+        finally
+        {
+            analysisRunning = false;
+            if (IsLoaded && completedSessionId == sessionId &&
+                ResultsPage.Visibility == Visibility.Visible)
+            {
+                if (failure is not null)
+                {
+                    RefreshCompletedWorkspace(); // disables actions if provenance failed
+                    SetResultsConsoleStatus("Cannot analyze: " + failure.Message);
+                }
+                else
+                {
+                    RefreshDoneAvailability();
+                    AnalyzeButton.IsEnabled = captureAndRestoreVerified &&
+                        analyzedSessionId != sessionId && !generationRunning;
+                    if (analyzedSessionId != sessionId)
+                        AnalyzeButton.Content = "ANALYZE";
+                    GenerateButton.IsEnabled = captureAndRestoreVerified &&
+                        analyzedSessionId == sessionId && redscriptPlanReady &&
+                        analyzedAvailability is not null && HasNewOptimizationAvailable() &&
+                        !generationRunning && !HasPublishedOptimizationZip();
+                }
+            }
         }
     }
 
@@ -3344,12 +3418,11 @@ public partial class MainWindow : Window
     {
         // Explicit ANALYZE click only; CONTINUE solely restores profilers
         // and displays verified capture readiness.
-        if (analysisRunning ||
+        if (!analysisRunning ||
             completedGameRoot is null || completedSessionId != saved.SessionId ||
             ResultsPage.Visibility != Visibility.Visible)
             return;
 
-        analysisRunning = true;
         SetPortraitStage(PortraitStage.Analyzing);
         redscriptPlanReady = false;
         analyzedAvailability = null;
@@ -3360,10 +3433,6 @@ public partial class MainWindow : Window
         analysisCancellation?.Dispose();
         analysisCancellation = new CancellationTokenSource();
         var cancel = analysisCancellation;
-        AnalyzeButton.Content = "ANALYZING";
-        AnalyzeButton.IsEnabled = false;
-        GenerateButton.IsEnabled = false;
-        CloseAfterGenerationButton.Visibility = Visibility.Collapsed;
         long analyzeActivity = BeginConsoleActivity("Analyzing CET and REDscript sources");
         long analyzeProgress = BeginWorkProgress(WorkPhase.Analyze, "ANALYZE / CET SOURCES");
         try
@@ -3474,18 +3543,8 @@ public partial class MainWindow : Window
             EndConsoleActivity(analyzeActivity);
             FinishWorkProgress(analyzeProgress, WorkPhase.Analyze,
                 analyzedSessionId == saved.SessionId && redscriptPlanReady);
-            analysisRunning = false;
             if (analyzedSessionId != saved.SessionId || !redscriptPlanReady)
                 SetPortraitStage(PortraitStage.Results);
-            RefreshDoneAvailability();
-            AnalyzeButton.IsEnabled = analyzedSessionId != saved.SessionId &&
-                !generationRunning;
-            if (analyzedSessionId != saved.SessionId)
-                AnalyzeButton.Content = "ANALYZE";
-            GenerateButton.IsEnabled = analyzedSessionId == saved.SessionId &&
-                redscriptPlanReady && analyzedAvailability is not null &&
-                HasNewOptimizationAvailable() && !generationRunning &&
-                !HasPublishedOptimizationZip();
         }
     }
 
