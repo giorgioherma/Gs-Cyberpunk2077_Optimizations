@@ -6,7 +6,7 @@
 3. Keep one authoritative document for each purpose. Replace the current task on explicit redirection; replace the current checkpoint after material work, retaining detailed evidence in history. Subsystem contracts remain authoritative for their applicable technical invariants; historical milestones and task directives in them are reference only. If a real conflict remains, check the current source and latest explicit owner decision; report a material unresolved conflict rather than invent policy.
 
 ## First-party controller delivery (owner-approved)
-- Every generated optimization pass contains the exact bundled game-target G-Controller DLL and default INI, including when an older, identical, partial or customized controller is installed. No installed-owner veto; generation does not mutate live files. An exact installed DLL does not independently create perpetual new work.
+- Every generated optimization pass contains the exact bundled game-target G-Controller DLL and default INI, including when an older, identical, partial or customized controller is installed. No installed-owner veto; generation does not mutate live files. Controller delivery is support-only: no installed state (missing, outdated, partial, identical or customized) independently authorizes Generate. If no real optimization work is admitted, publish no ZIP and no framework or controller payload. Preserve the separately admitted G-Engine native replacement path.
 - Product policy changes require explicit owner approval; engineering autonomy does not authorize inventing product policy or additional release gates.
 
 ## UI verification — explicit owner policy (2026-12-07)
