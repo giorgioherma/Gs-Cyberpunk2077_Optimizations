@@ -8,9 +8,9 @@
         NativeGamePath = 'red4ext/plugins/G-NativeRuntime/G-Engine.dll'
         NativeManifestPath = 'red4ext/plugins/G-NativeRuntime/G-Native.locations'
         OwnerNativeSha256 = 'c38ba2acd067f2b4b35e198bee657e17fd6e416aa7975f25e6d3ae682abf9a3c'
-        NativeSourceCommit = '31e7323b2bbb32bfbc15aa081b9371eee4e66e6e'
-        NativeRunId = 47726197840
-        NativeArtifactId = 16019263524
-        NativeSha256 = '89724a1b22ed1092cffc192c890ba021ee293a77180da6416830109835d555e6'
+        NativeSourceCommit = '12b482d24d3ef1b3797837fbaebf0cd74c0ff7f2'
+        NativeRunId = 47895526802
+        NativeArtifactId = 16094950443
+        NativeSha256 = 'ad6b90e0a7114cb90ae7375acfb23f2ab96a40955176c0522aa791206f38277b'
     }
 }
