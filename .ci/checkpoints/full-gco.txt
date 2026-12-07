@@ -1,1 +1,1 @@
-checkpoint=generic-bb-statement-boundary-hotscenes-ui-20261201
+checkpoint=cp231-1.2.8-five-backports-required-controller-20261207

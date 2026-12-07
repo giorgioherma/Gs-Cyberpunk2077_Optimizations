@@ -2,7 +2,10 @@
 
 **Authority:** GCO is the single cross-repository plan owner. Latest explicit user direction controls the assignment. Component CURRENT-TASK files route here and describe only their own contribution. Do not treat old work logs or research as new assignments.
 
-## Active — Project B: extend the verified native demand mirror; preserve Project A
+## Active — CP2.31 v1.2.8 integrated backport package (2026-12-07)
+Owner explicitly requests the five approved backports in one CP2.31 package, with mandatory controller delivery identical to CP2.5 policy. Preserve the published v1.2.7 and do not trigger release promotion. CET owner CI #2739 green (47721333152); corrected profiler native #114 green (47712460766); G-Engine dispatch proof #47 green (47726197730) and native #131 green (47726197840). CP2.31 controller port and final Windows package verification run in existing full-GCO lane. No additional product-policy or gameplay-test gate.
+
+## Prior active — Project B: extend the verified native demand mirror; preserve Project A
 
 **Milestone and intent:** Native #112 resolved the actual CET 1.37.1 ABI/registration failures. The first matched-duration traversal capture confirms the sampled Lua pose fallback disappears and native execution succeeds. This is a reusable reduction in Lua-to-engine communication work, not merely a faster individual mod. A light traversal run exercises only a fraction of possible eligible consumers. Under heavier overlapping mod demand the absolute savings can grow, but only for paths actually optimized and invoked; net native cost and gameplay parity remain required. See [LATEST-WORK](docs/LATEST-WORK.md) for measured numbers and limits.
 

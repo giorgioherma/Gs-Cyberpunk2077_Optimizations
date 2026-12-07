@@ -1,3 +1,7 @@
+# Latest checkpoint — 2026-12-07
+
+- CP2.31 v1.2.8: CET #2739 (47721333152), profiler #114 (47712460766), G-Engine dispatch #47 (47726197730) and native #131 (47726197840) green. Native SHA256 89724a1b22ed1092cffc192c890ba021ee293a77180da6416830109835d555e6, artifact 16019263524. CP2.5 delivery policy donor #30 green (47724182177). Integrated Windows build verifies target-specific controller and mandatory delivery in the existing checkpoint; final package result pending. Live game validation remains unclaimed. Published 1.2.7 untouched.
+
 # Latest checkpoint — 2026-11-26
 
 - Prior verified production GCO: [#1152 SUCCESS](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/45564687391), main source 4a9b2e4a214a11361838a4ee593f3e34e4ed6b2e. MO2/Direct workflow and operation-scoped hash correction retained. No local corrected baseline gameplay acceptance yet.

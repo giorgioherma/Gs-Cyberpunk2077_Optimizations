@@ -25,6 +25,8 @@ public static class CombinedPassOutputInspector
     {
         bool modernDll=paths.Contains(NativeDll), modernData=paths.Contains(NativeManifest);
         bool oldDll=paths.Contains(LegacyNativeDll), oldData=paths.Contains(LegacyNativeManifest);
+        if(paths.Contains(ControllerPayload.DllPath) != paths.Contains(ControllerPayload.IniPath))
+            throw new InvalidDataException("GCO_PASS_CONTROLLER_OWNER_INCOMPLETE");
         if(modernDll!=modernData || oldDll!=oldData || (modernDll&&oldDll))
             throw new InvalidDataException("GCO_PASS_NATIVE_OWNER_LAYOUT_CONFLICT");
     }
@@ -37,7 +39,7 @@ public static class CombinedPassOutputInspector
             path.Contains('\\') || path.Contains(':') ||
             path.Split('/').Any(x => x is "" or "." or ".."))
             return false;
-        if (IsNativeRuntimePath(path)) return true;
+        if (IsNativeRuntimePath(path) || ControllerPayload.IsPath(path)) return true;
         string file = Path.GetFileName(path);
         // Preserve optional experimental native-location source in GitHub,
         // never leak its generated adapters/backend into the default ZIP.

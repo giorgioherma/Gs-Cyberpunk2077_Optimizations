@@ -12,6 +12,7 @@ internal static class Mo2PassDeployment
     {
         if (CombinedPassOutputInspector.IsNativeRuntimePath(path))
             return "native:G-NativeRuntime";
+        if (ControllerPayload.IsPath(path)) return "native:G-Controller";
         string prefix = path.StartsWith(CetPrefix, StringComparison.OrdinalIgnoreCase)
             ? CetPrefix : RedPrefix;
         if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
@@ -24,7 +25,7 @@ internal static class Mo2PassDeployment
     }
 
     private static bool IsOwnerSource(string path) =>
-        CombinedPassOutputInspector.IsNativeRuntimePath(path) ||
+        CombinedPassOutputInspector.IsNativeRuntimePath(path) || ControllerPayload.IsPath(path) ||
         (path.StartsWith(CetPrefix, StringComparison.OrdinalIgnoreCase) &&
             path.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)) ||
         (path.StartsWith(RedPrefix, StringComparison.OrdinalIgnoreCase) &&
@@ -57,6 +58,12 @@ internal static class Mo2PassDeployment
             // source owner; unrelated mutable data does not classify it.
             foreach (string path in paths)
                 if (origins.TryGetValue(path, out bool fromMo2)) set.Add(fromMo2);
+            // Complete first-party controller replacement, not a third-party source owner.
+            if (group == "native:G-Controller")
+            {
+                if (set.Contains(false) && !set.Contains(true)) direct.UnionWith(paths);
+                continue;
+            }
             if (set.Count > 1)
                 throw new InvalidDataException(
                     "Optimization deployment is ambiguous for " + group +

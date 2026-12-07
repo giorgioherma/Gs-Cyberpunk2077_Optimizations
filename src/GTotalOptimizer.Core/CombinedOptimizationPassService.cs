@@ -19,6 +19,7 @@ public sealed record CombinedPassOutcome(
 {
     public string? DirectZipPath { get; init; }
     public bool NativeRuntimeReplacementIncluded { get; init; }
+    public bool ControllerPayloadIncluded { get; init; }
     public int AppliedRedscriptRules { get; init; }
     // Source-owned applied outputs may span several files per rule. Count
     // distinct rule IDs, not completed-file rows or refused operations.
@@ -38,8 +39,9 @@ public sealed record CombinedPassAvailability(
     RedscriptGenerationPlan.SkippedRule[] RedscriptSkipped)
 {
     public bool NativeRuntimeReplacementAvailable { get; init; }
+    public bool ControllerPayloadAvailable { get; init; }
     public bool HasNewOptimizations => CetOptimizationTransforms > 0 || RedscriptEdits > 0 ||
-        NativeRuntimeReplacementAvailable;
+        NativeRuntimeReplacementAvailable || ControllerPayloadAvailable;
     public int RedscriptOptimizationCount { get; init; }
     // One physical source mod is counted once, regardless of files/edits.
     public string[] CetOptimizedModNames { get; init; } = [];
@@ -171,6 +173,7 @@ public sealed class CombinedOptimizationPassService
                 red.AppliedEdits, red.Skipped)
             {
                 NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null,
+                ControllerPayloadAvailable = ControllerPayload.Load(package)?.NeedsDelivery(effectiveGame) == true,
                 RedscriptOptimizationCount = CombinedPassAvailability
                     .CountCompletedRedscriptOptimizations(red.Completed),
                 CetOptimizedModNames = cetResult.OptimizedModNames,
@@ -307,19 +310,26 @@ public sealed class CombinedOptimizationPassService
             // A recalibrated threshold is support-only. A source-proven
             // installed G-GC runtime upgrade counts as source-changing work.
             // Do not publish a ZIP when neither owner has real new work.
+            var controller = ControllerPayload.Load(package);
+            bool controllerIncluded = controller is not null;
             var applicable = new CombinedPassAvailability(
                 cetResult.OptimizationTransformCount, red.AppliedEdits, red.Skipped)
-            { NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null };
+            {
+                NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null,
+                ControllerPayloadAvailable = controller?.NeedsDelivery(effectiveGame) == true
+            };
             if (!applicable.HasNewOptimizations)
                 throw new NoNewOptimizationsException();
 
             string overlay = Path.Combine(temp, "game-overlay");
             Directory.CreateDirectory(overlay);
             var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            bool nativeOnly = applicable.NativeRuntimeReplacementAvailable &&
+            bool nativeOnly = (applicable.NativeRuntimeReplacementAvailable || applicable.ControllerPayloadAvailable) &&
                 applicable.CetOptimizationTransforms == 0 && applicable.RedscriptEdits == 0;
-            int cetFiles = cetResult.FileCount == 0 ? 0 :
+            int cetFiles = cetResult.FileCount == 0 ||
+                (nativeOnly && !applicable.NativeRuntimeReplacementAvailable) ? 0 :
                 CopyOwnerZip(cetZip, overlay, owners, nativeOnly);
+            if (controllerIncluded) controller!.Stage(overlay, owners);
             int redFiles = nativeOnly ? 0 : CopyScriptPreview(Path.Combine(
                 planOutput, "effective-preview", "r6", "scripts"),
                 overlay, owners);
@@ -336,7 +346,7 @@ public sealed class CombinedOptimizationPassService
             // or profiler payloads are shipped in the optimized game ZIP.
 
             progress?.Report(new(4, 6, "GENERATE / COMBINED SOURCE STAGED"));
-            if (cetFiles == 0 && redFiles == 0)
+            if (cetFiles == 0 && redFiles == 0 && !applicable.ControllerPayloadAvailable)
                 throw new InvalidDataException(
                     "GCO_GENERATOR_REPORTED_EDITS_BUT_EMITTED_NO_SOURCE");
 
@@ -388,6 +398,9 @@ public sealed class CombinedOptimizationPassService
                 // split the native DLL/data pair or publish overlapping paths.
                 CombinedPassOutputInspector.VerifyNativePair(indexed.Select(e => e.Path)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase));
+                if (controllerIncluded && (indexed.Count(e => ControllerPayload.IsPath(e.Path)) != 2 ||
+                    !archives.Any(a => a.Entries.Count(e => ControllerPayload.IsPath(e.Path)) == 2)))
+                    throw new InvalidDataException("GCO_REQUIRED_CONTROLLER_PAYLOAD_MISSING_OR_SPLIT");
                 int written = 0;
                 foreach (var publication in archives)
                 {
@@ -417,6 +430,7 @@ public sealed class CombinedOptimizationPassService
                         captureSession = sessionId,
                         redscriptSourceStackSha256 = red.SourceStackSha256,
                         cetFiles, redscriptFiles = redFiles,
+                        controllerPayloadIncluded = publication.Entries.Any(e => ControllerPayload.IsPath(e.Path)),
                         nativeRuntimeReplacement = cetResult.NativeReplacement is { } replacement ? new {
                             path = replacement.DllPath,
                             previousSha256 = replacement.InstalledDllSha256,
@@ -500,6 +514,7 @@ public sealed class CombinedOptimizationPassService
                 {
                     DirectZipPath = directFinal,
                     NativeRuntimeReplacementIncluded = applicable.NativeRuntimeReplacementAvailable,
+                    ControllerPayloadIncluded = controllerIncluded,
                     AppliedRedscriptRules = red.Completed
                         .Select(item => item.Id).Distinct(StringComparer.Ordinal).Count(),
                     GenericRedscriptRules = red.Completed
@@ -656,7 +671,7 @@ public sealed class CombinedOptimizationPassService
         foreach (var entry in archive.Entries)
         {
             string rel = entry.FullName;
-            if (!SafeGamePath(rel) || !seen.Add(rel) || entry.Length == 0)
+            if (ControllerPayload.IsPath(rel) || !SafeGamePath(rel) || !seen.Add(rel) || entry.Length == 0)
                 throw new InvalidDataException("GCO_CET_OWNER_ZIP_NOT_GAME_RELATIVE");
             // Native-only pass: do not republish fixed Lua/REDscript or
             // capture-calibrated G-GC files solely to deliver the DLL.

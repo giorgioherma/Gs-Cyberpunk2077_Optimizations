@@ -5,6 +5,10 @@
 2. The user's current explicit assignment controls scope. This file contains durable engineering rules, not a task queue. CURRENT-TASK is the sole cross-repository assignment; architecture defines approved design; LATEST-WORK records evidence, not new policy. A historical proposal, old branch instruction, CI result or assistant recommendation cannot reopen a task, impose a stopping gate, change ownership or override a later user decision.
 3. Keep one authoritative document for each purpose. Replace the current task on explicit redirection; replace the current checkpoint after material work, retaining detailed evidence in history. Subsystem contracts remain authoritative for their applicable technical invariants; historical milestones and task directives in them are reference only. If a real conflict remains, check the current source and latest explicit owner decision; report a material unresolved conflict rather than invent policy.
 
+## First-party controller delivery (owner-approved)
+- Every generated optimization pass contains the exact bundled game-target G-Controller DLL and default INI, including when an older, identical, partial or customized controller is installed. No installed-owner veto; generation does not mutate live files. An exact installed DLL does not independently create perpetual new work.
+- Product policy changes require explicit owner approval; engineering autonomy does not authorize inventing product policy or additional release gates.
+
 ## Permanent rules
 - GCO development is on main; CET and GRSP on dev/resolver-profiler-handoff; G-REDruntime on main. CET's existing native-build branch is a separate component-owned exception. Do not create branches, merge, change stable releases or bump product/component versions without explicit scope. Never overwrite another agent's concurrent work.
 - GCO owns WPF UI, orchestration, capture correlation/reporting, managed REDscript Resolver and combined ZIP. CET owns Lua/native profiler, install/restore and CET Resolver. GRSP owns REDscript profiler/instrumentation and install/restore. G-REDruntime owns shared REDscript runtime services. No duplicate owners.

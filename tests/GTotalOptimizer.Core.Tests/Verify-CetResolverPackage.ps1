@@ -56,7 +56,7 @@ if ($runtimeConfig -notmatch 'net10\.0' -or
 $nativeAsset='runtime/native/'+$pin.NativeFileName
 $native=Join-Path $bin $nativeAsset
 $nativeFiles=@(Get-ChildItem (Join-Path $bin 'runtime/native') -File -Filter '*.dll')
-if ($nativeFiles.Count -ne 1 -or $nativeFiles[0].Name -ne $pin.NativeFileName) { throw 'Multiple or mismatched packaged native DLLs' }
+if ($nativeFiles.Count -ne 2 -or $pin.NativeFileName -notin $nativeFiles.Name -or 'G-Controller.dll' -notin $nativeFiles.Name) { throw 'Multiple or mismatched packaged native DLLs' }
 if ((Get-FileHash $native -Algorithm SHA256).Hash -ne $tool.nativeSha256) {
     throw 'Pinned CET native service differs from owner CI.'
 }

@@ -203,8 +203,34 @@ New-Item -ItemType Directory -Force $nativeResolverTarget | Out-Null
 $nativePublished=Join-Path $nativeResolverTarget $cetPin.NativeFileName
 Copy-Item -LiteralPath $nativeResolverDll -Destination $nativePublished -Force
 VerifyFile $nativePublished $nativeResolverHash
+# CP2.31 first-party controller: build the pinned source with the existing Windows package lane.
+$controllerBuild=Join-Path $temp 'controller-build'
+cmake -S components/controller -B $controllerBuild -A x64
+if ($LASTEXITCODE -ne 0) { throw 'CP2.31 controller configure failed' }
+$controllerSdk=(git -C (Join-Path $controllerBuild '_deps/red4ext_sdk-src') rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $controllerSdk -ne 'f9ad5334362a8a0815baf58f47615697485feb52') { throw 'Controller SDK identity mismatch' }
+cmake --build $controllerBuild --config Release --parallel 2
+if ($LASTEXITCODE -ne 0) { throw 'CP2.31 controller compile failed' }
+ctest --test-dir $controllerBuild -C Release --output-on-failure
+if ($LASTEXITCODE -ne 0) { throw 'CP2.31 controller contract failed' }
+$controllerDll=Join-Path $nativeResolverTarget 'G-Controller.dll'
+$controllerIni=Join-Path $nativeResolverTarget 'G-Controller.ini'
+Copy-Item -LiteralPath (Join-Path $controllerBuild 'Release/G-Controller.dll') -Destination $controllerDll
+[IO.File]::WriteAllText($controllerIni,"[Controller]"+[char]10+"KeepEnabled=0"+[char]10,[Text.Encoding]::ASCII)
+$controllerSource=(git rev-parse HEAD).Trim()
+$controllerMeta=@{
+    sourceCommit=$controllerSource
+    ciRun=[long]$env:GITHUB_RUN_ID
+    sdkCommit=$controllerSdk
+    runtimeValidated=$false
+    dllPath='components/cet-resolver/app/runtime/native/G-Controller.dll'
+    iniPath='components/cet-resolver/app/runtime/native/G-Controller.ini'
+    dllSha256=(Get-FileHash -LiteralPath $controllerDll -Algorithm SHA256).Hash.ToLowerInvariant()
+    iniSha256=(Get-FileHash -LiteralPath $controllerIni -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+Write-Host "PASS CP2.31 controller compile and contract: $($controllerMeta.dllSha256)"
 $nativeFiles=@(Get-ChildItem -LiteralPath $nativeResolverTarget -File -Filter '*.dll')
-if ($nativeFiles.Count -ne 1 -or $nativeFiles[0].Name -ne $cetPin.NativeFileName) { throw 'Ambiguous bundled native runtime naming' }
+if ($nativeFiles.Count -ne 2 -or $cetPin.NativeFileName -notin $nativeFiles.Name -or 'G-Controller.dll' -notin $nativeFiles.Name) { throw 'Ambiguous bundled native owner inventory' }
 Write-Host 'PASS pinned CET Resolver recompiled for one shared .NET10 runtime with unmodified owner assets'
 
 # Official SCC is checked only in the existing GitHub CI lanes.
@@ -352,6 +378,14 @@ $vswhere=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft 
 $vs=(& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath).Trim()
 if (-not $vs) { throw 'Required x64 compiler missing on runner' }
 $vcvars=Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+$controllerExportCmd=Join-Path $temp 'controller-exports.cmd'
+@('@echo off',('call "{0}" >nul' -f $vcvars),'if errorlevel 1 exit /b %errorlevel%',
+    ('dumpbin /nologo /exports "{0}"' -f $controllerDll),'exit /b %errorlevel%') | Set-Content -LiteralPath $controllerExportCmd -Encoding ascii
+$controllerExports=(& $controllerExportCmd | Out-String)
+if ($LASTEXITCODE -ne 0) { throw 'Controller export inspection failed' }
+foreach ($export in @('Main','Query','Supports')) {
+    if ($controllerExports -notmatch ('(?m)\b'+$export+'\s*$')) { throw "Controller required export absent: $export" }
+}
 $rcPath=Join-Path $temp 'launcher.rc'
 $rcTxt=(Get-Content 'src/GTotalOptimizer.Launcher/launcher.rc.in' -Raw).Replace('@VERSION_COMMAS@',$version.Replace('.',',')).Replace('@VERSION_DOTS@',$version).Replace('@ICON_PATH@',$iconSource.Replace('\','\\'))
 Set-Content $rcPath $rcTxt -Encoding ascii
@@ -466,6 +500,7 @@ $provenance.cetResolver.nativeOwnerArtifactId=$cetPin.NativeArtifactId
 $provenance.cetResolver.ownerNativeSha256=$cetPin.OwnerNativeSha256
 $provenance.cetResolver.nativeDeploymentPath=$cetPin.NativeGamePath
 $provenance.cetResolver.nativeManifestPath=$cetPin.NativeManifestPath
+$provenance.controllerPayload=$controllerMeta
 $provenance | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $components $(if ($Integrated) {'COMPONENT-PROVENANCE.json'} else {'TEST-PROVENANCE.json'})) -Encoding UTF8
 if ($Integrated) {
   $entries=@(
@@ -514,7 +549,7 @@ if ($Integrated) {
   VerifyFile (Join-Path $root $payloadPaths[0]) $cm.targetCET.profilerSha256
   VerifyFile (Join-Path $root $payloadPaths[1]) $cm.zeroEngine.profilerSchedulerSha256
   VerifyFile (Join-Path $root $payloadPaths[4]) 'b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af'
-  @{ schemaVersion=2; components=$entries; payloads=$payloads; analysisTools=@($resolverEntry) } |
+  @{ schemaVersion=2; targetGame='2.31'; components=$entries; payloads=$payloads; analysisTools=@($resolverEntry); controllerPayload=$controllerMeta } |
     ConvertTo-Json -Depth 8 | Set-Content (Join-Path $components 'manifest.json') -Encoding UTF8
   # The GitHub artifact contains ONE portable app directory plus an illustrated
   # adjacent user guide. Never copy the guide into the game optimization ZIP.

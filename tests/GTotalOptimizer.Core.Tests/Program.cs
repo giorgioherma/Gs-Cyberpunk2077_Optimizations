@@ -2835,6 +2835,7 @@ if (args.Length > 0)
     Require(args.Length == 1, "exactly one packaged GCO directory supplied");
     var delivered = Path.GetFullPath(args[0]);
     Require(Directory.Exists(delivered), "finished GCO package directory exists");
+    ControllerPayloadContract.Run(delivered);
     Require(PortablePackagePaths.RootFromAppDirectory(Path.Combine(delivered, "app")) == delivered,
         "actual packaged managed app resolves root shared with native launcher and components");
     Require(PortablePackagePaths.RootFromExecutablePath(

@@ -1,0 +1,119 @@
+using GTotalOptimizer.Core;
+using System.IO.Compression;
+using System.Text.Json;
+
+internal static class ControllerPayloadContract
+{
+    internal static void Run(string package)
+    {
+        static void Check(bool ok, string detail)
+        {
+            if (!ok) throw new InvalidDataException(detail);
+        }
+        var controller = ControllerPayload.Load(package) ??
+            throw new InvalidDataException("Actual G-Controller bundle absent.");
+        Check(!File.Exists(Path.Combine(package, "G-Controller.zip")), "Redundant root controller ZIP.");
+        Check(File.Exists(Path.Combine(package, ControllerPayload.BundledDll)) &&
+              File.Exists(Path.Combine(package, ControllerPayload.BundledIni)), "Native component pair missing.");
+        string work = Path.Combine(Path.GetTempPath(), "gco-controller-" + Guid.NewGuid().ToString("N"));
+        string game = Path.Combine(work, "game"), effective = Path.Combine(work, "effective"),
+            overlay = Path.Combine(work, "overlay");
+        Directory.CreateDirectory(game); Directory.CreateDirectory(effective); Directory.CreateDirectory(overlay);
+        try
+        {
+            Check(controller.NeedsDelivery(effective), "New controller owner unavailable.");
+            Check(new CombinedPassAvailability(0, 0, [])
+                { ControllerPayloadAvailable = true }.HasNewOptimizations,
+                "Automatic controller delivery must make Generate available without an opt-in.");
+            var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            controller.Stage(overlay, owners);
+            string iniText(string root) => File.ReadAllText(Path.Combine(root, ControllerPayload.IniPath))
+                .Replace("\r\n", "\n").Trim();
+            Check(iniText(overlay) == "[Controller]\nKeepEnabled=0",
+                "New owner must default to automatic dormancy.");
+            Check(File.ReadAllBytes(Path.Combine(overlay, ControllerPayload.DllPath)).SequenceEqual(
+                File.ReadAllBytes(Path.Combine(package, ControllerPayload.BundledDll))) &&
+                File.ReadAllBytes(Path.Combine(overlay, ControllerPayload.IniPath)).SequenceEqual(
+                File.ReadAllBytes(Path.Combine(package, ControllerPayload.BundledIni))),
+                "Generation must preserve exact verified DLL and automatic INI bytes.");
+            Check(owners.Count == 2 && owners.Values.All(v => v == "G-Controller"), "Owner pair incomplete.");
+            string zip = Path.Combine(work, "pass.zip");
+            ZipFile.CreateFromDirectory(overlay, zip);
+            Check(CombinedPassOutputInspector.Validate(zip) == 2, "Controller pair failed final pass validation.");
+            Check(Mo2PassDeployment.DirectPaths(owners.Keys,
+                new Dictionary<string, bool>()).Count == 0, "New owner must default to MO2.");
+            ZipFile.ExtractToDirectory(zip, game);
+            string ini = Path.Combine(game, ControllerPayload.IniPath);
+            File.WriteAllText(ini, "[Controller]\nKeepEnabled=1\n");
+            // Exact installed DLL and custom INI are not a new optimization,
+            // but must never veto delivery in an otherwise generated pass.
+            Check(!controller.NeedsDelivery(game), "Exact installed DLL creates perpetual new work.");
+            void VerifyRequiredPair(string label)
+            {
+                string staged = Path.Combine(work, "stage-" + label);
+                Directory.CreateDirectory(staged);
+                var stagedOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                controller.Stage(staged, stagedOwners);
+                string pass = Path.Combine(work, label + ".zip");
+                ZipFile.CreateFromDirectory(staged, pass);
+                Check(CombinedPassOutputInspector.Validate(pass) == 2, label + ": required ZIP pair absent.");
+                using var archive = ZipFile.OpenRead(pass);
+                foreach (string relative in new[] { ControllerPayload.DllPath, ControllerPayload.IniPath })
+                {
+                    using var entry = archive.GetEntry(relative)!.Open();
+                    using var output = new MemoryStream();
+                    entry.CopyTo(output);
+                    Check(output.ToArray().SequenceEqual(File.ReadAllBytes(Path.Combine(package,
+                        ControllerPayload.BundlePrefix + Path.GetFileName(relative)))),
+                        label + ": packaged bytes differ.");
+                }
+            }
+            VerifyRequiredPair("installed-custom-ini");
+            Check(File.ReadAllText(ini).Contains("KeepEnabled=1"), "Generation mutated installed INI.");
+            File.WriteAllBytes(Path.Combine(game, ControllerPayload.DllPath), [1,2,3]);
+            Check(controller.NeedsDelivery(game), "Old or foreign DLL must be replaceable.");
+            VerifyRequiredPair("installed-old-dll");
+            Directory.Delete(Path.Combine(game, ControllerPayload.OwnerDirectory), true);
+            string foreign = Path.Combine(effective, ControllerPayload.OwnerDirectory);
+            Directory.CreateDirectory(foreign);
+            Check(controller.NeedsDelivery(effective), "Empty owner directory must not veto delivery.");
+            VerifyRequiredPair("empty-directory");
+            File.WriteAllText(Path.Combine(foreign, "G-Controller.ini"), "owner custom");
+            Check(controller.NeedsDelivery(effective), "Partial virtual owner must be completed.");
+            VerifyRequiredPair("partial-owner");
+            Check(File.ReadAllText(Path.Combine(foreign, "G-Controller.ini")) == "owner custom",
+                "Generation mutated partial installed owner.");
+            string partial = Path.Combine(work, "partial.zip");
+            using (var z = ZipFile.Open(partial, ZipArchiveMode.Create))
+            using (var s = z.CreateEntry(ControllerPayload.DllPath).Open()) s.WriteByte(1);
+            bool refused = false;
+            try { CombinedPassOutputInspector.Validate(partial); }
+            catch (InvalidDataException) { refused = true; }
+            Check(refused, "Incomplete controller pair was accepted.");
+            string fixture = Path.Combine(work, "bundle");
+            const string manifestPath = "components/manifest.json";
+            foreach (string relative in new[] { manifestPath, ControllerPayload.BundledDll, ControllerPayload.BundledIni })
+            {
+                string to = Path.Combine(fixture, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(Path.Combine(package, relative), to);
+            }
+            Check(ControllerPayload.Load(fixture) is not null, "Exact controller fixture identity.");
+            void Refuse(Action validate)
+            {
+                try { validate(); }
+                catch (Exception ex) when (ex is InvalidDataException or IOException) { return; }
+                throw new InvalidDataException("Tampered controller component accepted.");
+            }
+            string fixtureIni = Path.Combine(fixture, ControllerPayload.BundledIni);
+            File.AppendAllText(fixtureIni, "tampered");
+            Refuse(() => ControllerPayload.Load(fixture));
+            File.Copy(Path.Combine(package, ControllerPayload.BundledIni), fixtureIni, true);
+            Check(ControllerPayload.Load(fixture) is not null, "Restored pair refused.");
+            var mixed = new Dictionary<string, bool> { [ControllerPayload.DllPath] = false, [ControllerPayload.IniPath] = true };
+            Check(Mo2PassDeployment.DirectPaths(owners.Keys, mixed).Count == 0, "Mixed controller pair must remain together in MO2.");
+            Console.WriteLine("PASS automatic controller delivery with automatic dormancy default, exact controller identity, tamper refusal, mandatory game ZIP delivery across installed/partial/empty states, MO2 routing, no perpetual new work and incomplete archive refusal");
+        }
+        finally { Directory.Delete(work, true); }
+    }
+}

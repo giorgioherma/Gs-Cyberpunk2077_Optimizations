@@ -41,6 +41,12 @@ internal static class Mo2RealGenerationTests
         Directory.CreateDirectory(Path.GetDirectoryName(directSource)!);
         File.WriteAllText(directSource, original.Replace("AuthorA", "PhysicalAuthor"));
         var directBefore = Hash(directSource);
+        string controllerDll = Path.Combine(game, ControllerPayload.DllPath);
+        string controllerIni = Path.Combine(game, ControllerPayload.IniPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(controllerDll)!);
+        File.Copy(Path.Combine(package, ControllerPayload.BundledDll), controllerDll);
+        File.WriteAllText(controllerIni, "[Controller]\nKeepEnabled=1\n");
+        string controllerBefore = Hash(controllerDll), iniBefore = Hash(controllerIni);
         // MO2's current UI profile can be Other: the saved Heavy source
         // remains the exclusive optimization input.
         var ini = Path.Combine(instance, "ModOrganizer.ini");
@@ -94,6 +100,22 @@ internal static class Mo2RealGenerationTests
                     mainZip.Entries.Select(e => e.FullName).Intersect(
                         directZip.Entries.Select(e => e.FullName), StringComparer.OrdinalIgnoreCase).Any())
                     throw new InvalidDataException("MO2_REAL_GENERATION_DESTINATION_OR_DUPLICATE");
+                if (!pass.ControllerPayloadIncluded ||
+                    mainZip.GetEntry(ControllerPayload.DllPath) is not null ||
+                    mainZip.GetEntry(ControllerPayload.IniPath) is not null)
+                    throw new InvalidDataException("Installed physical controller must be delivered in the direct archive.");
+                foreach (string controllerPath in new[] { ControllerPayload.DllPath, ControllerPayload.IniPath })
+                {
+                    using var entry = (directZip.GetEntry(controllerPath) ??
+                        throw new InvalidDataException("Required controller pair missing.")).Open();
+                    using var bytes = new MemoryStream();
+                    entry.CopyTo(bytes);
+                    if (!bytes.ToArray().SequenceEqual(File.ReadAllBytes(Path.Combine(package,
+                        ControllerPayload.BundlePrefix + Path.GetFileName(controllerPath)))))
+                        throw new InvalidDataException("Controller archive differs from bundle.");
+                }
+                if (Hash(controllerDll) != controllerBefore || Hash(controllerIni) != iniBefore)
+                    throw new InvalidDataException("Generation mutated installed controller.");
                 using var reader = new StreamReader(directEntry.Open());
                 if (!reader.ReadToEnd().Contains("GCO-GENERIC:STABLE_ARRAY_BOUND_V1", StringComparison.Ordinal))
                     throw new InvalidDataException("MO2_REAL_DIRECT_TRANSFORM_MISSING");

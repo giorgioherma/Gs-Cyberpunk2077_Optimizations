@@ -92,10 +92,11 @@ public static class ComponentBundleVerifier
             })
                 if (!nativePaths.Contains(required))
                     return new(false, "Required native payload absent from manifest: " + required);
-            return new(true, "Both component launchers and five native/payload files verified.",
+            _ = ControllerPayload.Read(packageRoot, root);
+            return new(true, "Both component launchers and native/payload files verified.",
                 cet, grsp);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or KeyNotFoundException or FormatException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or KeyNotFoundException or FormatException or InvalidOperationException or InvalidDataException)
         {
             return new(false, "Invalid or unreadable component manifest: " + ex.Message);
         }

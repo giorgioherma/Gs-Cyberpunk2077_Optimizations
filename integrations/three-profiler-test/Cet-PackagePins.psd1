@@ -1,16 +1,16 @@
 @{
     Current = @{
-        SourceCommit = 'b1fd08a55bedb9114ea9a8e11428ae1e95ec3fc3'
-        RunId = 46587662776
-        ProfilerArtifactId = 15458147108
-        ResolverArtifactId = 15457772907
+        SourceCommit = 'e1d87b44136b4894c1bdacc320c5aa2ec0b8466e'
+        RunId = 47721333152
+        ProfilerArtifactId = 16018081915
+        ResolverArtifactId = 16017912645
         NativeFileName = 'G-Engine.dll'
         NativeGamePath = 'red4ext/plugins/G-NativeRuntime/G-Engine.dll'
         NativeManifestPath = 'red4ext/plugins/G-NativeRuntime/G-Native.locations'
         OwnerNativeSha256 = 'c38ba2acd067f2b4b35e198bee657e17fd6e416aa7975f25e6d3ae682abf9a3c'
-        NativeSourceCommit = '8720c5234a4e347ac237a2684bffba7b7a093cbe'
-        NativeRunId = 46376850877
-        NativeArtifactId = 15356638379
-        NativeSha256 = 'dcac93d1ea1cc06b02d0fcc26a50074301eb8781e4e723080a6494d183ee33d5'
+        NativeSourceCommit = '31e7323b2bbb32bfbc15aa081b9371eee4e66e6e'
+        NativeRunId = 47726197840
+        NativeArtifactId = 16019263524
+        NativeSha256 = '89724a1b22ed1092cffc192c890ba021ee293a77180da6416830109835d555e6'
     }
 }
