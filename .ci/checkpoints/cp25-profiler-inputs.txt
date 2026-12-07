@@ -1,2 +1,2 @@
 snapshot
-2026-12-07 CP2.5 target-labelled distribution and report finishing touches
+2026-12-07 active-bucket integrated CP2.5 package
