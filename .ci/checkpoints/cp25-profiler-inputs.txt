@@ -1,2 +1,2 @@
 snapshot
-2026-12-07 owner-approved functional-only UI checks
+2026-12-07 controller support-only admission and no-op contract
