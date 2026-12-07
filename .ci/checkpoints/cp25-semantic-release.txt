@@ -1,2 +1,2 @@
-replacements
-2026-12-06 canonical Scheduler alias verification ownership correction
+cet
+2026-12-07 active-bucket source generation and actual emitted LuaJIT verification
