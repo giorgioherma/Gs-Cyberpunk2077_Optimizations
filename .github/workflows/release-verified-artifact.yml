@@ -1,5 +1,5 @@
-name: GCO | CP2.31 First release
-run-name: GCO v1.2.7 | Promote build 1172
+name: GCO | CP2.31 Verified release
+run-name: GCO v1.2.8 | Promote build 1182
 on:
   workflow_dispatch:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
   actions: read
 concurrency:
-  group: gco-release-v1.2.7
+  group: gco-release-v1.2.8
   cancel-in-progress: false
 jobs:
   publish:
@@ -18,12 +18,12 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: v1.2.7
-      SOURCE_SHA: 824a42eb62a5a963f8bec1f3bc040cf554b3d8ea
-      BUILD_RUN: '46629829608'
-      ARTIFACT_ID: '15481520080'
-      ARCHIVE_SHA: 49226f8af074cb3b7daef8e151b119079364d8aa2d65ccc2eb21ae852fe2aafb
-      ZIP_NAME: Gs-Cyberpunk2077_Optimizer-v1.2.7-run1172-a1.zip
+      RELEASE_TAG: v1.2.8
+      SOURCE_SHA: 06de536e0db694a2507cc37c91c7ada1cecc73c5
+      BUILD_RUN: '47934358196'
+      ARTIFACT_ID: '16111222299'
+      ARCHIVE_SHA: 4f73ba400a8db14936bfd8135bee1b5eb66d78934b1d4647854a8734e0e0db03
+      ZIP_NAME: Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1182-a1.zip
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,12 +33,12 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" > "$RUNNER_TEMP/build.json"
-          jq -e --arg sha "$SOURCE_SHA" '.status == "completed" and .conclusion == "success" and .head_branch == "main" and .head_sha == $sha and .run_number == 1172 and .run_attempt == 1' "$RUNNER_TEMP/build.json"
+          jq -e --arg sha "$SOURCE_SHA" '.status == "completed" and .conclusion == "success" and .head_branch == "main" and .head_sha == $sha and .run_number == 1182 and .run_attempt == 1' "$RUNNER_TEMP/build.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$RUNNER_TEMP/artifact.json"
           jq -e --arg sha "$ARCHIVE_SHA" --arg name "${ZIP_NAME%.zip}" --argjson run "$BUILD_RUN" '.expired == false and .name == $name and .digest == ("sha256:" + $sha) and .workflow_run.id == $run' "$RUNNER_TEMP/artifact.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/$ZIP_NAME"
           printf '%s  %s\n' "$ARCHIVE_SHA" "$RUNNER_TEMP/$ZIP_NAME" | sha256sum --check
-          python3 scripts/ci/verify-distribution-archive.py --archive "$RUNNER_TEMP/$ZIP_NAME" --candidate docs/distribution/release-v1.2.7.json --out "$RUNNER_TEMP/release-audit"
+          python3 scripts/ci/verify-distribution-archive.py --archive "$RUNNER_TEMP/$ZIP_NAME" --candidate docs/distribution/release-v1.2.8.json --out "$RUNNER_TEMP/release-audit"
       - name: Publish without rebuilding or replacing any existing release
         shell: bash
         run: |
@@ -50,7 +50,7 @@ jobs:
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" > "$RUNNER_TEMP/existing-tag.json" 2>/dev/null; then
             test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$SOURCE_SHA"
           fi
-          gh release create "$RELEASE_TAG" "$RUNNER_TEMP/$ZIP_NAME" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --title "G's Cyberpunk 2077 Optimization v1.2.7" --notes-file docs/distribution/RELEASE-v1.2.7.md
+          gh release create "$RELEASE_TAG" "$RUNNER_TEMP/$ZIP_NAME" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --title "G's Cyberpunk 2077 Optimization v1.2.8" --notes-file docs/distribution/RELEASE-v1.2.8.md
           mkdir "$RUNNER_TEMP/released"
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ZIP_NAME" --dir "$RUNNER_TEMP/released"
           printf '%s  %s\n' "$ARCHIVE_SHA" "$RUNNER_TEMP/released/$ZIP_NAME" | sha256sum --check

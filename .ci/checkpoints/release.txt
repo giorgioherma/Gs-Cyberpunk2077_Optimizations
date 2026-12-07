@@ -1,4 +1,4 @@
-release=v1.2.7
-build-run=46629829608
-artifact-id=15481520080
-source=824a42eb62a5a963f8bec1f3bc040cf554b3d8ea
+release=v1.2.8
+build-run=47934358196
+artifact-id=16111222299
+source=06de536e0db694a2507cc37c91c7ada1cecc73c5

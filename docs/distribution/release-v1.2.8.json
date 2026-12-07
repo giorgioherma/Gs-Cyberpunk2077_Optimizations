@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "version": "1.2.8",
+  "status": "owner-authorized-release-artifact-not-independent-security-approval",
+  "packageRoot": "G's Cyberpunk 2077 Optimization for v2.31/",
+  "package": {
+    "repository": "giorgioherma/Gs-Cyberpunk2077_Optimizations",
+    "runId": 47934358196,
+    "runNumber": 1182,
+    "sourceCommit": "06de536e0db694a2507cc37c91c7ada1cecc73c5",
+    "workflow": ".github/workflows/build-windows.yml",
+    "artifacts": [
+      {
+        "id": 16111222299,
+        "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1182-a1",
+        "sha256": "4f73ba400a8db14936bfd8135bee1b5eb66d78934b1d4647854a8734e0e0db03"
+      }
+    ]
+  },
+  "runAttempt": 1,
+  "producers": [
+    {
+      "repository": "giorgioherma/G-CET_Runtime_Profiler",
+      "runId": 47906820051,
+      "runNumber": 2740,
+      "sourceCommit": "007e07109af416a43f5aa88a8ad8bb1be6734eb9",
+      "workflow": ".github/workflows/build.yml",
+      "artifacts": [
+        {
+          "id": 16097049241,
+          "name": "G-CET-Runtime-Profiler-v1.3.4",
+          "sha256": "f4eb4a8e76219218e503288eddbe17acfbc80d4b0e33c9665f775764a1568ce9"
+        },
+        {
+          "id": 16099765432,
+          "name": "G-CET-Resolver-v1.3.4",
+          "sha256": "796cfb5cb1d2cfa41d5cefd69add26c1d359f3c35e558d38f5d5f2853849aaee"
+        }
+      ]
+    },
+    {
+      "repository": "giorgioherma/G-CET_Runtime_Profiler",
+      "runId": 47712460766,
+      "runNumber": 114,
+      "sourceCommit": "ee6355c452e6cc479cb034ac22301cf06ed5f4b3",
+      "workflow": ".github/workflows/native-profiler-rebuild.yml",
+      "artifacts": [
+        {
+          "id": 16013168823,
+          "name": "gcet-native-experimental-scalar-observations",
+          "sha256": "985406367b3a5850ac4ce9042c3a74b7f48bda41bf58bd5eecf9a5353eaf14dc"
+        }
+      ]
+    },
+    {
+      "repository": "giorgioherma/G-CET_Runtime_Profiler",
+      "runId": 47895526802,
+      "runNumber": 133,
+      "sourceCommit": "12b482d24d3ef1b3797837fbaebf0cd74c0ff7f2",
+      "workflow": ".github/workflows/native-static-locations.yml",
+      "artifacts": [
+        {
+          "id": 16094950443,
+          "name": "gcet-static-native-experimental",
+          "sha256": "3b89a99b34d51c03d111bf9a873b35812a4ec4e227c24ca302a5e0e0a2fb8721"
+        }
+      ]
+    },
+    {
+      "repository": "giorgioherma/GRSP-G-REDscript-Profiler",
+      "runId": 43870345597,
+      "runNumber": 26,
+      "sourceCommit": "4df3d5847795ab42b5e6d01b1fc3bbade2000976",
+      "workflow": ".github/workflows/native-instrumentation.yml",
+      "artifacts": [
+        {
+          "id": 14227849621,
+          "name": "GRSP-native-callback-instrumentation-4df3d5847795ab42b5e6d01b1fc3bbade2000976",
+          "sha256": "c50bf738bb780e37f84c33df5d87e7b23718767f812cc366013f14742af8a261"
+        }
+      ]
+    },
+    {
+      "repository": "giorgioherma/G-REDruntime_Framework",
+      "runId": 45539094611,
+      "runNumber": 17,
+      "sourceCommit": "e6f91ebdfda6970e293706fef56daf12300442d8",
+      "workflow": ".github/workflows/framework-contracts.yml",
+      "artifacts": [
+        {
+          "id": 14987489442,
+          "name": "G-REDruntime-v0.6.2",
+          "sha256": "463b2cd2668d4a1062bcac93a3a3de0a00e46fd9e411400f536df5448a70969d"
+        }
+      ]
+    }
+  ],
+  "releaseInputs": {
+    "grsp": {
+      "repository": "giorgioherma/GRSP-G-REDscript-Profiler",
+      "tag": "v1.0.0",
+      "sourceCommit": "c6871e21d3d3ece8e36d3ea47d45e18d0d7acead",
+      "assetId": 591581934,
+      "sha256": "15b62ff6df95fa54f6a4fb6eb992e7aa07afe69c752922db34fdbe11b615e606"
+    },
+    "presentMon": {
+      "repository": "GameTechDev/PresentMon",
+      "tag": "v2.6.0",
+      "sha256": "b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af"
+    },
+    "dotnetTarget": "net10.0"
+  },
+  "payloadSha256": {
+    "components/cet/payload/cyber_engine_tweaks.PROFILER.dll": "97abf835e1a6717b1b1c855632d6346937c822fd444be819a93a51394bfbe6fa",
+    "components/grsp/payload/G-REDscript-Profiler.dll": "a2049ec5de3c5a4b06e02c0c2f58782a38a229aceac755b8fb3df3df5277a913",
+    "components/cet-resolver/app/runtime/native/G-Engine.dll": "ad6b90e0a7114cb90ae7375acfb23f2ab96a40955176c0522aa791206f38277b",
+    "components/presentmon/PresentMon.exe": "b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af",
+    "components/cet-resolver/app/runtime/native/G-Controller.dll": "e518f135c311718269172ecf7607181035ae5510ec056f41aeb57fea72e36a60",
+    "components/cet-resolver/app/runtime/native/G-Controller.ini": "e1b7228e854ec4a2dfc12f3402e3bbf524327b526d51fdc324adb15aefb3040e"
+  },
+  "guide": {
+    "path": "GCO-INSTRUCTIONS.pdf",
+    "sha256": "63775ef117ff58a251a208844caf94374c2da01906ca7c7fe73ddfd2c65409f7"
+  },
+  "controllerPayload": {
+    "sourceCommit": "06de536e0db694a2507cc37c91c7ada1cecc73c5",
+    "ciRun": 47934358196,
+    "sdkCommit": "f9ad5334362a8a0815baf58f47615697485feb52",
+    "runtimeValidated": false
+  }
+}

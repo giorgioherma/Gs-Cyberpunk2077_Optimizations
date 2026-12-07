@@ -1,6 +1,6 @@
-# Build provenance and distribution — GCO v1.2.7
+# Build provenance and distribution — GCO v1.2.8
 
-**Current release:** See [v1.2.7 release build and exact #1172 identity](RELEASE-v1.2.7.md) and [release provenance](release-v1.2.7.json). References to #1165 and older repacks below are historical evidence, not the current release archive. Independent security and rights limitations still apply.
+**Current owner-authorized release:** [v1.2.8 #1182](RELEASE-v1.2.8.md) · [exact machine-readable provenance](release-v1.2.8.json). Archive SHA-256 `4f73ba400a8db14936bfd8135bee1b5eb66d78934b1d4647854a8734e0e0db03`. Previous [v1.2.7 release](RELEASE-v1.2.7.md) and its [provenance](release-v1.2.7.json) remain preserved. Everything below describing #1165 or earlier candidates is historical, not the current release identity. Independent security and rights limitations still apply.
 
 **Start here.** This is a review candidate, not a release declaration, independent security audit or malware clearance. All four repositories are public. Use the exact source commits below rather than their moving default branches. No stable release or version is changed by this review.
 

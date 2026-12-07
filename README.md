@@ -47,7 +47,7 @@ The generated optimization ZIP does not contain profiler binaries or reports. It
 
 ## Builds and validation
 
-The [v1.2.7 #1165 build](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46494345632) passed 388 integration contracts. The [build record](docs/distribution/BUILD-PROVENANCE.md) identifies its exact source revisions, component artifacts and archive checksums. This is a historical verified checkpoint, not a claim about every later build.
+**Current CP2.31 release: v1.2.8.** [Release record](docs/distribution/RELEASE-v1.2.8.md) · [Changelog](CHANGELOG.md) · [verified build #1182](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/47934358196) · [exact build provenance](docs/distribution/release-v1.2.8.json). The CP2.31 main branch is frozen; active Cyberpunk 2.5 development is separate on `dev/cp25-compatibility`.
 
 - [Windows integration builds](.github/workflows/build-windows.yml)
 - [REDscript compilation checkpoints](.github/workflows/redscript-phase2-checkpoint.yml)
