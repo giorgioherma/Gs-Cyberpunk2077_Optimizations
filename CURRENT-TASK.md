@@ -2,7 +2,10 @@
 
 **Authority:** GCO is the single cross-repository plan owner. Latest explicit user direction controls the assignment. Component CURRENT-TASK files route here and describe only their own contribution. Do not treat old work logs or research as new assignments.
 
-## Active — integrate active-bucket routing in both game targets (2026-12-07)
+## Active — final UI-only finishing touches (2026-12-07)
+Owner requests immediate single-flight Analyze admission before capture verification and silhouette-only V flashing. Apply shared UI changes to both targets; keep successful #1177/#32 component pins and versions unchanged. ReadRestored remains mandatory and read-only; run initial verification off the dispatcher, keep retry on recoverable failure, preserve successful ANALYZED lock. Fixed black base and frozen color-only overlay from exact owner PNGs; refuse incompatible overlay rather than alter artwork. Verify actual packaged WPF pixels and admission in existing integration lanes. No optimization changes or release promotion.
+
+## Prior — integrate active-bucket routing in both game targets (2026-12-07)
 Owner explicitly requests the verified CET active-bucket specialization bundled in CP2.31 and CP2.5. CP2.31 CET #2740 (47906820051) GREEN 6/6; repin exact owner artifacts and retain G-Engine #133. CP2.5 ports only the identical router generator method and tests, retaining its own profiler, native producers, controller, REDscript and framework pins. Existing semantic CET lane executes the actual emitted router with matching LuaJIT; existing full integration lanes produce the packages. Keep 1.2.8 / 1.2.7 and report cleanup. No release promotion, no new native builds or claims of measured game CPU gain.
 
 ## Prior — distribution/report finishing touches (2026-12-07)
