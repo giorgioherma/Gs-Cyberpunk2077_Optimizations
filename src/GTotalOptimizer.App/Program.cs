@@ -958,6 +958,112 @@ internal static class Program
                 root.UpdateLayout();
             }
 
+            // Exercise the same admission gate used by the real click handler.
+            // A second queued click cannot start analysis even before any I/O.
+            var uiRegression = new MainWindow { WpfVerificationMode = true };
+            uiRegression.AnalyzeButton.IsEnabled = true;
+            if (!uiRegression.TryBeginAnalysis() ||
+                uiRegression.AnalyzeButton.IsEnabled ||
+                uiRegression.AnalyzeButton.Content?.ToString() != "ANALYZING" ||
+                uiRegression.GenerateButton.IsEnabled ||
+                uiRegression.TryBeginAnalysis())
+                throw new InvalidOperationException("Analyze did not lock on the first click.");
+            // Even a stale refresh must not bypass the single-flight guard.
+            uiRegression.AnalyzeButton.IsEnabled = true;
+            if (uiRegression.TryBeginAnalysis())
+                throw new InvalidOperationException("Duplicate Analyze admission after refresh.");
+
+            // Check the real packaged originals, the derived immutable overlay
+            // and the actual WPF compositing order at native pixel resolution.
+            var baseImage = uiRegression.VBlackImage.Source as System.Windows.Media.Imaging.BitmapSource
+                ?? throw new InvalidOperationException("Missing V base artwork");
+            var overlayImage = uiRegression.VColorImage.Source as System.Windows.Media.Imaging.BitmapSource
+                ?? throw new InvalidOperationException("Missing V silhouette overlay");
+            var originalColor = new System.Windows.Media.Imaging.BitmapImage();
+            originalColor.BeginInit();
+            originalColor.UriSource = new Uri(Path.Combine(PortablePackagePaths.CurrentPackageRoot(),
+                "assets", "ui", "images", "V_background_1_color.png"), UriKind.Absolute);
+            originalColor.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            originalColor.EndInit();
+            int pixelWidth = baseImage.PixelWidth, pixelHeight = baseImage.PixelHeight;
+            int pixelStride = checked(pixelWidth * 4);
+            byte[] Pixels(System.Windows.Media.Imaging.BitmapSource bitmap)
+            {
+                var bytes = new byte[checked(pixelStride * pixelHeight)];
+                new System.Windows.Media.Imaging.FormatConvertedBitmap(bitmap,
+                    System.Windows.Media.PixelFormats.Bgra32, null, 0)
+                    .CopyPixels(bytes, pixelStride, 0);
+                return bytes;
+            }
+            if (!overlayImage.IsFrozen ||
+                overlayImage.PixelWidth != pixelWidth || overlayImage.PixelHeight != pixelHeight ||
+                originalColor.PixelWidth != pixelWidth || originalColor.PixelHeight != pixelHeight ||
+                uiRegression.VImageLayers.Children.IndexOf(uiRegression.VBlackImage) >=
+                uiRegression.VImageLayers.Children.IndexOf(uiRegression.VColorImage))
+                throw new InvalidOperationException("V overlay geometry or layer ordering changed.");
+            var blackPixels = Pixels(baseImage);
+            var colorPixels = Pixels(originalColor);
+            var overlayPixels = Pixels(overlayImage);
+            int changedPixels = 0;
+            for (int i = 0; i < blackPixels.Length; i += 4)
+            {
+                bool changed = !blackPixels.AsSpan(i, 4).SequenceEqual(colorPixels.AsSpan(i, 4));
+                if (changed)
+                {
+                    changedPixels++;
+                    if (blackPixels[i + 3] != 255 || colorPixels[i + 3] != 255 ||
+                        !overlayPixels.AsSpan(i, 4).SequenceEqual(colorPixels.AsSpan(i, 4)))
+                        throw new InvalidOperationException("V overlay changed an original silhouette pixel.");
+                }
+                else if (overlayPixels[i + 3] != 0)
+                    throw new InvalidOperationException("V overlay contains static background pixels.");
+            }
+            if (changedPixels == 0)
+                throw new InvalidOperationException("V overlay has no silhouette pixels.");
+            // Use the actual image layers in a disposable, unshown window.
+            uiRegression.VPortraitHost.Children.Remove(uiRegression.VImageLayers);
+            var portraitLayers = uiRegression.VImageLayers;
+            portraitLayers.Measure(new System.Windows.Size(pixelWidth, pixelHeight));
+            portraitLayers.Arrange(new System.Windows.Rect(0, 0, pixelWidth, pixelHeight));
+            portraitLayers.UpdateLayout();
+            byte[] RenderSignal(double signal)
+            {
+                uiRegression.RenderPortrait(signal);
+                if (uiRegression.VBlackImage.Opacity != 1 ||
+                    uiRegression.VColorImage.Opacity != signal)
+                    throw new InvalidOperationException("V background opacity changed during a flash.");
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                    pixelWidth, pixelHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                bitmap.Render(portraitLayers);
+                var pixels = new byte[checked(pixelStride * pixelHeight)];
+                bitmap.CopyPixels(pixels, pixelStride, 0);
+                return pixels;
+            }
+            var idlePixels = RenderSignal(0);
+            foreach (double signal in new[] { .25, .5, .75, 1.0 })
+            {
+                var frame = RenderSignal(signal);
+                int changedRendered = 0;
+                for (int i = 0; i < frame.Length; i += 4)
+                {
+                    if (frame[i + 3] != idlePixels[i + 3])
+                        throw new InvalidOperationException("V flash changed background coverage.");
+                    if (overlayPixels[i + 3] == 0)
+                    {
+                        if (!frame.AsSpan(i, 4).SequenceEqual(idlePixels.AsSpan(i, 4)))
+                            throw new InvalidOperationException("V flash changed a static background pixel.");
+                    }
+                    else if (!frame.AsSpan(i, 4).SequenceEqual(idlePixels.AsSpan(i, 4)))
+                        changedRendered++;
+                }
+                if (changedRendered == 0)
+                    throw new InvalidOperationException("V silhouette did not flash.");
+            }
+            if (!RenderSignal(0).AsSpan().SequenceEqual(idlePixels))
+                throw new InvalidOperationException("V black endpoint changed after flashes.");
+            Console.WriteLine("PASS Analyze first-click single-flight and V silhouette-only WPF flash coverage (" +
+                changedPixels + " changed source pixels)");
+
             var structural = new MainWindow();
             ArrangeOffscreen(structural, 1280, 760);
             var originalPanel = structural.CapturePage.Content
