@@ -105,22 +105,8 @@ internal sealed class ControllerPayload
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    // Availability is only a reason to create a pass, never a delivery veto.
-    // A user-customized INI alone is not a new optimization. Every actual
-    // pass nevertheless carries the verified default template and DLL.
-    internal bool NeedsDelivery(string effective)
-    {
-        try
-        {
-            string dll = Path.Combine(effective, DllPath);
-            string ini = Path.Combine(effective, IniPath);
-            return !File.Exists(ini) || !File.Exists(dll) ||
-                !File.ReadAllBytes(dll).AsSpan().SequenceEqual(files[DllPath]);
-        }
-        catch (IOException) { return true; }
-        catch (UnauthorizedAccessException) { return true; }
-    }
-
+    // Called only after real optimization work is admitted. No installed
+    // controller inspection or replacement status participates in admission.
     internal void Stage(string overlay, Dictionary<string, string> owners)
     {
         foreach (var (relative, bytes) in files)
