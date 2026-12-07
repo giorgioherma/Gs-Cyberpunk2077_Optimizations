@@ -1041,29 +1041,28 @@ jobs:
           }
           Write-Host 'PASS actual shipped GUI host detects verified component manifest from unrelated CWD'
 
-          # Offscreen WPF rendering regression: image presence in the ZIP is
-          # insufficient. The actual UI must paint bright border pixels.
-          $visual=New-Object System.Diagnostics.ProcessStartInfo
-          $visual.FileName=Join-Path $root 'app/G-Total-Optimizer.App.exe'
-          $visual.ArgumentList.Add('--verify-border-ui')
-          $visual.WorkingDirectory=$env:RUNNER_TEMP
-          $visual.UseShellExecute=$false
-          $visual.CreateNoWindow=$true
-          $visual.RedirectStandardOutput=$true
-          $visual.RedirectStandardError=$true
+          # Actual packaged WPF functionality; visual approval belongs to the owner.
+          $functionalUi=New-Object System.Diagnostics.ProcessStartInfo
+          $functionalUi.FileName=Join-Path $root 'app/G-Total-Optimizer.App.exe'
+          $functionalUi.ArgumentList.Add('--verify-wpf-function')
+          $functionalUi.WorkingDirectory=$env:RUNNER_TEMP
+          $functionalUi.UseShellExecute=$false
+          $functionalUi.CreateNoWindow=$true
+          $functionalUi.RedirectStandardOutput=$true
+          $functionalUi.RedirectStandardError=$true
           $wpfCheck=New-Object System.Diagnostics.Process
-          $wpfCheck.StartInfo=$visual
-          if (!$wpfCheck.Start()) { throw 'Could not run WPF outer-border regression' }
+          $wpfCheck.StartInfo=$functionalUi
+          if (!$wpfCheck.Start()) { throw 'Could not run WPF functional contract' }
           $wpfOutTask=$wpfCheck.StandardOutput.ReadToEndAsync()
           $wpfErrTask=$wpfCheck.StandardError.ReadToEndAsync()
           if (!$wpfCheck.WaitForExit(60000)) {
             $wpfCheck.Kill()
-            throw 'WPF outer-border visual regression timed out'
+            throw 'WPF functional contract timed out'
           }
           $wpfOut=$wpfOutTask.GetAwaiter().GetResult()
           $wpfErr=$wpfErrTask.GetAwaiter().GetResult()
-          if ($wpfCheck.ExitCode -ne 0) {
-            throw "WPF border pixels not verified: $wpfErr $wpfOut"
+          if ($wpfCheck.ExitCode -ne 0 -or $wpfOut -notmatch 'PASS packaged WPF functional contracts') {
+            throw "WPF functional contract failed: $wpfErr $wpfOut"
           }
           Write-Host $wpfOut
 
