@@ -1,5 +1,9 @@
 # GCO engineering rules
 
+## First-party controller delivery — owner policy (2026-12-07)
+
+- Include the exact target-specific G-Controller DLL/default INI pair in every genuine generated pass, regardless of installed state. Controller support alone must never authorize Generate, even if missing, outdated, partial or customized. On no-op analysis, show the existing no-new-optimizations state and publish no framework/controller ZIP. Keep separately admitted G-Engine replacement and explicit proven user opt-in work intact.
+
 ## UI verification — explicit owner policy (2026-12-07)
 
 - The owner is the final visual reviewer. UI appearance is not an automated acceptance or release gate. Do not introduce, restore or require CI assertions for rendered pixels, screenshots, colors, opacity, image/art composition, decorative animation, icons' visual dimensions, margins, coordinates, alignment, typography, styling, layout geometry or exact cosmetic wording.
