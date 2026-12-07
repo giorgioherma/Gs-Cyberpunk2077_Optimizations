@@ -21,10 +21,30 @@ internal static class ControllerPayloadContract
         Directory.CreateDirectory(game); Directory.CreateDirectory(effective); Directory.CreateDirectory(overlay);
         try
         {
-            Check(controller.NeedsDelivery(effective), "New controller owner unavailable.");
-            Check(new CombinedPassAvailability(0, 0, [])
-                { ControllerPayloadAvailable = true }.HasNewOptimizations,
-                "Automatic controller delivery must make Generate available without an opt-in.");
+            // Exercise the same admission predicate and refusal used by Analyze
+            // and Generate, before support payload staging or publication.
+            void VerifyNoWork(string label)
+            {
+                var noWork = new CombinedPassAvailability(0, 0, []);
+                Check(!noWork.HasNewOptimizations, label + ": support-only work unlocked Generate.");
+                bool refused = false;
+                try { noWork.RequireNewOptimizations(); }
+                catch (NoNewOptimizationsException) { refused = true; }
+                Check(refused, label + ": support-only generation was not refused.");
+            }
+            VerifyNoWork("missing controller");
+            Check(!Directory.EnumerateFileSystemEntries(overlay).Any(),
+                "No-op admission staged controller support.");
+            foreach (var realWork in new[]
+            {
+                new CombinedPassAvailability(1, 0, []),
+                new CombinedPassAvailability(0, 1, []),
+                new CombinedPassAvailability(0, 0, []) { NativeRuntimeReplacementAvailable = true }
+            })
+            {
+                Check(realWork.HasNewOptimizations, "Genuine work must unlock Generate.");
+                realWork.RequireNewOptimizations();
+            }
             var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             controller.Stage(overlay, owners);
             string iniText(string root) => File.ReadAllText(Path.Combine(root, ControllerPayload.IniPath))
@@ -47,7 +67,7 @@ internal static class ControllerPayloadContract
             File.WriteAllText(ini, "[Controller]\nKeepEnabled=1\n");
             // Exact installed DLL and custom INI are not a new optimization,
             // but must never veto delivery in an otherwise generated pass.
-            Check(!controller.NeedsDelivery(game), "Exact installed DLL creates perpetual new work.");
+            VerifyNoWork("exact DLL and custom INI");
             void VerifyRequiredPair(string label)
             {
                 string staged = Path.Combine(work, "stage-" + label);
@@ -71,15 +91,15 @@ internal static class ControllerPayloadContract
             VerifyRequiredPair("installed-custom-ini");
             Check(File.ReadAllText(ini).Contains("KeepEnabled=1"), "Generation mutated installed INI.");
             File.WriteAllBytes(Path.Combine(game, ControllerPayload.DllPath), [1,2,3]);
-            Check(controller.NeedsDelivery(game), "Old or foreign DLL must be replaceable.");
+            VerifyNoWork("old or foreign DLL");
             VerifyRequiredPair("installed-old-dll");
             Directory.Delete(Path.Combine(game, ControllerPayload.OwnerDirectory), true);
             string foreign = Path.Combine(effective, ControllerPayload.OwnerDirectory);
             Directory.CreateDirectory(foreign);
-            Check(controller.NeedsDelivery(effective), "Empty owner directory must not veto delivery.");
+            VerifyNoWork("empty owner directory");
             VerifyRequiredPair("empty-directory");
             File.WriteAllText(Path.Combine(foreign, "G-Controller.ini"), "owner custom");
-            Check(controller.NeedsDelivery(effective), "Partial virtual owner must be completed.");
+            VerifyNoWork("partial virtual owner");
             VerifyRequiredPair("partial-owner");
             Check(File.ReadAllText(Path.Combine(foreign, "G-Controller.ini")) == "owner custom",
                 "Generation mutated partial installed owner.");
@@ -121,7 +141,7 @@ internal static class ControllerPayloadContract
             File.Copy(Path.Combine(package, ControllerPayload.BundledIni), fixtureIni, true);
             Check(NativeRuntimeReplacement.VerifyCp25Bundle(fixture, root) == expectedEngine,
                 "Restored pair failed independent engine verification.");
-            Console.WriteLine("PASS automatic controller delivery with automatic dormancy default, co-located native identity, tamper/unknown DLL refusal, mandatory game ZIP delivery across installed/partial/empty states, MO2 routing, no perpetual new work and incomplete archive refusal");
+            Console.WriteLine("PASS automatic controller delivery with automatic dormancy default, co-located native identity, tamper/unknown DLL refusal, mandatory game ZIP delivery across installed/partial/empty states, MO2 routing, no support-only admission for any controller state and incomplete archive refusal");
         }
         finally { Directory.Delete(work, true); }
     }
