@@ -62,14 +62,11 @@ if (args.Length > 0 && args[0] == "--stage5-profiler-report")
         output.PresentMonFrames < 2 || output.CetWindowCount < 1 ||
         output.RedscriptFrameCount < 1)
         throw new InvalidDataException("GCO consolidated profiler report lacks real three-source measurements.");
-    using var owner = System.Text.Json.JsonDocument.Parse(File.ReadAllText(
-        Path.Combine(Path.GetDirectoryName(output.HtmlPath)!, "CET", "CET_Resolver_Input.json")));
-    if (owner.RootElement.GetProperty("frameEvidence").GetProperty("provider").GetString() != "PRESENTMON_2_6")
+    var ownerFrame = report.RootElement.GetProperty("cetReportFrameEvidence");
+    if (ownerFrame.GetProperty("provider").GetString() != "PRESENTMON_2_6" ||
+        ownerFrame.GetProperty("correlation").GetString() != "QPC_F11_CET_WINDOW_CORRELATION_ONLY")
         throw new InvalidDataException("GCO CET Resolver JSON is not genuinely PresentMon-backed.");
-    using var red = System.Text.Json.JsonDocument.Parse(File.ReadAllText(
-        Path.Combine(Path.GetDirectoryName(output.HtmlPath)!, "GRSP", "GRSP_Summary.json")));
-    if (red.RootElement.TryGetProperty("frameTime", out var legacy) &&
-        legacy.ValueKind is not (System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined))
+    if (report.RootElement.GetProperty("grspReportFrameEvidence").ValueKind != System.Text.Json.JsonValueKind.Null)
         throw new InvalidDataException("GCO GRSP report silently consumed CapFrameX data.");
     // Retain main's independent native-CSV cost and call-frequency rankings,
     // where both owners supplied the requisite source evidence.
@@ -107,8 +104,8 @@ if (args.Length > 0 && args[0] == "--stage5-profiler-report")
         (!html.Contains("Source-owned hotspot rankings", StringComparison.Ordinal) ||
          !html.Contains("Most frequent callbacks/functions", StringComparison.Ordinal)))
         throw new InvalidDataException("GCO native source rankings missing from combined HTML");
-    if (!html.Contains("CET/CET_Report.html", StringComparison.Ordinal) ||
-        !html.Contains("GRSP/GRSP_Report.html", StringComparison.Ordinal) ||
+    if (!html.Contains(report.RootElement.GetProperty("cetReport").GetString()!, StringComparison.Ordinal) ||
+        !html.Contains(report.RootElement.GetProperty("grspReport").GetString()!, StringComparison.Ordinal) ||
         !html.Contains("presentIntervalMaxMs", StringComparison.Ordinal) ||
         !html.Contains("redscriptExclusiveInstrumentedMs", StringComparison.Ordinal))
         throw new InvalidDataException("Consolidated report is missing source-owned report links or real graph series.");
@@ -122,39 +119,22 @@ if (args.Length > 0 && args[0] == "--stage5-profiler-report")
         throw new InvalidDataException(
             "ZOOMED_GRAPH_MUST_PRESERVE_EDGES_AND_DISTINGUISH_UNOBSERVED_BUCKETS");
 
-    // One authoritative hash-sealed native capture: the report must not
-    // duplicate byte-identical profiler CSVs. Native report download links
-    // remain functional by resolving to the same existing original files.
+    // The single canonical capture is retained; no redundant owner folders.
     string reportDirectory = Path.GetDirectoryName(output.HtmlPath)!;
-    int redirected = 0;
-    foreach (var domain in new[] { ("CET", "CET", "CET_Report.html"),
-                                  ("REDscript", "GRSP", "GRSP_Report.html") })
+    if (Directory.EnumerateDirectories(reportDirectory).Any())
+        throw new InvalidDataException("REPORT_DUPLICATE_OWNER_DIRECTORIES");
+    foreach (var (domain, property, name) in new[] {
+        ("CET", "cetReport", "CET_Report.html"), ("CET", "cetResolverInput", "CET_Resolver_Input.json"),
+        ("REDscript", "grspReport", "GRSP_Report.html"), ("REDscript", "grspNativeSummary", "GRSP_Summary.json") })
     {
-        string originals = CollectedCaptureStore.DomainFolder(args[1], args[3], domain.Item1);
-        string reportOwner = Path.Combine(reportDirectory, domain.Item2);
-        string ownerHtml = File.ReadAllText(Path.Combine(reportOwner, domain.Item3));
-        foreach (var original in Directory.EnumerateFiles(originals, "*.csv",
-                     SearchOption.AllDirectories))
-        {
-            string relative = Path.GetRelativePath(originals, original);
-            string duplicated = Path.Combine(reportOwner, relative);
-            if (!File.Exists(duplicated))
-            {
-                string link = "../../" + Path.GetFileName(originals) + "/" +
-                    relative.Replace('\\', '/');
-                if (ownerHtml.Contains("href=\"" + link + "\"", StringComparison.Ordinal))
-                    redirected++;
-            }
-            else if (new FileInfo(original).Length == new FileInfo(duplicated).Length &&
-                     System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(original))
-                         .AsSpan().SequenceEqual(
-                             System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(duplicated))))
-                throw new InvalidDataException(
-                    "REPORT_CSV_DUPLICATES_SEALED_CAPTURE: " + domain.Item2);
-        }
+        string original = Path.Combine(CollectedCaptureStore.DomainFolder(args[1], args[3], domain), name);
+        string linked = Path.GetFullPath(Path.Combine(reportDirectory, report.RootElement.GetProperty(property).GetString()!));
+        string expected = File.Exists(original) ? original : Path.Combine(reportDirectory, name);
+        if (!File.Exists(linked) || !linked.Equals(Path.GetFullPath(expected), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("REPORT_CANONICAL_OWNER_LINK: " + name);
+        if (File.Exists(original) && File.Exists(Path.Combine(reportDirectory, name)))
+            throw new InvalidDataException("REPORT_DUPLICATE_OWNER_FILE: " + name);
     }
-    if (redirected == 0)
-        throw new InvalidDataException("REPORT_CSV_LINKS_NOT_REDIRECTED_TO_SEALED_INPUT");
 
     Console.WriteLine("PASS GCO real CET+GRSP+PresentMon profiler report: " +
         "presentFrames=" + output.PresentMonFrames +
@@ -2842,10 +2822,10 @@ if (args.Length > 0)
             Path.Combine(delivered, "app", PortablePackagePaths.ManagedExecutableName),
             Path.Combine(delivered, "unrelated")) == delivered,
         "real delivered executable selects correct manifest root despite unrelated host-directory hint");
-    Require(PortablePackagePaths.RootLauncherName == "Gs-Cyberpunk2077_Optimizer.exe" &&
+    Require(PortablePackagePaths.RootLauncherName == "Gs-Cyberpunk2077_Optimizer_v2.31.exe" &&
         File.Exists(Path.Combine(delivered, PortablePackagePaths.RootLauncherName)),
         "final GCO package includes correctly named public native launcher");
-    Require(Path.GetFileName(delivered) == "G's Cyberpunk 2077 Optimization",
+    Require(Path.GetFileName(delivered) == "G's Cyberpunk 2077 Optimization for v2.31",
         "artifact app directory uses the requested user-facing folder name");
     var releaseDirectory = Directory.GetParent(delivered)!.FullName;
     var guidePath = Path.Combine(releaseDirectory, "GCO-INSTRUCTIONS.pdf");

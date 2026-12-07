@@ -506,7 +506,7 @@ class GcoAuthenticatedMailbox:
             raise GcoOverlayContractError("Click VERIFY to authorize frame capture")
         root = GcoAuthenticatedMailbox._frame_unlinked(Path(value))
         for relative, variable in (
-            ("Gs-Cyberpunk2077_Optimizer.exe", "GCO_VERIFIED_LAUNCHER_SHA256"),
+            ("Gs-Cyberpunk2077_Optimizer_v2.31.exe", "GCO_VERIFIED_LAUNCHER_SHA256"),
             ("app/G-Total-Optimizer.App.exe", "GCO_VERIFIED_APP_SHA256"),
         ):
             target = GcoAuthenticatedMailbox._frame_unlinked(root / relative)
@@ -587,7 +587,7 @@ class GcoAuthenticatedMailbox:
         # original controller atomically replaces. A crash cannot be
         # mistaken for a settled controller or authorize scratch disposal.
         _write_json_atomic(result, {"ok": False, "pending": True, "sessionId": session})
-        launcher = root / "Gs-Cyberpunk2077_Optimizer.exe"
+        launcher = root / "Gs-Cyberpunk2077_Optimizer_v2.31.exe"
         try:
             ended = subprocess.run(
                 [str(launcher), "--presentmon-control", "restart", str(csv), session],

@@ -392,7 +392,7 @@ Set-Content $rcPath $rcTxt -Encoding ascii
 $nativeSource=(Resolve-Path 'src/GTotalOptimizer.Launcher/launcher.c').Path
 $nativeRes=Join-Path $temp 'launcher.res'
 $nativeObj=Join-Path $temp 'launcher.obj'
-$nativeExe=Join-Path $root 'Gs-Cyberpunk2077_Optimizer.exe'
+$nativeExe=Join-Path $root 'Gs-Cyberpunk2077_Optimizer_v2.31.exe'
 $cmdPath=Join-Path $temp 'build.cmd'
 $buildLines=@(
   '@echo off'
@@ -555,7 +555,7 @@ if ($Integrated) {
   # adjacent user guide. Never copy the guide into the game optimization ZIP.
   $releaseRoot=Join-Path (Get-Location) 'publish/release'
   New-Item -ItemType Directory -Force $releaseRoot | Out-Null
-  $finalApp=Join-Path $releaseRoot "G's Cyberpunk 2077 Optimization"
+  $finalApp=Join-Path $releaseRoot "G's Cyberpunk 2077 Optimization for v2.31"
   if (Test-Path $finalApp) { throw 'Existing final app folder would be overwritten' }
   Move-Item -LiteralPath $root -Destination $finalApp
   $root=$finalApp
@@ -570,6 +570,9 @@ if ($Integrated) {
   # different ZIP SHA-256 hashes. Do not infer a unique hash from a version.
   [ordered]@{
     product='Gs-Cyberpunk2077_Optimizer'
+    targetGame='2.31'
+    launcherFile='Gs-Cyberpunk2077_Optimizer_v2.31.exe'
+    packageFolder="G's Cyberpunk 2077 Optimization for v2.31"
     version=$version
     sourceCommit=[string]$env:GITHUB_SHA
     githubRunId=[string]$env:GITHUB_RUN_ID

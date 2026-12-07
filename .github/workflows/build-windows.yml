@@ -749,7 +749,7 @@ jobs:
         working-directory: unified
         run: |
           $ErrorActionPreference='Stop'
-          $package=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization").Path
+          $package=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization for v2.31").Path
           $source=Join-Path $package 'components/redruntime/owner/r6/scripts/G-RedRuntime'
           $resolver=(Resolve-Path 'src/GRedscript.Resolver/bin/Release/net10.0/GRedscript.Resolver.dll').Path
           $lib=@(Get-ChildItem -LiteralPath $env:GCO_REDSCRIPT_REFERENCE_GAME_ROOT -Recurse -File -Filter 'scc_lib.dll')
@@ -802,7 +802,7 @@ jobs:
         working-directory: unified
         run: |
           $ErrorActionPreference='Stop'
-          $root=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization").Path
+          $root=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization for v2.31").Path
           $env:DOTNET_ROOT_X64=Join-Path $root 'runtime'
           $env:DOTNET_ROOT=$env:DOTNET_ROOT_X64
           $env:DOTNET_MULTILEVEL_LOOKUP='0'
@@ -934,7 +934,7 @@ jobs:
           $ErrorActionPreference='Stop'
           $version=(dotnet msbuild src/GTotalOptimizer.App/GTotalOptimizer.App.csproj -getProperty:Version).Trim()
           if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid GCO package version from MSBuild' }
-          $root=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization").Path
+          $root=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization for v2.31").Path
           dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- "$root"
           if ($LASTEXITCODE -ne 0) { throw 'Final packaged GCO identity/integrity verification failed' }
           # MO2 is integrated on main. This focused contract is run only
@@ -983,7 +983,7 @@ jobs:
           }
           Write-Host 'PASS game-exit auto-stop native-only; WPF refresh and one shared controller cleanup retained'
           foreach ($exe in @(
-            (Join-Path $root 'Gs-Cyberpunk2077_Optimizer.exe'),
+            (Join-Path $root 'Gs-Cyberpunk2077_Optimizer_v2.31.exe'),
             (Join-Path $root 'app/G-Total-Optimizer.App.exe')
           )) {
             if ((Get-Item $exe).VersionInfo.FileVersion -ne "$version.0") {
@@ -1098,7 +1098,7 @@ jobs:
           # provides the bundled private .NET10 runtime, including under UAC.
           # This headless path does not request elevation or modify the game.
           $native=New-Object System.Diagnostics.ProcessStartInfo
-          $native.FileName=Join-Path $root 'Gs-Cyberpunk2077_Optimizer.exe'
+          $native.FileName=Join-Path $root 'Gs-Cyberpunk2077_Optimizer_v2.31.exe'
           $native.ArgumentList.Add('--verify-package')
           $native.WorkingDirectory=$env:RUNNER_TEMP
           $native.UseShellExecute=$false
@@ -1117,7 +1117,7 @@ jobs:
 
           # Real native lifecycle: absent WPF can be reopened from the tray,
           # but the window X must exit both the GUI and the native host.
-          $launcherPath=Join-Path $root 'Gs-Cyberpunk2077_Optimizer.exe'
+          $launcherPath=Join-Path $root 'Gs-Cyberpunk2077_Optimizer_v2.31.exe'
           $tray=$null
           $opened=$null
           $reopened=$null
@@ -1220,13 +1220,13 @@ jobs:
 
           # Artifact is a sibling guide plus one portable application folder.
           $release=Split-Path -Parent $root
-          if ((Split-Path $root -Leaf) -ne "G's Cyberpunk 2077 Optimization") {
+          if ((Split-Path $root -Leaf) -ne "G's Cyberpunk 2077 Optimization for v2.31") {
             throw 'Portable app folder name differs from the public contract'
           }
           $guide=Join-Path $release 'GCO-INSTRUCTIONS.pdf'
           if (!(Test-Path -LiteralPath $guide -PathType Leaf)) { throw 'Missing adjacent instructions PDF' }
-          if (!(Test-Path (Join-Path $root 'Gs-Cyberpunk2077_Optimizer.exe') -PathType Leaf)) {
-            throw 'Public Gs-Cyberpunk2077_Optimizer.exe is missing'
+          if (!(Test-Path (Join-Path $root 'Gs-Cyberpunk2077_Optimizer_v2.31.exe') -PathType Leaf)) {
+            throw 'Public Gs-Cyberpunk2077_Optimizer_v2.31.exe is missing'
           }
           if (Test-Path (Join-Path $root 'GCO-INSTRUCTIONS.pdf')) {
             throw 'Instructions PDF belongs beside the app folder, not inside it'
@@ -1234,7 +1234,7 @@ jobs:
           if (@(Get-ChildItem -LiteralPath $release -Filter 'START-HERE.txt' -File -Recurse).Count -ne 0) {
             throw 'Legacy text guide must not be packaged'
           }
-          Write-Host 'PASS delivery: sibling GCO-INSTRUCTIONS.pdf + Gs-Cyberpunk2077_Optimizer.exe'
+          Write-Host 'PASS delivery: sibling GCO-INSTRUCTIONS.pdf + Gs-Cyberpunk2077_Optimizer_v2.31.exe'
           Write-Host "PASS finished GCO v$version package and complete owner payload manifest verification"
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - name: Replay real CET capture against updated private live-source snapshot
@@ -1244,7 +1244,7 @@ jobs:
         shell: pwsh
         working-directory: unified
         run: |
-          $root=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization").Path
+          $root=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization for v2.31").Path
           & ./tests/GTotalOptimizer.Core.Tests/Verify-RealCetSourceReplay.ps1 -FixtureZip 'tests/fixtures/real-captures/GCO-Capture-15112026_021913.zip' -PrivateSourceRoot '.gco-ci-private-cet/GCO-Capture-15112026_021913' -PackageRoot $root
           if ($LASTEXITCODE -ne 0) { throw 'GCO real CET capture + private live-source replay failed' }
       - name: Remove private CET source checkout
@@ -1269,6 +1269,6 @@ jobs:
         with:
           # GitHub's downloaded ZIP inherits this artifact name. No nested ZIPs.
           # Run/attempt distinguishes rebuilt archives without bumping GCO.
-          name: Gs-Cyberpunk2077_Optimizer-v${{ steps.verify_package.outputs.version }}-run${{ github.run_number }}-a${{ github.run_attempt }}
+          name: Gs-Cyberpunk2077_v2.31_Optimizer-v${{ steps.verify_package.outputs.version }}-run${{ github.run_number }}-a${{ github.run_attempt }}
           path: unified/publish/release/
           if-no-files-found: error

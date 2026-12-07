@@ -2,7 +2,10 @@
 
 **Authority:** GCO is the single cross-repository plan owner. Latest explicit user direction controls the assignment. Component CURRENT-TASK files route here and describe only their own contribution. Do not treat old work logs or research as new assignments.
 
-## Active — CP2.31 v1.2.8 integrated backport package (2026-12-07)
+## Active — distribution/report finishing touches (2026-12-07)
+Owner requests both branches: target-labelled ZIP/root/launcher, no duplicate Reports/CET or Reports/GRSP folders, no separate controller success text, readable optimization ownership report outside game ZIP. Keep CP2.31 v1.2.8 and CP2.5 v1.2.7 unchanged. Existing verified artifacts retained. Use existing build-windows.yml and cp25-integration.yml checkpoint lanes; verify actual outputs before release. CP2.31 #1174 green; CP2.5 #30 green before these edits.
+
+## Prior — CP2.31 v1.2.8 integrated backport package (2026-12-07)
 Owner explicitly requests the five approved backports in one CP2.31 package, with mandatory controller delivery identical to CP2.5 policy. Preserve the published v1.2.7 and do not trigger release promotion. CET owner CI #2739 green (47721333152); corrected profiler native #114 green (47712460766); G-Engine dispatch proof #47 green (47726197730) and native #131 green (47726197840). CP2.31 controller port and final Windows package verification run in existing full-GCO lane. No additional product-policy or gameplay-test gate.
 
 ## Prior active — Project B: extend the verified native demand mirror; preserve Project A

@@ -102,7 +102,15 @@ def verify(archive, candidate, out):
                 errors.append(f"Component provenance mismatch: {key}")
         if sum(PurePosixPath(p).name.lower() == "coreclr.dll" for p in rows) != 1:
             errors.append("Expected exactly one bundled coreclr.dll")
-        for rel in ("Gs-Cyberpunk2077_Optimizer.exe", "app/G-Total-Optimizer.App.exe"):
+        # Historical reviewed artifacts retain their exact pinned names.
+        # The target-labelled layout must use its matching public executable.
+        launcher = "Gs-Cyberpunk2077_Optimizer.exe"
+        for game in ("2.31", "2.5"):
+            if root.rstrip("/").endswith(" for v" + game):
+                launcher = f"Gs-Cyberpunk2077_Optimizer_v{game}.exe"
+                if build.get("targetGame") != game:
+                    errors.append("Game target and packaged root disagree")
+        for rel in (launcher, "app/G-Total-Optimizer.App.exe"):
             if not rows.get(root + rel, {}).get("pe"):
                 errors.append(f"Missing expected PE: {rel}")
     files = sorted(rows.values(), key=lambda row: row["path"])

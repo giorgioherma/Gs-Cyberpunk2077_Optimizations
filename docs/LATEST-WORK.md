@@ -1,5 +1,9 @@
 # Latest checkpoint — 2026-12-07
 
+- Owner finishing touches for both game targets: target-labelled artifact and root launcher, canonical profiler report links with no duplicate owner directories, readable per-archive ownership sidecar and removal of controller-specific success text. Baseline CP2.31 #1174 (47728457255) green; CP2.5 #30 (47724182177) green. Existing artifacts immutable. New build CI pending; no product version change or optimization semantics change.
+
+# Latest checkpoint — 2026-12-07
+
 - CP2.31 v1.2.8: CET #2739 (47721333152), profiler #114 (47712460766), G-Engine dispatch #47 (47726197730) and native #131 (47726197840) green. Native SHA256 89724a1b22ed1092cffc192c890ba021ee293a77180da6416830109835d555e6, artifact 16019263524. CP2.5 delivery policy donor #30 green (47724182177). Integrated Windows build verifies target-specific controller and mandatory delivery in the existing checkpoint; final package result pending. Live game validation remains unclaimed. Published 1.2.7 untouched.
 
 # Latest checkpoint — 2026-11-26
