@@ -1,5 +1,12 @@
 # GCO engineering rules
 
+## UI verification — explicit owner policy (2026-12-07)
+
+- The owner is the final visual reviewer. UI appearance is not an automated acceptance or release gate. Do not introduce, restore or require CI assertions for rendered pixels, screenshots, colors, opacity, image/art composition, decorative animation, icons' visual dimensions, margins, coordinates, alignment, typography, styling, layout geometry or exact cosmetic wording.
+- Remove appearance-only assertions when they interfere with delivery; do not modify approved UI artwork/layout to satisfy them or replace them with another aesthetic test. Developer-only visual diagnostics may be used for investigating a specifically requested defect, never as a blocking workflow.
+- Retain real functional tests: compilation and successful app startup, package/asset presence and integrity (not appearance), click admission and reentrancy, source selection, capture/restore safety, actionable failure messages, optional-feature consent, generation and publication, navigation and window/tray lifecycle. Test actual behavior and state, not aesthetic proxies.
+- This owner decision supersedes older visual CI contracts and historical appearance-related acceptance criteria. No visual-only CI jobs or additional builds for appearance assertions.
+
 ## Documentation governance
 
 Four authoritative documents, one responsibility each:
