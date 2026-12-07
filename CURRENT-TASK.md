@@ -2,7 +2,10 @@
 
 **Authority:** GCO is the single cross-repository plan owner. Latest explicit user direction controls the assignment. Component CURRENT-TASK files route here and describe only their own contribution. Do not treat old work logs or research as new assignments.
 
-## Active — distribution/report finishing touches (2026-12-07)
+## Active — integrate active-bucket routing in both game targets (2026-12-07)
+Owner explicitly requests the verified CET active-bucket specialization bundled in CP2.31 and CP2.5. CP2.31 CET #2740 (47906820051) GREEN 6/6; repin exact owner artifacts and retain G-Engine #133. CP2.5 ports only the identical router generator method and tests, retaining its own profiler, native producers, controller, REDscript and framework pins. Existing semantic CET lane executes the actual emitted router with matching LuaJIT; existing full integration lanes produce the packages. Keep 1.2.8 / 1.2.7 and report cleanup. No release promotion, no new native builds or claims of measured game CPU gain.
+
+## Prior — distribution/report finishing touches (2026-12-07)
 Owner requests both branches: target-labelled ZIP/root/launcher, no duplicate Reports/CET or Reports/GRSP folders, no separate controller success text, readable optimization ownership report outside game ZIP. Keep CP2.31 v1.2.8 and CP2.5 v1.2.7 unchanged. Existing verified artifacts retained. Use existing build-windows.yml and cp25-integration.yml checkpoint lanes; verify actual outputs before release. CP2.31 #1174 green; CP2.5 #30 green before these edits.
 
 ## Prior — CP2.31 v1.2.8 integrated backport package (2026-12-07)
