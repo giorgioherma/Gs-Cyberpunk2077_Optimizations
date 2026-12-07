@@ -1,2 +1,2 @@
 snapshot
-2026-12-07 final UI native-window verification correction
+2026-12-07 UI rasterized source-mask proof
