@@ -9,6 +9,13 @@
 - Every generated optimization pass contains the exact bundled game-target G-Controller DLL and default INI, including when an older, identical, partial or customized controller is installed. No installed-owner veto; generation does not mutate live files. An exact installed DLL does not independently create perpetual new work.
 - Product policy changes require explicit owner approval; engineering autonomy does not authorize inventing product policy or additional release gates.
 
+## UI verification — explicit owner policy (2026-12-07)
+
+- The owner is the final visual reviewer. UI appearance is not an automated acceptance or release gate. Do not introduce, restore or require CI assertions for rendered pixels, screenshots, colors, opacity, image/art composition, decorative animation, icons' visual dimensions, margins, coordinates, alignment, typography, styling, layout geometry or exact cosmetic wording.
+- Remove appearance-only assertions when they interfere with delivery; do not modify approved UI artwork/layout to satisfy them or replace them with another aesthetic test. Developer-only visual diagnostics may be used for investigating a specifically requested defect, never as a blocking workflow.
+- Retain real functional tests: compilation and successful app startup, package/asset presence and integrity (not appearance), click admission and reentrancy, source selection, capture/restore safety, actionable failure messages, optional-feature consent, generation and publication, navigation and window/tray lifecycle. Test actual behavior and state, not aesthetic proxies.
+- This owner decision supersedes older visual CI contracts and historical appearance-related acceptance criteria. No visual-only CI jobs or additional builds for appearance assertions.
+
 ## Permanent rules
 - GCO development is on main; CET and GRSP on dev/resolver-profiler-handoff; G-REDruntime on main. CET's existing native-build branch is a separate component-owned exception. Do not create branches, merge, change stable releases or bump product/component versions without explicit scope. Never overwrite another agent's concurrent work.
 - GCO owns WPF UI, orchestration, capture correlation/reporting, managed REDscript Resolver and combined ZIP. CET owns Lua/native profiler, install/restore and CET Resolver. GRSP owns REDscript profiler/instrumentation and install/restore. G-REDruntime owns shared REDscript runtime services. No duplicate owners.
