@@ -1,4 +1,4 @@
-name: GCO | CP2.31 verified release
+name: GCO | CP2.31 First release
 run-name: GCO v1.2.7 | Promote build 1172
 on:
   workflow_dispatch:
