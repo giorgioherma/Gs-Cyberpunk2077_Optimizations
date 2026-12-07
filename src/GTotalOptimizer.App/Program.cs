@@ -1017,49 +1017,9 @@ internal static class Program
             }
             if (changedPixels == 0)
                 throw new InvalidOperationException("V overlay has no silhouette pixels.");
-            // Use the actual image layers in a disposable, unshown window.
-            uiRegression.VPortraitHost.Children.Remove(uiRegression.VImageLayers);
-            var portraitLayers = uiRegression.VImageLayers;
-            portraitLayers.Measure(new System.Windows.Size(pixelWidth, pixelHeight));
-            portraitLayers.Arrange(new System.Windows.Rect(0, 0, pixelWidth, pixelHeight));
-            portraitLayers.UpdateLayout();
-            byte[] RenderSignal(double signal)
-            {
-                uiRegression.RenderPortrait(signal);
-                if (uiRegression.VBlackImage.Opacity != 1 ||
-                    uiRegression.VColorImage.Opacity != signal)
-                    throw new InvalidOperationException("V background opacity changed during a flash.");
-                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
-                    pixelWidth, pixelHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
-                bitmap.Render(portraitLayers);
-                var pixels = new byte[checked(pixelStride * pixelHeight)];
-                bitmap.CopyPixels(pixels, pixelStride, 0);
-                return pixels;
-            }
-            var idlePixels = RenderSignal(0);
-            foreach (double signal in new[] { .25, .5, .75, 1.0 })
-            {
-                var frame = RenderSignal(signal);
-                int changedRendered = 0;
-                for (int i = 0; i < frame.Length; i += 4)
-                {
-                    if (frame[i + 3] != idlePixels[i + 3])
-                        throw new InvalidOperationException("V flash changed background coverage.");
-                    if (overlayPixels[i + 3] == 0)
-                    {
-                        if (!frame.AsSpan(i, 4).SequenceEqual(idlePixels.AsSpan(i, 4)))
-                            throw new InvalidOperationException("V flash changed a static background pixel.");
-                    }
-                    else if (!frame.AsSpan(i, 4).SequenceEqual(idlePixels.AsSpan(i, 4)))
-                        changedRendered++;
-                }
-                if (changedRendered == 0)
-                    throw new InvalidOperationException("V silhouette did not flash.");
-            }
-            if (!RenderSignal(0).AsSpan().SequenceEqual(idlePixels))
-                throw new InvalidOperationException("V black endpoint changed after flashes.");
-            Console.WriteLine("PASS Analyze first-click single-flight and V silhouette-only WPF flash coverage (" +
-                changedPixels + " changed source pixels)");
+            // Pixel-source proof above is independent of WPF presentation.
+            // Render actual flashes later on the already shown native window.
+            // Detached visuals from an unshown Window can render empty.
 
             var structural = new MainWindow();
             ArrangeOffscreen(structural, 1280, 760);
@@ -1208,6 +1168,83 @@ internal static class Program
                 if (!baseline.Pixels.AsSpan().SequenceEqual(stable.Pixels))
                     throw new InvalidOperationException(
                         "Native baseline WPF render unstable before maximizing");
+
+                // Render the live, attached portrait at its actual viewport
+                // size. Drain render-priority work after each opacity change.
+                // Full-strength and idle endpoints share the same background;
+                // partial pulses must preserve it too (one byte of rounding
+                // tolerance for scaled WPF compositing).
+                var portrait = shown.VColorImage;
+                if (!portrait.IsVisible || portrait.ActualWidth <= 0 ||
+                    portrait.ActualHeight <= 0 || !shown.VBlackImage.IsVisible)
+                    throw new InvalidOperationException("V portrait not visible in native test window.");
+                var origin = portrait.TranslatePoint(new System.Windows.Point(0, 0), shown.RootLayout);
+                double scale = Math.Min(portrait.ActualWidth / pixelWidth,
+                    portrait.ActualHeight / pixelHeight);
+                double left = origin.X + (portrait.ActualWidth - pixelWidth * scale) / 2;
+                double top = origin.Y + (portrait.ActualHeight - pixelHeight * scale) / 2;
+                int minSourceX = pixelWidth, minSourceY = pixelHeight, maxSourceX = -1, maxSourceY = -1;
+                for (int i = 0; i < overlayPixels.Length; i += 4)
+                {
+                    if (overlayPixels[i + 3] == 0) continue;
+                    int sx = (i / 4) % pixelWidth, sy = (i / 4) / pixelWidth;
+                    minSourceX = Math.Min(minSourceX, sx);
+                    minSourceY = Math.Min(minSourceY, sy);
+                    maxSourceX = Math.Max(maxSourceX, sx);
+                    maxSourceY = Math.Max(maxSourceY, sy);
+                }
+                // A narrow margin accounts for WPF bitmap scaling filters,
+                // not any other part of the background.
+                double minFlashX = left + minSourceX * scale - 4;
+                double maxFlashX = left + (maxSourceX + 1) * scale + 4;
+                double minFlashY = top + minSourceY * scale - 4;
+                double maxFlashY = top + (maxSourceY + 1) * scale + 4;
+                byte[] RenderSignal(double signal)
+                {
+                    shown.RenderPortrait(signal);
+                    DrainDispatcher();
+                    DrainDispatcher();
+                    if (shown.VBlackImage.Opacity != 1 || shown.VColorImage.Opacity != signal)
+                        throw new InvalidOperationException("V background opacity changed during a flash.");
+                    var shot = SnapshotShown(shown);
+                    if (shot.Width != baseline.Width || shot.Height != baseline.Height)
+                        throw new InvalidOperationException("V flash changed the viewport dimensions.");
+                    return shot.Pixels;
+                }
+                var idlePixels = RenderSignal(0);
+                if (!idlePixels.AsSpan().SequenceEqual(baseline.Pixels))
+                    throw new InvalidOperationException("V idle render differs from native baseline.");
+                var fullSignalPixels = RenderSignal(1);
+                int fullChanges = 0;
+                foreach (double signal in new[] { 1.0, .25, .5, .75 })
+                {
+                    var pulsePixels = signal == 1 ? fullSignalPixels : RenderSignal(signal);
+                    int changedRendered = 0;
+                    for (int i = 0; i < pulsePixels.Length; i += 4)
+                    {
+                        if (pulsePixels[i + 3] != idlePixels[i + 3])
+                            throw new InvalidOperationException("V flash changed viewport alpha coverage.");
+                        int px = (i / 4) % baseline.Width, py = (i / 4) / baseline.Width;
+                        bool outside = px < minFlashX || px > maxFlashX ||
+                            py < minFlashY || py > maxFlashY;
+                        bool sameEndpoints = fullSignalPixels.AsSpan(i, 4)
+                            .SequenceEqual(idlePixels.AsSpan(i, 4));
+                        int delta = Math.Max(Math.Abs(pulsePixels[i] - idlePixels[i]),
+                            Math.Max(Math.Abs(pulsePixels[i + 1] - idlePixels[i + 1]),
+                                Math.Abs(pulsePixels[i + 2] - idlePixels[i + 2])));
+                        if (outside && delta != 0 || sameEndpoints && delta > 1)
+                            throw new InvalidOperationException(
+                                $"V flash changed static background at ({px},{py}), signal={signal}, delta={delta}.");
+                        if (delta > 1) changedRendered++;
+                    }
+                    if (changedRendered == 0)
+                        throw new InvalidOperationException($"V silhouette did not flash at signal={signal} on native window.");
+                    if (signal == 1) fullChanges = changedRendered;
+                }
+                if (!RenderSignal(0).AsSpan().SequenceEqual(idlePixels))
+                    throw new InvalidOperationException("V black endpoint changed after flashes.");
+                Console.WriteLine("PASS Analyze first-click single-flight and V silhouette-only WPF flash coverage (" +
+                    changedPixels + " changed source pixels, " + fullChanges + " visible full-signal pixels)");
 
                 for (var cycle = 0; cycle < 2; cycle++)
                 {
