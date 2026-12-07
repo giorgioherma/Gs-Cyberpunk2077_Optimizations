@@ -41,7 +41,19 @@ try {
     # No live mod tree and no private source repository. The two original
     # reporter CLIs consume only the collected capture + real PresentMon.
     $project='tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj'
-    $output=@(& dotnet run --configuration Release --project $project -- --stage5-profiler-report $PackageRoot $game $id 2>&1)
+    # Execute the shipped report implementation, not a second compilation of Core.
+    # A stale packaged assembly must fail this contract even if the source is correct.
+    $harness=Join-Path $work 'harness'
+    & dotnet build $project --configuration Release --output $harness
+    if($LASTEXITCODE -ne 0){throw 'Report harness build failed.'}
+    $packagedCore=Join-Path $PackageRoot 'app/GTotalOptimizer.Core.dll'
+    $harnessCore=Join-Path $harness 'GTotalOptimizer.Core.dll'
+    Copy-Item -LiteralPath $packagedCore -Destination $harnessCore -Force -ErrorAction Stop
+    if((Get-FileHash -LiteralPath $packagedCore -Algorithm SHA256).Hash -ne
+       (Get-FileHash -LiteralPath $harnessCore -Algorithm SHA256).Hash){
+        throw 'Report harness is not executing exact packaged Core bytes.'
+    }
+    $output=@(& dotnet (Join-Path $harness 'GTotalOptimizer.Core.Tests.dll') --stage5-profiler-report $PackageRoot $game $id 2>&1)
     if($LASTEXITCODE -ne 0) {
         $errors=@($output | ForEach-Object {[string]$_} |
             Where-Object {$_ -match 'Exception:|Unhandled exception|^FAIL ' } |
@@ -155,10 +167,34 @@ try {
     if (@(Get-ChildItem -LiteralPath $reportFolder -Directory).Count -ne 0) {
         throw 'Duplicate profiler report directories remain.'
     }
-    foreach ($relative in @($json.cetReport,$json.cetResolverInput,$json.grspReport,$json.grspNativeSummary)) {
-        if (!(Test-Path -LiteralPath (Join-Path $reportFolder $relative) -PathType Leaf)) {
-            throw 'Combined report omitted an original owner report or machine handoff.'
+    $redDomain=if(Test-Path -LiteralPath (Join-Path $sessionCopy 'G-REDscript') -PathType Container){'G-REDscript'}else{'G-RED'}
+    $expectedFiles=@('GCO_Profiler_Report.html','GCO_Profiler_Report.json','GCO-PresentMon-Frames.v1.json')
+    $ownerLinks=@(
+        @{Domain='G-CET'; Name='CET_Report.html'; Link=$json.cetReport},
+        @{Domain='G-CET'; Name='CET_Resolver_Input.json'; Link=$json.cetResolverInput},
+        @{Domain=$redDomain; Name='GRSP_Report.html'; Link=$json.grspReport},
+        @{Domain=$redDomain; Name='GRSP_Summary.json'; Link=$json.grspNativeSummary}
+    )
+    foreach($entry in $ownerLinks){
+        $originalOwnerFile=Join-Path (Join-Path $sessionCopy $entry.Domain) $entry.Name
+        if(Test-Path -LiteralPath $originalOwnerFile -PathType Leaf){
+            $expectedLink='../'+$entry.Domain+'/'+$entry.Name
+            if($entry.Link -cne $expectedLink){
+                throw ('Canonical owner report link missing or duplicated: '+$entry.Name)
+            }
+        }else{
+            # Historical fixtures missing an original may retain a flat derived
+            # fallback, never an owner folder or duplicate of an existing file.
+            if($entry.Link -cne $entry.Name){throw ('Historical report fallback invalid: '+$entry.Name)}
+            $expectedFiles+= $entry.Name
         }
+        if(!(Test-Path -LiteralPath (Join-Path $reportFolder $entry.Link) -PathType Leaf)){
+            throw ('Combined report omitted owner report or handoff: '+$entry.Name)
+        }
+    }
+    $actualFiles=@(Get-ChildItem -LiteralPath $reportFolder -File -Force | ForEach-Object Name)
+    if(@(Compare-Object ($expectedFiles | Sort-Object) ($actualFiles | Sort-Object)).Count -ne 0){
+        throw ('Unexpected report payload files: '+($actualFiles -join ', '))
     }
     foreach($domain in @('G-CET','G-REDscript','G-RED')){
         $ownerData=if($domain -eq 'G-CET'){$index.Cet}else{$index.Redscript}
