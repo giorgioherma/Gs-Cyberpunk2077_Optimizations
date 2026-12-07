@@ -1169,42 +1169,19 @@ internal static class Program
                     throw new InvalidOperationException(
                         "Native baseline WPF render unstable before maximizing");
 
-                // Render the live, attached portrait at its actual viewport
-                // size. Drain render-priority work after each opacity change.
-                // Full-strength and idle endpoints share the same background;
-                // partial pulses must preserve it too (one byte of rounding
-                // tolerance for scaled WPF compositing).
+                // Use the actual WPF viewport and rasterizer, not manually
+                // projected source coordinates (layout/DPI/clip can differ).
                 var portrait = shown.VColorImage;
                 if (!portrait.IsVisible || portrait.ActualWidth <= 0 ||
-                    portrait.ActualHeight <= 0 || !shown.VBlackImage.IsVisible)
+                    portrait.ActualHeight <= 0 || !shown.VBlackImage.IsVisible ||
+                    portrait.Source is not System.Windows.Media.Imaging.BitmapSource liveOverlay)
                     throw new InvalidOperationException("V portrait not visible in native test window.");
-                var origin = portrait.TranslatePoint(new System.Windows.Point(0, 0), shown.RootLayout);
-                double scale = Math.Min(portrait.ActualWidth / pixelWidth,
-                    portrait.ActualHeight / pixelHeight);
-                double left = origin.X + (portrait.ActualWidth - pixelWidth * scale) / 2;
-                double top = origin.Y + (portrait.ActualHeight - pixelHeight * scale) / 2;
-                int minSourceX = pixelWidth, minSourceY = pixelHeight, maxSourceX = -1, maxSourceY = -1;
-                for (int i = 0; i < overlayPixels.Length; i += 4)
-                {
-                    if (overlayPixels[i + 3] == 0) continue;
-                    int sx = (i / 4) % pixelWidth, sy = (i / 4) / pixelWidth;
-                    minSourceX = Math.Min(minSourceX, sx);
-                    minSourceY = Math.Min(minSourceY, sy);
-                    maxSourceX = Math.Max(maxSourceX, sx);
-                    maxSourceY = Math.Max(maxSourceY, sy);
-                }
-                // A narrow margin accounts for WPF bitmap scaling filters,
-                // not any other part of the background.
-                double minFlashX = left + minSourceX * scale - 4;
-                double maxFlashX = left + (maxSourceX + 1) * scale + 4;
-                double minFlashY = top + minSourceY * scale - 4;
-                double maxFlashY = top + (maxSourceY + 1) * scale + 4;
                 byte[] RenderSignal(double signal)
                 {
                     shown.RenderPortrait(signal);
                     DrainDispatcher();
                     DrainDispatcher();
-                    if (shown.VBlackImage.Opacity != 1 || shown.VColorImage.Opacity != signal)
+                    if (shown.VBlackImage.Opacity != 1 || portrait.Opacity != signal)
                         throw new InvalidOperationException("V background opacity changed during a flash.");
                     var shot = SnapshotShown(shown);
                     if (shot.Width != baseline.Width || shot.Height != baseline.Height)
@@ -1214,6 +1191,53 @@ internal static class Program
                 var idlePixels = RenderSignal(0);
                 if (!idlePixels.AsSpan().SequenceEqual(baseline.Pixels))
                     throw new InvalidOperationException("V idle render differs from native baseline.");
+
+                // Independently rasterize the exact source-difference mask
+                // using black/white probe images of identical size and DPI.
+                // Their contrast locates affected viewport pixels after the
+                // real layout, bitmap filtering, clipping and occlusion.
+                // Probe sources are used only by this disposable CI window.
+                var maskBlack = new byte[blackPixels.Length];
+                var maskWhite = new byte[blackPixels.Length];
+                for (int i = 0; i < blackPixels.Length; i += 4)
+                {
+                    if (blackPixels.AsSpan(i, 4).SequenceEqual(colorPixels.AsSpan(i, 4)))
+                        continue;
+                    maskBlack[i + 3] = 255;
+                    maskWhite[i] = maskWhite[i + 1] = maskWhite[i + 2] = maskWhite[i + 3] = 255;
+                }
+                System.Windows.Media.Imaging.BitmapSource MaskImage(byte[] bytes)
+                {
+                    var image = System.Windows.Media.Imaging.BitmapSource.Create(
+                        pixelWidth, pixelHeight, liveOverlay.DpiX, liveOverlay.DpiY,
+                        System.Windows.Media.PixelFormats.Bgra32, null, bytes, pixelStride);
+                    image.Freeze();
+                    return image;
+                }
+                byte[] darkMaskFrame, lightMaskFrame;
+                try
+                {
+                    portrait.Source = MaskImage(maskBlack);
+                    darkMaskFrame = RenderSignal(1);
+                    portrait.Source = MaskImage(maskWhite);
+                    lightMaskFrame = RenderSignal(1);
+                }
+                finally
+                {
+                    portrait.Source = liveOverlay;
+                    shown.RenderPortrait(0);
+                }
+                if (!RenderSignal(0).AsSpan().SequenceEqual(idlePixels))
+                    throw new InvalidOperationException("V idle render changed after mask probes.");
+                int visibleMaskPixels = 0;
+                for (int i = 0; i < darkMaskFrame.Length; i += 4)
+                {
+                    if (!darkMaskFrame.AsSpan(i, 4).SequenceEqual(lightMaskFrame.AsSpan(i, 4)))
+                        visibleMaskPixels++;
+                }
+                if (visibleMaskPixels == 0)
+                    throw new InvalidOperationException("Source silhouette mask is not visible in the actual viewport.");
+
                 var fullSignalPixels = RenderSignal(1);
                 int fullChanges = 0;
                 foreach (double signal in new[] { 1.0, .25, .5, .75 })
@@ -1224,17 +1248,21 @@ internal static class Program
                     {
                         if (pulsePixels[i + 3] != idlePixels[i + 3])
                             throw new InvalidOperationException("V flash changed viewport alpha coverage.");
-                        int px = (i / 4) % baseline.Width, py = (i / 4) / baseline.Width;
-                        bool outside = px < minFlashX || px > maxFlashX ||
-                            py < minFlashY || py > maxFlashY;
+                        bool outside = darkMaskFrame.AsSpan(i, 4)
+                            .SequenceEqual(lightMaskFrame.AsSpan(i, 4));
                         bool sameEndpoints = fullSignalPixels.AsSpan(i, 4)
                             .SequenceEqual(idlePixels.AsSpan(i, 4));
                         int delta = Math.Max(Math.Abs(pulsePixels[i] - idlePixels[i]),
                             Math.Max(Math.Abs(pulsePixels[i + 1] - idlePixels[i + 1]),
                                 Math.Abs(pulsePixels[i + 2] - idlePixels[i + 2])));
-                        if (outside && delta != 0 || sameEndpoints && delta > 1)
+                        // One channel level accounts for composition rounding
+                        // at subpixel mask edges; background flicker cannot pass.
+                        if ((outside || sameEndpoints) && delta > 1)
+                        {
+                            int px = (i / 4) % baseline.Width, py = (i / 4) / baseline.Width;
                             throw new InvalidOperationException(
-                                $"V flash changed static background at ({px},{py}), signal={signal}, delta={delta}.");
+                                $"V flash changed static background at ({px},{py}), signal={signal}, delta={delta}, outsideMask={outside}.");
+                        }
                         if (delta > 1) changedRendered++;
                     }
                     if (changedRendered == 0)
@@ -1244,7 +1272,8 @@ internal static class Program
                 if (!RenderSignal(0).AsSpan().SequenceEqual(idlePixels))
                     throw new InvalidOperationException("V black endpoint changed after flashes.");
                 Console.WriteLine("PASS Analyze first-click single-flight and V silhouette-only WPF flash coverage (" +
-                    changedPixels + " changed source pixels, " + fullChanges + " visible full-signal pixels)");
+                    changedPixels + " changed source pixels, " + visibleMaskPixels +
+                    " visible mask pixels, " + fullChanges + " visible full-signal pixels)");
 
                 for (var cycle = 0; cycle < 2; cycle++)
                 {
