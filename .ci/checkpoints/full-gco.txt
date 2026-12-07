@@ -1,1 +1,1 @@
-checkpoint=cp231-1.2.8-ui-rasterized-mask-proof-20261207
+checkpoint=cp231-1.2.8-functional-ui-only-20261207
