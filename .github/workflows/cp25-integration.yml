@@ -141,6 +141,20 @@ jobs:
               throw "WPF installer contract failed ($($proc.ExitCode)): $($stderr.GetAwaiter().GetResult())"
             }
           } finally { $proc.Dispose() }
+          # The same packaged WPF rendering/Analyze admission checks as CP2.31.
+          $info.ArgumentList.Clear()
+          $info.ArgumentList.Add('--verify-wpf-ui')
+          $proc=[System.Diagnostics.Process]::Start($info)
+          try {
+            $stdout=$proc.StandardOutput.ReadToEndAsync()
+            $stderr=$proc.StandardError.ReadToEndAsync()
+            if (!$proc.WaitForExit(60000)) { $proc.Kill($true); throw 'WPF visual contract timed out' }
+            $output=$stdout.GetAwaiter().GetResult()
+            Write-Host $output
+            if ($proc.ExitCode -ne 0 -or $output -notmatch 'PASS Analyze first-click single-flight and V silhouette-only WPF flash coverage') {
+              throw "WPF visual contract failed ($($proc.ExitCode)): $($stderr.GetAwaiter().GetResult())"
+            }
+          } finally { $proc.Dispose() }
       - name: Verify combined Direct and MO2 owner composition with the actual prepared package
         if: '!cancelled() && steps.prepared_package.outcome == ''success'''
         shell: pwsh
