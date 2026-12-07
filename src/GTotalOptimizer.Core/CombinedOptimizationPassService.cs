@@ -39,9 +39,14 @@ public sealed record CombinedPassAvailability(
     RedscriptGenerationPlan.SkippedRule[] RedscriptSkipped)
 {
     public bool NativeRuntimeReplacementAvailable { get; init; }
-    public bool ControllerPayloadAvailable { get; init; }
+    // Support payloads (including G-Controller) accompany an admitted pass;
+    // their installed state never independently creates optimization work.
     public bool HasNewOptimizations => CetOptimizationTransforms > 0 || RedscriptEdits > 0 ||
-        NativeRuntimeReplacementAvailable || ControllerPayloadAvailable;
+        NativeRuntimeReplacementAvailable;
+    internal void RequireNewOptimizations()
+    {
+        if (!HasNewOptimizations) throw new NoNewOptimizationsException();
+    }
     public int RedscriptOptimizationCount { get; init; }
     // One physical source mod is counted once, regardless of files/edits.
     public string[] CetOptimizedModNames { get; init; } = [];
@@ -173,7 +178,6 @@ public sealed class CombinedOptimizationPassService
                 red.AppliedEdits, red.Skipped)
             {
                 NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null,
-                ControllerPayloadAvailable = ControllerPayload.Load(package)?.NeedsDelivery(effectiveGame) == true,
                 RedscriptOptimizationCount = CombinedPassAvailability
                     .CountCompletedRedscriptOptimizations(red.Completed),
                 CetOptimizedModNames = cetResult.OptimizedModNames,
@@ -310,29 +314,31 @@ public sealed class CombinedOptimizationPassService
             // A recalibrated threshold is support-only. A source-proven
             // installed G-GC runtime upgrade counts as source-changing work.
             // Do not publish a ZIP when neither owner has real new work.
-            var controller = ControllerPayload.Load(package);
-            bool controllerIncluded = controller is not null;
             var applicable = new CombinedPassAvailability(
                 cetResult.OptimizationTransformCount, red.AppliedEdits, red.Skipped)
             {
-                NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null,
-                ControllerPayloadAvailable = controller?.NeedsDelivery(effectiveGame) == true
+                NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null
             };
-            if (!applicable.HasNewOptimizations)
-                throw new NoNewOptimizationsException();
+            // Same admission predicate as Analyze. No support staging or
+            // publication for a no-op, regardless of controller state.
+            applicable.RequireNewOptimizations();
+            var controller = ControllerPayload.Load(package);
+            bool controllerIncluded = controller is not null;
 
             string overlay = Path.Combine(temp, "game-overlay");
             Directory.CreateDirectory(overlay);
             var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            bool nativeOnly = (applicable.NativeRuntimeReplacementAvailable || applicable.ControllerPayloadAvailable) &&
+            bool nativeOnly = applicable.NativeRuntimeReplacementAvailable &&
                 applicable.CetOptimizationTransforms == 0 && applicable.RedscriptEdits == 0;
-            int cetFiles = cetResult.FileCount == 0 ||
-                (nativeOnly && !applicable.NativeRuntimeReplacementAvailable) ? 0 :
+            int cetFiles = cetResult.FileCount == 0 ? 0 :
                 CopyOwnerZip(cetZip, overlay, owners, nativeOnly);
-            if (controllerIncluded) controller!.Stage(overlay, owners);
             int redFiles = nativeOnly ? 0 : CopyScriptPreview(Path.Combine(
                 planOutput, "effective-preview", "r6", "scripts"),
                 overlay, owners);
+            if (cetFiles == 0 && redFiles == 0)
+                throw new InvalidDataException(
+                    "GCO_GENERATOR_REPORTED_EDITS_BUT_EMITTED_NO_SOURCE");
+            if (controllerIncluded) controller!.Stage(overlay, owners);
 
             // The complete verified G-REDruntime core accompanies every REAL
             // optimization pass, like the CET-owned 0-Engine/G-GC/native support.
@@ -346,9 +352,6 @@ public sealed class CombinedOptimizationPassService
             // or profiler payloads are shipped in the optimized game ZIP.
 
             progress?.Report(new(4, 6, "GENERATE / COMBINED SOURCE STAGED"));
-            if (cetFiles == 0 && redFiles == 0 && !applicable.ControllerPayloadAvailable)
-                throw new InvalidDataException(
-                    "GCO_GENERATOR_REPORTED_EDITS_BUT_EMITTED_NO_SOURCE");
 
             string finalFolder = GeneratedPassFolder(package, DateTime.Now);
             string outputRoot = Path.GetDirectoryName(finalFolder)!;
@@ -376,7 +379,7 @@ public sealed class CombinedOptimizationPassService
                 // Report the actual published payload, not the full pre-filter staging inventory.
                 cetFiles -= omitted.Count(e => !e.Path.StartsWith("r6/", StringComparison.OrdinalIgnoreCase));
                 redFiles -= omitted.Count(e => e.Owner.StartsWith("REDscript/", StringComparison.OrdinalIgnoreCase));
-                if (indexed.Count == 0)
+                if (indexed.All(e => ControllerPayload.IsPath(e.Path)))
                     throw new NoNewOptimizationsException();
                 var direct = mo2Source is null
                     ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
