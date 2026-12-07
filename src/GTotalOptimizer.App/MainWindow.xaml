@@ -800,12 +800,12 @@
                   HorizontalAlignment="Left" Margin="-1,0,0,-6"
                   Width="214" Background="Transparent" ClipToBounds="True"
                   fx:ChamferClip.CornerCut="14">
-                <!-- Both 482:928 layers preserve their original painted right fade. -->
+                <!-- Immutable owner background; only the silhouette overlay fades. -->
                 <Grid x:Name="VImageLayers">
-                    <Image x:Name="VColorImage" Stretch="Uniform" StretchDirection="Both"
-                           HorizontalAlignment="Left" VerticalAlignment="Top"/>
                     <Image x:Name="VBlackImage" Stretch="Uniform" StretchDirection="Both"
                            HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="1"/>
+                    <Image x:Name="VColorImage" Stretch="Uniform" StretchDirection="Both"
+                           HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="0"/>
                 </Grid>
                 <!-- Only top/side black edges; never draw a dark seam where
                      the portrait's yellow bottom meets the yellow outer border. -->
