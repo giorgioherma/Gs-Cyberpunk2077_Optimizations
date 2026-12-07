@@ -1,2 +1,2 @@
 snapshot
-2026-12-07 UI rasterized source-mask proof
+2026-12-07 owner-approved functional-only UI checks
