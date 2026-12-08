@@ -21,7 +21,7 @@ MAGIC=1380009042
 def require(ok, reason):
     if not ok: raise ValueError(reason)
 
-def read_index(path):
+def read_index(path, allow_duplicates=False):
     with path.open('rb') as f:
         size=os.fstat(f.fileno()).st_size
         magic,version,pos,length,debug,debugsize,declared=HEADER.unpack(f.read(HEADER.size))
@@ -38,8 +38,8 @@ def read_index(path):
     deps=data[INDEX.size+n*ENTRY.size+ns*SEG.size:end]
     seen=set()
     for key,stamp,inline,start,stop,ds,de,sha in ENTRY.iter_unpack(data[INDEX.size:INDEX.size+n*ENTRY.size]):
-        require(key not in seen,'duplicate key inside archive');seen.add(key)
-        require(start<stop<=ns and ds<=de<=nd,'invalid entry range')
+        require(allow_duplicates or key not in seen,'duplicate key inside archive');seen.add(key)
+        require(start<stop<=ns and ds<=de<=nd, f'invalid entry range: key={key} segments={start}:{stop}/{ns} dependencies={ds}:{de}/{nd}')
         ss=segments[start:stop]
         # WolvenKit reports decompressed first segment + compressed buffer sizes.
         wk_size=ss[0][2]+sum(x[1] for x in ss[1:]); zsize=sum(x[1] for x in ss)
@@ -95,7 +95,7 @@ def compare_base(db):
 def mod_report(db):
     result=[]
     for aid,path,owner in db.execute("SELECT id,path,owner FROM archives WHERE env='CP231' AND kind='mod_candidate' ORDER BY path"):
-        counts=dict(db.execute('SELECT COALESCE(d.state,\'ABSENT_FROM_BOTH_BASE_INDEXES\'),count(*) FROM entries e LEFT JOIN delta d ON d.k=e.k WHERE e.archive=? GROUP BY 1',(aid,)))
+        counts=dict(db.execute('SELECT COALESCE(d.state,\'ABSENT_FROM_BOTH_BASE_INDEXES\'),count(DISTINCT e.k) FROM entries e LEFT JOIN delta d ON d.k=e.k WHERE e.archive=? GROUP BY 1',(aid,)))
         # Explicit archive-index dependencies only; absent dependency may come from another mod.
         deps={d[0] for (blob,) in db.execute('SELECT deps FROM entries WHERE archive=?',(aid,)) for d in struct.iter_unpack('<8s',blob)}
         dep_counts=collections.Counter()
@@ -104,31 +104,75 @@ def mod_report(db):
         result.append({'path':path,'owner':owner,'resources':counts,'explicit_dependencies':dict(dep_counts)})
     return result
 
+def schema(db):
+    db.executescript("""
+    CREATE TABLE archives(id INTEGER PRIMARY KEY,env TEXT,kind TEXT,path TEXT,owner TEXT);
+    CREATE TABLE entries(archive INTEGER,k BLOB,sha BLOB,raw BLOB,deps BLOB,wksize INTEGER,zsize INTEGER,nseg INTEGER,inline INTEGER);
+    CREATE INDEX entries_archive ON entries(archive,k);
+    """)
+
+
+def insert_archive(db, env, root, row):
+    path=root/row['path'];kind=category(row)
+    require(unchanged(path,row),'archive changed since inventory')
+    with db:
+        aid=db.execute('INSERT INTO archives(env,kind,path,owner) VALUES(?,?,?,?)',(env,kind,row['path'],row.get('owner'))).lastrowid
+        db.executemany('INSERT INTO entries VALUES(?,?,?,?,?,?,?,?,?)',((aid,*r) for r in read_index(path,allow_duplicates=True)))
+        require(unchanged(path,row),'archive changed during index read')
+
+
+def recover(db, oldfolder, inventory, roots):
+    previous=json.loads((oldfolder/'archive-summary.json').read_text(encoding='utf-8-sig'))
+    require(previous['base_delta']=='NOT_EVALUATED_INCOMPLETE_BASE_INDEX','not an incomplete original scan')
+    expected={(e,r['path']):r for e,rs in inventory.items() for r in rs}
+    # Attach the original database read-only. Copy existing successful rows, not archive payloads.
+    old=sqlite3.connect((oldfolder/'resources.sqlite').resolve().as_uri()+'?mode=ro',uri=True)
+    try:
+        prior=old.execute('SELECT id,env,kind,path,owner FROM archives').fetchall()
+        failed={(r['env'],r['path']) for r in previous['errors']}
+        done={(e,p) for _,e,_,p,_ in prior}
+        require(len(done)==len(prior) and not done & failed and done|failed==set(expected),'original database/inventory coverage mismatch')
+        require(len(prior)==sum(previous['archives'].values()),'original archive count mismatch')
+        require(old.execute('SELECT count(*) FROM entries').fetchone()[0]==sum(previous['entry_counts'].values()),'original entry count mismatch')
+        for _,e,kind,p,owner in prior:
+            row=expected[e,p];require(kind==category(row) and owner==row.get('owner') and unchanged(roots[e]/p,row),'cached archive identity mismatch: '+p)
+        with db:
+            db.executemany('INSERT INTO archives VALUES(?,?,?,?,?)',prior)
+            db.executemany('INSERT INTO entries VALUES(?,?,?,?,?,?,?,?,?)',old.execute('SELECT archive,k,sha,raw,deps,wksize,zsize,nseg,inline FROM entries'))
+    finally:old.close()
+    return done
+
+
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--work',type=Path,required=True);p.add_argument('--source-game',type=Path,required=True);p.add_argument('--target-game',type=Path,required=True);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--work',type=Path,required=True);p.add_argument('--source-game',type=Path,required=True);p.add_argument('--target-game',type=Path,required=True);p.add_argument('--resume',action='store_true');a=p.parse_args()
     w=a.work.resolve();roots={'CP231':a.source_game.resolve(),'CP25':a.target_game.resolve()}
     require(all(w!=r and not w.is_relative_to(r) and not r.is_relative_to(w) for r in roots.values()),'workspace overlaps game')
     invdir=max((p for p in w.glob('inventory-*') if (p/'summary.json').is_file()),key=lambda p:p.stat().st_mtime_ns)
     pre=probe(w,roots);print('B1 cross-check PASS: '+json.dumps(pre),flush=True)
-    out=Path(tempfile.mkdtemp(prefix='B2-index-',dir=w));db=sqlite3.connect(out/'resources.sqlite');db.executescript('''
-    CREATE TABLE archives(id INTEGER PRIMARY KEY,env TEXT,kind TEXT,path TEXT,owner TEXT);
-    CREATE TABLE entries(archive INTEGER,k BLOB,sha BLOB,raw BLOB,deps BLOB,wksize INTEGER,zsize INTEGER,nseg INTEGER,inline INTEGER,PRIMARY KEY(archive,k)) WITHOUT ROWID;
-    ''');errors=[];totals=collections.Counter(); scanned=collections.Counter()
+    inventory={}
+    for env in roots:
+        inv=json.loads((invdir/(env+'.private.json')).read_text(encoding='utf-8-sig'));inventory[env]=[r for r in inv['deployed'] if r['path'].casefold().endswith('.archive')]
+    oldfolder=None
+    if a.resume:
+        oldfolder=max((x for x in w.glob('B2-index-*') if (x/'resources.sqlite').is_file() and (x/'archive-summary.json').is_file()),key=lambda x:x.stat().st_mtime_ns)
+    out=Path(tempfile.mkdtemp(prefix='B2-recovery-' if a.resume else 'B2-index-',dir=w));db=sqlite3.connect(out/'resources.sqlite');schema(db);errors=[];done=set()
+    if oldfolder:
+        done=recover(db,oldfolder,inventory,roots);print(f'Reused {len(done)} indexed archives',flush=True)
     for env,root in roots.items():
-        inv=json.loads((invdir/(env+'.private.json')).read_text(encoding='utf-8-sig'));rows=[r for r in inv['deployed'] if r['path'].casefold().endswith('.archive')]
+        rows=[r for r in inventory[env] if (env,r['path']) not in done]
         for i,row in enumerate(rows,1):
-            path=root/row['path'];kind=category(row);print(f'{env} {i}/{len(rows)} {row["path"]}',flush=True)
-            try:
-                require(unchanged(path,row),'archive changed since inventory')
-                with db:
-                    aid=db.execute('INSERT INTO archives(env,kind,path,owner) VALUES(?,?,?,?)',(env,kind,row['path'],row.get('owner'))).lastrowid
-                    db.executemany('INSERT INTO entries VALUES(?,?,?,?,?,?,?,?,?)',((aid,*r) for r in read_index(path)))
-                    require(unchanged(path,row),'archive changed during index read')
-                scanned[env+'/'+kind]+=1
-                totals[env+'/'+kind]+=db.execute('SELECT count(*) FROM entries WHERE archive=?',(aid,)).fetchone()[0]
-            except (OSError,ValueError,struct.error,sqlite3.IntegrityError) as e:errors.append({'env':env,'path':row['path'],'kind':kind,'error':str(e)})
-    summary={'probe':pre,'archives':dict(scanned),'entry_counts':dict(totals),'errors':errors,'base_candidate_provenance':'not verified vanilla','scope':'stored archive index signatures, not complete content or load precedence'}
-    if not any(x['kind']=='base_candidate' for x in errors) and all(scanned[e+'/base_candidate'] for e in roots):
+            print(f'{env} {i}/{len(rows)} {row["path"]}',flush=True)
+            try:insert_archive(db,env,root,row)
+            except (OSError,ValueError,struct.error,sqlite3.IntegrityError) as e:errors.append({'env':env,'path':row['path'],'kind':category(row),'error':str(e)})
+    scanned={e+'/'+k:n for e,k,n in db.execute('SELECT env,kind,count(*) FROM archives GROUP BY env,kind')}
+    totals={e+'/'+k:n for e,k,n in db.execute('SELECT a.env,a.kind,count(*) FROM entries e JOIN archives a ON a.id=e.archive GROUP BY a.env,a.kind')}
+    duplicates=[{'env':e,'path':p,'duplicate_keys':n,'extra_entries':extra,'different_signatures':different} for e,p,n,extra,different in db.execute("""
+      SELECT a.env,a.path,count(*),sum(n-1),sum(different) FROM
+      (SELECT archive,k,count(*) n, count(DISTINCT hex(sha)||':'||hex(raw)||':'||hex(deps)||':'||inline)>1 different FROM entries GROUP BY archive,k HAVING count(*)>1) d
+      JOIN archives a ON a.id=d.archive GROUP BY a.id ORDER BY a.env,a.path
+    """)]
+    summary={'probe':pre,'archives':scanned,'entry_counts':totals,'errors':errors,'reused_archives':len(done),'duplicate_keys':duplicates,'base_candidate_provenance':'not verified vanilla','scope':'stored archive index signatures, not complete content or load precedence'}
+    if not any(x['kind']=='base_candidate' for x in errors) and all(scanned.get(e+'/base_candidate') for e in roots):
         print('Comparing base resource indexes...',flush=True);summary['base_delta']=compare_base(db);summary['mod_archives']=mod_report(db)
     else:summary['base_delta']='NOT_EVALUATED_INCOMPLETE_BASE_INDEX'
     db.close();(out/'archive-summary.json').write_text(json.dumps(summary,indent=2),encoding='utf-8');print('SEND ME: '+str(out/'archive-summary.json'),flush=True)
