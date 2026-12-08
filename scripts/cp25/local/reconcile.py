@@ -95,7 +95,7 @@ def reconcile(inv, game, staging):
                     raise ValueError('OWNER_OR_IDENTITY_MISMATCH')
                 if not unchanged(safe(game,game_rel),g) or not unchanged(safe(staging,stage_rel),s):
                     raise ValueError('FILE_DRIFT')
-                record['state']='MANIFEST_AND_HARDLINK'; confirmed.add(gk)
+                record.update(state='MANIFEST_AND_HARDLINK',owner=g['owner']); confirmed.add(gk)
             except (OSError, ValueError, KeyError, TypeError) as e:
                 record['state']=str(e) if isinstance(e, ValueError) else type(e).__name__
             rows.append(record)
@@ -148,13 +148,22 @@ def backups(vortex):
 
 def identity_rows(inv, rec, meta, env):
     owners=collections.Counter(r['owner'] for r in rec['rows'] if r['state']=='MANIFEST_AND_HARDLINK')
+    kinds=collections.defaultdict(collections.Counter)
+    sizes=collections.Counter()
+    for r in inv['deployed']:
+        if r['state']=='HARDLINK_IDENTITY' and r['owner']:
+            suffix=Path(r['path']).suffix.casefold()
+            kind=suffix if suffix in ('.archive','.reds','.lua','.dll','.asi','.xl','.yaml','.yml','.tweak','.xml','.json') else 'other'
+            kinds[r['owner']][kind]+=1
+            sizes[r['owner']]+=r['bytes']
     rows=[]; private=[]
     for owner in sorted(inv['owners'],key=str.casefold):
         # Opaque owner identity; do not export folder names or raw metadata.
         oid=hashlib.sha256((env+'\0'+owner).encode('utf-8')).hexdigest()[:20]
         candidates=sorted(set(meta.get(owner.casefold(),[])),key=str)
         row={'owner_id':oid,'hardlink_files':inv['active'].get(owner,0),'manifest_verified_files':owners.get(owner,0),
-             'staged_files':inv['owners'][owner],'metadata_state':'BACKUP_CANDIDATE' if len(candidates)==1 else 'CONFLICTING_BACKUP' if candidates else 'NO_BACKUP_MATCH',
+             'staged_files':inv['owners'][owner],'deployed_bytes':sizes[owner],'file_kinds':dict(kinds[owner]),
+             'upstream_content_equivalence':'NOT_EVALUATED','metadata_state':'BACKUP_CANDIDATE' if len(candidates)==1 else 'CONFLICTING_BACKUP' if candidates else 'NO_BACKUP_MATCH',
              'nexus_candidates':[{'mod_id':m,'file_id':f,'version':v} for m,f,v in candidates]}
         rows.append(row);private.append(dict(row,staging_owner=owner))
     return rows,private
