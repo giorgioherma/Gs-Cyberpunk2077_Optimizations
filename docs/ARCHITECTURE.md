@@ -1,7 +1,7 @@
 # Approved GCO architecture
 
 ## Ownership and product
-GCO main owns the single WPF .NET 10 app, two pages, one game root, session orchestration, combined analysis, managed REDscript Resolver and verified game-only ZIP. CET and GRSP retain their native and standalone manager ownership. G-REDruntime is the optional shared REDscript runtime, not a second generator. See [component contracts](technical/COMPONENT-CONTRACTS.md), [shared runtime](technical/SHARED-NET-RUNTIME.md) and [technical architecture reference](technical/ARCHITECTURE.md). Historical branch names, GRSP-managed Resolver references and automatic Analyze descriptions in older diagrams are superseded by this document.
+GCO owns the single WPF .NET 10 app, two pages, one game root, session orchestration, combined analysis, managed REDscript Resolver and verified game-only ZIP. CET and GRSP retain their native and standalone manager ownership. G-REDruntime is the optional shared REDscript runtime, not a second generator. See [component contracts](technical/COMPONENT-CONTRACTS.md), [shared runtime](technical/SHARED-NET-RUNTIME.md) and [technical architecture reference](technical/ARCHITECTURE.md). Historical branch names, GRSP-managed Resolver references and automatic Analyze descriptions in older diagrams are superseded by this document.
 
 ## Workflow
 - Page 1 Direct/MO2: same existing Install -> Start -> Collect -> Continue flow; restore is independently actionable. Current GCO CET preflight checks 0-Engine folder and init.lua presence; CET owner determines injection compatibility. Respect independent supported profiler domains and verified current-session completion; PresentMon is optional evidence, never fabricated. Preserve original bindings.
@@ -11,7 +11,11 @@ GCO main owns the single WPF .NET 10 app, two pages, one game root, session orch
 
 ## Cyberpunk 2.5 branch scope
 
-The isolated `dev/cp25-compatibility` branch is the sole active CP2.5 implementation, CI, packaging and documentation branch, not a second application. Component ownership remains an internal code boundary after the one-time verified source import into `components/`. GCO 1.2.7 / CP2.31 and original production counterparts are frozen. See [central development](integration/CP25-CENTRAL-DEVELOPMENT.md). Current 2.31 product admission stays closed to 2.5 until matching owner payloads and restore contracts are verified. Explicit isolated compiler proof may select official 0.5.32; production 0.5.31 defaults remain unchanged. The focused text checkpoint does not replace actual private SCC or integrated gameplay validation.
+The isolated `dev/cp25-compatibility` branch is the sole active CP2.5 implementation, CI, packaging and documentation branch, not a second application. Component ownership remains an internal code boundary after the one-time verified source import into `components/`. GCO 1.2.8 / CP2.31 main is feature-frozen and original production counterparts remain protected. See [central development](integration/CP25-CENTRAL-DEVELOPMENT.md). Current 2.31 product admission stays closed to 2.5 until matching owner payloads and restore contracts are verified. Explicit isolated compiler proof may select official 0.5.32; production 0.5.31 defaults remain unchanged. The focused text checkpoint does not replace actual private SCC or integrated gameplay validation.
+
+## Local collection compatibility assessment
+
+The owner-approved personal collection assessment is an independent, developer-side local read-only research workflow, not a product feature, optimization stage or release gate. It compares effective CP2.31 installed sources, a working CP2.5 target with updated frameworks, and Vortex staging/metadata for attribution. No live or staged file mutation, deployment, profiler installation, optimization generation, save loading, or bulk transfer. Local private workspaces may hold independent copies for compiler tests; never write through hardlinks. The existing GCO architecture and scope remain unchanged. Detailed active execution and criteria live in [CURRENT-TASK](../CURRENT-TASK.md); category evidence is in [upstream change reference](integration/CP25-RELEVANT-UPSTREAM-CHANGELOG.md#9-collection-migration-risk-reference-2026-12-08).
 
 ## Semantic rule compatibility
 

@@ -181,3 +181,35 @@ These are relevant to the six currently blocked SCC owner groups. **Evidence lim
 - **Measurement:** upstream allocator/render/framework changes mean old 2.31 allocations, callback rates and frame-time numbers are evidence of the old stack only. Record versions, source winners and graphics/FG state before comparing. No claimed performance improvement from changelog alone.
 
 Related project evidence: [package staging pins](../../integrations/three-profiler-test/Cet-PackagePins.psd1), [source-provider release pins](../../integrations/cp25/ScriptProviderReleasePins.json), [current semantic migration checklist](CP25-SEMANTIC-NEXUS-PORTS.md), [latest verification](../LATEST-WORK.md). Public author release notes and source comparisons were reviewed on 2026-12-02; unresolved Nexus notes are explicitly bounded above. All implementation and package gates remain governed by CURRENT-TASK and AGENTS. No source, pin, workflow or production change is made by this research.
+
+
+## 9. Collection migration risk reference (2026-12-08)
+
+This supplementary section applies the documented changes to the owner's whole installed collection, independent of GCO optimization eligibility. It is not a compatibility verdict or a second task plan; [CURRENT-TASK](../../CURRENT-TASK.md) owns the local assessment plan, acceptance and open work. Original technical changelog above deliberately excluded many cosmetic/content changes. Full paired vanilla archive/resource and TweakDB comparison is not yet available. Predictions below are triage hypotheses, not evidence that a specific mod works or breaks.
+
+### Category risk and discriminating evidence
+
+| Category | Predicted risk (before scan) | Reason and useful check |
+|---|---|---|
+| Standalone textures/recolors | Low | Little direct ABI dependence. Compare resource key, material/texture type and referenced assets; check changed vanilla overrides and render/resource format. |
+| Hair/eyes/makeup/tattoos | Low to medium | Appearance/material/slot dependencies; ArchiveXL appearance changes and character customization. Verify exact references and overrides, not just file type. |
+| Player body/mesh/rig and cyberware | Low to medium, higher for hand/equipment replacements | New hand cyberware customization; garment/appearance paths. Compare body/rig/mesh and attachment resources, appearance and equipment definitions. |
+| Clothing collections and refits | Low to medium | Independent items often less exposed than vanilla equipment replacement. ArchiveXL 1.28.x garment/mesh/appearance fixes; inspect dependencies, item records, garment/appearance targets and body framework. |
+| Virtual Atelier shops | Low to medium | Target Atelier/Codeware/etc. version and item definitions. Verify required provider APIs and valid records. |
+| Standalone car collections | Low to medium | Vehicle entity/appearance/mesh references and TweakDB records; independent content vs replaced vanilla records. |
+| Car handling | Medium | Record/property and default-value changes can invalidate assumptions or undo new behavior; compare relevant baseline records and patches. |
+| Car distribution / traffic / NPC population | Medium to high | Codeware 1.21.4 spawner correction and world/population dependencies. Check actual changed records, spawn lists and sector/community references. Framework fixes do not prove the base population data changed. |
+| Apartments / interiors / added locations | Medium to high for replaced vanilla sectors | ArchiveXL/Codeware cooked/instanced world-node handling and mappins; additive new entities generally less exposed than entire vanilla sector replacement. Compare sector/resource overlap, references, load order and changed content. A working old sector may silently erase new content. |
+| NPC appearance/equipment | Medium | Entity/appearance state, community/spawner and equipment changes; check vanilla reference and garment/cyberware assumptions. |
+| Weather/lighting/rendering | Medium | Documented rendering/upscaler changes plus environment resources; compare resource overrides and renderer-dependent code. |
+| Inventory/HUD/menu/photomode | High for altered UI hooks | Stash filtering, save menu changes, framework/menu/event lifecycle. Compare widget resources, script types, hooks and target framework support. |
+| Combat, weapons, mechanics | Variable; high for weapon/perk/equipment/input state | Dual-wielding, equipment and cyberware introduce new states; scan affected methods, enum/record usage, control-flow assumptions and dependencies. |
+| Gameplay fixes / new mechanics | Variable | Independent additions may survive; old replacement of vanilla behavior can undo new fixes even when SCC passes. Review exact affected function and original fix purpose against actual upstream changes. |
+| Camera/input/scanning | Higher review priority | Published camera, scanning/tagging and input changes; Input Loader version-specific vanilla XML and merge behavior. Compare actual action IDs, input XML, methods and state handling. |
+| Native DLL/ASI | High | Confirmed ABI/layout changes. Check actual target build/support and SDK/loader/dependencies; never blanket-admit on file extension or successful compilation of adjacent scripts. |
+
+### Coverage boundary
+
+Existing evidence is strongest for native ABI, reflected RTTI/class/method/property/enum changes, source compilation and framework releases; use these in local scans. The paired RTTI tools recognize bounded lexical/reflected candidates, not arbitrary dynamic Lua or full runtime behavior. The remaining major gaps are vanilla resource content/path comparison, TweakDB record/property/default changes, internal archive load precedence, streaming-sector overlap, actual effective version-specific dependency closure and behavioral changes. Resource indexes and targeted comparison should avoid bulk extraction; their coverage and reader support must be demonstrated first. A resource name/hash match does not establish identical content; compression differences do not establish changed gameplay. Asset-only does not mean compatible. No percentages of the owner's collection can be inferred from these category predictions.
+
+Owner has working CP2.31 and CP2.5 game roots plus Vortex staging on the same disk. These are authoritative local inputs subject to identity/provenance checks; the exact paths, clean vanilla baselines and resource reader have not yet been verified. No modification, upload or runtime experiment is authorized. See the living assignment for local execution and reporting.
