@@ -136,7 +136,10 @@ def backups(vortex):
                 if not isinstance(install,str) or not install: continue
                 source=attrs.get('source')
                 mid,fid=positive(attrs.get('modId')),positive(attrs.get('fileId'))
-                if source!='nexus' or not mid: continue
+                if source!='nexus' or not mid:
+                    if source!='nexus' and not mid and not fid:
+                        result[install.casefold()].append((None,None,None))
+                    continue
                 version=attrs.get('version')
                 version=version if isinstance(version,str) and len(version)<=100 and not any(c in version for c in ('/','\\','\n','\r')) else None
                 result[install.casefold()].append((mid,fid,version)); n+=1
@@ -163,8 +166,9 @@ def identity_rows(inv, rec, meta, env):
         candidates=sorted(set(meta.get(owner.casefold(),[])),key=str)
         row={'owner_id':oid,'hardlink_files':inv['active'].get(owner,0),'manifest_verified_files':owners.get(owner,0),
              'staged_files':inv['owners'][owner],'deployed_bytes':sizes[owner],'file_kinds':dict(kinds[owner]),
-             'upstream_content_equivalence':'NOT_EVALUATED','metadata_state':'BACKUP_CANDIDATE' if len(candidates)==1 else 'CONFLICTING_BACKUP' if candidates else 'NO_BACKUP_MATCH',
-             'nexus_candidates':[{'mod_id':m,'file_id':f,'version':v} for m,f,v in candidates]}
+             'upstream_content_equivalence':'NOT_EVALUATED','metadata_state':('LOCAL_METADATA_CANDIDATE' if candidates==[(None,None,None)] else
+                               'BACKUP_CANDIDATE' if len(candidates)==1 else 'CONFLICTING_BACKUP' if candidates else 'NO_BACKUP_MATCH'),
+             'nexus_candidates':[{'mod_id':m,'file_id':f,'version':v} for m,f,v in candidates if m is not None]}
         rows.append(row);private.append(dict(row,staging_owner=owner))
     return rows,private
 
