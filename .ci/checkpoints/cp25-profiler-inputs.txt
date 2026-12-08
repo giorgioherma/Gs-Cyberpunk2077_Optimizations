@@ -1,2 +1,2 @@
 snapshot
-2026-12-07 controller support-only admission and no-op contract
+2026-12-09 exact CP2.31/CP2.50 MO2 bridge ownership and actionable verification failures

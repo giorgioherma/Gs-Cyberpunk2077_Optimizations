@@ -30,6 +30,13 @@ if (args.Length > 0 && args[0] == "--cp25-package-target")
     return;
 }
 
+// Exact cross-target bridge ownership regression, isolated from live MO2.
+if (args.Length > 0 && args[0] == "--mo2-cross-target-bridge")
+{
+    Mo2CompanionInstallerTests.RunCrossTarget();
+    return;
+}
+
 // Focused MO2 Stage 1 source/profile contract (no native game or MO2 install claimed).
 if (args.Length > 0 && args[0] == "--mo2-profile-contract")
 {

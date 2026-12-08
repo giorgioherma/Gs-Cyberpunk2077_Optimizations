@@ -10,6 +10,12 @@ Published CP2.51 patch notes describe primarily corrective gameplay/content chan
 
 On explicit resumption, first establish the chosen game target, current upstream framework support and actual relevant deltas. If a newer target is selected, reuse existing ownership, acquisition and compatibility evidence where identities/dependencies still match; compare executable/native hooks, RTTI, SCC/base cache, archive/TweakDB and framework changes only as needed. Do not restart the entire investigation or assume prior compatibility extends to a new target. D10 remains the exact CP2.5 resume point if that target is retained. The plan below is parked, not an instruction to execute now.
 
+## Owner-authorized exception — CP2.50 MO2 VERIFY regression (2026-12-09)
+
+Owner resumed only the GCO CP2.50 MO2 smoke-test lane and explicitly requested correction and green CI. Collection migration and CP2.51 remain paused. Screenshot: MO2 setup failed before framework checks; elevated helper exit 16. Source audit at 099dfb0 confirmed the two target-labelled bridge sources differ only in two launcher references; both current normalized SHA-256 identities were absent from the shared installer historical allowlist. CP2.31 -> CP2.50 replacement is therefore refused when the current 2.31 bridge is installed. Installed bridge hash not supplied; exact local cause remains pending runtime confirmation. The startup helper previously collapsed ownership, recovery, package and launch exceptions into exit 16.
+
+Correction: admit the two exact official bridge hashes without allowing modified/foreign bridges; distinguish failure stages, preserve existing setup/restore gates, and add an actual isolated cross-target replacement regression (including CRLF, repeated installation, reverse replacement through corrected installer and modified bridge refusal). CP2.31 main remains untouched; reverse switching with its frozen installer is not corrected by this change. Existing CP2.5 integration snapshot checkpoint requested; CI result and live VERIFY pending. Next: verify run result and packaged artifact, then owner repeats VERIFY on the same MO2 installation. No collection research or third-party mod changes.
+
 ## Objective and boundaries
 
 Assess the owner's effective CP2.31 collection against CP2.5 and deliver an actionable per-owner migration list. Latest owner decision: prefer the latest applicable CP2.5-compatible upstream versions even where the original works; preserve custom behavior unless the owner explicitly agrees otherwise. Acquisition is not acceptance.

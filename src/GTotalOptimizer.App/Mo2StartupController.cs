@@ -36,13 +36,27 @@ internal static class Mo2StartupController
                 13 => "Another MO2 installation is running. Close it before continuing.",
                 14 => "MO2 could not close normally. Check its window.",
                 15 => "MO2 could not start.",
-                16 => "MO2 setup failed. Check the installation and bridge files.",
+                16 => "Unexpected MO2 setup failure (code 16). Check MO2 installation and permissions.",
+                17 => "MO2 bridge ownership conflict: plugins/gco_mo2_bridge.py is unknown, modified or changed during setup. No foreign bridge was overwritten. Close MO2, back up that file outside plugins, then retry VERIFY.",
+                18 => PackageFailureDetail(packageRoot),
+                19 => "MO2 bridge installation failed. Check the selected plugins directory, packaged app/mo2/gco_mo2_bridge.py and write permissions. Close MO2 and retry VERIFY.",
+                20 => "MO2 deferred restore failed. Preserve the recovery journals under %LOCALAPPDATA%/GCO/MO2Bridge; use RESTORE or request recovery assistance before retrying.",
+                21 => "MO2 launch preparation failed. Check the target GCO launcher, managed executable and MO2 executable; extract the complete GCO package if files are missing.",
                 _ => "MO2 setup failed (code " + controller.ExitCode + ")."
             });
     }
 
+    private static string PackageFailureDetail(string packageRoot)
+    {
+        var bundle = ComponentBundleVerifier.Inspect(packageRoot);
+        return "GCO package verification failed: " + (bundle.Ready
+            ? "Elevated setup could not verify the package. Extract the complete current artifact into a new empty folder."
+            : bundle.Detail);
+    }
+
     internal static int ExecuteElevated(string folder, string instanceFolder)
     {
+        int failureCode = 16;
         try
         {
             using var identity = WindowsIdentity.GetCurrent();
@@ -84,9 +98,12 @@ internal static class Mo2StartupController
             if (GameRunning()) return 12;
             // Pending launch requests retired by RESTORE are only archived
             // now, when the old MO2 process cannot act on them.
+            failureCode = 20;
             Mo2ProfilerOverlayBuilder.CompleteDeferredRestore();
+            failureCode = 19;
             Mo2CompanionInstaller.Install(folder,
                 Path.Combine(AppContext.BaseDirectory, "mo2", "gco_mo2_bridge.py"));
+            failureCode = 21;
             var start = new ProcessStartInfo(exe)
             {
                 UseShellExecute = false,
@@ -101,7 +118,9 @@ internal static class Mo2StartupController
             // GCO package's existing frame controller. The MO2 bridge never
             // accepts an executable path or command line from a request.
             var package = PortablePackagePaths.CurrentPackageRoot();
-            if (!ComponentBundleVerifier.Inspect(package).Ready) return 16;
+            failureCode = 18;
+            if (!ComponentBundleVerifier.Inspect(package).Ready) return 18;
+            failureCode = 21;
             string Seal(string path) => Convert.ToHexString(
                 System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
             var launcher = Path.Combine(package, PortablePackagePaths.RootLauncherName);
@@ -113,10 +132,15 @@ internal static class Mo2StartupController
             using var launched = Process.Start(start);
             return launched is null ? 15 : 0;
         }
+        catch (Mo2CompanionInstaller.BridgeOwnershipException ex)
+        {
+            Trace.TraceError("MO2 bridge ownership: " + ex);
+            return 17;
+        }
         catch (Exception ex)
         {
-            Trace.TraceError("MO2 startup: " + ex);
-            return 16;
+            Trace.TraceError("MO2 startup (code " + failureCode + "): " + ex);
+            return failureCode;
         }
     }
 

@@ -49,6 +49,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Verify exact cross-target MO2 bridge replacement and foreign-file protection
+        shell: pwsh
+        run: dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --mo2-cross-target-bridge
       - name: Exercise producer source identity and artifact refusal contracts
         run: python -m unittest discover -s tests/cp25 -p test_profiler_admission.py -v
       - name: Prepare exact CP2.5 components and compile actual managed application
