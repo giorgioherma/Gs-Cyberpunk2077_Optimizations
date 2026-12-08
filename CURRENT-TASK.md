@@ -12,9 +12,13 @@ On explicit resumption, first establish the chosen game target, current upstream
 
 ## Owner-authorized exception — CP2.50 MO2 VERIFY regression (2026-12-09)
 
-Owner resumed only the GCO CP2.50 MO2 smoke-test lane and explicitly requested correction and green CI. Collection migration and CP2.51 remain paused. Screenshot: MO2 setup failed before framework checks; elevated helper exit 16. Source audit at 099dfb0 confirmed the two target-labelled bridge sources differ only in two launcher references; both current normalized SHA-256 identities were absent from the shared installer historical allowlist. CP2.31 -> CP2.50 replacement is therefore refused when the current 2.31 bridge is installed. Installed bridge hash not supplied; exact local cause remains pending runtime confirmation. The startup helper previously collapsed ownership, recovery, package and launch exceptions into exit 16.
+Collection migration and CP2.51 remain paused. Owner authorized the CP2.50 MO2 smoke-test correction only. Further speculative fixes suspended after failed live repeat.
 
-Correction: admit the two exact official bridge hashes without allowing modified/foreign bridges; distinguish failure stages, preserve existing setup/restore gates, and add an actual isolated cross-target replacement regression (including CRLF, repeated installation, reverse replacement through corrected installer and modified bridge refusal). CP2.31 main remains untouched; reverse switching with its frozen installer is not corrected by this change. Existing CP2.5 integration snapshot checkpoint requested; CI result and live VERIFY pending. Next: verify run result and packaged artifact, then owner repeats VERIFY on the same MO2 installation. No collection research or third-party mod changes.
+Known: first live VERIFY failed before framework checks with exit 16. Source audit at 099dfb0 found the two target-labelled official bridge hashes absent from historical ownership admission. Commit e491763 added both exact hashes, distinguished failure stages and added isolated cross-target replacement tests. CI [48187157451](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48187157451) GREEN 2/2, but the subsequent live screenshot reports the new bridge ownership conflict (exit 17). Therefore the actual installed bridge was not admitted, or it changed during setup. Do not equate fixture success with live acceptance.
+
+Unknown: exact bytes/normalized SHA-256 of installed MO2 bridge, shipped provenance, and whether initial ownership check or replacement recheck rejected it. Previous assumption that the installed bridge was the current CP2.31 repository version was unverified. No additional hash whitelist edits or CI before decisive evidence.
+
+Next experiment: acquire the installed MO2 plugins/gco_mo2_bridge.py (read-only copy), compare exact/normalized hashes and actual source against verified historical shipped bridges and the current package; reproduce refusal with those bytes, assess ownership policy and recovery before implementation. CP2.31 main frozen; no collection research, deployment or installation changes.
 
 ## Objective and boundaries
 
