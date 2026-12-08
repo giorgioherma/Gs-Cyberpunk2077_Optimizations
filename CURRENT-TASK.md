@@ -1,6 +1,14 @@
 # Current assignment — CP2.5 local collection migration
 
-**Updated 2026-12-08 | Active checkpoint: D10 — prepared, awaiting local SCC execution.**
+**Updated 2026-12-08 | Project PAUSED by owner | Resume checkpoint: D10 prepared, not executed.**
+
+## Owner-directed hold — CP2.51 release
+
+Owner decision, 2026-12-08: suspend all collection compatibility and GCO development work pending clarity on CP2.51 and subsequent framework/mod releases. Wait for the owner's explicit instruction to resume; no scheduled checks, compilation, acquisition, implementation, CI or automatic retargeting. Preserve both existing installations, local workspace, acquired candidates and branch state. CP2.31 and CP2.5 remain the established research baselines; no decision to adopt CP2.51 or a later version has been made.
+
+Published CP2.51 patch notes describe primarily corrective gameplay/content changes. The owner does not regard those changes alone as grounds to redo the compatibility investigation. Reports of CET/RED4ext issues do not establish native ABI, RTTI, compiler or framework implementation breakage; a version mismatch is plausible, not verified. Other framework status and binary-level deltas remain unknown. No CP2.51 technical test or compatibility determination has been performed in this project.
+
+On explicit resumption, first establish the chosen game target, current upstream framework support and actual relevant deltas. If a newer target is selected, reuse existing ownership, acquisition and compatibility evidence where identities/dependencies still match; compare executable/native hooks, RTTI, SCC/base cache, archive/TweakDB and framework changes only as needed. Do not restart the entire investigation or assume prior compatibility extends to a new target. D10 remains the exact CP2.5 resume point if that target is retained. The plan below is parked, not an instruction to execute now.
 
 ## Objective and boundaries
 
@@ -14,7 +22,7 @@ Local roots and WolvenKit locations are already recorded privately: `giorgioherm
 
 ## 1. Execution plan
 
-Status refers to bounded checkpoints, not whole-mod compatibility. PASS = stated checkpoint verified; PARTIAL = remaining coverage; FAILED = actual test failed; READY = prepared but not executed; OPEN = work outstanding; NOT AUTHORIZED = outside current scope.
+Status refers to bounded checkpoints, not whole-mod compatibility. PASS = stated checkpoint verified; PARTIAL = remaining coverage; FAILED = actual test failed; READY = prepared but not executed; OPEN = work outstanding; PAUSED = execution suspended by owner; NOT AUTHORIZED = outside current scope.
 
 | Stage | Status | Checkpoint / deliverable |
 |---|---|---|
@@ -22,13 +30,13 @@ Status refers to bounded checkpoints, not whole-mod compatibility. PASS = stated
 | U — Latest applicable releases | PARTIAL | Fixed acquisition queue complete; candidate listing complete; resolve applicable variants and custom packages |
 | B — Resources and records | PARTIAL | B1–B3 archive feasibility/index/overlap complete within scope; resolve resource risks and TweakDB feasibility |
 | C — Executable code and dependencies | PARTIAL | C1–C2 RTTI/native inventory and targeted preflight complete; evaluate chosen updates, providers and native ABI |
-| D — Isolated REDscript compilation | ACTIVE | D1 baseline PASS; D9 seven errors; D10 READY; D11 target-only provider context planned |
+| D — Isolated REDscript compilation | PAUSED | D1 baseline PASS; D9 seven errors; D10 READY; D11 target-only provider context planned |
 | E — Migration report | OPEN | Join all evidence and deliver per-owner actions, reasons and coverage |
 | F — Optional runtime verification | NOT AUTHORIZED | Separate owner-approved disposable environment only |
 
-Immediate order: D10 → D11 → remaining script/update batches and custom cases; continue independent B/C review and unresolved A/U work without blocking on optional gameplay. E consolidates the chosen migration set. Do not repeat completed checks unless relevant inputs changed.
+Parked execution order (only after owner resumes and confirms target): D10 → D11 → remaining script/update batches and custom cases; independent B/C review and unresolved A/U work without blocking on optional gameplay. E consolidates the chosen migration set. Do not repeat completed checks unless relevant inputs changed.
 
-## 2. Current checkpoint — D10
+## 2. Preserved resume checkpoint — D10
 
 **Last actual compiler execution: D9 FAILED**, official SCC 0.5.32, 2,540 files, 268 contexts, 7 errors, 6 warnings, no compiled output; no harness failure. Six errors from old custom Remorse/DF integration and one duplicate Cyberware-EX UserConfig. All 62 requested D9 stock updates were present with no attributed diagnostics; DVCore 5.0.6 resolved the seven previous Shattered Chrome definition errors. This is not a successful combined compile.
 
@@ -39,7 +47,7 @@ Owner-approved trial choices:
 - Restore stock Remorse 1.2.2a (18603/152204), omit old custom Remorse integration. Apply the community-described correction: remove obsolete GetConsumableNeedsData global override, add false fallback in IsCivilianRMS, correct two YAML BaseStats namespace typos. Reconstructed patch, not verified community-distributed bytes. YAML is separate evidence, not SCC input. Core NPC/faction/Good Intentions and narcotic hooks structurally retained; DF3 retains the relevant narcotic tag. DF3 now controls smoking/alcohol Nerve modifiers; old Remorse-specific modifiers not preserved. Gameplay remains unverified.
 - Keep MordeakTechnica unchanged, omit the old custom Cyberware-EX UserConfig. In Extended mode extra cardiovascular/nervous/hands slots each change 2→1, legs 1→3, OS 2→3 (additional perk-gated slot); CombinedAbilityMode remains false.
 
-**Next executable action:** owner runs in the external workspace:
+**Deferred CP2.5 action (do not run until owner resumes):** owner runs in the external workspace:
 ```powershell
 py -3 -B .\scc_remorse_trial.py
 ```
