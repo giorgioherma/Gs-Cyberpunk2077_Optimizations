@@ -1,7 +1,14 @@
-# Current cross-repository assignment
+# Current CP2.31 maintenance assignment
 
-**Owner decision — 2026-12-08:** CP2.31 development is frozen. Release v1.2.8 from the exact successful #1182 build, source `06de536e0db694a2507cc37c91c7ada1cecc73c5`, artifact 16111222299, SHA-256 `4f73ba400a8db14936bfd8135bee1b5eb66d78934b1d4647854a8734e0e0db03`. Owner explicitly authorizes publication via the existing verified-artifact release workflow. No product rebuild, native change, or version bump. Subsequent changes to main require explicit owner approval for necessary maintenance only.
+Owner authorization 2026-12-09: port applicable accumulated CP2.5 findings into CP2.31 v1.2.8. Work on `dev/cp231-backport`, based exactly on frozen main `6384556e14e3a0c13400197671c14b7ecadaf4c2`. Preserve main, existing public releases, standalone owner repositories, game and staging installations, exact CP2.31 native/framework/compiler inputs and version. No CP2.5 retargeting or whole-branch merge. No release promotion without approval. Use existing build and owner-adaptation infrastructure.
 
-All new optimization work and collection research belongs to `dev/cp25-compatibility`. CP2.5 is a functioning migration foundation, not a finished optimization project. New work requires fresh actual source/capture evidence. Do not copy CP2.5 changes into main by default.
+Reference: [CP2.5 living backport checklist at 30b5b4c](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/30b5b4c27985979163a2f47fa4ee9d4b7bf7ea79/CURRENT-TASK.md). CP2.5 integration [#46](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48413657820) GREEN 2/2; artifact 16340275896. This proves packaged compilation/lifecycle and not full collection replay or scoped owner contracts.
 
-See [release record](docs/distribution/RELEASE-v1.2.8.md), [changelog](CHANGELOG.md) and [latest work](docs/LATEST-WORK.md). Historical assignments remain in Git history, not active task gates.
+## Backport status
+- A/C: exact known previous bridge ownership, portable/global discovery, standard instance restriction, explicit portable -i and associated regression contracts ported. Main already normalized LF/CRLF; keep that. CP2.31 tests pending.
+- G/K: Dark Future owner recognition and FE/NA author-layout diagnostic source and existing tests ported from shared identical pre-change source; CP2.31 SCC and actual generation pending.
+- B/D/E: operation-specific admission/report/restore, settled capture reset/frame recovery and actionable guidance require target-specific composition. Do not copy CP2.50 identity/admission or WPF installer verification blindly.
+- F/I/J/H: CET shared semantic variants, generic overlap/local capacity, fixed G-GC delivery require exact pinned CP2.31 CET source comparison and existing GCO-only disposable owner-source adaptation; coupled combined staging changes for G-GC. Do not change standalone repos or pins.
+- No changes to five expected rule refusals, external/optional packages, collection migration, CP2.51 or game startup settings.
+
+Next: finish target-specific shared implementation and existing regression contracts, then one coherent CP2.31 validation batch. No CI triggered yet. No runtime or compilation claim.

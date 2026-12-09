@@ -226,6 +226,42 @@ class IconVisualCadenceTests(unittest.TestCase):
                          "DF_ICON_RECORD_IDENTITY_FLOW_UNPROVEN")
         self.assertIsNone(nothing)
 
+    def test_optional_import_is_not_an_owner(self):
+        consumer = """module OptionalConsumer
+@if(ModuleExists("DarkFuture.Needs"))
+import DarkFuture.Needs.*
+public class Other {}
+"""
+        for path in ("r6/scripts/Other/Optional.reds",
+                     "r6/scripts/Dark Future/Optional.reds"):
+            with self.subTest(path=path):
+                report, nothing = self.run_generator(consumer, path=path)
+                self.assertEqual(report["status"], "NOT_APPLICABLE", report)
+                self.assertIsNone(nothing)
+
+    def test_conditional_compatibility_hook_is_not_standalone_owner(self):
+        consumer = '@if(ModuleExists("DarkFuture.Settings"))\n' + SOURCE
+        report, nothing = self.run_generator(
+            consumer, path="r6/scripts/Compatibility/Optional.reds")
+        self.assertEqual(report["status"], "NOT_APPLICABLE", report)
+        self.assertIsNone(nothing)
+
+    def test_declared_owner_without_target_is_refused(self):
+        report, nothing = self.run_generator(
+            "module DarkFuture.Needs\npublic class DFNeedSystemBase {}\n",
+            path="r6/scripts/RenamedOwner/Needs.reds")
+        self.assertEqual(report["status"], "REFUSED", report)
+        self.assertEqual(report["reason"], "DF_ICON_TARGET_MISSING")
+        self.assertIsNone(nothing)
+
+    def test_comments_and_string_literals_do_not_declare_owner(self):
+        report, nothing = self.run_generator(
+            '// module DarkFuture.Needs\nmodule Other\n'
+            'public class Unrelated { let note: String = "module DarkFuture.UI"; }\n',
+            path="r6/scripts/Other/Comment.reds")
+        self.assertEqual(report["status"], "NOT_APPLICABLE", report)
+        self.assertIsNone(nothing)
+
     def test_missing_owner_not_applicable(self):
         report, nothing = self.run_generator(
             "module Other\npublic class Different {}\n",

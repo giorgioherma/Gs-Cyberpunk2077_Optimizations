@@ -227,6 +227,41 @@ class WashroomPinSemanticContracts(unittest.TestCase):
         self.assertIsNone(p2)
         self.assertIsNone(s2)
 
+    def test_newer_author_pin_lifecycle_has_explanatory_skip(self):
+        p = PLACES.replace("ArrayPush(ids, mappins.RegisterMappin(pin, spots[i]));",
+            "let authorID = mappins.RegisterMappin(pin, spots[i]);\n"
+            "      ArrayPush(ids, authorID);")
+        s = """module FlushingEtiquette
+public class FESystem extends ScriptableSystem {
+  private let m_pins: array<NewMappinID>;
+  private func OnPlayerAttach(request: ref<PlayerAttachRequest>) -> Void {
+    this.RefreshPins();
+  }
+  private func DropPlayer() -> Void { this.DropPins(); }
+  private func RefreshPins() -> Void {
+    let want = this.PinsNeeded();
+    if want && ArraySize(this.m_pins) == 0 {
+      this.m_pins = FEPlaces.RegisterPins(this.GetGameInstance());
+    }
+    if !want { this.DropPins(); }
+  }
+  private func DropPins() -> Void {
+    FEPlaces.UnregisterPins(this.GetGameInstance(), this.m_pins);
+    ArrayClear(this.m_pins);
+  }
+}
+"""
+        report, p2, s2 = self.generate(p, s)
+        self.assertEqual(report["status"], "REFUSED", report)
+        self.assertTrue(report["reason"].startswith("AUTHOR_IMPLEMENTATION_CHANGED:"), report)
+        self.assertIsNone(p2)
+        self.assertIsNone(s2)
+        report, p2, s2 = self.generate(p, s.replace("this.RefreshPins();", "// this.RefreshPins();", 1))
+        self.assertEqual(report["status"], "REFUSED", report)
+        self.assertEqual(report["reason"], "FE_PIN_REGISTRATION_CUSTOM_FLOW_UNPROVEN")
+        self.assertIsNone(p2)
+        self.assertIsNone(s2)
+
     def test_uninstalled_owner_is_not_created(self):
         report, p, s = self.generate(
             "module Other\npublic class OtherClass {}",

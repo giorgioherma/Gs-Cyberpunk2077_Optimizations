@@ -5,6 +5,8 @@ namespace GTotalOptimizer.Core;
 // Only installs GCO's own Python adapter; never touches game/mod/profile files.
 public static class Mo2CompanionInstaller
 {
+    public sealed class BridgeOwnershipException(string message) : InvalidOperationException(message) { }
+
     // Only the exact previously shipped GCO-owned bridge is eligible for
     // replacement. Normalize checkout line endings; refuse user modifications.
     internal static bool IsKnownPreviousBridge(byte[] bytes)
@@ -18,6 +20,17 @@ public static class Mo2CompanionInstaller
                sha.Equals("3005b331056bdd269621d9cc85ee021c1f785acab9eac3be374a2be920d01b71",
                    StringComparison.OrdinalIgnoreCase) ||
                sha.Equals("ee42d2e9ab862d1a8b4b3c3004ed854db3c8549e61a339644ff17111e3ab6f8b",
+                   StringComparison.OrdinalIgnoreCase) ||
+               // Original public v1.2.7 (source 824a42eb62a5a963f8bec1f3bc040cf554b3d8ea).
+               // Also matches the owner's actual installed bridge, CRLF-normalized.
+               sha.Equals("b913ef999889643ba7654f6670697af29f8e4d123aefd38cb33b74660d24ccf1",
+                   StringComparison.OrdinalIgnoreCase) ||
+               // Target-labelled official distributions share MO2's plugin path.
+               // CP2.31 and CP2.50 bridge bytes (LF-normalized), verified against
+               // main and 099dfb095c75cc69aa3a705ab5b5ad104f2d5bf3 respectively.
+               sha.Equals("5e286bcdda991373a3337d85f2347e28ad666a50888ec677926bbb7fb5af35fa",
+                   StringComparison.OrdinalIgnoreCase) ||
+               sha.Equals("5c0a3a4b1100615cab138fce28deec5741a812468108f076cb86b2941eea5cff",
                    StringComparison.OrdinalIgnoreCase);
     }
 
@@ -65,7 +78,7 @@ public static class Mo2CompanionInstaller
             var previous = File.ReadAllBytes(target);
             if (previous.AsSpan().SequenceEqual(bytes)) return;
             if (!IsKnownPreviousBridge(previous))
-                throw new InvalidOperationException("A different MO2 companion already exists. No files were overwritten.");
+                throw new BridgeOwnershipException("A different MO2 companion already exists. No files were overwritten.");
             upgrade = true;
         }
         var temporary = Path.Combine(plugins, ".gco-bridge-" + Guid.NewGuid().ToString("N") + ".tmp");
@@ -79,7 +92,7 @@ public static class Mo2CompanionInstaller
             if (upgrade && (!File.Exists(target) ||
                 (File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0 ||
                 !IsKnownPreviousBridge(File.ReadAllBytes(target))))
-                throw new InvalidOperationException("MO2 companion changed during setup.");
+                throw new BridgeOwnershipException("MO2 companion changed during setup.");
             File.Move(temporary, target, overwrite: upgrade);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
