@@ -894,6 +894,53 @@ return {setEnabled=setEnabled}
     Console.WriteLine("200-local author chunk with onUpdate+onDraw: "+
         "two exact scoped registrations; no new main locals PASS");
 
+    // The full generic phase must not discard the independently safe
+    // frame operations when only the inline provider preamble overflows.
+    // The next existing generic-read stage owns the deferred raw getter.
+    var mixedSource = saturatedLocals +
+        "registerForEvent(\"onUpdate\", function(delta) return Game.GetPlayer() end)\n" +
+        "registerForEvent(\"onDraw\", function() return true end)\n";
+    var mixedCandidates = (System.Collections.IList)
+        Activator.CreateInstance(typeof(List<>).MakeGenericType(candidateType))!;
+    mixedCandidates.Add(NewCandidate("Frame",saturatedOwner,
+        saturatedOwner+"/init.lua","", "onUpdate", mixedSource,34201));
+    mixedCandidates.Add(NewCandidate("Frame",saturatedOwner,
+        saturatedOwner+"/init.lua","", "onDraw", mixedSource,34202));
+    mixedCandidates.Add(NewCandidate("SharedProvider",saturatedOwner,
+        saturatedOwner+"/init.lua","PLAYER", "onUpdate", mixedSource,34201));
+    for (int i=0;i<3;i++)
+    {
+        int line=i==1 ? 3 : 2;
+        candidateType.GetProperty("LineStart")!.SetValue(mixedCandidates[i],line);
+        candidateType.GetProperty("LineEnd")!.SetValue(mixedCandidates[i],line);
+    }
+    var mixedManifest=new List<object>();
+    var mixedSkips=new List<object>();
+    var mixedResult=frameGenerator.Invoke(null,[
+        Encoding.UTF8.GetBytes(mixedSource),mixedCandidates,
+        mods,mixedManifest,mixedSkips])!;
+    var mixedOutput=Encoding.UTF8.GetString((byte[])mixedResult.GetType()
+        .GetProperty("Bytes")!.GetValue(mixedResult)!);
+    var mixedRows=mixedManifest.Select(x=>JsonSerializer.SerializeToElement(x)).ToArray();
+    var mixedDeferrals=mixedSkips.Select(x=>JsonSerializer.SerializeToElement(x))
+        .Where(x=>x.TryGetProperty("recoveredTransforms",out _)).ToArray();
+    Check((int)mixedResult.GetType().GetProperty("AppliedTransforms")!.GetValue(mixedResult)!==2 &&
+          mixedRows.Length==2 &&
+          mixedRows.All(x=>x.GetProperty("type").GetString()=="FRAME_DISPATCH_CONSOLIDATION") &&
+          mixedDeferrals.Length==1 &&
+          mixedDeferrals[0].GetProperty("recoveredTransforms").GetInt32()==2 &&
+          mixedDeferrals[0].GetProperty("deferredProviders").EnumerateArray()
+              .Any(x=>x.GetString()=="PLAYER") &&
+          mixedOutput.StartsWith(saturatedLocals,StringComparison.Ordinal) &&
+          mixedOutput.Contains("return Game.GetPlayer()",StringComparison.Ordinal) &&
+          !mixedOutput.Contains("-- G-CET shared provider: PLAYER",StringComparison.Ordinal) &&
+          mixedOutput.Split("MakeEventRegistrar(\""+saturatedOwner+"\"",
+              StringSplitOptions.None).Length==3 &&
+          (int)peakProperty.GetValue(budgetMethod.Invoke(null,[mixedOutput])!)!<=200,
+        "An overflowing inline provider discarded independently safe frame edits.");
+    Console.WriteLine("PASS mixed saturated provider/frame composition retains safe operations");
+
+
     var providerIndex=0L;
     foreach(var (provider, pair) in reviewedHeaders)
     {
