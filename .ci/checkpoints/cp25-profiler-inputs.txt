@@ -1,2 +1,2 @@
 snapshot
-2026-12-09 exact installed public v1.2.7 MO2 bridge upgrade regression
+2026-12-09 scoped CP2.50 shared managed admission and actionable lifecycle recovery

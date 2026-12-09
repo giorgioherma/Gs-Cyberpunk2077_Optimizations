@@ -222,7 +222,8 @@ public static class GcoProfilerReportService
         var bundle = ComponentBundleVerifier.Inspect(packageRoot);
         if (!bundle.Ready || bundle.CetExecutable is null || bundle.GrspExecutable is null)
             throw new InvalidDataException("Verified CET and REDscript reporting components are required.");
-        CollectedCaptureStore.RequirePackageIdentity(packageRoot, saved, bundle);
+        // Reporting consumes only sealed owner archives, not the current executable.
+        CollectedCaptureStore.RequirePackageIdentity(packageRoot, saved, bundle, verifyGame: false);
 
         var sealedFolder = CollectedCaptureStore.SessionFolder(packageRoot, sessionId);
         var outputFolder = Path.Combine(sealedFolder, "Reports");

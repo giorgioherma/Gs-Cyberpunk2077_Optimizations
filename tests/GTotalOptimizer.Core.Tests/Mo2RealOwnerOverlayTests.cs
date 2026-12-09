@@ -487,6 +487,18 @@ internal static class Mo2RealOwnerOverlayTests
         Console.WriteLine("PASS actual RED4ext " + expectedRed4 + " (" + scenario + ") SHA256=" + red4Hash);
         Check(FrameworkPreflight.HasCp25ExecutableIdentity(game), "session executable identity disagrees with preflight");
 
+        // Real Windows sharing failure on the exact supported executable, not
+        // a guessed alternate image. Closing the handle must restore admission.
+        using (var locked = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var blocked = workflow.InspectFrameworks(game);
+            Check(!blocked.Ready && blocked.Detail.Contains("could not read executable SHA-256") &&
+                blocked.Detail.Contains("REFRESH/VERIFY") && blocked.Gates.All(g => g.Ready),
+                "Read/share failure not distinguished: " + blocked.Detail);
+        }
+        Check(workflow.InspectFrameworks(game).Ready, "Exact executable did not recover after releasing file handle");
+        Console.WriteLine("PASS exact executable read/share refusal and automatic re-admission after handle release");
+
         if (scenario == "direct")
         {
             // A missing real compiler library must refuse before owner mutation.

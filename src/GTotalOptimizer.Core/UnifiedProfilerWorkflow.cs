@@ -108,7 +108,7 @@ public sealed class UnifiedProfilerWorkflow
             return HasInstalledFrameworkBaseline(game, state)
                 ? FrameworkPreflightResult.FromVerifiedInstalledBaseline()
                 : FrameworkPreflight.Inspect(game, bundle.Target);
-        if (!state.BothInstalled || !SessionTargetMatches(game, bundle) || !InstalledStage())
+        if (!state.BothInstalled || !SessionTargetMatches(game, bundle, verifyGame: false) || !InstalledStage())
             return new(new[] { "CP2.5 session or owner identity changed; restore is required." }) { Target = bundle.Target };
         string original = Path.Combine(game, "bin", "x64", "plugins", ".cet_runtime_profiler",
             "cyber_engine_tweaks.ORIGINAL.asi");
@@ -134,7 +134,7 @@ public sealed class UnifiedProfilerWorkflow
     // Legacy journals stay recoverable. A new CP2.5 session must retain its
     // exact package-manifest identity. This is an admission check, not a
     // prerequisite for the independent source-owner restore operation.
-    private bool SessionTargetMatches(string game, VerifiedBundle? bundle = null)
+    private bool SessionTargetMatches(string game, VerifiedBundle? bundle = null, bool verifyGame = true)
     {
         try
         {
@@ -149,7 +149,7 @@ public sealed class UnifiedProfilerWorkflow
                 target.GetString() == "2.5" &&
                 root.TryGetProperty("packageManifestSha256", out var digest) &&
                 string.Equals(digest.GetString(), bundle.ManifestSha256, StringComparison.OrdinalIgnoreCase) &&
-                FrameworkPreflight.HasCp25ExecutableIdentity(game);
+                (!verifyGame || FrameworkPreflight.HasCp25ExecutableIdentity(game));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException)
         {
@@ -452,7 +452,7 @@ public sealed class UnifiedProfilerWorkflow
             // v1.2.1 sessions used these same two durable stages after
             // preflight and owner installations; both remain compatible.
             if (stage.GetString() is not ("both-installed" or "capture-attempt") ||
-                !SessionTargetMatches(game)) return false;
+                !SessionTargetMatches(game, verifyGame: false)) return false;
             var bundle = ComponentBundleVerifier.Inspect(packageRoot);
             return bundle.Target != FrameworkTarget.Cyberpunk25 ||
                 InspectInstalledFrameworks(game, state).Ready;
@@ -474,7 +474,7 @@ public sealed class UnifiedProfilerWorkflow
 
     public CollectedCaptureIndex? ReadCollected(string game, bool verifyHashes = false)
     {
-        if (!OwnsSession(game) || !SessionTargetMatches(game)) return null;
+        if (!OwnsSession(game) || !SessionTargetMatches(game, verifyGame: false)) return null;
         var id = JournalSessionId();
         if (id is null) return null;
         var saved = CollectedCaptureStore.Read(packageRoot, game, id, verifyHashes);
@@ -609,7 +609,7 @@ public sealed class UnifiedProfilerWorkflow
         if (GameRunning()) throw new InvalidOperationException("Close Cyberpunk before collecting.");
         var identity = ReadMo2CaptureIdentity() ??
             throw new InvalidOperationException("No matching MO2 capture attempt.");
-        if (!identity.Matches(selection) || !OwnsSession(game) || !SessionTargetMatches(game))
+        if (!identity.Matches(selection) || !OwnsSession(game) || !SessionTargetMatches(game, verifyGame: false))
             throw new InvalidDataException("Selected MO2 capture or package identity changed.");
         // Resolve again at the actual owner operation, not only at UI refresh.
         // A changed output root or newly enabled result-bearing mod refuses.
@@ -864,7 +864,7 @@ public sealed class UnifiedProfilerWorkflow
     {
         if (GameRunning()) throw new InvalidOperationException("Close Cyberpunk before collecting.");
         if (mo2Selection is not null) Mo2CaptureFixture(game, mo2Selection, project: false);
-        else if (!HasCaptureAttempt(game) || !SessionTargetMatches(game))
+        else if (!HasCaptureAttempt(game) || !SessionTargetMatches(game, verifyGame: false))
             throw new InvalidOperationException("No current capture attempt or package target.");
         var saved = CollectedCaptureStore.Read(packageRoot, game, SessionId(), verifyHashes: true);
         CollectedCaptureStore.RequirePackageIdentity(packageRoot, saved, verifyGame: false);
@@ -876,7 +876,7 @@ public sealed class UnifiedProfilerWorkflow
     {
         if (GameRunning()) throw new InvalidOperationException("Close Cyberpunk before collecting results.");
         if (mo2Selection is not null) Mo2CaptureFixture(game, mo2Selection, project: false);
-        else if (!HasCaptureAttempt(game) || !SessionTargetMatches(game))
+        else if (!HasCaptureAttempt(game) || !SessionTargetMatches(game, verifyGame: false))
             throw new InvalidOperationException("A matching capture launch and package target have not been recorded.");
         var saved = CollectedCaptureStore.Read(packageRoot, game, SessionId(), verifyHashes: true);
         CollectedCaptureStore.RequirePackageIdentity(packageRoot, saved, verifyGame: false);
@@ -1029,8 +1029,8 @@ public sealed class UnifiedProfilerWorkflow
         if (HasMo2CaptureAttempt != (mo2Selection is not null))
             return new(false, "Use the matching capture provider for this session. No files changed.");
         if (GameRunning()) return new(false, "Close Cyberpunk before collecting.");
-        if (!OwnsSession(game) || !SessionTargetMatches(game))
-            return new(false, "No matching GCO session or package target. No files changed.");
+        if (!OwnsSession(game) || !SessionTargetMatches(game, verifyGame: false))
+            return new(false, "No matching GCO session or package target. Keep the original GCO package and click RESTORE if needed. No files changed.");
         var id = SessionId();
         var saved = CollectedCaptureStore.Read(packageRoot, game, id, verifyHashes: true);
         CollectedCaptureStore.RequirePackageIdentity(packageRoot, saved, verifyGame: false);
@@ -1142,8 +1142,8 @@ public sealed class UnifiedProfilerWorkflow
         if (HasMo2CaptureAttempt != (mo2Selection is not null))
             return new(false, "Use the matching capture provider for this session. No files changed.");
         if (GameRunning()) return new(false, "Close Cyberpunk before restoring.");
-        if (!OwnsSession(game) || !SessionTargetMatches(game))
-            return new(false, "No matching GCO session or package target. RESTORE remains available.");
+        if (!OwnsSession(game) || !SessionTargetMatches(game, verifyGame: false))
+            return new(false, "No matching GCO session or package target. Use the original capture package; RESTORE remains available.");
         var id = SessionId();
         CollectedCaptureIndex saved;
         try

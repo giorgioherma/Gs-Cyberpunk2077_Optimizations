@@ -43,8 +43,8 @@ public static class CollectedCaptureStore
             index.TargetGame != "2.5" ||
             !string.Equals(index.PackageManifestSha256, bundle.ManifestSha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Capture package target or manifest identity changed; preserve the capture and restore owners if necessary.");
-        if (verifyGame && !FrameworkPreflight.HasCp25ExecutableIdentity(index.GameRoot))
-            throw new InvalidDataException("Capture game executable no longer matches the supported CP2.5 build.");
+        if (verifyGame && FrameworkPreflight.InspectGameIdentityIssue(index.GameRoot, bundle.Target) is { } issue)
+            throw new InvalidDataException("Analysis unavailable: " + issue + " Your collected results are preserved.");
     }
     private static void CheckId(string id)
     {
@@ -307,10 +307,10 @@ public static class CollectedCaptureStore
     // After Continue, the owner installation journal is intentionally gone.
     // A finished analysis workspace is instead identified by its immutable
     // session ID, game root and a verified, restored capture index.
-    public static CollectedCaptureIndex ReadRestored(string root, string game, string sessionId)
+    public static CollectedCaptureIndex ReadRestored(string root, string game, string sessionId, bool verifyGame = true)
     {
         var saved = Read(root, game, sessionId, verifyHashes: true);
-        RequirePackageIdentity(root, saved);
+        RequirePackageIdentity(root, saved, verifyGame: verifyGame);
         if (!saved.Restored || !saved.CollectionAttempted || !saved.PresentMonStopVerified ||
             saved.Cet is null || saved.Redscript is null)
             throw new InvalidDataException(
@@ -327,7 +327,7 @@ public static class CollectedCaptureStore
 
     public static void RememberRestored(string root, string game, string id)
     {
-        _ = ReadRestored(root, game, id); // hard gate: verified native evidence and restore
+        _ = ReadRestored(root, game, id, verifyGame: false); // sealed evidence and restore, not permission to analyze current game
         var destination = LastRestoredPointer(root);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         var temp = destination + ".tmp";

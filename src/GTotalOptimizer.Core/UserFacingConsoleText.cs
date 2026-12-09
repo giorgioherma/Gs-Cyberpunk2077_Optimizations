@@ -108,9 +108,7 @@ public static class UserFacingConsoleText
             if (issue.Contains(" requires ", StringComparison.OrdinalIgnoreCase))
                 return issue + ". Install the supported version.";
             if (issue.Contains("scc_lib.dll", StringComparison.OrdinalIgnoreCase))
-                return issue.Contains("0.5.32", StringComparison.Ordinal) ?
-                    "redscript: scc_lib.dll mismatched. Reinstall official 0.5.32 files." :
-                    "redscript: scc_lib.dll mismatched. Reinstall official 0.5.31 files.";
+                return issue; // source admission already supplies the exact matching release and repair
             if (issue.Contains("interfaces", StringComparison.OrdinalIgnoreCase))
                 return issue + ". Repair the framework installation.";
             if (issue.Contains("could not be verified", StringComparison.OrdinalIgnoreCase))
@@ -140,6 +138,8 @@ public static class UserFacingConsoleText
 
     public static string Failure(string context, string detail)
     {
+        if (detail.StartsWith(FrameworkBlocked, StringComparison.Ordinal))
+            return Render(detail);
         if (detail.Contains("Close Cyberpunk", StringComparison.OrdinalIgnoreCase))
             return "Close Cyberpunk before continuing.";
         if (detail.Contains("No completed", StringComparison.OrdinalIgnoreCase) &&

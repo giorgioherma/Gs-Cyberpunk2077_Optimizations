@@ -1791,10 +1791,17 @@ public partial class MainWindow : Window
                 Mo2StatusText.Text = result.Recognized && stack is not null
                     ? $"Bridge OK | {stack.EnabledPackages} enabled mods | {stack.CetModCount} CET mods | {stack.RedscriptModCount} REDscript mods"
                     : result.Detail;
-                SetStatus(result.Recognized
-                    ? (mo2Framework?.Ready == true ? $"Profile ready: {selected}."
-                        : mo2Framework?.Detail ?? "Framework compatibility unverified.")
-                    : result.Detail);
+                if (result.Recognized && mo2Framework is { Ready: false } blocked)
+                {
+                    ClearStatusPin();
+                    SetStatus(UserFacingConsoleText.FrameworkGuidance(blocked));
+                    StatusText.ToolTip = blocked.Detail;
+                }
+                else
+                    SetStatus(result.Recognized
+                        ? (mo2Framework?.Ready == true ? $"Profile ready: {selected}."
+                            : "Click VERIFY to check the selected profile.")
+                        : result.Detail);
             }
             finally { mo2SelectionUpdating = false; }
         }
@@ -1886,7 +1893,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<Mo2ProfileSelection> InspectMo2SelectionAsync()
+    private async Task<Mo2ProfileSelection> InspectMo2SelectionAsync(bool requireProfilingAdmission = true)
     {
         if (Mo2ProfilerOverlayBuilder.RequiresVerificationAfterRestore())
             throw new InvalidOperationException("Click VERIFY before installing profilers.");
@@ -1911,9 +1918,15 @@ public partial class MainWindow : Window
         if (!selection.Recognized || selection.CandidateSource is null)
             throw new InvalidOperationException(selection.Detail);
         mo2Connected = connected;
-        mo2Framework = await Task.Run(() => Workflow.InspectMo2Frameworks(selection));
-        SetFrameworkStatuses(mo2Framework);
-        if (!mo2Framework.Ready) throw new InvalidOperationException(mo2Framework.Detail);
+        // Collection still verifies the selected profile, bridge and package;
+        // it does not install or launch another native profiler.
+        if (requireProfilingAdmission)
+        {
+            mo2Framework = await Task.Run(() => Workflow.InspectMo2Frameworks(selection));
+            SetFrameworkStatuses(mo2Framework);
+            if (!mo2Framework.Ready)
+                throw new InvalidOperationException(UserFacingConsoleText.FrameworkGuidance(mo2Framework));
+        }
         return selection;
     }
 
@@ -2092,7 +2105,9 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Trace.TraceWarning("MO2 setup: " + ex);
-            PinStatus("MO2 verification failed: " + ex.Message);
+            PinStatus("MO2 verification failed: " + ex.Message + " See details; click VERIFY to retry.", ex.ToString());
+            StatusText.ToolTip = ex.Message + "\nCheck the selected MO2 instance and retry VERIFY. If recovery is shown, use RESTORE.";
+
         }
         finally
         {
@@ -2545,13 +2560,17 @@ public partial class MainWindow : Window
             // must not conceal a newly discovered unmanaged owner conflict.
             var ownerBlock = !restoreAvailable && !foreignSession && framework.Ready
                 ? UserFacingConsoleText.InstallerOwnerGuidance(state, running) : "";
-            if (ownerBlock.Length != 0) ClearStatusPin();
+            if (ownerBlock.Length != 0 || (!framework.Ready && !readyToCollect &&
+                !CaptureAdmissionPolicy.CanContinue(saved, frame is null)))
+                ClearStatusPin();
             SetStatus(ownerBlock.Length != 0 ? ownerBlock : foreignSession
                 ? "Another game session is pending. Restore it before switching games."
                 : restoreAvailable && !session
                     ? "Profiler installation detected. Click RESTORE PROFILERS."
                 : running ? "Cyberpunk running. Record gameplay; F11 START / STOP."
-                : !framework.Ready ? UserFacingConsoleText.FrameworkGuidance(framework)
+                : !framework.Ready && !readyToCollect &&
+                    !CaptureAdmissionPolicy.CanContinue(saved, frame is null)
+                    ? UserFacingConsoleText.FrameworkGuidance(framework)
                 : saved?.CollectionAttempted == true
                     ? UserFacingConsoleText.CollectionGuidance(saved)
                     : captureStarted && saved?.CollectInvoked == true
@@ -2981,7 +3000,7 @@ public partial class MainWindow : Window
             var attempt = Workflow.ReadCollected(game) ??
                 throw new InvalidDataException("No matching GCO capture attempt.");
             if (mo2Selection is not null)
-                mo2Selection = await InspectMo2SelectionAsync();
+                mo2Selection = await InspectMo2SelectionAsync(requireProfilingAdmission: false);
             var nativeStatus = mo2Selection is null
                 ? await Workflow.InspectAsync(game)
                 : await Task.Run(() => Workflow.InspectMo2CaptureAsync(game, mo2Selection));
@@ -3277,7 +3296,7 @@ public partial class MainWindow : Window
             completedGameRoot = game;
             if (mo2Selection is not null)
             {
-                saved = CollectedCaptureStore.ReadRestored(packageRoot, game, saved.SessionId);
+                saved = CollectedCaptureStore.ReadRestored(packageRoot, game, saved.SessionId, verifyGame: false);
                 mo2Prepared = null;
                 mo2LaunchAttempted = mo2RecoveryBlocked = mo2VerifyRequired = false;
                 GamePathBox.Text = game;
@@ -3932,6 +3951,9 @@ public partial class MainWindow : Window
         if (ResultsPage.Visibility == Visibility.Visible)
             SetResultsConsoleStatus(summary);
         else
+        {
             PinStatus(summary, title + ": " + message);
+            StatusText.ToolTip = message;
+        }
     }
 }

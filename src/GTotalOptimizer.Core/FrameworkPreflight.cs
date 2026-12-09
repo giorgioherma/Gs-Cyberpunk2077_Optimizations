@@ -10,8 +10,16 @@ public sealed record FrameworkEvidence(bool Present, string? Version, bool Struc
     // Exact binary identity is required only by the explicit CP2.5 profile.
     public string? Sha256 { get; init; }
     public string? FileVersion { get; init; }
+    public string? SourcePath { get; init; }
 }
 public enum FrameworkTarget { Cyberpunk231, Cyberpunk25 }
+
+// Managed target facts are shared by the package verifier and installed-source
+// preflight. Build pins and native owner evidence remain independently checked.
+internal sealed record FrameworkProfile(string Game, string Cet, string Red4, string Scc,
+    string? AlternateRed4 = null, string? GameFileVersion = null, string? GameSha256 = null,
+    string? CetSha256 = null, string? AddressMapSha256 = null,
+    string? SccExeSha256 = null, string? SccLibrarySha256 = null);
 
 public sealed record GameFrameworkEvidence(
     FrameworkEvidence Game, FrameworkEvidence Cet, FrameworkEvidence ZeroEngine,
@@ -25,7 +33,7 @@ public sealed record FrameworkPreflightResult(IReadOnlyList<string> Issues)
 {
     public bool Ready => Issues.Count == 0;
     public FrameworkTarget Target { get; init; } = FrameworkTarget.Cyberpunk231;
-    public string Detail => Ready ? (Target == FrameworkTarget.Cyberpunk25 ? "Cyberpunk 2.5 frameworks verified." : "Cyberpunk 2.31 frameworks verified.") : string.Join("  |  ", Issues);
+    public string Detail => Ready ? $"Cyberpunk {FrameworkPreflight.ProfileFor(Target).Game} frameworks verified." : string.Join("  |  ", Issues);
     public IReadOnlyList<FrameworkGateStatus> Gates { get; init; } = Array.Empty<FrameworkGateStatus>();
 
     // The source-owner installation journal keeps a previously verified
@@ -75,6 +83,20 @@ public static class FrameworkPreflight
     public const string Cp25AddressMapSha256 = "EAB304F38074145AB5EF53E2AA741576BA00674138761FAFFF23252005948FD4";
     public const string Cp25GameSha256 = "D36E74C47592E9C656AE250078CB40B2BE63C782AF5BFBEFF2280D43E653FAB4";
     public const string Cp25CetSha256 = "F0ACDAD154BD0033583E0F6E675EA18B4BDB60CDA28133D792A4674E6D7F228A";
+    private static readonly FrameworkProfile LegacyProfile = new("2.31", "1.37.1", "1.30.0", "0.5.31",
+        SccExeSha256: RedscriptCompilerFingerprints.Official031Exe,
+        SccLibrarySha256: RedscriptCompilerFingerprints.Official031Library);
+    private static readonly FrameworkProfile Cp25Profile = new("2.5", "1.38.1", "1.31.0", "0.5.32",
+        "1.31.1", Cp25GameFileVersion, Cp25GameSha256, Cp25CetSha256, Cp25AddressMapSha256,
+        RedscriptCompilerFingerprints.Official032Exe, RedscriptCompilerFingerprints.Official032Library);
+
+    internal static FrameworkProfile ProfileFor(FrameworkTarget target) => target switch
+    {
+        FrameworkTarget.Cyberpunk231 => LegacyProfile,
+        FrameworkTarget.Cyberpunk25 => Cp25Profile,
+        _ => throw new ArgumentOutOfRangeException(nameof(target))
+    };
+
     private static readonly Regex Token = new(
         @"(?<![0-9])v?(?<number>[0-9]+\.[0-9]+(?:\.[0-9]+){0,2})(?![0-9])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
@@ -140,39 +162,28 @@ public static class FrameworkPreflight
     // matched CP2.5 owner payloads and transaction proof are wired.
     public static FrameworkPreflightResult Evaluate(GameFrameworkEvidence installed, FrameworkTarget target)
     {
-        var versions = target switch
-        {
-            FrameworkTarget.Cyberpunk231 => (Game: "2.31", Cet: "1.37.1", Red4: "1.30.0", Scc: "0.5.31"),
-            FrameworkTarget.Cyberpunk25 => (Game: "2.5", Cet: "1.38.1", Red4: "1.31.0", Scc: "0.5.32"),
-            _ => throw new ArgumentOutOfRangeException(nameof(target))
-        };
+        var versions = ProfileFor(target);
         var problems = new List<string>();
         var gameEvidence = installed.Game;
-        if (target == FrameworkTarget.Cyberpunk25 && gameEvidence.Present)
+        if (versions.GameSha256 is not null)
         {
-            // Product version strings alone do not prove an executable ABI.
-            // Map the verified PE file version and exact digest to the game
-            // profile even when the publisher's ProductVersion is not "2.5".
-            if (!string.Equals(gameEvidence.Sha256, Cp25GameSha256, StringComparison.OrdinalIgnoreCase) ||
-                Parts(gameEvidence.FileVersion) is not { } actual ||
-                Compare(actual, Parts(Cp25GameFileVersion)!) != 0)
-                problems.Add("Cyberpunk 2.5 executable identity could not be verified against the supported build." +
-                    " SHA-256 match: " + string.Equals(gameEvidence.Sha256, Cp25GameSha256, StringComparison.OrdinalIgnoreCase) +
-                    "; fixed PE file version: " + (gameEvidence.FileVersion ?? "unavailable") +
-                    "; required: " + Cp25GameFileVersion + ".");
+            var issue = GameIdentityIssue(gameEvidence, versions);
+            if (issue is not null)
+                problems.Add(issue);
             else
-                gameEvidence = gameEvidence with { Version = versions.Game };
+                Check(gameEvidence with { Version = versions.Game }, "Cyberpunk 2077", versions.Game, problems, game: true);
         }
-        Check(gameEvidence, "Cyberpunk 2077", versions.Game, problems, game: true);
+        else
+            Check(gameEvidence, "Cyberpunk 2077", versions.Game, problems, game: true);
 
         // Evaluate each gate exactly once against the existing admission logic.
         // Measure whether the SAME check added an issue; do not parse error
         // strings or invent a separate UI compatibility decision.
         var count = problems.Count;
         Check(installed.Cet, "CET", versions.Cet, problems);
-        if (target == FrameworkTarget.Cyberpunk25 && installed.Cet.Present &&
-            !string.Equals(installed.Cet.Sha256, Cp25CetSha256, StringComparison.OrdinalIgnoreCase))
-            problems.Add("CET 1.38.1 original binary identity could not be verified against the official release.");
+        if (versions.CetSha256 is not null && installed.Cet.Present &&
+            !string.Equals(installed.Cet.Sha256, versions.CetSha256, StringComparison.OrdinalIgnoreCase))
+            problems.Add($"CET {versions.Cet} original binary identity could not be verified against the official release.");
         var cet = new FrameworkGateStatus("CET", versions.Cet,
             installed.Cet.Present, installed.Cet.Version, problems.Count == count);
 
@@ -188,16 +199,16 @@ public static class FrameworkPreflight
         // changes compiler arguments and filesystem path handling, not the
         // SDK or game relocations. Admit only these two reviewed versions.
         var red4Required = versions.Red4;
-        if (target == FrameworkTarget.Cyberpunk25)
+        if (versions.AlternateRed4 is { } alternate)
         {
             var found = Parts(installed.Red4ext.Version);
-            if (found is not null && Compare(found, Parts("1.31.1")!) == 0)
-                red4Required = "1.31.1";
+            if (found is not null && Compare(found, Parts(alternate)!) == 0)
+                red4Required = alternate;
             Check(installed.Red4ext, "RED4ext", red4Required, problems);
             if (problems.Count != count)
             {
-                problems[count] = problems[count].Replace("1.31.0", "1.31.0 or 1.31.1", StringComparison.Ordinal);
-                red4Required = "1.31.0 or 1.31.1";
+                red4Required = versions.Red4 + " or " + alternate;
+                problems[count] = problems[count].Replace(versions.Red4, red4Required, StringComparison.Ordinal);
             }
         }
         else Check(installed.Red4ext, "RED4ext", red4Required, problems);
@@ -226,35 +237,62 @@ public static class FrameworkPreflight
     }
 
     // Bounded, read-only SHA-256 fingerprinting; never invokes the compiler.
-    private static string? FileSha256(string path, long maximumBytes = 16L * 1024 * 1024)
+    private static string? FileSha256(string path, long maximumBytes = 16L * 1024 * 1024) =>
+        FileSha256(path, maximumBytes, out _);
+
+    private static string? FileSha256(string path, long maximumBytes, out string? failure)
     {
+        failure = null;
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (file.Length == 0 || file.Length > maximumBytes) return null;
+            if (file.Length == 0 || file.Length > maximumBytes)
+            {
+                failure = $"File size {file.Length} is outside the expected range (1–{maximumBytes} bytes).";
+                return null;
+            }
             return Convert.ToHexString(SHA256.HashData(file));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            failure = ex.Message;
             return null;
         }
     }
 
-    internal static bool HasCp25ExecutableIdentity(string gameRoot)
+    private static string? GameIdentityIssue(FrameworkEvidence evidence, FrameworkProfile profile)
     {
-        var path = Path.Combine(gameRoot, "bin", "x64", "Cyberpunk2077.exe");
-        var evidence = InspectGame(path, FrameworkTarget.Cyberpunk25);
-        return evidence.Present &&
-            string.Equals(evidence.Sha256, Cp25GameSha256, StringComparison.OrdinalIgnoreCase) &&
-            Parts(evidence.FileVersion) is { } actual &&
-            Compare(actual, Parts(Cp25GameFileVersion)!) == 0;
+        string prefix = $"Cyberpunk {profile.Game}: ";
+        string path = evidence.SourcePath ?? "bin/x64/Cyberpunk2077.exe";
+        if (!evidence.Present)
+            return prefix + $"executable unavailable. Select or repair the supported game folder, then REFRESH/VERIFY. File: {path}";
+        if (evidence.Sha256 is null)
+            return prefix + $"could not read executable SHA-256. Close Cyberpunk, check read permissions and REFRESH/VERIFY. File: {path}. {evidence.Diagnostic}";
+        if (!string.Equals(evidence.Sha256, profile.GameSha256, StringComparison.OrdinalIgnoreCase))
+            return prefix + $"executable hash mismatch. Select the matching GCO/game build or verify game files, then REFRESH/VERIFY. File: {path}; found {evidence.Version ?? "unknown"} (PE {evidence.FileVersion ?? "unknown"}); required PE {profile.GameFileVersion}; SHA-256 found {evidence.Sha256}; expected {profile.GameSha256}.";
+        if (Parts(evidence.FileVersion) is not { } actual ||
+            Compare(actual, Parts(profile.GameFileVersion)!) != 0 || evidence.Diagnostic is not null)
+            return prefix + $"executable metadata could not be verified. Check the game files and REFRESH/VERIFY. File: {path}; found PE {evidence.FileVersion ?? "unknown"}; required {profile.GameFileVersion}. {evidence.Diagnostic}";
+        return null;
     }
+
+    internal static string? InspectGameIdentityIssue(string gameRoot, FrameworkTarget target)
+    {
+        var profile = ProfileFor(target);
+        if (profile.GameSha256 is null) return null;
+        var path = Path.Combine(gameRoot, "bin", "x64", "Cyberpunk2077.exe");
+        return GameIdentityIssue(InspectGame(path, target), profile);
+    }
+
+    internal static bool HasCp25ExecutableIdentity(string gameRoot) =>
+        InspectGameIdentityIssue(gameRoot, FrameworkTarget.Cyberpunk25) is null;
 
     private static FrameworkEvidence InspectGame(string path, FrameworkTarget target)
     {
         var present = File.Exists(path);
-        var evidence = new FrameworkEvidence(present, PeVersion(path, productOnly: true));
-        if (!present || target != FrameworkTarget.Cyberpunk25) return evidence;
+        var evidence = new FrameworkEvidence(present, PeVersion(path, productOnly: true)) { SourcePath = path };
+        if (!present || ProfileFor(target).GameSha256 is null) return evidence;
+        var hash = FileSha256(path, 2L * 1024 * 1024 * 1024, out var failure);
         try
         {
             var info = FileVersionInfo.GetVersionInfo(path);
@@ -263,21 +301,21 @@ public static class FrameworkPreflight
             // components; keep the exact image digest as a separate gate.
             return evidence with
             {
-                Sha256 = FileSha256(path, 2L * 1024 * 1024 * 1024),
+                Sha256 = hash, Diagnostic = failure,
                 FileVersion = FormattableString.Invariant(
                     $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}.{info.FilePrivatePart}")
             };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            return evidence with { Diagnostic = "Cyberpunk 2.5 executable metadata could not be read." };
+            return evidence with { Sha256 = hash, Diagnostic = failure ?? ex.Message };
         }
     }
 
     private static FrameworkEvidence InspectCet(string path, FrameworkTarget target)
     {
         var evidence = new FrameworkEvidence(File.Exists(path), PeVersion(path));
-        return target == FrameworkTarget.Cyberpunk25 && evidence.Present
+        return ProfileFor(target).CetSha256 is not null && evidence.Present
             ? evidence with { Sha256 = FileSha256(path, 128L * 1024 * 1024) }
             : evidence;
     }

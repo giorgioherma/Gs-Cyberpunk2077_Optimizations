@@ -30,16 +30,17 @@ public static class ComponentBundleVerifier
         if (schema == 2 && declared is (null or "2.31")) return FrameworkTarget.Cyberpunk231;
         if (schema != 3 || declared != "2.5")
             throw new InvalidDataException("Component manifest schema or target invalid.");
+        var profile = FrameworkPreflight.ProfileFor(FrameworkTarget.Cyberpunk25);
         var f = root.GetProperty("frameworks");
-        if (f.GetProperty("gameFileVersion").GetString() != FrameworkPreflight.Cp25GameFileVersion ||
-            !EqualHash(f.GetProperty("gameExecutableSha256").GetString(), FrameworkPreflight.Cp25GameSha256) ||
-            f.GetProperty("cetVersion").GetString() != "1.38.1" ||
-            !EqualHash(f.GetProperty("cetOfficialSha256").GetString(), FrameworkPreflight.Cp25CetSha256) ||
-            f.GetProperty("red4extVersion").GetString() != "1.31.0" ||
-            f.GetProperty("redscriptVersion").GetString() != "0.5.32" ||
-            !EqualHash(f.GetProperty("sccExeSha256").GetString(), RedscriptCompilerFingerprints.Official032Exe) ||
-            !EqualHash(f.GetProperty("sccLibrarySha256").GetString(), RedscriptCompilerFingerprints.Official032Library) ||
-            !EqualHash(f.GetProperty("addressMapSha256").GetString(), FrameworkPreflight.Cp25AddressMapSha256))
+        if (f.GetProperty("gameFileVersion").GetString() != profile.GameFileVersion ||
+            !EqualHash(f.GetProperty("gameExecutableSha256").GetString(), profile.GameSha256) ||
+            f.GetProperty("cetVersion").GetString() != profile.Cet ||
+            !EqualHash(f.GetProperty("cetOfficialSha256").GetString(), profile.CetSha256) ||
+            f.GetProperty("red4extVersion").GetString() != profile.Red4 ||
+            f.GetProperty("redscriptVersion").GetString() != profile.Scc ||
+            !EqualHash(f.GetProperty("sccExeSha256").GetString(), profile.SccExeSha256) ||
+            !EqualHash(f.GetProperty("sccLibrarySha256").GetString(), profile.SccLibrarySha256) ||
+            !EqualHash(f.GetProperty("addressMapSha256").GetString(), profile.AddressMapSha256))
             throw new InvalidDataException("CP2.5 package framework identity invalid.");
         return FrameworkTarget.Cyberpunk25;
     }
@@ -47,6 +48,7 @@ public static class ComponentBundleVerifier
     private static void VerifyOwnerTarget(string packageRoot, FrameworkTarget target,
         Dictionary<string, string> payloadHashes)
     {
+        var profile = FrameworkPreflight.ProfileFor(target);
         foreach (var ownerPath in new[] { CetManifest, GrspManifest })
         {
             string path = Path.Combine(packageRoot, ownerPath);
@@ -64,8 +66,8 @@ public static class ComponentBundleVerifier
             if (cet)
             {
                 var metadata = owner.GetProperty("targetCET");
-                if (metadata.GetProperty("version").GetString() != "1.38.1" ||
-                    !EqualHash(metadata.GetProperty("officialSha256").GetString(), FrameworkPreflight.Cp25CetSha256) ||
+                if (metadata.GetProperty("version").GetString() != profile.Cet ||
+                    !EqualHash(metadata.GetProperty("officialSha256").GetString(), profile.CetSha256) ||
                     !EqualHash(metadata.GetProperty("profilerSha256").GetString(), payloadHashes[CetPayload]) ||
                     owner.GetProperty("nativeStagingRequired").GetBoolean())
                     throw new InvalidDataException("CP2.5 CET owner manifest identity invalid.");
@@ -73,10 +75,10 @@ public static class ComponentBundleVerifier
             else
             {
                 var metadata = owner.GetProperty("experimental_runtime_target");
-                if (metadata.GetProperty("game_file_version").GetString() != FrameworkPreflight.Cp25GameFileVersion ||
-                    metadata.GetProperty("red4ext").GetString() != "1.31.0" ||
-                    !EqualHash(metadata.GetProperty("executable_sha256").GetString(), FrameworkPreflight.Cp25GameSha256) ||
-                    !EqualHash(metadata.GetProperty("address_map_sha256").GetString(), FrameworkPreflight.Cp25AddressMapSha256) ||
+                if (metadata.GetProperty("game_file_version").GetString() != profile.GameFileVersion ||
+                    metadata.GetProperty("red4ext").GetString() != profile.Red4 ||
+                    !EqualHash(metadata.GetProperty("executable_sha256").GetString(), profile.GameSha256) ||
+                    !EqualHash(metadata.GetProperty("address_map_sha256").GetString(), profile.AddressMapSha256) ||
                     !EqualHash(owner.GetProperty("gco_native_sha256").GetString(), payloadHashes[GrspPayload]) ||
                     owner.GetProperty("gco_native_staging_required").GetBoolean())
                     throw new InvalidDataException("CP2.5 GRSP owner manifest identity invalid.");

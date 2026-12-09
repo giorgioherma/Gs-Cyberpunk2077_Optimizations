@@ -19,6 +19,25 @@ internal static class Cp25PackageTargetTests
             new(true, "2.5") { Sha256 = FrameworkPreflight.Cp25GameSha256, FileVersion = FrameworkPreflight.Cp25GameFileVersion },
             new(true, "1.38.1") { Sha256 = FrameworkPreflight.Cp25CetSha256 },
             new(true, null), new(true, "1.31.0"), new(true, "0.5.32"));
+        var unreadable = FrameworkPreflight.Evaluate(evidence with
+        {
+            Game = evidence.Game with { Sha256 = null, Diagnostic = "Sharing violation", SourcePath = @"F:\Cyberpunk 2077\bin\x64\Cyberpunk2077.exe" }
+        }, FrameworkTarget.Cyberpunk25);
+        Check(!unreadable.Ready && unreadable.Gates.All(g => g.Ready) &&
+            unreadable.Detail.Contains("could not read executable SHA-256") &&
+            unreadable.Detail.Contains("Sharing violation") && !unreadable.Detail.Contains("hash mismatch") &&
+            UserFacingConsoleText.FrameworkGuidance(unreadable).Contains("REFRESH/VERIFY"),
+            "Unreadable supported executable must not masquerade as an incompatible hash");
+        var wrongHash = FrameworkPreflight.Evaluate(evidence with
+        {
+            Game = evidence.Game with { Sha256 = new string('0', 64) }
+        }, FrameworkTarget.Cyberpunk25);
+        Check(!wrongHash.Ready && wrongHash.Detail.Contains("hash mismatch") &&
+            wrongHash.Detail.Contains("expected " + FrameworkPreflight.Cp25GameSha256) &&
+            UserFacingConsoleText.FrameworkGuidance(wrongHash).Contains("verify game files"),
+            "Changed image must be refused with an actionable diagnostic");
+        Check(FrameworkPreflight.Evaluate(evidence, FrameworkTarget.Cyberpunk25).Ready,
+            "Exact supported build must remain admitted");
         foreach (string version in new[] { "1.31.0", "1.31.1" })
         {
             var accepted = FrameworkPreflight.Evaluate(evidence with { Red4ext = new(true, version) }, FrameworkTarget.Cyberpunk25);
@@ -149,6 +168,18 @@ internal static class Cp25PackageTargetTests
             RequireRefusal(captured with { TargetGame = null, PackageManifestSha256 = null }, false);
             RequireRefusal(captured with { PackageManifestSha256 = new string('0',64) }, false);
             RequireRefusal(captured, true);
+            // Evidence-only operations may reopen the exact existing capture
+            // after the game becomes unavailable; execution admission may not.
+            Write("RESULTS/GCO-active-profile-session.json", JsonSerializer.Serialize(new {
+                gameRoot = game, stage = "capture-attempt", sessionId = id,
+                targetGame = "2.5", packageManifestSha256 = admitted.ManifestSha256
+            }));
+            Check(workflow.ReadCollected(game, verifyHashes: true)?.SessionId == id,
+                "Live executable refusal discarded the bound capture index");
+            Check(!workflow.HasInstalledFrameworkBaseline(game, installed),
+                "Evidence-only access authorized a new native execution");
+            Check(workflow.RestoreActionAvailable(game), "Executable unavailable blocked restore");
+            File.Delete(Path.Combine(root, "RESULTS/GCO-active-profile-session.json"));
             // Change the valid manifest without altering its semantics.
             Write("components/manifest.json", manifest.ToJsonString() + " ");
             RequireRefusal(captured, false);
