@@ -6,7 +6,9 @@ public sealed record Mo2Location(
 
 // The user picks one MO2 installation folder. A portable INI lives there;
 // instance-mode INIs normally live under %LOCALAPPDATA%\ModOrganizer\<instance>.
-// Do not guess among multiple distinct instances: the user selects one.
+// Retain the normal portable default, but an explicitly chosen global instance
+// takes precedence when MO2 permits switching. Global INI and data root are
+// independent; Mo2SourceInspector resolves the latter from the selected INI.
 public static class Mo2InstallLocator
 {
     public static Mo2Location Inspect(string? installation, string? chosenInstance = null,
@@ -20,7 +22,13 @@ public static class Mo2InstallLocator
             if (!Directory.Exists(folder))
                 return Empty("Selected MO2 folder does not exist.");
 
-            if (File.Exists(Path.Combine(folder, "ModOrganizer.ini")))
+            bool portable = File.Exists(Path.Combine(folder, "ModOrganizer.ini"));
+            // MO2 2.5.2 InstanceManager::allowedToChangeInstance honors
+            // portable.txt; never advertise a global launch that MO2 forces
+            // back to portable. A configuration-only folder retains its
+            // existing portable discovery behavior.
+            if (portable && (File.Exists(Path.Combine(folder, "portable.txt")) ||
+                             !File.Exists(Path.Combine(folder, "ModOrganizer.exe"))))
                 return new(true, true, folder, true, [folder],
                     "Portable MO2 configuration found.");
 
@@ -35,9 +43,12 @@ public static class Mo2InstallLocator
                     .Where(path => File.Exists(Path.Combine(path, "ModOrganizer.ini")))
                     .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray()
                 : [];
+            if (portable && !candidates.Contains(folder, StringComparer.OrdinalIgnoreCase))
+                candidates = candidates.Prepend(folder).ToArray();
+            string? specified = null;
             if (!string.IsNullOrWhiteSpace(chosenInstance))
             {
-                var specified = Path.GetFullPath(chosenInstance.Trim().Trim('"'));
+                specified = Path.GetFullPath(chosenInstance.Trim().Trim('"'));
                 if (File.Exists(Path.Combine(specified, "ModOrganizer.ini")) &&
                     !candidates.Contains(specified, StringComparer.OrdinalIgnoreCase))
                     candidates = candidates.Append(specified).ToArray();
@@ -48,14 +59,18 @@ public static class Mo2InstallLocator
 
             // A previously chosen instance is valid only if still present in the candidate set.
             var selected = candidates.FirstOrDefault(path => string.Equals(
-                path, chosenInstance, StringComparison.OrdinalIgnoreCase));
+                path, specified, StringComparison.OrdinalIgnoreCase));
+            if (selected is null && specified is null && portable)
+                selected = folder;
             if (selected is null && candidates.Length == 1)
                 selected = candidates[0];
 
-            return selected is null
-                ? new(true, false, null, false, candidates,
-                    "Multiple MO2 instances found. Select the instance used for Cyberpunk.")
-                : new(true, true, selected, false, candidates,
+            if (selected is null)
+                return new(true, false, null, false, candidates,
+                    "Multiple MO2 instances found. Select the instance used for Cyberpunk, then click VERIFY.");
+            bool selectedPortable = portable && string.Equals(selected, folder, StringComparison.OrdinalIgnoreCase);
+            return new(true, true, selected, selectedPortable, candidates,
+                selectedPortable ? "Portable MO2 configuration found." :
                     "MO2 instance configuration located: " + Path.GetFileName(selected));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

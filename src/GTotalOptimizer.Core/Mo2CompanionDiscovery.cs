@@ -84,7 +84,7 @@ public static class Mo2CompanionDiscovery
                     !SameFolder(overwrite, instance.OverwriteDirectory) ||
                     !SameFolder(Path.GetDirectoryName(profilePath), instance.ProfilesDirectory))
                 {
-                    refusal = "MO2 is open, but its instance paths do not match the selected instance.";
+                    refusal = "MO2 is open on a different instance. Select the intended instance in GCO and click VERIFY.";
                     continue;
                 }
                 if (!File.Exists(Path.Combine(game, "bin", "x64", "Cyberpunk2077.exe")) || pid <= 0)

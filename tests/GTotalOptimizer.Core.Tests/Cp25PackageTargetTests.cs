@@ -13,6 +13,7 @@ internal static class Cp25PackageTargetTests
 
     internal static void Run()
     {
+        Mo2ProfileSelectionTests.RunMixedLayouts();
         // Framework release admission is distinct from the immutable owner
         // build/SDK provenance in the package manifest.
         var evidence = new GameFrameworkEvidence(
