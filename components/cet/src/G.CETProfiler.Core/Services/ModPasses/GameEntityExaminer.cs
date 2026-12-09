@@ -19,8 +19,8 @@ internal static partial class SemanticInjectors
 
         // Older supported sources use the original cached-target hotkeys
         // and autoFreeze/buttonsOn activity signals.
-        if (!file.Text.Contains("settings.autoFreeze", StringComparison.Ordinal))
-            throw new InvalidOperationException("Examiner legacy/current scan layout unproven.");
+        file = context.FindFile("init.lua", "settings.autoFreeze",
+            "GetComponentClosestToCrosshair", "Cron.Update(delta)");
 
         var opening = "__gcetRegisterEvent_125('onUpdate', function(delta)\n";
         if (!file.Text.Contains(opening, StringComparison.Ordinal))
@@ -144,11 +144,11 @@ end
         const string reset = "__gcetExaminerScanElapsed = 0.20; __gcetExaminerScanActive = nil";
         var rewritten = RegexReplaceOnce(body.Value,
             @"(?m)^(?<indent>[ \t]*)if not GetGameInstance\(\) or not player or not modEnabled then return end[ \t]*(?=\r?$)",
-            "$" + "{indent}if not GetGameInstance() or not player or not modEnabled then " + reset + "; return end",
+            "${indent}if not GetGameInstance() or not player or not modEnabled then " + reset + "; return end",
             "Examiner current unavailable-player reset");
         rewritten = RegexReplaceOnce(rewritten,
             @"(?m)^(?<indent>[ \t]*)if ent then resetData\(false\) end[ \t]*(?=\r?$)",
-            "$" + "{indent}" + reset + nl + "$" + "{indent}if ent then resetData(false) end",
+            "${indent}" + reset + nl + "${indent}if ent then resetData(false) end",
             "Examiner current pregame reset");
         var gate = string.Join(nl, new[] {
             "    local __gcetScanActive = keyopen or cetopen or settings.highlightEnts",
