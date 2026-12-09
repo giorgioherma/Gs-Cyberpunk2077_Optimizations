@@ -192,6 +192,13 @@ foreach ($asset in $resolverAssetPaths) {
     throw "CET source-owned Resolver asset missing from framework-dependent publish: $asset"
   }
   $ownerReference=Join-Path $resolverReference $asset
+  # The reviewed source adaptation intentionally changes only the catalog
+  # asset; verify the published bytes against that actual patched source.
+  if ($Integrated -and $asset -eq 'knowledge/semantic-library.json') {
+    $expected=(Get-FileHash -LiteralPath 'vendor-cet/resolver-knowledge/semantic-library.json' -Algorithm SHA256).Hash.ToLowerInvariant()
+    VerifyFile $published $expected
+    continue
+  }
   if ($asset -notmatch '^(G-CET-Resolver\.|G\.CETProfiler\.Core\.)' -and
       (Test-Path -LiteralPath $ownerReference -PathType Leaf)) {
     $expected=(Get-FileHash -LiteralPath $ownerReference -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -458,6 +465,9 @@ $provenance=@{
   grsp=@{ releaseTag='v1.0.0'; releaseZipSha256='15b62ff6df95fa54f6a4fb6eb992e7aa07afe69c752922db34fdbe11b615e606'; sourceSha=$grSourceCommit; gcoNativeVariant=$Integrated; nativeBuildMode=$nativeMode; nativeOwnerRunId=$nativeOwnerRun; nativeSha256=(Get-FileHash (Join-Path $gr 'payload/G-REDscript-Profiler.dll') -Algorithm SHA256).Hash.ToLowerInvariant() }
   presentMon=@{ releaseTag='v2.6.0'; executableSha256='b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af' }
   cetResolver=@{ sourceSha=$cetPin.SourceCommit; ownerReferenceSourceSha=$cetPin.SourceCommit; ownerCiRun=$cetPin.RunId; ownerArtifactId=$cetPin.ResolverArtifactId; targetFramework='net10.0-windows'; nativeSha256=$nativeResolverHash; assemblySha256=(Get-FileHash (Join-Path $cetResolverApp 'G.CETProfiler.Core.dll') -Algorithm SHA256).Hash.ToLowerInvariant() }
+}
+if ($Integrated) {
+  $provenance.cetResolver.gcoManagedMaintenancePatchSha256=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'Cet-CP231-Maintenance.patch') -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 $provenance.cetResolver.nativeSourceSha=$cetPin.NativeSourceCommit
 $provenance.cetResolver.nativeOwnerRunId=$cetPin.NativeRunId

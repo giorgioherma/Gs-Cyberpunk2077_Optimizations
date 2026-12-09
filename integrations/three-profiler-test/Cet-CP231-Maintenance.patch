@@ -1,0 +1,2554 @@
+diff --git a/resolver-knowledge/semantic-library.json b/resolver-knowledge/semantic-library.json
+--- a/resolver-knowledge/semantic-library.json
++++ b/resolver-knowledge/semantic-library.json
+@@ -758,7 +758,7 @@
+       },
+       "behavior": {
+         "handler": "SEMANTIC_SCAN_ACTIVITY_SPLIT",
+-        "note": "Keep remote-control following and Cron frame-responsive. Refresh cached crosshair target at 5 Hz while UI/scanner features are dormant because hotkeys consume ent/entID; use 30 Hz while active."
++        "note": "Keep remote-control following and Cron frame-responsive. Refresh crosshair target at 5 Hz while dormant and 30 Hz while active. Select the proven legacy cached-target hotkey layout or current direct-target hotkey and window/highlight layout from installed source."
+       },
+       "generation": {
+         "enabled": true,
+@@ -8134,8 +8134,13 @@
+       "sourceProof": {
+         "ownerAll": [
+           "AMM.Props.presetLoadInProgress",
+-          "Util:FreezePlayer()",
+-          "Util:RemovePlayerEffects()"
++          "Util:FreezePlayer()"
++        ],
++        "ownerAnyGroups": [
++          [
++            "Util:RemovePlayerEffects()",
++            "Util:ReleasePlayer(\"props_preset\")"
++          ]
+         ],
+         "alreadySatisfiedMarker": "G-CET semantic:appearance-menu-mod-preset-once",
+         "expectedMarkerFileCount": 1,
+@@ -8148,7 +8153,7 @@
+           "avoidUnnecessaryLuaNativeReads",
+           "versionFluidSourceProof"
+         ],
+-        "note": "One Cron.After(5) per preset load with generation ticket; preserve author per-frame player freeze and end-of-load cleanup. Only applies to the unique source block."
++        "note": "One Cron.After(5) per preset load with generation ticket; preserve author per-frame player freeze and the source-proven legacy global or current owner-specific props_preset release. Only applies to the unique source block."
+       },
+       "generation": {
+         "enabled": true,
+diff --git a/src/G.CETProfiler.Core/G.CETProfiler.Core.csproj b/src/G.CETProfiler.Core/G.CETProfiler.Core.csproj
+--- a/src/G.CETProfiler.Core/G.CETProfiler.Core.csproj
++++ b/src/G.CETProfiler.Core/G.CETProfiler.Core.csproj
+@@ -5,6 +5,9 @@
+     <Nullable>enable</Nullable>
+   </PropertyGroup>
+   <ItemGroup>
++    <EmbeddedResource Include="Services/Reference/GgcGeneratedRuntimeV14.reference.lua">
++      <LogicalName>GCETRuntimeProfiler.GgcGeneratedRuntimeV14.reference.lua</LogicalName>
++    </EmbeddedResource>
+     <EmbeddedResource Include="Services/Reference/GgcGeneratedRuntimeV13.reference.lua">
+       <LogicalName>GCETRuntimeProfiler.GgcGeneratedRuntimeV13.reference.lua</LogicalName>
+     </EmbeddedResource>
+diff --git a/src/G.CETProfiler.Core/Services/GgcCaptureCalibrationService.cs b/src/G.CETProfiler.Core/Services/GgcCaptureCalibrationService.cs
+--- a/src/G.CETProfiler.Core/Services/GgcCaptureCalibrationService.cs
++++ b/src/G.CETProfiler.Core/Services/GgcCaptureCalibrationService.cs
+@@ -5,8 +5,8 @@ namespace GCETRuntimeProfiler.Core.Services;
+ 
+ /// <summary>
+ /// Interprets the ONE capture selected for the current Resolver run.
+-/// This is measured evidence feeding the one source-owned G-GC generator. The
+-/// capture alone is not proof of safe runtime GC step wall cost.
++/// This is diagnostic GC/frame/workload evidence, not delivery admission or
++/// runtime tuning. The capture alone is not proof of safe GC step wall cost.
+ /// </summary>
+ internal static class GgcCaptureCalibrationService
+ {
+@@ -48,8 +48,8 @@ relaxedP90 is > 0 && demandingP90 > relaxedP90 &&
+         var presentMon = provider.ValueKind == JsonValueKind.String &&
+             provider.GetString() == "PRESENTMON_2_6";
+         var correlation = Child(frameEvidence, "correlation");
+-        // A malformed/unproven GCO frame source cannot authorize G-GC.
+-        // Standalone legacy CapFrameX calibration behavior is unchanged.
++        // A malformed/unproven GCO frame source cannot supply valid frame
++        // diagnostics. Preserve the existing measured-evidence distinction.
+         var presentMonAligned = !presentMon ||
+             correlation.ValueKind == JsonValueKind.String &&
+             correlation.GetString() == "QPC_F11_CET_WINDOW_CORRELATION_ONLY";
+@@ -85,16 +85,13 @@ static double Percentile(List<double> values, double p)
+         double? medianHeap = observedHeap.Count > 0 ? Percentile(observedHeap, 0.5) : null;
+         double? lowerHeap = observedHeap.Count > 0 ? Percentile(observedHeap, 0.25) : null;
+         double? upperHeap = observedHeap.Count > 0 ? Percentile(observedHeap, 0.75) : null;
+-        // Slow GC snapshots are optional FORECAST CONTEXT, never mandatory
+-        // admission for the constant helper. Capture-derived frame headroom
+-        // is the prerequisite; no observed collector cycle is not a defect.
++        // Slow GC snapshots and frame headroom are optional forecast context,
++        // never mandatory for the fixed, user-controlled support runtime.
+         var observedRegion = observedHeap.Count > 0;
+         var evidenceValid = validFrames;
+ 
+-        // Measured frame tolerance sets the ceiling, never the demanded GC
+-        // work. The starting controls are deliberately conservative heuristics
+-        // proportional to AVAILABLE headroom after a substantial reserve.
+-        // Actual request size is decided later from the live heap.
++        // Retain measured frame-margin diagnostics for comparison only.
++        // Neither the captured margin nor the live heap changes user cadence.
+         var frameRoom = validFrames ? workloadCeiling!.Value - medianFrame!.Value : 0.0;
+         var reserve = validFrames ? Math.Max(4.0, frameRoom * 0.60) : 0.0;
+         var usableRoom = Math.Max(0.0, frameRoom - reserve);
+@@ -175,12 +172,10 @@ static double Percentile(List<double> values, double p)
+             generator = new
+             {
+                 controllerRuntimeAvailable = true,
+-                installAuthorized = evidenceValid,
+-                reason = !evidenceValid
+-                    ? "MISSING_MEASURED_FRAME_TOLERANCE"
+-                    : observedRegion
+-                        ? "CAPTURE_FRAME_ALLOWANCE_WITH_OPTIONAL_GC_FORECAST_EXPERIMENTAL"
+-                        : "CAPTURE_FRAME_ALLOWANCE_WITHOUT_GC_FORECAST_EXPERIMENTAL"
++                installAuthorized = false,
++                captureCalibrationRequired = false,
++                deliveryPolicy = "SUPPORT_ONLY_WITH_GENUINE_OPTIMIZATION_PASS",
++                reason = "NOT_INDEPENDENT_GENERATION_WORK"
+             }
+         })!;
+     }
+@@ -310,8 +305,11 @@ static AppliedDefaults Empty(string status, double? original) =>
+                 Array.Empty<RuleEstimate>());
+ 
+         if (!resolverRoot.TryGetProperty("gGcCaptureCalibration", out var evidence) ||
++            evidence.ValueKind != JsonValueKind.Object ||
+             !evidence.TryGetProperty("assistance", out var assistance) ||
+-            !evidence.TryGetProperty("gameplay", out var gameplay))
++            assistance.ValueKind != JsonValueKind.Object ||
++            !evidence.TryGetProperty("gameplay", out var gameplay) ||
++            gameplay.ValueKind != JsonValueKind.Object)
+             return Empty("MISSING_RESOLVER_CAPTURE_CALIBRATION", null);
+         var original = Number(assistance, "measuredOriginalCetMsPerSecond");
+         var measuredOptimizedCapture =
+diff --git a/src/G.CETProfiler.Core/Services/GgcControllerSource.cs b/src/G.CETProfiler.Core/Services/GgcControllerSource.cs
+--- a/src/G.CETProfiler.Core/Services/GgcControllerSource.cs
++++ b/src/G.CETProfiler.Core/Services/GgcControllerSource.cs
+@@ -1,21 +1,17 @@
+-using System.Globalization;
+ using System.Text;
+ using System.Text.Json;
+ 
+ namespace GCETRuntimeProfiler.Core.Services;
+ 
+ /// <summary>
+-/// One authoritative G-GC owner generated from THIS admitted Resolver capture.
+-/// No standalone installation, no historical thresholds and no per-mod GC workers.
+-/// The bundled runtime is source-independent; all hardware/latency assumptions are
+-/// generated from current measurements, not encoded into the hot loop.
++/// One authoritative G-GC support owner, independent of capture calibration.
++/// Only a genuine optimization pass authorizes its publication. The runtime
++/// uses player-selected step and cadence; diagnostics are not runtime inputs.
+ /// </summary>
+ internal static class GgcControllerSource
+ {
+     internal const string RuntimePath = "G-GC/init.lua";
+-    internal const string CalibrationPath = "G-GC/threshold.lua";
+     private const string RuntimeSignature = "-- GGC_RUNTIME_V1_RESOLVER_OWNED";
+-    private const string CalibrationSignature = "-- GGC_CAPTURE_CALIBRATION_V1";
+ 
+     internal static bool TryStage(
+         JsonElement resolverRoot,
+@@ -25,52 +21,25 @@ internal static bool TryStage(
+         List<object> manifest,
+         List<object> skipped)
+     {
+-        // Capture-only evidence; a missing CapFrameX/hitch signal must NOT
+-        // silently become a made-up threshold or an uncalibrated helper.
+-        var defaults = GgcCaptureCalibrationService.EstimateAppliedDefaults(
+-            resolverRoot, manifest);
+-        if (!TryCalibrate(resolverRoot, defaults, out var calibration, out var refusal))
+-        {
+-            skipped.Add(new { type = "GC_CONTROLLER_NOT_GENERATED",
+-                reason = refusal, owner = "G-GC" });
+-            return false;
+-        }
+-
+-        // An existing foreign G-GC installation must never be replaced.
+-        // Generated sources are recognized by exact current or prior emitted source.
+-        if (!CompatibleLive(modsRoot, RuntimePath, RuntimeSignature,
+-                "registerForEvent(\"onUpdate\"", "pcall(collectgarbage, \"step\"") ||
+-            !CompatibleLive(modsRoot, CalibrationPath, CalibrationSignature,
+-                "return {", "pressureReferenceMiB"))
++        // Only the existing recognized runtime may be replaced. Legacy
++        // thresholds and saved user preferences are not output files.
++        if (!CompatibleLive(modsRoot))
+         {
+             skipped.Add(new { type = "GC_CONTROLLER_SOURCE_DRIFT",
+                 reason = "G-GC exists but is not the recognized Resolver-owned runtime. " +
+-                         "Refusing to overwrite user or modified Lua.",
++                         "Refusing to overwrite user or modified Lua; other optimizations remain available.",
+                 owner = "G-GC" });
+             return false;
+         }
+ 
+-        // Re-running Resolver with the SAME measured capture does not
+-        // authorize new G-GC defaults just because the second overlay has
+-        // fewer new rules to credit. Preserve the first source-proven
+-        // calibration and its runtime byte-for-byte.
+-        if (IsExistingSameCapture(modsRoot, calibration))
+-        {
+-            skipped.Add(new { type = "GC_CONTROLLER",
+-                category = "ALREADY_IMPLEMENTED", owner = "G-GC",
+-                reason = "G-GC already installed from the same measured " +
+-                         "Profiler capture; preserving its calibration unchanged." });
+-            return false;
+-        }
+-
+-        // Distinguish an actual recognized installed-runtime upgrade from
+-        // calibration-only support refreshes and first-time support emission.
+-        // CompatibleLive above already proved the installed source's identity.
++        // Retain capture-scoped workload estimates as report evidence only.
++        // No measured frame, heap or hitch value gates or configures support.
++        var defaults = GgcCaptureCalibrationService.EstimateAppliedDefaults(
++            resolverRoot, manifest);
+         var runtimeFile = Path.Combine(modsRoot,
+             RuntimePath.Replace('/', Path.DirectorySeparatorChar));
+         var runtimeUpgrade = File.Exists(runtimeFile) &&
+-            File.ReadAllText(runtimeFile).Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd() !=
+-                Runtime.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
++            Normalize(File.ReadAllText(runtimeFile)) != Normalize(Runtime);
+ 
+         var appliedStages = manifest
+             .Select(x => JsonSerializer.SerializeToElement(x)).ToArray();
+@@ -93,17 +62,17 @@ static bool IsStage(JsonElement row, string kind) =>
+             IsStage(row, "SEMANTIC_RULE"));
+ 
+         staged[RuntimePath] = Encoding.UTF8.GetBytes(Runtime);
+-        staged[CalibrationPath] = Encoding.UTF8.GetBytes(calibration);
+         appliedTransformsByFile[RuntimePath] = 0;
+-        appliedTransformsByFile[CalibrationPath] = 0;
+         manifest.Add(new
+         {
+             type = "GC_CONTROLLER",
+             owner = "G-GC",
+-            stage = "SELECTABLE_CADENCE_RUNTIME_V14",
++            stage = "FIXED_USER_CONTROLLED_SUPPORT_V15",
+             runtimeUpgrade,
+-            files = new[] {RuntimePath, CalibrationPath},
+-            captureEvidence = "CURRENT_CAPTURE_AND_GENERATED_SOURCE_PROOF",
++            files = new[] {RuntimePath},
++            supportOnly = true,
++            captureCalibrationRequired = false,
++            captureEvidence = "DIAGNOSTIC_ONLY_NOT_RUNTIME_ADMISSION",
+             control = "PLAYER_SELECTED_STEP_AND_INTERVAL_NO_WORKLOAD_GATE",
+             measuredOriginalCetMsPerSecond = defaults.MeasuredOriginalCetMsPerSecond,
+             estimatedCoveredCetMsPerSecond = defaults.EstimatedCoveredCetMsPerSecond,
+@@ -142,342 +111,42 @@ static bool IsStage(JsonElement row, string kind) =>
+         return true;
+     }
+ 
+-    // ANALYZE must not advertise the already-calibrated G-GC runtime as
+-    // new work. The proposed measured evidence is identical to GENERATE's
+-    // except for pass-specific estimated savings, which are intentionally
+-    // excluded by the shared proof below.
+-    internal static bool IsCurrentCaptureInstalled(
+-        JsonElement resolverRoot, string modsRoot)
+-    {
+-        var emptyManifest = new List<object>();
+-        var defaults = GgcCaptureCalibrationService.EstimateAppliedDefaults(
+-            resolverRoot, emptyManifest);
+-        return TryCalibrate(resolverRoot, defaults, out var proposed, out _) &&
+-            IsExistingSameCapture(modsRoot, proposed);
+-    }
++    private static string Normalize(string source) =>
++        source.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
+ 
+-    private static bool IsExistingSameCapture(string modsRoot, string proposed)
++    // Preserve the exact source identity check for old first-party runtimes.
++    // An obsolete runtime is eligible for support migration, never new work.
++    private static bool CompatibleLive(string modsRoot)
+     {
+-        var runtime = Path.Combine(modsRoot,
+-            RuntimePath.Replace('/', Path.DirectorySeparatorChar));
+-        var configuration = Path.Combine(modsRoot,
+-            CalibrationPath.Replace('/', Path.DirectorySeparatorChar));
+-        return File.Exists(runtime) && File.Exists(configuration) &&
+-            CompatibleLive(modsRoot, RuntimePath, RuntimeSignature,
+-                "registerForEvent(\"onUpdate\"", "pcall(collectgarbage, \"step\"") &&
+-            CompatibleLive(modsRoot, CalibrationPath, CalibrationSignature,
+-                "return {", "pressureReferenceMiB") &&
+-            File.ReadAllText(runtime).Replace("\r\n", "\n",
+-                StringComparison.Ordinal).TrimEnd() ==
+-            Runtime.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd() &&
+-            HasSameCapturedMeasurements(File.ReadAllText(configuration), proposed);
+-    }
+-
+-    // Capture-derived inputs establish freshness, not pass-specific savings.
+-    // Compare measured values AND capture identity: a changed recording that
+-    // reuses a filename must still recalibrate. Only skip current complete
+-    // schema/current runtime; proven historical versions remain upgradeable.
+-    private static bool HasSameCapturedMeasurements(
+-        string installed, string proposed)
+-    {
+-        static string? Field(string source, string name)
+-        {
+-            var prefix = "  " + name + " = ";
+-            var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal)
+-                .Split('\n')
+-                .Where(line => line.StartsWith(prefix, StringComparison.Ordinal) &&
+-                               line.EndsWith(",", StringComparison.Ordinal))
+-                .ToArray();
+-            return lines.Length == 1 ? lines[0][prefix.Length..^1] : null;
+-        }
+-
+-        if (Field(installed, "schema") != "4")
+-            return false;
+-        foreach (var field in new[] {
+-            "capture", "baselineFrameMs", "hitchToleranceMs",
+-            "pressureReferenceMiB", "pressureStartMiB", "pressureHighMiB",
+-            "pressureSampleCount", "frameReserveMs",
+-            "estimatedOriginalCetMsPerSecond" })
+-        {
+-            var previous = Field(installed, field);
+-            if (previous is null ||
+-                !string.Equals(previous, Field(proposed, field),
+-                    StringComparison.Ordinal))
+-                return false;
+-        }
+-        return true;
+-    }
+-
+-    private static bool CompatibleLive(
+-        string modsRoot, string relative, string signature, params string[] required)
+-    {
+-        var path = Path.Combine(modsRoot, relative.Replace('/', Path.DirectorySeparatorChar));
++        var path = Path.Combine(modsRoot, RuntimePath.Replace('/', Path.DirectorySeparatorChar));
+         if (!File.Exists(path)) return true;
+-        var source = File.ReadAllText(path).Replace("\r\n", "\n");
+-        if (!source.StartsWith(signature, StringComparison.Ordinal) ||
+-            !required.All(token => source.Contains(token, StringComparison.Ordinal)))
++        var source = Normalize(File.ReadAllText(path));
++        if (!source.StartsWith(RuntimeSignature, StringComparison.Ordinal))
+             return false;
+-        if (relative.Equals(RuntimePath, StringComparison.OrdinalIgnoreCase))
++        if (source == Normalize(Runtime)) return true;
++        var assembly = typeof(GgcControllerSource).Assembly;
++        foreach (var legacyVersion in new[] { "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14" })
+         {
+-            if (source.TrimEnd() == Runtime.Replace("\r\n", "\n").TrimEnd())
+-                return true;
+-            // Historical deployed V1/V2 are inert source-equivalence
+-            // references, never executable fallback workers. Recognize only
+-            // the complete exact previously emitted source; any manual drift
+-            // refuses overwrite. All output still has one authoritative owner.
+-            var assembly = typeof(GgcControllerSource).Assembly;
+-            foreach (var legacyVersion in new[] { "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13" })
+-            {
+-                using var legacy = assembly.GetManifestResourceStream(
+-                    "GCETRuntimeProfiler.GgcGeneratedRuntime" + legacyVersion + ".reference.lua");
+-                if (legacy is null)
+-                    throw new InvalidOperationException(
+-                        "G-GC runtime migration reference missing: " + legacyVersion);
+-                using var reader = new StreamReader(legacy, Encoding.UTF8);
+-                var previous = reader.ReadToEnd().Replace("\r\n", "\n");
+-                if (source.TrimEnd() == previous.TrimEnd())
+-                    return true;
+-            }
+-            return false;
++            using var legacy = assembly.GetManifestResourceStream(
++                "GCETRuntimeProfiler.GgcGeneratedRuntime" + legacyVersion + ".reference.lua");
++            if (legacy is null)
++                throw new InvalidOperationException(
++                    "G-GC runtime migration reference missing: " + legacyVersion);
++            using var reader = new StreamReader(legacy, Encoding.UTF8);
++            if (source == Normalize(reader.ReadToEnd())) return true;
+         }
+-        if (!relative.Equals(CalibrationPath, StringComparison.OrdinalIgnoreCase))
+-            return false;
+-        // Config values legitimately change on each new capture, but only a
+-        // complete, inert scalar schema-v1 configuration may be replaced.
+-        var lines = source.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+-        var missingPriorFields = 0;
+-        var missingWorkFields = 0;
+-        var version = lines.Length > 4
+-            ? lines[4].Trim() switch
+-            {
+-                "schema = 4," => 4,
+-                "schema = 3," => 3,
+-                "schema = 2," => 2,
+-                "schema = 1," => 1,
+-                _ => 0
+-            } : 0;
+-        string[] keys = version == 4
+-            ? [
+-                "schema", "capture", "baselineFrameMs", "hitchToleranceMs",
+-                "pressureReferenceMiB", "pressureStartMiB", "pressureHighMiB",
+-                "pressureSampleCount", "frameReserveMs",
+-                "estimatedOriginalCetMsPerSecond",
+-                "estimatedCoveredCetMsPerSecond",
+-                "estimatedOptimizedCetMsPerSecond",
+-                "estimatedFreedCetMsPerSecond",
+-                "estimatedSemanticSavingMsPerSecond",
+-                "estimatedGenericSavingMsPerSecond"
+-              ]
+-            : version == 3
+-            ? [
+-                "schema", "capture", "baselineFrameMs", "hitchToleranceMs",
+-                "pressureReferenceMiB", "pressureStartMiB", "pressureHighMiB",
+-                "pressureSampleCount", "frameReserveMs",
+-                "estimatedOriginalCetMsPerSecond",
+-                "estimatedCoveredCetMsPerSecond",
+-                "estimatedOptimizedCetMsPerSecond",
+-                "estimatedFreedCetMsPerSecond",
+-                "estimatedGgcStartingCpuMsPerSecond",
+-                "estimatedSemanticSavingMsPerSecond",
+-                "estimatedGenericSavingMsPerSecond",
+-                "defaultIntensity", "defaultFrequencyMs"
+-              ]
+-            : version == 2
+-            ? [
+-                "schema", "capture", "baselineFrameMs", "hitchToleranceMs",
+-                "pressureReferenceMiB", "pressureStartMiB", "pressureHighMiB",
+-                "pressureSampleCount", "frameReserveMs",
+-                "estimatedOriginalCetMsPerSecond",
+-                "estimatedOptimizedCetMsPerSecond",
+-                "estimatedFreedCetMsPerSecond",
+-                "estimatedGgcStartingCpuMsPerSecond",
+-                "assumedOptimizedFraction",
+-                "defaultIntensity", "defaultFrequencyMs"
+-              ]
+-            : [
+-                "schema", "capture", "baselineFrameMs", "hitchToleranceMs",
+-                "pressureReferenceMiB", "pressureStartMiB", "pressureHighMiB",
+-                "pressureSampleCount", "frameReserveMs",
+-                "maxAssistCpuMsPerSecond", "defaultIntensity",
+-                "defaultFrequencyMs"
+-              ];
+-        if (version == 0 || lines.Length != keys.Length + 5 ||
+-            !lines[1].StartsWith("-- Generated by G-CET Resolver", StringComparison.Ordinal) ||
+-            !lines[2].StartsWith("-- a new Resolver pass", StringComparison.Ordinal) ||
+-            lines[3] != "return {" || lines[^1] != "}")
+-            return false;
+-        for (var i = 0; i < keys.Length; i++)
+-        {
+-            var line = lines[i + 4];
+-            var prefix = "  " + keys[i] + " = ";
+-            if (!line.StartsWith(prefix, StringComparison.Ordinal) ||
+-                !line.EndsWith(",", StringComparison.Ordinal)) return false;
+-            var value = line.Substring(prefix.Length, line.Length - prefix.Length - 1);
+-            if (keys[i] == "capture")
+-            {
+-                if (value.Length < 2 || value[0] != '"' || value[^1] != '"' ||
+-                    value[1..^1].Contains('"')) return false;
+-            }
+-            else if (value == "nil" &&
+-                     (keys[i] == "pressureReferenceMiB" ||
+-                      keys[i] == "pressureStartMiB" ||
+-                      keys[i] == "pressureHighMiB"))
+-                missingPriorFields++;
+-            else if (version >= 2 && value == "nil" &&
+-                     (keys[i] == "estimatedOriginalCetMsPerSecond" ||
+-                      keys[i] == "estimatedOptimizedCetMsPerSecond" ||
+-                      keys[i] == "estimatedFreedCetMsPerSecond" ||
+-                      (version < 4 && keys[i] == "estimatedGgcStartingCpuMsPerSecond")))
+-                missingWorkFields++;
+-            else if (!double.TryParse(value,
+-                         NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ||
+-                     !double.IsFinite(number) || number < 0 ||
+-                     (keys[i] == "schema" && number != version))
+-                return false;
+-        }
+-        // Historical source and new scalar configuration both require proof
+-        // of complete, inert structure, including optional evidence fields.
+-        return (missingPriorFields is 0 or 3) &&
+-               (missingWorkFields == 0 ||
+-                missingWorkFields == (version >= 4 ? 3 : 4));
+-    }
+-
+-    private static bool TryCalibrate(
+-        JsonElement root, GgcCaptureCalibrationService.AppliedDefaults defaults,
+-        out string lua, out string refusal)
+-    {
+-        lua = "";
+-        refusal = "";
+-        // GENERATE reads G-CET_Resolver.json, not CET_Resolver_Input.json.
+-        // Its gGcCaptureCalibration was derived once by ResolverService
+-        // from the selected capture. Do not reinterpret a second source.
+-        if (!root.TryGetProperty("gGcCaptureCalibration", out var evidence) ||
+-            evidence.ValueKind != JsonValueKind.Object ||
+-            !evidence.TryGetProperty("available", out var admitted) ||
+-            admitted.ValueKind != JsonValueKind.True ||
+-            !evidence.TryGetProperty("generator", out var generator) ||
+-            !generator.TryGetProperty("installAuthorized", out var authorized) ||
+-            authorized.ValueKind != JsonValueKind.True)
+-        {
+-            refusal = "Selected Resolver decision has no valid, admitted G-GC " +
+-                      "capture calibration. Run ANALYZE on a measured Profiler capture.";
+-            return false;
+-        }
+-        if (!evidence.TryGetProperty("gameplay", out var game) ||
+-            !evidence.TryGetProperty("gcPressure", out var pressure) ||
+-            !evidence.TryGetProperty("capture", out var sourceCapture) ||
+-            !evidence.TryGetProperty("assistance", out var allowance) ||
+-            !TryNumber(allowance, "frameReserveMs", out var reserveMs) ||
+-            !TryNumber(game, "medianFrameMs", out var baseline) ||
+-            !TryNumber(game, "hitchToleranceMs", out var tolerance) ||
+-            !TryNumber(pressure, "observedSlowStepSamples", out var sampleCount) ||
+-            sourceCapture.ValueKind != JsonValueKind.String)
+-        {
+-            refusal = "G-GC capture calibration is incomplete or structurally invalid.";
+-            return false;
+-        }
+-        var capture = sourceCapture.GetString() ?? "unknown";
+-        if (sampleCount < 0 || sampleCount > int.MaxValue || sampleCount != Math.Truncate(sampleCount))
+-        {
+-            refusal = "G-GC optional observed pressure sample count is invalid.";
+-            return false;
+-        }
+-        var count = (int)sampleCount;
+-        var hasMeasuredWork = defaults.MeasuredOriginalCetMsPerSecond is >= 0 &&
+-            defaults.EstimatedOptimizedCetMsPerSecond is >= 0;
+-        var originalCet = defaults.MeasuredOriginalCetMsPerSecond ?? 0;
+-        var optimizedCet = defaults.EstimatedOptimizedCetMsPerSecond ?? 0;
+-        var freedCet = defaults.EstimatedFreedCetMsPerSecond;
+-        double median = 0, p25 = 0, p75 = 0;
+-        var hasObservedRegion =
+-            count > 0 &&
+-            TryNumber(pressure, "observedHeapMedianMiB", out median) &&
+-            TryNumber(pressure, "observedHeapP25MiB", out p25) &&
+-            TryNumber(pressure, "observedHeapP75MiB", out p75);
+-        if (count < 0 || (count > 0 && !hasObservedRegion))
+-        {
+-            refusal = "G-GC optional observed pressure region is inconsistent.";
+-            return false;
+-        }
+-        if (baseline < 2 || baseline >= tolerance || tolerance > 300 ||
+-            // The observed heap band is optional diagnostic context, not a
+-            // minimum working-set requirement for the fixed-cadence helper.
+-            (hasObservedRegion && (p25 <= 0 || p25 > median || median > p75 || median > 16384 || p75 >= 1048576)) ||
+-            reserveMs < 0 ||
+-            (hasMeasuredWork && (originalCet > 1000 ||
+-                optimizedCet > originalCet ||
+-                freedCet < 0 || freedCet > originalCet ||
+-                Math.Abs(optimizedCet - (originalCet - freedCet)) > 0.00001)))
+-        {
+-            refusal = "Measured G-GC calibration is outside safe experimental bounds.";
+-            return false;
+-        }
+-
+-        // Broad empirical pressure band, explicitly NOT a trigger time.
+-        // Capture-specific dispersion enlarges rather than narrows the slack.
+-        var slack = hasObservedRegion
+-            ? Math.Max(Math.Max(32.0, median * 0.08), (p75 - p25) * 0.75)
+-            : 0.0;
+-        var pressureStart = hasObservedRegion ? Math.Max(0.0, median - slack) : 0.0;
+-        var pressureHigh = hasObservedRegion ? median + slack : 0.0;
+-        // Resolver supplies captured workload evidence only; maintenance
+-        // step size, interval and optional workload protection are player-owned.
+-        capture = capture.Replace("\\", "_").Replace("\"", "_")
+-            .Replace("\n", "_").Replace("\r", "_");
+-
+-        static string N(double value) =>
+-            value.ToString("0.######", CultureInfo.InvariantCulture);
+-        lua = $$"""
+--- GGC_CAPTURE_CALIBRATION_V1
+--- Generated by G-CET Resolver from the current capture. Do not edit;
+--- a new Resolver pass replaces this exact configuration.
+-return {
+-  schema = 4,
+-  capture = "{{capture}}",
+-  baselineFrameMs = {{N(baseline)}},
+-  hitchToleranceMs = {{N(tolerance)}},
+-  pressureReferenceMiB = {{(hasObservedRegion ? N(median) : "nil")}},
+-  pressureStartMiB = {{(hasObservedRegion ? N(pressureStart) : "nil")}},
+-  pressureHighMiB = {{(hasObservedRegion ? N(pressureHigh) : "nil")}},
+-  pressureSampleCount = {{count}},
+-  frameReserveMs = {{N(reserveMs)}},
+-  estimatedOriginalCetMsPerSecond = {{(hasMeasuredWork ? N(originalCet) : "nil")}},
+-  estimatedCoveredCetMsPerSecond = {{N(defaults.EstimatedCoveredCetMsPerSecond)}},
+-  estimatedOptimizedCetMsPerSecond = {{(hasMeasuredWork ? N(optimizedCet) : "nil")}},
+-  estimatedFreedCetMsPerSecond = {{(hasMeasuredWork ? N(freedCet) : "nil")}},
+-  estimatedSemanticSavingMsPerSecond = {{N(defaults.EstimatedSemanticSavingMsPerSecond)}},
+-  estimatedGenericSavingMsPerSecond = {{N(defaults.EstimatedGenericSavingMsPerSecond)}},
+-}
+-""";
+-        return true;
+-    }
+-
+-    private static bool TryNumber(JsonElement json, string key, out double number)
+-    {
+-        number = 0;
+-        return json.ValueKind == JsonValueKind.Object &&
+-               json.TryGetProperty(key, out var value) &&
+-               value.ValueKind == JsonValueKind.Number &&
+-               value.TryGetDouble(out number) &&
+-               double.IsFinite(number);
++        return false;
+     }
+ 
+     // One live controller. onDraw builds UI only while the CET overlay is open.
+     // No synchronous full collections, new game observers or mod-owned workers.
+-    // All numbers here are runtime safety bounds; the user's actual budget is
+-    // generated above from measured frametime tolerance.
++    // The user's actual step and interval are restored from saved preferences.
++    // No captured thresholds or secondary configuration file is required.
+     internal const string Runtime = """
+ -- GGC_RUNTIME_V1_RESOLVER_OWNED
+--- Single Resolver-generated G-GC runtime. No Profiler DLL required.
++-- Single fixed G-GC support runtime. No calibration or Profiler DLL required.
+ -- Manual incremental GC requests; OFF is an interval, NOT a step size.
+ -- A 0 KiB step still advances LuaJIT's GC. Requested KiB is not reclaimed memory.
+-local config = require("threshold")
+-if type(config) ~= "table" or config.schema ~= 4
+-    or type(config.hitchToleranceMs) ~= "number" then
+-  print("[G-GC] Invalid Resolver calibration; assistance disabled.")
+-  return
+-end
+-
+ local function clamp(x, lo, hi)
+   return math.max(lo, math.min(hi, x))
+ end
+diff --git a/src/G.CETProfiler.Core/Services/ModPasses/AppearanceMenuModSqueeze.cs b/src/G.CETProfiler.Core/Services/ModPasses/AppearanceMenuModSqueeze.cs
+--- a/src/G.CETProfiler.Core/Services/ModPasses/AppearanceMenuModSqueeze.cs
++++ b/src/G.CETProfiler.Core/Services/ModPasses/AppearanceMenuModSqueeze.cs
+@@ -6,14 +6,79 @@ namespace GCETRuntimeProfiler.Core.Services;
+ // Mod-owned source transformations. Shared proof/replace helpers remain in SemanticInjectors.cs.
+ internal static partial class SemanticInjectors
+ {
++    // The newer author draws camera/timeline/axis overlays even when the
++    // main AMM window is closed. Prove the entire current draw lane before
++    // inserting a return, and preserve the prelude byte-for-byte.
++    private const string AmmHiddenUiGate =
++        "if not drawWindow and not AMM.Props.buildMode then return end";
++
++    private static bool HasAmmIndependentDrawPrelude(string source) =>
++        source.Contains("AMM.CameraMarkers.Draw(", StringComparison.Ordinal) ||
++        source.Contains("AMM.TimelineWindow.DrawCountdown(", StringComparison.Ordinal) ||
++        source.Contains("AMM.AxisArrows.Draw(", StringComparison.Ordinal);
++
++    private static string RewriteAmmCurrentDraw(string source)
++    {
++        const string prelude = """
++AMM.CameraMarkers.Draw(AMM.Cameras)
++AMM.TimelineWindow.DrawCountdown(AMM.Cameras)
++AMM.AxisArrows.Draw(AMM.Tools, drawWindow and AMM.playerAttached, AMM.CameraMarkers.CaptureView)
++AMM.Tools.axisHot = nil
++""";
++        const string tail = """
++ImGui.SetNextWindowPos(500, 500, ImGuiCond.FirstUseEver)
++
++if drawWindow or AMM.Props.buildMode then
++    -- Load Theme --
++    if AMM.UI.currentTheme ~= AMM.selectedTheme then
++        AMM.UI:Load(AMM.selectedTheme)
++        AMM:UpdateSettings()
++    end
++    AMM.UI:Start()
++end
++if drawWindow then
++    AMM:Begin()
++end
++if AMM.Props.buildMode then
++    AMM.Scan:DrawMinimalUI()
++end
++if drawWindow or AMM.Props.buildMode then
++    AMM.UI:End()
++end
++end)
++""";
++        var regex = new Regex(
++            @"(?m)^[ \t]*(?:registerForEvent|registerRuntimeEvent|__gcetRegisterEvent_\d+)\s*\(\s*['""]onDraw['""]\s*,\s*function\s*\(\s*\)[ \t]*\r?\n" +
++            @"(?:[ \t]*--[^\r\n]*\r?\n)*[ \t]*" +
++            BuildFlexibleLiteralPattern(prelude.Trim()) + @"[ \t]*\r?\n" +
++            @"(?:[ \t]*\r?\n)*(?<gate>[ \t]*" + BuildFlexibleLiteralPattern(AmmHiddenUiGate) +
++            @"[ \t]*\r?\n)?(?<indent>[ \t]*)(?<tail>" +
++            BuildFlexibleLiteralPattern(tail.Trim()) + @")[ \t]*(?=\r?$)",
++            RegexOptions.CultureInvariant);
++        var matches = regex.Matches(source);
++        if (matches.Count != 1)
++            throw new InvalidOperationException("AMM independent-overlay draw lane changed or ambiguous.");
++        var match = matches[0];
++        var gates = Regex.Matches(source, @"(?m)^[ \t]*" +
++            BuildFlexibleLiteralPattern(AmmHiddenUiGate) + @"[ \t]*(?=\r?$)");
++        if (match.Groups["gate"].Success && gates.Count == 1) return source;
++        if (gates.Count != 0)
++            throw new InvalidOperationException("AMM main UI dormancy gate is misplaced or ambiguous.");
++        var nl = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
++        return source.Insert(match.Groups["indent"].Index,
++            match.Groups["indent"].Value + AmmHiddenUiGate + nl);
++    }
++
+     internal static bool IsAppearanceMenuModSqueezeComplete(string ownerFolder)
+     {
+         try
+         {
+             var source = File.ReadAllText(Path.Combine(ownerFolder, "init.lua"));
+-            if (!source.Contains("if not drawWindow and not AMM.Props.buildMode then return end",
+-                    StringComparison.Ordinal) ||
+-                !source.Contains("local targetingSystem =", StringComparison.Ordinal))
++            if (HasAmmIndependentDrawPrelude(source)
++                ? RewriteAmmCurrentDraw(source) != source
++                : !source.Contains(AmmHiddenUiGate, StringComparison.Ordinal))
++                return false;
++            if (!source.Contains("local targetingSystem =", StringComparison.Ordinal))
+                 return false;
+             // Older supported sources without gtaTravel integration need no
+             // new stage; real modern AMM source must satisfy this extra proof.
+@@ -26,6 +91,7 @@ internal static bool IsAppearanceMenuModSqueezeComplete(string ownerFolder)
+         }
+         catch (IOException) { return false; }
+         catch (UnauthorizedAccessException) { return false; }
++        catch (InvalidOperationException) { return false; }
+     }
+ 
+     private static SemanticInjectionResult ApplyAppearanceMenuModSqueeze(
+@@ -48,7 +114,9 @@ private static SemanticInjectionResult ApplyAppearanceMenuModSqueeze(
+         // UI lane: AMM's draw callback does not need to execute at all unless
+         // the main window or Decor build-mode UI is visible. No world/runtime
+         // work is moved behind this gate.
+-        if (!Regex.IsMatch(text, @"\bif\s+not\s+drawWindow\s+and\s+not\s+AMM\.Props\.buildMode\s+then\s+return\s+end", RegexOptions.CultureInvariant))
++        if (HasAmmIndependentDrawPrelude(text))
++            text = RewriteAmmCurrentDraw(text);
++        else if (!Regex.IsMatch(text, @"\bif\s+not\s+drawWindow\s+and\s+not\s+AMM\.Props\.buildMode\s+then\s+return\s+end", RegexOptions.CultureInvariant))
+         {
+         text = RegexReplaceOnce(
+             text,
+diff --git a/src/G.CETProfiler.Core/Services/ModPasses/AppearanceMenuPresetTimer.cs b/src/G.CETProfiler.Core/Services/ModPasses/AppearanceMenuPresetTimer.cs
+--- a/src/G.CETProfiler.Core/Services/ModPasses/AppearanceMenuPresetTimer.cs
++++ b/src/G.CETProfiler.Core/Services/ModPasses/AppearanceMenuPresetTimer.cs
+@@ -1,3 +1,5 @@
++using System.Text.RegularExpressions;
++
+ namespace GCETRuntimeProfiler.Core.Services;
+ 
+ internal static partial class SemanticInjectors
+@@ -6,10 +8,30 @@ private static SemanticInjectionResult ApplyAppearanceMenuPresetTimer(SemanticPa
+     {
+         var file=context.FindFile("init.lua",
+             "AMM.Props.presetLoadInProgress",
+-            "Util:FreezePlayer()",
+-            "Util:RemovePlayerEffects()");
++            "Util:FreezePlayer()");
+         var text=file.Text.Replace("\r\n","\n",StringComparison.Ordinal);
+         const string marker="__gcetAmmPresetTimerV1";
++        const string legacyCleanup = "Util:RemovePlayerEffects()";
++        // Identify the cleanup inside the preset timer, not arbitrary calls
++        // elsewhere in AMM. Both generations preserve their own cleanup API.
++        var cleanupPattern = @"(?m)^[ \t]*AMM\.Props\.presetLoadInProgress\s*=\s*false[ \t]*\n[ \t]*(?<cleanup>Util:RemovePlayerEffects\(\)|Util:ReleasePlayer\(['""]props_preset['""]\))[ \t]*(?=\n|$)";
++        var cleanupMatches = Regex.Matches(text, cleanupPattern, RegexOptions.CultureInvariant);
++        if (cleanupMatches.Count != 1)
++            throw new InvalidOperationException("AMM preset cleanup source changed or ambiguous.");
++        var matchedCleanup = cleanupMatches[0].Groups["cleanup"].Value;
++        var cleanup = matchedCleanup.StartsWith("Util:ReleasePlayer(", StringComparison.Ordinal)
++            ? matchedCleanup : legacyCleanup;
++        if (cleanup != legacyCleanup)
++        {
++            // The currently required owner-specific release must have a
++            // real implementation in AMM's own utility module.
++            var util = context.FindFile("Modules/util.lua",
++                "function Util:ReleasePlayer(owner)", "Util.playerHolders[owner] = nil",
++                "function Util:HoldPlayer(owner)", "applyHolds(held, frozen)");
++            if (!util.Text.Contains("if not Util.playerHolders[owner] then return end",
++                    StringComparison.Ordinal))
++                throw new InvalidOperationException("AMM owner-specific player release source changed.");
++        }
+         if(text.Contains(marker,StringComparison.Ordinal))
+         {
+             if(text.Split("-- __gcetAmmPresetTimerV1",StringSplitOptions.None).Length!=2 ||
+@@ -19,20 +41,20 @@ private static SemanticInjectionResult ApplyAppearanceMenuPresetTimer(SemanticPa
+                !text.Contains("AMM.__gcetPresetTimerTicket = ticket",StringComparison.Ordinal) ||
+                !text.Contains("Cron.After(5, function()",StringComparison.Ordinal) ||
+                !text.Contains("AMM.Props.presetLoadInProgress = false",StringComparison.Ordinal) ||
+-               !text.Contains("Util:RemovePlayerEffects()",StringComparison.Ordinal) ||
++               !text.Contains(cleanup,StringComparison.Ordinal) ||
+                !text.Contains("AMM.__gcetPresetTimerArmed = false",StringComparison.Ordinal))
+                 throw new InvalidOperationException("Partial AMM preset timer state.");
+             return SemanticInjectionResult.Skip("AMM preset one-shot timer already installed.");
+         }
+-        const string old=
++        string old=
+             "\t\t\t\tif AMM.Props.presetLoadInProgress then\n" +
+             "\t\t\t\t\tUtil:FreezePlayer()\n\n" +
+             "\t\t\t\t\tCron.After(5, function()\n" +
+             "\t\t\t\t\t\tAMM.Props.presetLoadInProgress = false\n" +
+-            "\t\t\t\t\t\tUtil:RemovePlayerEffects()\n" +
++            "\t\t\t\t\t\t" + cleanup + "\n" +
+             "\t\t\t\t\tend)\n" +
+             "\t\t\t\tend";
+-        const string updated=
++        string updated=
+             "\t\t\t\t-- "+marker+": one completion callback per preset-load cycle.\n" +
+             "\t\t\t\tif AMM.Props.presetLoadInProgress then\n" +
+             "\t\t\t\t\tUtil:FreezePlayer()\n" +
+@@ -44,16 +66,19 @@ private static SemanticInjectionResult ApplyAppearanceMenuPresetTimer(SemanticPa
+             "\t\t\t\t\t\t\tif AMM.__gcetPresetTimerArmed and AMM.__gcetPresetTimerTicket == ticket then\n" +
+             "\t\t\t\t\t\t\t\tAMM.__gcetPresetTimerArmed = false\n" +
+             "\t\t\t\t\t\t\t\tAMM.Props.presetLoadInProgress = false\n" +
+-            "\t\t\t\t\t\t\t\tUtil:RemovePlayerEffects()\n" +
++            "\t\t\t\t\t\t\t\t" + cleanup + "\n" +
+             "\t\t\t\t\t\t\tend\n" +
+             "\t\t\t\t\t\tend)\n" +
+             "\t\t\t\t\tend\n" +
+             "\t\t\t\telse\n" +
+             "\t\t\t\t\tAMM.__gcetPresetTimerArmed = false\n" +
+             "\t\t\t\tend";
+-        if(text.Split(old,StringSplitOptions.None).Length!=2)
+-            throw new InvalidOperationException("AMM preset freeze/release source changed.");
+-        text=text.Replace(old,updated,StringComparison.Ordinal);
++        // Whitespace differences (including trailing tabs in the current
++        // author release) are not a release selector. Require the exact
++        // unique freeze/timer/release statement sequence.
++        text=RegexReplaceOnce(text,
++            @"(?m)^[ \t]*" + BuildFlexibleLiteralPattern(old.Trim()) + @"[ \t]*(?=\n|$)",
++            updated, "AMM preset freeze/release source");
+         if(file.Text.Contains("\r\n",StringComparison.Ordinal))
+             text=text.Replace("\n","\r\n",StringComparison.Ordinal);
+         context.Write(file,text);
+diff --git a/src/G.CETProfiler.Core/Services/ModPasses/Blackjack.cs b/src/G.CETProfiler.Core/Services/ModPasses/Blackjack.cs
+--- a/src/G.CETProfiler.Core/Services/ModPasses/Blackjack.cs
++++ b/src/G.CETProfiler.Core/Services/ModPasses/Blackjack.cs
+@@ -13,8 +13,17 @@ private static SemanticInjectionResult ApplyBlackjack(
+             "init.lua",
+             "SpotManager.update",
+             "Cron.Update",
+-            "BlackjackMainMenu.Update",
+-            "SpotManager.IsPlayerInSpot");
++            "BlackjackMainMenu.Update");
++
++        // The current author moved the active-seat proof to the required
++        // SpotManager module and moved both Cron ticks into this callback.
++        // Never install the legacy gate in front of those author timers.
++        if (IsBlackjackCurrentTimerLayout(init.Text))
++            return ApplyBlackjackCurrentTimerLayout(context, init.Text);
++
++        // Preserve the original rule's exact legacy proof and transform.
++        init = context.FindFile("init.lua", "SpotManager.update", "Cron.Update",
++            "BlackjackMainMenu.Update", "SpotManager.IsPlayerInSpot");
+ 
+         var opening = FindOnUpdateOpening(init.Text, "dt");
+         var initText = ReplaceOnce(
+@@ -43,4 +52,81 @@ private static SemanticInjectionResult ApplyBlackjack(
+             "Preserved frame cadence while seated at blackjack, reduced idle/proximity runtime to 20 Hz with accumulated delta, and rejected global mappin callbacks when no blackjack prompt is visible.");
+     }
+ 
++    private static bool IsBlackjackCurrentTimerLayout(string source)
++    {
++        // This is a layout witness only. The injector below proves the
++        // callback and the active-seat producer before staging any change.
++        return Regex.IsMatch(source,
++            @"(?m)^[ \t]*Cron\.Update\(dt\)[ \t]*(?:--[^\r\n]*)?\r?\n[ \t]*Cron\.Update\(dt\)",
++            RegexOptions.CultureInvariant);
++    }
++
++    private static SemanticInjectionResult ApplyBlackjackCurrentTimerLayout(
++        SemanticPatchContext context, string source)
++    {
++        var init = context.FindFile("init.lua", "SpotManager.update", "BlackjackMainMenu.Update");
++        var spot = context.FindFile("SpotManager.lua",
++            "function SpotManager.IsPlayerInSpot()", "SpotManager.activeSpotID",
++            "BaseMappinBaseController", "UpdateRootState", "spot_showingInteractUI");
++        var binding = new Regex(
++            @"(?m)^[ \t]*local[ \t]+SpotManager[ \t]*=[ \t]*require\s*\(\s*['""]SpotManager\.lua['""]\s*\)[ \t]*(?:--[^\r\n]*)?(?=\r?$)",
++            RegexOptions.CultureInvariant);
++        if (binding.Matches(source).Count != 1 ||
++            !spot.RelativeFile.EndsWith("/SpotManager.lua", StringComparison.OrdinalIgnoreCase) ||
++            Regex.Matches(spot.Text,
++                @"(?m)^[ \t]*" + BuildFlexibleLiteralPattern(
++                    "function SpotManager.IsPlayerInSpot()\nreturn SpotManager.activeSpotID ~= nil\nend") +
++                @"[ \t]*(?=\r?$)", RegexOptions.CultureInvariant).Count != 1 ||
++            !spot.Text.Contains("SpotManager.playerCacheTimer = Cron.Every(0.05, updatePlayerCache)", StringComparison.Ordinal) ||
++            !spot.Text.Contains("SpotManager.uiUpdateTimer = Cron.Every(0.1,", StringComparison.Ordinal))
++            throw new InvalidOperationException("Blackjack current required active-seat/timer producer changed.");
++
++        // Prove a single callback opening through the author timer/camera
++        // prelude. Leave those operations per frame and in original order.
++        var callback = new Regex(
++            @"(?m)^(?<opening>[ \t]*(?:registerForEvent|registerRuntimeEvent|__gcetRegisterEvent_\d+)\s*\(\s*['""]onUpdate['""]\s*,\s*function\s*\(\s*dt\s*\)[ \t]*\r?\n)" +
++            @"(?<prelude>[ \t]*if\s+not\s+inMenu\s+and\s+inGame\s+then[ \t]*\r?\n" +
++            @"[ \t]*Cron\.Update\(dt\)[ \t]*(?:--[^\r\n]*)?\r?\n" +
++            @"[ \t]*Cron\.Update\(dt\)[ \t]*(?:--[^\r\n]*)?\r?\n" +
++            @"[ \t]*SpotManager\.update\(dt\)[ \t]*(?:--[^\r\n]*)?\r?\n" +
++            @"[ \t]*updateForcedCamera\(\)[ \t]*(?:--[^\r\n]*)?\r?\n)" +
++            @"(?<indent>[ \t]*)(?=CardEngine\.update\(dt\))",
++            RegexOptions.CultureInvariant);
++        var matches = callback.Matches(source);
++        if (matches.Count != 1 ||
++            !source.Contains("TableManager.isDealerSpawned(tableID)", StringComparison.Ordinal) ||
++            source.Contains("__gcetBlackjackIdleElapsed", StringComparison.Ordinal))
++            throw new InvalidOperationException("Blackjack current gameplay callback changed or ambiguous.");
++        var m = matches[0];
++        var nl = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
++        string i = m.Groups["indent"].Value;
++        string gate = string.Join(nl, new[] {
++            i + "local __gcetFrameDt = math.max(tonumber(dt) or 0.0, 0.0)",
++            i + "if not SpotManager.IsPlayerInSpot() then",
++            i + "    __gcetBlackjackIdleElapsed = __gcetBlackjackIdleElapsed + __gcetFrameDt",
++            i + "    if __gcetBlackjackIdleElapsed < 0.05 then return end",
++            i + "    dt = __gcetBlackjackIdleElapsed",
++            i + "    __gcetBlackjackIdleElapsed = 0.0",
++            i + "else",
++            i + "    __gcetBlackjackIdleElapsed = 0.0",
++            i + "end", "" });
++        var rewritten = source.Insert(m.Groups["indent"].Index, gate);
++        rewritten = rewritten.Insert(m.Groups["prelude"].Index,
++            "    if inMenu or not inGame then __gcetBlackjackIdleElapsed = 0.0 end" + nl);
++        rewritten = rewritten.Insert(m.Index,
++            "local __gcetBlackjackIdleElapsed = 0.0" + nl);
++
++        // Verify the visible-prompt producer/use in the author's actual
++        // observer before using the existing shared prefilter.
++        var prompt = new Regex(
++            @"(?m)^[ \t]*if\s+Vector4\.Distance\(worldPosition,\s*spotObj\.mappin_worldPosition\)\s*<\s*0\.05\s+and\s+spotObj\.spot_showingInteractUI\s+then",
++            RegexOptions.CultureInvariant);
++        if (prompt.Matches(spot.Text).Count != 1)
++            throw new InvalidOperationException("Blackjack current visible-prompt source changed.");
++        ApplyVisibleSpotMappinPrefilter(context, "SpotManager.lua", "blackjack");
++        context.Write(init, rewritten);
++        return SemanticInjectionResult.Success(
++            "Blackjack current layout: retained both author Cron ticks and camera updates every frame; gated the remaining inactive runtime to 20 Hz and prefiltered global mappins. Active table play stays frame responsive.");
++    }
++
+ }
+diff --git a/src/G.CETProfiler.Core/Services/ModPasses/CyberTrials.cs b/src/G.CETProfiler.Core/Services/ModPasses/CyberTrials.cs
+--- a/src/G.CETProfiler.Core/Services/ModPasses/CyberTrials.cs
++++ b/src/G.CETProfiler.Core/Services/ModPasses/CyberTrials.cs
+@@ -14,6 +14,8 @@ private static SemanticInjectionResult ApplyCyberTrials(
+             "hubs.setupMappins",
+             "world.update()",
+             "raceLogic.raceInProgress");
++        if (IsCyberTrialsCurrentLayout(init.Text))
++            return ApplyCyberTrialsCurrentLayout(context, init.Text);
+         const string completeMarker = "-- G-CET semantic:cybertrials-five-job-v1";
+         if(init.Text.Contains(completeMarker,StringComparison.Ordinal))
+         {
+@@ -208,6 +210,200 @@ private static SemanticInjectionResult ApplyCyberTrials(
+     }
+ 
+ 
++
++    // The current author owns separate spawn, race and editor state machines.
++    // Do not transplant the old five-job worker over that lifecycle. Adapt
++    // the same rule's independent world cadence and pin prefilter instead.
++    internal static bool IsCyberTrialsCurrentLayout(string text) =>
++        Regex.IsMatch(text, @"\bhubs\s*\.\s*setupMappins\s*\(\s*tracks\s*\.\s*list\s*\)") &&
++        Regex.IsMatch(text, @"\bspawner\s*\.\s*update\s*\(\s*dt\s*\)") &&
++        Regex.IsMatch(text, @"\braceLogic\s*\.\s*update\s*\(\s*dt\s*\)") &&
++        Regex.IsMatch(text, @"\bte\s*\.\s*update\s*\(\s*\)");
++
++    // Match the exact local operation, not a whole author file/version hash.
++    // Each stage may already be present. Ambiguous or drifted stages refuse.
++    private static string CyberTrialsCurrentStage(string source, string oldText,
++        string newText, string label)
++    {
++        oldText = PreserveGenericGetters(source, oldText);
++        newText = PreserveGenericGetters(source, newText);
++        // Anchor the replacement to statements' line boundaries. Flexible
++        // whitespace must not consume the preceding newline/comment or the
++        // following author statement when the selected block is rewritten.
++        string Pattern(string fragment) => @"(?m)^[ \t]*" +
++            BuildFlexibleLiteralPattern(fragment.TrimStart(' ', '\t')
++                .TrimEnd(' ', '\t', '\r', '\n')) + @"[ \t]*(?=\r?$)";
++        var old = new Regex(Pattern(oldText), RegexOptions.CultureInvariant);
++        var complete = new Regex(Pattern(newText), RegexOptions.CultureInvariant);
++        int before = old.Matches(source).Count, after = complete.Matches(source).Count;
++        if (before == 0 && after == 1) return source;
++        if (before != 1 || after != 0)
++            throw new InvalidOperationException("CyberTrials current " + label +
++                " missing, ambiguous or changed.");
++        return old.Replace(source, _ => newText, 1);
++    }
++
++    private static string RewriteCyberTrialsCurrentFrame(string source)
++    {
++        // Retain original event registrar, callback order, author system and
++        // per-frame spawner/race/editor/Cron/UI work. Only idle world
++        // discovery is paced; active race/editor/hub remains frame driven.
++        const string stock = """
++    if not timeTrials.runtimeData.inGame then return end
++
++    spawner.update(dt)
++    raceLogic.update(dt)
++    te.update()
++
++    if not timeTrials.runtimeData.inMenu then
++        Cron.Update(dt)
++        interactionUI.update()
++        world.update()
++    end
++""";
++        const string paced = """
++    if not timeTrials.runtimeData.inGame then
++        __gcetCyberTrialsCurrentWorldElapsed = 0.10
++        return
++    end
++
++    spawner.update(dt)
++    raceLogic.update(dt)
++    te.update()
++
++    if not timeTrials.runtimeData.inMenu then
++        Cron.Update(dt)
++        interactionUI.update()
++        __gcetCyberTrialsCurrentWorldElapsed = __gcetCyberTrialsCurrentWorldElapsed + (dt or 0)
++        if raceLogic.raceInProgress or te.active or interactionUI.hubShown or __gcetCyberTrialsCurrentWorldElapsed >= 0.10 then
++            world.update()
++            __gcetCyberTrialsCurrentWorldElapsed = 0.0
++        end
++    else
++        __gcetCyberTrialsCurrentWorldElapsed = 0.10
++    end
++""";
++        var newline = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
++        // Keep replacements within the unique onUpdate callback, not a
++        // sibling function or a commented example.
++        var callback = new Regex(
++            @"(?m)^(?<opening>[ \t]*(?:registerForEvent|registerRuntimeEvent|__gcetRegisterEvent_\d+)\s*\(\s*['""]onUpdate['""]\s*,\s*function\s*\(\s*dt\s*\)[^\r\n]*\r?\n)(?<body>[\s\S]*?)^end[ \t]*\)[ \t]*(?:--[^\r\n]*)?(?=\r?\n|\z)",
++            RegexOptions.CultureInvariant);
++        var matches = callback.Matches(source);
++        if (matches.Count != 1)
++            throw new InvalidOperationException("CyberTrials current onUpdate boundary unproven.");
++        var m = matches[0]; var body = m.Groups["body"];
++        var rewritten = CyberTrialsCurrentStage(body.Value, stock,
++            paced.Replace("\n", newline, StringComparison.Ordinal), "world cadence");
++        const string clock = "local __gcetCyberTrialsCurrentWorldElapsed = 0.10";
++        var declarations = Regex.Matches(source, @"(?m)^[ \t]*local\s+__gcetCyberTrialsCurrentWorldElapsed\s*=\s*0\.10[ \t]*(?=\r?$)");
++        if (declarations.Count > 1 || (declarations.Count == 1 &&
++            (declarations[0].Index >= m.Index ||
++             !string.IsNullOrWhiteSpace(source[(declarations[0].Index + declarations[0].Length)..m.Index]))))
++            throw new InvalidOperationException("CyberTrials current world cadence clock ownership changed.");
++        // Do not overwrite another author's/partial implementation's clock.
++        if (declarations.Count == 0 &&
++            Regex.IsMatch(source, @"\blocal\s+__gcetCyberTrialsCurrentWorldElapsed\b"))
++            throw new InvalidOperationException("CyberTrials current world cadence clock collision.");
++        source = source[..body.Index] + rewritten + source[(body.Index + body.Length)..];
++        if (declarations.Count == 0) source = source.Insert(m.Index, clock + newline);
++        return source;
++    }
++
++    private static string RewriteCyberTrialsCurrentObserver(string source)
++    {
++        // The current author registers world-interaction pins as UseVariant,
++        // not the Zzz18 race-map variant. Prove the local producer before
++        // filtering; retain the author's positional/color/widget checks.
++        const string producer = """
++        local data = MappinData.new({
++            mappinType = 'Mappins.DefaultStaticMappin',
++            variant = gamedataMappinVariant.UseVariant,
++            visibleThroughWalls = false
++        })
++        interaction.pinID = Game.GetMappinSystem():RegisterMappin(data, interaction.pos)
++""";
++        if (Regex.Matches(source, BuildFlexibleLiteralPattern(
++                PreserveGenericGetters(source, producer)), RegexOptions.CultureInvariant).Count != 1 ||
++            Regex.Matches(source, @"\bRegisterMappin\s*\(", RegexOptions.CultureInvariant).Count != 1)
++            throw new InvalidOperationException("CyberTrials current world pin variant/producer unproven.");
++        var observer = new Regex(
++            @"(?m)^(?<indent>[ \t]*)ObserveAfter\s*\(\s*['""]BaseMappinBaseController['""]\s*,\s*['""]UpdateRootState['""]\s*,\s*function\s*\(\s*this\s*\)[^\r\n]*\r?\n(?<body>[\s\S]*?)^\k<indent>end\s*\)[ \t]*(?:--[^\r\n]*)?(?=\r?\n|\z)",
++            RegexOptions.CultureInvariant);
++        var matches = observer.Matches(source);
++        if (matches.Count != 1)
++            throw new InvalidOperationException("CyberTrials current world observer ownership unproven.");
++        var body = matches[0].Groups["body"];
++        foreach (var witness in new[] {
++            "Vector4.Distance(pos, interaction.pos) < 0.05",
++            "TweakDBInterface.GetUIIconRecord(interaction.icon)",
++            "if record and this.iconWidget then",
++            "interaction.iconColor" })
++            if (!Regex.IsMatch(body.Value, BuildFlexibleLiteralPattern(witness),
++                    RegexOptions.CultureInvariant))
++                throw new InvalidOperationException("CyberTrials current world icon flow changed: " + witness);
++
++        const string stock = """
++        if not Game.GetPlayer() then return end
++        if Game.GetPlayer().mountedVehicle then return end
++        local mappin = this:GetMappin()
++        if not mappin then return end
++        local pos = mappin:GetWorldPosition()
++""";
++        const string prefiltered = """
++        if next(world.interactions) == nil then return end
++        local __gcetCyberTrialsPlayer = Game.GetPlayer()
++        if not __gcetCyberTrialsPlayer or __gcetCyberTrialsPlayer.mountedVehicle then return end
++        local mappin = this:GetMappin()
++        if not mappin then return end
++        local __gcetCyberTrialsVariant = mappin:GetVariant()
++        if __gcetCyberTrialsVariant ~= nil and __gcetCyberTrialsVariant ~= gamedataMappinVariant.UseVariant then return end
++        local pos = mappin:GetWorldPosition()
++""";
++        // Generic provider definitions are outside the observer body.
++        var original = PreserveGenericGetters(source, stock);
++        var changed = PreserveGenericGetters(source, prefiltered);
++        if (source.Contains("\r\n", StringComparison.Ordinal))
++            changed = changed.Replace("\n", "\r\n", StringComparison.Ordinal);
++        var rewritten = CyberTrialsCurrentStage(body.Value, original, changed, "world prefilter");
++        return source[..body.Index] + rewritten + source[(body.Index + body.Length)..];
++    }
++
++    private static SemanticInjectionResult ApplyCyberTrialsCurrentLayout(
++        SemanticPatchContext context, string currentInit)
++    {
++        if (context.TryReadOwnedCoordinator("cybertrials_engine_worker.lua") is not null)
++            throw new InvalidOperationException("CyberTrials current author layout still has a legacy scheduler worker.");
++        var init = context.FindFile("init.lua", "hubs.setupMappins", "world.update()");
++        var world = context.FindFile("modules/external/world.lua",
++            "BaseMappinBaseController", "UpdateRootState", "world.togglePin");
++        var hubs = context.FindFile("modules/utils/interactionHubs.lua",
++            "function hubs.clearMappins()", "function hubs.setupMappins", "mappinIDs");
++        var nextInit = RewriteCyberTrialsCurrentFrame(currentInit);
++        var nextWorld = RewriteCyberTrialsCurrentObserver(world.Text);
++        // Current author already avoids rebuilding a populated registry.
++        // Clearing an empty registry must not call the engine getter.
++        const string oldClear = """
++function hubs.clearMappins()
++    local ms = mappinSystem()
++""";
++        const string newClear = """
++function hubs.clearMappins()
++    if #mappinIDs == 0 then return end
++    local ms = mappinSystem()
++""";
++        var nextHubs = CyberTrialsCurrentStage(hubs.Text, oldClear,
++            hubs.Text.Contains("\r\n", StringComparison.Ordinal)
++                ? newClear.Replace("\n", "\r\n", StringComparison.Ordinal) : newClear,
++            "empty map registry");
++        if (nextInit != init.Text) context.Write(init, nextInit);
++        if (nextWorld != world.Text) context.Write(world, nextWorld);
++        if (nextHubs != hubs.Text) context.Write(hubs, nextHubs);
++        return context.Changes.Count == 0
++            ? SemanticInjectionResult.Skip("CyberTrials current world cadence, pin filter and empty registry already complete.")
++            : SemanticInjectionResult.Success("CyberTrials current layout: pace idle world discovery at 10 Hz, prefilter proven world-pin variant and skip empty registry clears; retain author realtime race/editor/spawn/timer lifecycle.");
++    }
++
+     // This is part of the existing CyberTrials generator, NOT a repair-only
+     // semantic rule. It runs after generic/native source composition.
+     // Original author code and generic/native source variants have the same
+diff --git a/src/G.CETProfiler.Core/Services/ModPasses/GameEntityExaminer.cs b/src/G.CETProfiler.Core/Services/ModPasses/GameEntityExaminer.cs
+--- a/src/G.CETProfiler.Core/Services/ModPasses/GameEntityExaminer.cs
++++ b/src/G.CETProfiler.Core/Services/ModPasses/GameEntityExaminer.cs
+@@ -11,10 +11,17 @@ private static SemanticInjectionResult ApplyGameEntityExaminer(
+     {
+         var file = context.FindFile(
+             "init.lua",
+-            "settings.autoFreeze",
+             "GetComponentClosestToCrosshair",
+             "Cron.Update(delta)");
+ 
++        if (IsExaminerCurrentLayout(file.Text))
++            return ApplyExaminerCurrentLayout(context, file.Text);
++
++        // Older supported sources use the original cached-target hotkeys
++        // and autoFreeze/buttonsOn activity signals.
++        file = context.FindFile("init.lua", "settings.autoFreeze",
++            "GetComponentClosestToCrosshair", "Cron.Update(delta)");
++
+         var opening = "__gcetRegisterEvent_125('onUpdate', function(delta)\n";
+         if (!file.Text.Contains(opening, StringComparison.Ordinal))
+             opening = FindOnUpdateOpening(file.Text, "delta");
+@@ -61,4 +68,118 @@ private static SemanticInjectionResult ApplyGameEntityExaminer(
+     }
+ 
+ 
++    private static bool IsExaminerCurrentLayout(string source) =>
++        source.Contains("local function GetCrosshairEntity()", StringComparison.Ordinal) &&
++        source.Contains("local function updateTargetData(target)", StringComparison.Ordinal) &&
++        source.Contains("function DrawOverlay()", StringComparison.Ordinal);
++
++    private static SemanticInjectionResult ApplyExaminerCurrentLayout(
++        SemanticPatchContext context, string source)
++    {
++        var file = context.FindFile("init.lua", "GetComponentClosestToCrosshair",
++            "local function GetCrosshairEntity()", "local function updateTargetData(target)");
++        // Current direct-target hotkeys must remain independent of paced
++        // scan data. Prove the actual overlay signals and hotkey consumers.
++        foreach (var witness in new[] {
++            "local keyopen = false", "local cetopen = false",
++            "if not keyopen and not cetopen then return end",
++            "keyopen = not keyopen", "cetopen = true", "cetopen = false",
++            "mountVehicle(GetCrosshairEntity())", "claimVehicle(GetCrosshairEntity())",
++            "updateTargetData(target)", "exportEntityData(target)" })
++            if (!source.Contains(witness, StringComparison.Ordinal))
++                throw new InvalidOperationException("Examiner current activity/target consumer changed: " + witness);
++
++        var callback = new Regex(
++            @"(?m)^(?<opening>[ \t]*(?:registerForEvent|registerRuntimeEvent|__gcetRegisterEvent_\d+)\s*\(\s*['""]onUpdate['""]\s*,\s*function\s*\(\s*delta\s*\)[ \t]*\r?\n)" +
++            @"(?<body>[\s\S]*?)^end[ \t]*\)[ \t]*(?:--[^\r\n]*)?(?=\r?\n|\z)",
++            RegexOptions.CultureInvariant);
++        var matches = callback.Matches(source);
++        if (matches.Count != 1 || source.Contains("__gcetExaminerScanElapsed", StringComparison.Ordinal))
++            throw new InvalidOperationException("Examiner current onUpdate boundary changed or ambiguous.");
++        var m = matches[0]; var body = m.Groups["body"];
++        foreach (var witness in new[] { "Cron.Update(delta)", "tpFacility:Teleport(player, pos, rot)",
++                                       "releaseRemoteControl()", "rcEnt:IsVehicleRemoteControlled()" })
++            if (!body.Value.Contains(witness, StringComparison.Ordinal))
++                throw new InvalidOperationException("Examiner current realtime prelude changed: " + witness);
++
++        // Anchor the entire expensive tail including the lifecycle guard
++        // and original target-loss/highlight behavior. Do not move Cron,
++        // native vehicle follow, initialization, or pregame cleanup.
++        const string stockTail = """
++local systemRequests = Game.GetSystemRequestsHandler()
++if not systemRequests or systemRequests:IsPreGame() then
++    if ent then resetData(false) end
++    return
++end
++
++local target = GetCrosshairEntity()
++if not target then
++    if ent then
++        ent = nil
++        entType = nil
++        cancelHighlight()
++    end
++    return
++end
++
++updateTargetData(target)
++
++if ent ~= lastTargetEntity or entType ~= lastTargetType or entRecord ~= lastTargetRecord then
++    lastTargetEntity = ent
++    lastTargetType = entType
++    lastTargetRecord = entRecord
++    updateHighlight()
++elseif settings.highlightEnts then
++    updateHighlight()
++end
++""";
++        // Use the existing authoritative provider verifier. Generic finalization
++        // may move the accessor into an owned worker instead of an inline
++        // helper; its exact fallback and export must still be proven.
++        var systemRequestsGetter = PassGeneratorService.ComposedSharedProviderCall(
++            context, file, "SYSTEM_REQUESTS_HANDLER");
++        var composedTail = stockTail.Trim().Replace("Game.GetSystemRequestsHandler()",
++            systemRequestsGetter, StringComparison.Ordinal);
++        var tail = new Regex(@"(?m)^[ \t]*" +
++            BuildFlexibleLiteralPattern(composedTail) +
++            @"[ \t]*(?=\r?$)", RegexOptions.CultureInvariant);
++        if (tail.Matches(body.Value).Count != 1)
++            throw new InvalidOperationException("Examiner current crosshair scan/lifecycle tail changed.");
++        // Insert only before the unique target scan, retaining the actual
++        // author tail (including custom formatting and native getter aliases).
++        var nl = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
++        const string reset = "__gcetExaminerScanElapsed = 0.20; __gcetExaminerScanActive = nil";
++        var rewritten = RegexReplaceOnce(body.Value,
++            @"(?m)^(?<indent>[ \t]*)if not GetGameInstance\(\) or not player or not modEnabled then return end[ \t]*(?=\r?$)",
++            "${indent}if not GetGameInstance() or not player or not modEnabled then " + reset + "; return end",
++            "Examiner current unavailable-player reset");
++        rewritten = RegexReplaceOnce(rewritten,
++            @"(?m)^(?<indent>[ \t]*)if ent then resetData\(false\) end[ \t]*(?=\r?$)",
++            "${indent}" + reset + nl + "${indent}if ent then resetData(false) end",
++            "Examiner current pregame reset");
++        var gate = string.Join(nl, new[] {
++            "    local __gcetScanActive = keyopen or cetopen or settings.highlightEnts",
++            "    local __gcetScanInterval = __gcetScanActive and (1 / 30) or 0.20",
++            "    if __gcetExaminerScanActive ~= __gcetScanActive then",
++            "        __gcetExaminerScanElapsed = __gcetScanInterval",
++            "        __gcetExaminerScanActive = __gcetScanActive",
++            "    end",
++            "    __gcetExaminerScanElapsed = __gcetExaminerScanElapsed + delta",
++            "    if __gcetExaminerScanElapsed < __gcetScanInterval then return end",
++            "    __gcetExaminerScanElapsed = 0.0",
++            "" });
++        var targetLine = new Regex(@"(?m)^[ \t]*local target = GetCrosshairEntity\(\)[ \t]*(?=\r?$)",
++            RegexOptions.CultureInvariant);
++        if (targetLine.Matches(rewritten).Count != 1)
++            throw new InvalidOperationException("Examiner current target scan is ambiguous.");
++        rewritten = rewritten.Insert(targetLine.Match(rewritten).Index, gate);
++        var result = source[..body.Index] + rewritten + source[(body.Index + body.Length)..];
++        result = result.Insert(m.Index,
++            "local __gcetExaminerScanElapsed = 0.20" + nl +
++            "local __gcetExaminerScanActive = nil" + nl);
++        context.Write(file, result);
++        return SemanticInjectionResult.Success(
++            "Examiner current layout: retained realtime Cron, remote control and lifecycle cleanup; paced the crosshair scan at 5 Hz dormant and 30 Hz active, refreshing immediately on activity change. Direct target hotkeys remain unchanged.");
++    }
++
+ }
+diff --git a/src/G.CETProfiler.Core/Services/PassGeneratorService.cs b/src/G.CETProfiler.Core/Services/PassGeneratorService.cs
+--- a/src/G.CETProfiler.Core/Services/PassGeneratorService.cs
++++ b/src/G.CETProfiler.Core/Services/PassGeneratorService.cs
+@@ -54,6 +54,21 @@ public static PassBuildResult Generate(
+         string modsRoot,
+         string? outputZipPath = null,
+         bool hotscenesEnglishOnly = false)
++        => GenerateCore(captureRoot, modsRoot, outputZipPath, hotscenesEnglishOnly,
++            combinedStage: false, nativeReplacement: false);
++
++    // Combined GCO stages support privately, then its actual-work gate
++    // decides whether a public pass exists. Native replacement is separately
++    // verified by GCO; the flag does not count as a source optimization.
++    internal static PassBuildResult GenerateCombinedStage(
++        string captureRoot, string modsRoot, string? outputZipPath,
++        bool hotscenesEnglishOnly, bool nativeReplacement)
++        => GenerateCore(captureRoot, modsRoot, outputZipPath, hotscenesEnglishOnly,
++            combinedStage: true, nativeReplacement);
++
++    private static PassBuildResult GenerateCore(
++        string captureRoot, string modsRoot, string? outputZipPath,
++        bool hotscenesEnglishOnly, bool combinedStage, bool nativeReplacement)
+     {
+         captureRoot = Path.GetFullPath(captureRoot);
+         modsRoot = Path.GetFullPath(modsRoot);
+@@ -344,21 +359,15 @@ public static PassBuildResult Generate(
+                 skipped,
+                 fixedRuntime.Files);
+ 
+-        // One separately owned G-GC runtime, configured only from THIS capture.
+-        // It is deliberately independent of mod-specific semantic admission.
+-        // Incomplete profiler evidence leaves existing generic/semantic output
+-        // available, with an explicit non-generation reason in the manifest.
+-        var ggcGenerated = GgcControllerSource.TryStage(
+-            resolver.RootElement, modsRoot, staged,
+-            appliedTransformsByFile, transformManifest, skipped);
+-
+         // Fail closed if a future stage bypasses the central owner policy.
+         var forbiddenOutput = staged.Keys.FirstOrDefault(ModOptimizationBlacklist.IsBlacklistedPath);
+         if (forbiddenOutput is not null)
+             throw new InvalidOperationException(
+                 "Marmur Bank blacklist violation: generated output targets " + forbiddenOutput);
+ 
+-        if (staged.Count == 0 && availableLocations.OwnerCounts.Count == 0 && centralDemandTransforms == 0)
++        bool hasCetWork = staged.Count != 0 ||
++            availableLocations.OwnerCounts.Count != 0 || centralDemandTransforms != 0;
++        if (!hasCetWork && !combinedStage)
+         {
+             // An already-admitted authored rule may still fail its injector's
+             // independent source or lifecycle proof. Do not hide that failure
+@@ -393,10 +402,18 @@ public static PassBuildResult Generate(
+ 
+         var callbackFileCount = staged.Count;
+ 
++        // Support is assembled only after standalone admission. The combined
++        // caller may receive a private support-only intermediate, which must
++        // never independently authorize public pass publication.
++        var ggcGenerated = GgcControllerSource.TryStage(
++            resolver.RootElement, modsRoot, staged,
++            appliedTransformsByFile, transformManifest, skipped);
++
+         // 0-Engine is the one deliberate fixed-runtime exception. The target
+         // callbacks above are still selected strictly from capture/resolver
+         // evidence; the shared runtime needed to execute those generic recipes
+         // is shipped with every generated CET pass.
++        if (hasCetWork)
+         foreach (var pair in fixedRuntime.Files)
+         {
+             if (staged.ContainsKey(pair.Key))
+@@ -420,7 +437,9 @@ public static PassBuildResult Generate(
+                 "G-CET native location:", StringComparison.Ordinal) ||
+              Encoding.UTF8.GetString(pair.Value).Contains(
+                  NativePlayerVectorStage.Marker, StringComparison.Ordinal)));
+-        var nativeRuntime = effectiveRuntime.NativeForGeneration(requiresNative);
++        var nativeRuntime = hasCetWork || nativeReplacement
++            ? effectiveRuntime.NativeForGeneration(requiresNative || nativeReplacement)
++            : null;
+         nativeRuntime?.RequireNoConflictingInstalledRuntime(modsRoot);
+         // Explicit empty GCAS prevents ghost anchors from a stale overlay.
+         var nativeLocations = nativeRuntime is null ? null : availableLocations;
+@@ -520,7 +539,8 @@ public static PassBuildResult Generate(
+                 personalEnglishOnlyHotscenesStages = englishOnlyHotscenes,
+                 sourceOwnedMalformedProviderFilesRepaired = repairedProviderFiles,
+                 personalEnglishOnlyHotscenesRequested = hotscenesEnglishOnly,
+-                ggcGeneratedFromCurrentCapture = ggcGenerated,
++                ggcGeneratedFromCurrentCapture = false,
++                ggcSupportIncluded = ggcGenerated,
+                 ggcRuntimeOwner = ggcGenerated ? "G-GC" : null,
+                 legacyMethodLookupRepairOccurrences = methodLookupRepairs,
+                 nativeReadReuseBypassesCallbackCpuGate = true,
+@@ -586,7 +606,7 @@ public static PassBuildResult Generate(
+             effectiveRuntime = effectiveRuntime.Describe(),
+             fixedRuntime = new
+             {
+-                included = true,
++                included = hasCetWork,
+                 name = "0-Engine",
+                 exception = true,
+                 mode = fixedRuntime.LiveState.Contains("STRUCTURAL_COMPAT", StringComparison.OrdinalIgnoreCase)
+@@ -596,9 +616,9 @@ public static PassBuildResult Generate(
+                 baseVersion = FixedZeroEngineRuntime.BaseVersion,
+                 fixedRuntime.FixedVersion,
+                 fixedRuntime.LiveState,
+-                files = fixedRuntime.Files.Keys
++                files = hasCetWork ? fixedRuntime.Files.Keys
+                     .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+-                    .ToArray()
++                    .ToArray() : Array.Empty<string>()
+             },
+             nativeRuntime = new
+             {
+@@ -613,7 +633,7 @@ public static PassBuildResult Generate(
+             {
+                 files = staged.Count + (nativeRuntime is null ? 0 : 2),
+                 callbackFiles = callbackFileCount,
+-                fixedRuntimeFiles = fixedRuntime.Files.Count,
++                fixedRuntimeFiles = hasCetWork ? fixedRuntime.Files.Count : 0,
+                 nativeRuntimeFiles = nativeRuntime is null ? 0 : 2,
+                 genericTransforms = transformManifest.Count - semanticTransformCount,
+                 semanticTransforms = semanticTransformCount,
+@@ -664,6 +684,9 @@ public static PassBuildResult Generate(
+         if (File.Exists(manifestPath))
+             File.Delete(manifestPath);
+ 
++        // A refused foreign G-GC and no CET/native work can leave an empty
++        // combined intermediate. Return its diagnostics, not an empty ZIP.
++        if (staged.Count > 0 || nativeRuntime is not null)
+         using (var archive = ZipFile.Open(outputZipPath, ZipArchiveMode.Create))
+         {
+             foreach (var pair in staged.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+@@ -1127,6 +1150,11 @@ private static TransformResult TransformFile(
+         var generatedFrameCalls = new Dictionary<string,int>(
+             StringComparer.Ordinal);
+         var sharedProvidersApplied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
++        // Report same-pass coverage only after the composed file is accepted.
++        // Overlapping callback ranges (notably registrations nested in onInit)
++        // may nominate exactly the same getter. The first replacement owns it.
++        var coveredByCurrentPass = new List<object>();
++        var originalExecutableLines = NativeReadReuseSource.MaskNonCode(text).Split('\n');
+ 
+         // Shared-provider substitutions are expression-only and preserve line
+         // counts. Apply them first so later structural transforms can keep using
+@@ -1224,11 +1252,35 @@ private static TransformResult TransformFile(
+                 // independently reviewed helper (checked above) and a live
+                 // consumer outside its fallback body. Do not label foreign or
+                 // removed author calls as successfully optimized.
+-                var completed = helperAlreadyPresent &&
+-                    Regex.Matches(executable,
++                var currentConsumers = Regex.Matches(
++                        executable.Substring(rangeOffset, segment.Length),
+                         @"\b" + Regex.Escape(providerRecipe.HelperName) + @"\s*\(",
+-                        RegexOptions.CultureInvariant).Cast<Match>().Any(m =>
+-                            m.Index < fallbackStart || m.Index >= fallbackEnd);
++                        RegexOptions.CultureInvariant).Cast<Match>()
++                    .Where(m => rangeOffset + m.Index < fallbackStart ||
++                                rangeOffset + m.Index >= fallbackEnd).ToArray();
++                var originalRange = string.Join("\n", originalExecutableLines
++                    .Skip(candidate.LineStart - 1)
++                    .Take(effectiveLineEnd - candidate.LineStart + 1));
++                // No other phase has run: substitutions preserve line count
++                // and only this provider can replace these raw getter tokens.
++                // Require a raw getter in the original range and its consumer
++                // in the SAME current range, not a helper elsewhere in the mod.
++                if (sharedProvidersApplied.Contains(providerRecipe.Provider) &&
++                    currentConsumers.Length > 0 &&
++                    providerRecipe.SourceRegex.IsMatch(originalRange))
++                {
++                    coveredByCurrentPass.Add(new
++                    {
++                        type = "SHAREDPROVIDER",
++                        category = PassSkipSummaryService.AlreadyImplemented,
++                        candidate.Owner, file = candidate.RelativeFile,
++                        registrationId = candidate.RegistrationId,
++                        provider = providerRecipe.Provider,
++                        reason = "Overlapping callback range: exact getter already covered by this generation pass."
++                    });
++                    continue;
++                }
++                var completed = helperAlreadyPresent && currentConsumers.Length > 0;
+                 if (completed)
+                 {
+                     skipped.Add(new {
+@@ -1280,6 +1332,9 @@ private static TransformResult TransformFile(
+             sharedProvidersApplied.Add(providerRecipe.Provider);
+         }
+ 
++        // Keep independently verified provider refusals if a saturated
++        // combined file later needs the existing non-provider fallback.
++        var providerSkipEnd = skipped.Count;
+         foreach (var candidate in candidates.Where(x =>
+                      x.Kind != CandidateKind.SharedProvider))
+         {
+@@ -1943,8 +1998,16 @@ private static TransformResult TransformFile(
+             outputText += newline;
+ 
+         var generatedBudget = LuaLocalBudgetAnalyzer.Analyze(outputText);
+-        if(generatedBudget.MaxActiveLocals > LuaLocalBudgetAnalyzer.Limit &&
+-           insertedFrameHeaderCount>0)
++        // A legal but completely full chunk can still prevent the existing
++        // read coordinator from importing its one-local worker. Reuse the
++        // same exact scoped registrar form proactively when unadopted getters
++        // remain, rather than consuming the last available author-chunk slot.
++        var reserveReadWorkerSlot =
++            generatedBudget.MaxActiveLocals == LuaLocalBudgetAnalyzer.Limit &&
++            insertedFrameHeaderCount > 0 &&
++            NativeReadReuseSource.FindOperations(outputText).Length > 0;
++        if((generatedBudget.MaxActiveLocals > LuaLocalBudgetAnalyzer.Limit ||
++            reserveReadWorkerSlot) && insertedFrameHeaderCount>0)
+         {
+             // Move only generated frame registrar locals into one-time local
+             // closures at every EXACTLY authored callsite. One installed owner
+@@ -1977,7 +2040,9 @@ private static TransformResult TransformFile(
+             {
+                 var scopedText=scoped+(hadTerminalNewline?newline:"");
+                 var scopedBudget=LuaLocalBudgetAnalyzer.Analyze(scopedText);
+-                if(scopedBudget.MaxActiveLocals<=LuaLocalBudgetAnalyzer.Limit)
++                if(scopedBudget.MaxActiveLocals<=LuaLocalBudgetAnalyzer.Limit &&
++                   (!reserveReadWorkerSlot ||
++                    scopedBudget.MaxActiveLocals<generatedBudget.MaxActiveLocals))
+                 {
+                     outputText=scopedText;
+                     generatedBudget=scopedBudget;
+@@ -1995,6 +2060,50 @@ private static TransformResult TransformFile(
+             }
+ 
+             var relativeFile = candidates.FirstOrDefault()?.RelativeFile ?? "";
++            // Inline provider declarations may exhaust the main-chunk local
++            // budget before the existing generic read coordinator gets a
++            // chance to move them into its worker. Recompose the independent
++            // non-provider operations from the same original source once.
++            // No author edits or changed local-limit policy. Later generic
++            // finalization independently admits the remaining raw getters.
++            if (sharedHeaders.Count > 0 &&
++                sourceBudget.MaxActiveLocals <= LuaLocalBudgetAnalyzer.Limit)
++            {
++                var independent = candidates.Where(x =>
++                    x.Kind != CandidateKind.SharedProvider).ToArray();
++                if (independent.Length > 0)
++                {
++                    var independentManifest = new List<object>();
++                    var independentSkips = new List<object>();
++                    // This call cannot enter the provider-overflow fallback:
++                    // it receives no shared-provider candidates.
++                    var recovered = TransformFile(originalBytes, independent,
++                        modsRoot, independentManifest, independentSkips);
++                    if (recovered.AppliedTransforms > 0)
++                    {
++                        skipped.RemoveRange(providerSkipEnd,
++                            skipped.Count - providerSkipEnd);
++                        skipped.AddRange(independentSkips);
++                        transformManifest.AddRange(independentManifest);
++                        skipped.Add(new
++                        {
++                            type = "LUA_LOCAL_LIMIT",
++                            file = relativeFile,
++                            category = PassSkipSummaryService.LuaLocalLimit,
++                            sourceMaxActiveLocals = sourceBudget.MaxActiveLocals,
++                            generatedMaxActiveLocals = generatedBudget.MaxActiveLocals,
++                            recoveredTransforms = recovered.AppliedTransforms,
++                            deferredProviders = sharedProvidersApplied
++                                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
++                            reason = "Inline shared-provider insertion exceeded the Lua local budget. " +
++                                "Independent source-proven generic transforms were retained; " +
++                                "raw getter sites remain eligible for the existing generic read finalization."
++                        });
++                        return recovered;
++                    }
++                }
++            }
++
+             var owners = candidates
+                 .Select(x => x.Owner)
+                 .Where(x => !string.IsNullOrWhiteSpace(x))
+@@ -2019,6 +2128,7 @@ private static TransformResult TransformFile(
+             return new TransformResult(originalBytes, 0);
+         }
+ 
++        skipped.AddRange(coveredByCurrentPass);
+         var body = Encoding.UTF8.GetBytes(outputText);
+         if (!hasBom)
+             return new TransformResult(body, applied);
+diff --git a/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV14.reference.lua b/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV14.reference.lua
+new file mode 100644
+--- /dev/null
++++ b/src/G.CETProfiler.Core/Services/Reference/GgcGeneratedRuntimeV14.reference.lua
+@@ -0,0 +1,261 @@
++-- GGC_RUNTIME_V1_RESOLVER_OWNED
++-- Single Resolver-generated G-GC runtime. No Profiler DLL required.
++-- Manual incremental GC requests; OFF is an interval, NOT a step size.
++-- A 0 KiB step still advances LuaJIT's GC. Requested KiB is not reclaimed memory.
++local config = require("threshold")
++if type(config) ~= "table" or config.schema ~= 4
++    or type(config.hitchToleranceMs) ~= "number" then
++  print("[G-GC] Invalid Resolver calibration; assistance disabled.")
++  return
++end
++
++local function clamp(x, lo, hi)
++  return math.max(lo, math.min(hi, x))
++end
++
++local stepSizes = {0, 1, 10, 50, 200}
++local stepLabels = {"0 KiB (triggers GC step)", "1 KiB", "10 KiB", "50 KiB", "200 KiB"}
++local intervals = {0, 30000, 20000, 10000, 5000, 3000, 2000, 1000, 500, 200}
++local function choiceIndex(values, value)
++  for i = 1, #values do
++    if values[i] == value then return i end
++  end
++  return nil
++end
++
++local function safeMigratedSize(value)
++  if choiceIndex(stepSizes, value) then return value end
++  for _, size in ipairs(stepSizes) do
++    if size >= value then return size end
++  end
++  return stepSizes[#stepSizes]
++end
++
++local function safeMigratedInterval(value)
++  if value == 0 then return 0 end
++  -- Round old unsupported intervals upward (never more frequent) where
++  -- possible. Removed 50ms/100ms round to 200ms; 300ms to 500ms.
++  for i = #intervals, 2, -1 do
++    if intervals[i] >= value then return intervals[i] end
++  end
++  return intervals[2]
++end
++
++local manualKiB, manualIntervalMs = 0, 10000
++local settingsStatus = "defaults"
++local function savePreferences()
++  local ok = pcall(function()
++    local file = assert(io.open("user_settings.txt", "w"))
++    file:write(string.format("v3 %d %d\n", manualKiB, manualIntervalMs))
++    file:close()
++  end)
++  settingsStatus = ok and "saved" or "not saved (CET file I/O unavailable)"
++end
++local function loadPreferences()
++  local ok, data = pcall(function()
++    local file = io.open("user_settings.txt", "r")
++    if not file then return nil end
++    local value = file:read("*a")
++    file:close()
++    return value
++  end)
++  if not ok or type(data) ~= "string" then return end
++  local size, interval = data:match("^v3%s+(%d+)%s+(%d+)%s*$")
++  size, interval = tonumber(size), tonumber(interval)
++  if choiceIndex(stepSizes, size) and choiceIndex(intervals, interval) then
++    manualKiB, manualIntervalMs = size, interval
++    settingsStatus = "restored"
++    return
++  end
++  -- Keep valid V3 size choices when migrating removed high-frequency intervals.
++  if choiceIndex(stepSizes, size) and (interval == 50 or interval == 100 or interval == 300) then
++    manualKiB, manualIntervalMs = size, safeMigratedInterval(interval)
++    savePreferences()
++    settingsStatus = "v3 interval migrated"
++    return
++  end
++  -- V2 had a third automatic-protection flag. Ignore it completely:
++  -- workload-based inhibition is not part of G-GC any more.
++  local oldSize, oldInterval = data:match("^v2%s+(%d+)%s+(%d+)%s+[01]%s*$")
++  oldSize, oldInterval = tonumber(oldSize), tonumber(oldInterval)
++  if oldSize and oldInterval and oldSize >= 50 and oldSize <= 8192
++      and oldInterval >= 0 and oldInterval <= 30000 then
++    manualKiB = safeMigratedSize(oldSize)
++    manualIntervalMs = safeMigratedInterval(oldInterval)
++    savePreferences()
++    settingsStatus = "v2 preferences migrated"
++    return
++  end
++  -- Pre-V2 sensitivity/enable setting: preserve the explicit OFF choice.
++  local percent, enabled = data:match("^(%d+)%s+([01])%s*$")
++  percent = tonumber(percent)
++  if percent and percent >= 0 and percent <= 100 then
++    manualIntervalMs = enabled == "1" and 10000 or 0
++    savePreferences()
++    settingsStatus = "legacy preferences migrated"
++  end
++end
++loadPreferences()
++
++local overlayOpen = false
++local heapSampleAge, sinceStep, sinceActualStep = 0, 0, 0
++local haveCompletedStep = false
++local heapMiB, previousHeap, growthMiBps = 0, nil, 0
++local sampledLowMiB, sampledHighMiB = nil, nil
++local activeWorld = false
++local stepCount, helperCompletedCycles, rejectedSteps = 0, 0, 0
++local lastStepKiB = 0
++local lastCpuMs, previousCpuMs, maximumCpuMs, totalCpuMs = 0, 0, 0, 0
++local lastIntervalMs, previousIntervalMs = 0, 0
++local enabledGameplaySeconds = 0
++local lastBlock = "awaiting heap sample"
++
++local function observe(seconds)
++  local ok, kib = pcall(collectgarbage, "count")
++  if not ok or type(kib) ~= "number" or kib ~= kib or kib < 0 then
++    activeWorld = false
++    return
++  end
++  heapMiB = kib / 1024
++  sampledLowMiB = sampledLowMiB and math.min(sampledLowMiB, heapMiB) or heapMiB
++  sampledHighMiB = sampledHighMiB and math.max(sampledHighMiB, heapMiB) or heapMiB
++  if previousHeap then
++    local slope = (heapMiB - previousHeap) / seconds
++    if slope > -4096 and slope < 4096 then
++      growthMiBps = growthMiBps * 0.70 + slope * 0.30
++    end
++  end
++  previousHeap = heapMiB
++  activeWorld = false
++  if Game ~= nil and type(Game.GetPlayer) == "function" then
++    local okPlayer, player = pcall(Game.GetPlayer)
++    activeWorld = okPlayer and player ~= nil
++  end
++end
++
++local function tick(dt)
++  if type(dt) ~= "number" or dt ~= dt or dt <= 0 or dt > 0.50 then
++    lastBlock = "invalid update"
++    return
++  end
++  heapSampleAge = heapSampleAge + dt
++  sinceActualStep = sinceActualStep + dt
++  if heapSampleAge >= 0.75 then
++    local seconds = heapSampleAge
++    heapSampleAge = 0
++    observe(seconds)
++  end
++  if previousHeap == nil then
++    sinceStep = 0
++    lastBlock = "awaiting heap sample"
++    return
++  end
++  if not activeWorld then
++    sinceStep = 0
++    lastBlock = "outside gameplay"
++    return
++  end
++  if manualIntervalMs == 0 then
++    sinceStep = 0
++    lastBlock = "OFF (no GC calls)"
++    return
++  end
++  -- Valid gameplay only; no frame-rate workload classification, automatic
++  -- HEAVY suspension, costly-step backoff, or catch-up bursts.
++  sinceStep = sinceStep + dt
++  enabledGameplaySeconds = enabledGameplaySeconds + dt
++  if sinceStep * 1000 < manualIntervalMs then
++    lastBlock = "waiting for selected interval"
++    return
++  end
++
++  sinceStep = 0
++  local t0 = os.clock()
++  local ok, finished = pcall(collectgarbage, "step", manualKiB)
++  local cpuMs = math.max(0, (os.clock() - t0) * 1000)
++  previousCpuMs, lastCpuMs = lastCpuMs, cpuMs
++  maximumCpuMs = math.max(maximumCpuMs, cpuMs)
++  if not ok then
++    rejectedSteps = rejectedSteps + 1
++    manualIntervalMs = 0
++    savePreferences()
++    lastBlock = "GC error / disabled"
++    return
++  end
++
++  previousIntervalMs = lastIntervalMs
++  lastIntervalMs = haveCompletedStep and sinceActualStep * 1000 or 0
++  sinceActualStep, haveCompletedStep = 0, true
++  lastStepKiB = manualKiB
++  stepCount = stepCount + 1
++  totalCpuMs = totalCpuMs + cpuMs
++  -- A true return means THIS helper call completed a cycle. Natural
++  -- LuaJIT cycles are unobserved here, so zero is not zero overall.
++  if finished == true then helperCompletedCycles = helperCompletedCycles + 1 end
++  lastBlock = "running"
++end
++
++registerForEvent("onUpdate", tick)
++registerForEvent("onOverlayOpen", function() overlayOpen = true end)
++registerForEvent("onOverlayClose", function() overlayOpen = false end)
++registerForEvent("onShutdown", function()
++  activeWorld = false
++  previousHeap = nil
++  heapSampleAge, sinceStep, sinceActualStep = 0, 0, 0
++  haveCompletedStep = false
++end)
++
++registerForEvent("onDraw", function()
++  if not overlayOpen then return end
++  local shown = ImGui.Begin("G-GC")
++  if shown then
++    ImGui.Text(string.format("Sampled Lua heap: %.1f MiB | net trend %+.2f MiB/s",
++      heapMiB, growthMiBps))
++    if sampledLowMiB ~= nil then
++      ImGui.Text(string.format("Sampled heap low / high: %.1f / %.1f MiB",
++        sampledLowMiB, sampledHighMiB))
++    end
++    ImGui.Text(string.format("Requested GC step argument: %d KiB", manualKiB))
++    for i, size in ipairs(stepSizes) do
++      if i > 1 then ImGui.SameLine() end
++      if ImGui.Button(stepLabels[i]) and manualKiB ~= size then
++        manualKiB, sinceStep, sinceActualStep = size, 0, 0
++        haveCompletedStep = false
++        savePreferences()
++      end
++    end
++    local intervalIndex = choiceIndex(intervals, manualIntervalMs) or 1
++    local intervalLabel = manualIntervalMs == 0 and "OFF" or
++      string.format("%d ms", manualIntervalMs)
++    ImGui.Text("Collection interval: " .. intervalLabel)
++    local nextIndex = ImGui.SliderInt("##Collection interval", intervalIndex, 1, #intervals)
++    if type(nextIndex) == "number" and nextIndex ~= intervalIndex then
++      manualIntervalMs = intervals[clamp(math.floor(nextIndex), 1, #intervals)]
++      sinceStep, sinceActualStep, haveCompletedStep = 0, 0, false
++      savePreferences()
++    end
++    ImGui.Text("OFF disables calls. 0 KiB STILL requests a LuaJIT GC step.")
++    ImGui.Text("Selected cadence is not modified by FPS or workload.")
++    ImGui.Text(string.format("Successful helper calls: %d | rejected: %d",
++      stepCount, rejectedSteps))
++    ImGui.Text(string.format("Cycles completed BY helper calls: %d",
++      helperCompletedCycles))
++    ImGui.Text("Natural LuaJIT cycles: NOT MEASURED by helper")
++    ImGui.Text(string.format("Last GC request: %d KiB (not bytes reclaimed)",
++      lastStepKiB))
++    ImGui.Text(string.format("Approx step CPU current / previous: %.3f / %.3f ms",
++      lastCpuMs, previousCpuMs))
++    ImGui.Text(string.format("Approx step CPU peak / sum: %.3f / %.3f ms",
++      maximumCpuMs, totalCpuMs))
++    ImGui.Text(string.format("Observed step spacing last / previous: %.0f / %.0f ms",
++      lastIntervalMs, previousIntervalMs))
++    local delivered = enabledGameplaySeconds > 0 and
++      stepCount * 60 / enabledGameplaySeconds or 0
++    ImGui.Text(string.format("Helper calls / min of enabled gameplay: %.1f", delivered))
++    ImGui.Text("Step CPU excludes callback overhead; heap changes include natural GC.")
++    ImGui.Text("Preferences: " .. settingsStatus)
++    if lastBlock ~= "running" then ImGui.Text("Status: " .. lastBlock) end
++  end
++  ImGui.End()
++end)
++
+diff --git a/src/G.CETProfiler.Core/Services/ResolverService.cs b/src/G.CETProfiler.Core/Services/ResolverService.cs
+--- a/src/G.CETProfiler.Core/Services/ResolverService.cs
++++ b/src/G.CETProfiler.Core/Services/ResolverService.cs
+@@ -99,9 +99,8 @@ public static ResolverBuildResult Resolve(
+                 : "Measured selected capture; post-generation savings apply only " +
+                   "to actually new source-proven transforms."
+         };
+-        // G-GC evidence is always derived anew from THIS selected capture.
+-        // Its result authorizes capture-calibrated experimental generation;
+-        // production safety and gameplay acceptance still require runtime tests.
++        // GC/frame/workload evidence remains a diagnostic projection from
++        // THIS capture. It neither admits G-GC nor configures its runtime.
+         using (var selectedHandoff = JsonDocument.Parse(File.ReadAllText(handoff)))
+         {
+             augmented["gGcCaptureCalibration"] = GgcCaptureCalibrationService.Build(
+@@ -232,9 +231,7 @@ static long Id(JsonElement row, string name) =>
+             result.UnresolvedCount,
+             coverage,
+             blacklistedMods,
+-            augmented["gGcCaptureCalibration"]?["generator"]?["installAuthorized"]?.GetValue<bool>() == true &&
+-                !GgcControllerSource.IsCurrentCaptureInstalled(
+-                    JsonSerializer.SerializeToElement(augmented), modsRoot),
++            false, // G-GC support never independently admits generation.
+             sourceGenericReady);
+     }
+     public static PassBuildResult GeneratePass(
+@@ -255,6 +252,21 @@ public static PassBuildResult GeneratePass(
+             hotscenesEnglishOnly);
+     }
+ 
++    // Only the combined owner's private intermediate path uses this API.
++    // The combined publication gate still requires actual optimization work.
++    public static PassBuildResult GenerateCombinedStage(
++        string captureRoot, string modsRoot, string outputZipPath,
++        bool hotscenesEnglishOnly, bool nativeReplacement)
++    {
++        ArgumentException.ThrowIfNullOrWhiteSpace(captureRoot);
++        ArgumentException.ThrowIfNullOrWhiteSpace(modsRoot);
++        ArgumentException.ThrowIfNullOrWhiteSpace(outputZipPath);
++        captureRoot = ResolveCaptureRoot(Path.GetFullPath(captureRoot));
++        return PassGeneratorService.GenerateCombinedStage(captureRoot,
++            Path.GetFullPath(modsRoot), outputZipPath, hotscenesEnglishOnly,
++            nativeReplacement);
++    }
++
+     internal static string ResolveCaptureRoot(string selectedPath)
+     {
+         if (!Directory.Exists(selectedPath))
+diff --git a/src/G.CETProfiler.Core/Services/SemanticLibraryService.cs b/src/G.CETProfiler.Core/Services/SemanticLibraryService.cs
+--- a/src/G.CETProfiler.Core/Services/SemanticLibraryService.cs
++++ b/src/G.CETProfiler.Core/Services/SemanticLibraryService.cs
+@@ -440,8 +440,13 @@ internal SemanticRuleMatch Match(
+         // Composite source rules are complete only if EVERY independent
+         // scoped stage still holds. Older/misplaced markers never hide a
+         // missing stage; the injector will add only what is absent.
++        // The current CyberTrials layout composes independent source stages;
++        // use the existing authoritative injector for completion, rather than
++        // requiring the legacy five-job worker or accepting marker counts.
++        bool currentCyberTrials = rule.Id == "cybertrials" &&
++            graph.FileTexts.Any(SemanticInjectors.IsCyberTrialsCurrentLayout);
+         var composed = rule.Proof.CompleteStages.Length > 0 ||
+-            rule.Proof.ComposablePartialStages;
++            rule.Proof.ComposablePartialStages || currentCyberTrials;
+         if (rule.Proof.CompletionVerifier == "IFP_ALL_SOURCE_STAGES")
+         {
+             // The reviewed IFP injector itself verifies every actual stage.
+@@ -455,6 +460,7 @@ internal SemanticRuleMatch Match(
+                     SemanticScopedStages.IsComplete(graph.FileTexts, stage)) &&
+                 (verifiedCompletion ?? true);
+ 
++        if (currentCyberTrials) satisfiedBySourcePostcondition = false;
+         var alreadySatisfied = composed || rule.Proof.SourceCompletionAuthoritative
+             ? satisfiedBySourcePostcondition
+             : markerSatisfied || satisfiedBySourcePostcondition;
+@@ -471,7 +477,7 @@ internal SemanticRuleMatch Match(
+         // the marker alone: any missing/partial/drifted stage remains ready
+         // for safe generation or explicit fail-closed diagnostics.
+         if (!alreadySatisfied &&
+-            (markerCount > 0 || rule.Proof.SourceCompletionAuthoritative) &&
++            (markerCount > 0 || rule.Proof.SourceCompletionAuthoritative || currentCyberTrials) &&
+             missing.Count == 0 && rule.Generation.Enabled)
+         {
+             var cacheKey = graph.OwnerFolder + "|" + rule.Id;
+diff --git a/src/G.CETResolver.App/Program.cs b/src/G.CETResolver.App/Program.cs
+--- a/src/G.CETResolver.App/Program.cs
++++ b/src/G.CETResolver.App/Program.cs
+@@ -25,6 +25,8 @@ private static int Main(string[] args)
+             string? semanticLibrary = null;
+             string? passOutput = null;
+             var generatePass = false;
++            var combinedStage = false;
++            var nativeReplacement = false;
+             var hotscenesEnglishOnly = false;
+ 
+             for (var i = 0; i < args.Length; i++)
+@@ -36,6 +38,8 @@ private static int Main(string[] args)
+                     case "--game" when i + 1 < args.Length: game = args[++i]; break;
+                     case "--semantic-library" when i + 1 < args.Length: semanticLibrary = args[++i]; break;
+                     case "--generate-pass": generatePass = true; break;
++                    case "--combined-stage": combinedStage = true; break;
++                    case "--combined-native-replacement": nativeReplacement = true; break;
+                     case "--hotscenes-english-only": hotscenesEnglishOnly = true; break;
+                     case "--pass-output" when i + 1 < args.Length: passOutput = args[++i]; break;
+                     case "--json": break;
+@@ -65,11 +69,18 @@ private static int Main(string[] args)
+                 mods = Path.Combine(Path.GetFullPath(game), "bin", "x64", "plugins", "cyber_engine_tweaks", "mods");
+             }
+ 
++            if (combinedStage && (!generatePass || string.IsNullOrWhiteSpace(passOutput)) ||
++                nativeReplacement && !combinedStage)
++                throw new ArgumentException("Private combined staging requires --generate-pass and --pass-output.");
++
+             var result = ResolverService.Resolve(capture, mods, semanticLibrary);
+             PassBuildResult? pass = null;
+             if (generatePass)
+-                pass = ResolverService.GeneratePass(capture, mods, passOutput,
+-                    hotscenesEnglishOnly);
++                pass = combinedStage
++                    ? ResolverService.GenerateCombinedStage(capture, mods, passOutput!,
++                        hotscenesEnglishOnly, nativeReplacement)
++                    : ResolverService.GeneratePass(capture, mods, passOutput,
++                        hotscenesEnglishOnly);
+ 
+             Console.WriteLine(JsonSerializer.Serialize(new
+             {
+diff --git a/src/G.CETResolver.App/ResolverForm.cs b/src/G.CETResolver.App/ResolverForm.cs
+--- a/src/G.CETResolver.App/ResolverForm.cs
++++ b/src/G.CETResolver.App/ResolverForm.cs
+@@ -205,8 +205,7 @@ private static bool HasApplicablePass(ResolverBuildResult result)
+         return result.GenericResolvedCount > 0 ||
+                result.OptimizationCoverage.ReadyModCount > 0 ||
+                result.SharedProviderReadyCallbackCount > 0 ||
+-               result.SourceGenericReadyFileCount > 0 ||
+-               result.GgcControllerReady;
++               result.SourceGenericReadyFileCount > 0;
+     }
+ 
+     private void UpdateSummary(ResolverBuildResult result)
+diff --git a/tests/CyberTrialsSemanticCompositionContract.ps1 b/tests/CyberTrialsSemanticCompositionContract.ps1
+--- a/tests/CyberTrialsSemanticCompositionContract.ps1
++++ b/tests/CyberTrialsSemanticCompositionContract.ps1
+@@ -640,3 +640,132 @@ try { $null = $rewriteWorld.Invoke($null,[object[]]@($drift)) }
+ catch { $refused = $true }
+ if (!$refused) { throw 'CyberTrials unknown author world scan drift must fail closed' }
+ Write-Host 'CyberTrials source-owned world scan original/native/partial/drift PASS'
++
++
++# Current rewritten author lifecycle: synthetic operation-level fixture,
++# not copied third-party files. Existing legacy contracts above remain intact.
++$method=$injectors.GetMethod('ApplyCyberTrials',[Reflection.BindingFlags]'Static,NonPublic')
++if(!$method -or !$ctor){throw 'CyberTrials current layout semantic source-stage adapter missing'}
++$currentMods=Join-Path $root 'current-layout-mods'
++$currentOwner=Join-Path $currentMods 'CyberTrials'
++$currentWorld=Join-Path $currentOwner 'modules/external'
++$currentHubs=Join-Path $currentOwner 'modules/utils'
++New-Item -ItemType Directory -Force $currentWorld,$currentHubs | Out-Null
++$currentInitSource=@'
++ObserveAfter("BaseMappinBaseController", "UpdateRootState", function()
++    hubs.setupMappins(tracks.list)
++end)
++registerForEvent("onUpdate", function(dt)
++    -- Prior author comment must not swallow the replacement statement.
++    if not timeTrials.runtimeData.inGame then return end
++
++    spawner.update(dt)
++    raceLogic.update(dt)
++    te.update()
++
++    if not timeTrials.runtimeData.inMenu then
++        Cron.Update(dt)
++        interactionUI.update()
++        world.update()
++    end
++    timeTrials.raceActive = raceLogic.raceInProgress
++end)
++'@
++$currentWorldSource=@'
++local world = {interactions = {}}
++function world.init()
++    ObserveAfter("BaseMappinBaseController", "UpdateRootState", function(this)
++        if not Game.GetPlayer() then return end
++        if Game.GetPlayer().mountedVehicle then return end
++        local mappin = this:GetMappin()
++        if not mappin then return end
++        local pos = mappin:GetWorldPosition()
++        for _, interaction in pairs(world.interactions) do
++            if Vector4.Distance(pos, interaction.pos) < 0.05 then
++                local record = TweakDBInterface.GetUIIconRecord(interaction.icon)
++                if record and this.iconWidget then
++                    this.iconWidget:SetTintColor(interaction.iconColor)
++                end
++            end
++        end
++    end)
++end
++function world.togglePin(interaction, state)
++    if state then
++        local data = MappinData.new({
++            mappinType = 'Mappins.DefaultStaticMappin',
++            variant = gamedataMappinVariant.UseVariant,
++            visibleThroughWalls = false
++        })
++        interaction.pinID = Game.GetMappinSystem():RegisterMappin(data, interaction.pos)
++    end
++end
++return world
++'@
++$currentHubsSource=@'
++local mappinIDs = {}
++local hubs = {}
++function hubs.clearMappins()
++    local ms = mappinSystem()
++    for i = #mappinIDs, 1, -1 do
++        if ms and mappinIDs[i] then ms:UnregisterMappin(mappinIDs[i]) end
++        mappinIDs[i] = nil
++    end
++end
++function hubs.setupMappins(races)
++    if #mappinIDs > 0 then return end
++    BuildMapPins(races)
++end
++return hubs
++'@
++$utf8=New-Object System.Text.UTF8Encoding($false)
++[IO.File]::WriteAllText((Join-Path $currentOwner 'init.lua'),$currentInitSource,$utf8)
++[IO.File]::WriteAllText((Join-Path $currentWorld 'world.lua'),$currentWorldSource,$utf8)
++[IO.File]::WriteAllText((Join-Path $currentHubs 'interactionHubs.lua'),$currentHubsSource,$utf8)
++$currentStage=[Collections.Generic.Dictionary[string,byte[]]]::new([StringComparer]::OrdinalIgnoreCase)
++$currentCtx=$ctor.Invoke([object[]]@([string]$currentMods,'CyberTrials','cybertrials',$currentStage))
++$currentResult=$method.Invoke($null,[object[]]@($currentCtx))
++$currentChanges=@($ctxType.GetProperty('Changes',[Reflection.BindingFlags]'Instance,NonPublic').GetValue($currentCtx))
++if(!$currentResult.Applied -or $currentChanges.Count -ne 3){throw 'Current CyberTrials layout did not compose all three stages'}
++foreach($change in $currentChanges){$currentStage[$change.RelativeFile]=$change.Bytes}
++$currentInit=[Text.Encoding]::UTF8.GetString($currentStage['CyberTrials/init.lua'])
++$currentWorldOut=[Text.Encoding]::UTF8.GetString($currentStage['CyberTrials/modules/external/world.lua'])
++$currentHubsOut=[Text.Encoding]::UTF8.GetString($currentStage['CyberTrials/modules/utils/interactionHubs.lua'])
++foreach($required in @('spawner.update(dt)','raceLogic.update(dt)','te.update()','Cron.Update(dt)',
++    'interactionUI.update()','hubs.setupMappins(tracks.list)','timeTrials.raceActive = raceLogic.raceInProgress',
++    'raceLogic.raceInProgress or te.active or interactionUI.hubShown','__gcetCyberTrialsCurrentWorldElapsed >= 0.10')){
++    if(!$currentInit.Contains($required)){throw "Current author lifecycle lost $required"}
++}
++if(!$currentWorldOut.Contains('gamedataMappinVariant.UseVariant') -or
++   !$currentWorldOut.Contains('__gcetCyberTrialsVariant ~= gamedataMappinVariant.UseVariant') -or
++   !$currentWorldOut.Contains('Vector4.Distance(pos, interaction.pos) < 0.05') -or
++   !$currentWorldOut.Contains('this.iconWidget:SetTintColor(interaction.iconColor)') -or
++   !$currentHubsOut.Contains('if #mappinIDs == 0 then return end')){
++    throw 'Current CyberTrials pin or empty registry semantics were not preserved'
++}
++$repeatCtx=$ctor.Invoke([object[]]@([string]$currentMods,'CyberTrials','cybertrials',$currentStage))
++if($method.Invoke($null,[object[]]@($repeatCtx)).Applied){throw 'Current CyberTrials complete source is not idempotent'}
++# Recover only an independently missing stage.
++$currentStage.Remove('CyberTrials/modules/external/world.lua') | Out-Null
++$partialCtx=$ctor.Invoke([object[]]@([string]$currentMods,'CyberTrials','cybertrials',$currentStage))
++$null=$method.Invoke($null,[object[]]@($partialCtx))
++$partialChanges=@($ctxType.GetProperty('Changes',[Reflection.BindingFlags]'Instance,NonPublic').GetValue($partialCtx))
++if($partialChanges.Count -ne 1 -or $partialChanges[0].RelativeFile -notlike '*/world.lua'){
++    throw 'Current CyberTrials partial source did not complete only the missing observer'
++}
++# A different pin producer must not receive the old/current variant filter.
++$currentStage['CyberTrials/modules/external/world.lua']=[Text.Encoding]::UTF8.GetBytes(
++    $currentWorldSource.Replace('gamedataMappinVariant.UseVariant','gamedataMappinVariant.Invalid'))
++$unsafeCtx=$ctor.Invoke([object[]]@([string]$currentMods,'CyberTrials','cybertrials',$currentStage))
++$refused=$false
++try {$null=$method.Invoke($null,[object[]]@($unsafeCtx))} catch {$refused=$true}
++if(!$refused){throw 'Unproven current pin producer must fail closed'}
++Write-Host 'CyberTrials current layout cadence, prefilter, partial and changed-producer contracts PASS'
++
++# Execute the actual emitted fixture in the existing LuaJIT runtime when
++# available (the CP2.5 CET validation job installs Lupa).
++$emitted=Join-Path $root 'current-layout-emitted'
++New-Item -ItemType Directory -Force $emitted | Out-Null
++[IO.File]::WriteAllText((Join-Path $emitted 'init.lua'),$currentInit,$utf8)
++[IO.File]::WriteAllText((Join-Path $emitted 'world.lua'),$currentWorldOut,$utf8)
++[IO.File]::WriteAllText((Join-Path $emitted 'hubs.lua'),$currentHubsOut,$utf8)
+diff --git a/tests/GgcCaptureCalibrationContract/Program.cs b/tests/GgcCaptureCalibrationContract/Program.cs
+--- a/tests/GgcCaptureCalibrationContract/Program.cs
++++ b/tests/GgcCaptureCalibrationContract/Program.cs
+@@ -18,8 +18,6 @@ static void Check(bool ok, string why)
+     "GCETRuntimeProfiler.Core.Services.GgcControllerSource", true)!;
+ var stage = controllerType.GetMethod(
+     "TryStage", BindingFlags.NonPublic | BindingFlags.Static)!;
+-var currentCapture = controllerType.GetMethod(
+-    "IsCurrentCaptureInstalled", BindingFlags.NonPublic | BindingFlags.Static)!;
+ var estimate = calibrationType.GetMethod(
+     "EstimateAppliedDefaults", BindingFlags.NonPublic | BindingFlags.Static)!;
+ 
+@@ -124,15 +122,11 @@ bool Stage(JsonNode decision, string folder,
+     return ok;
+ }
+ 
+-bool CurrentCaptureInstalled(JsonNode decision, string folder)
+-{
+-    using var doc = JsonDocument.Parse(decision.ToJsonString());
+-    return (bool)currentCapture.Invoke(null,[doc.RootElement,folder])!;
+-}
+-
+ var observed = Interpret(untouched);
+-Check(observed["available"]!.GetValue<bool>(),
+-    "Measured hitch capture not available");
++Check(observed["available"]!.GetValue<bool>() &&
++      !observed["generator"]!["installAuthorized"]!.GetValue<bool>() &&
++      !observed["generator"]!["captureCalibrationRequired"]!.GetValue<bool>(),
++    "Measured diagnostics lost or still authorize support-only generation");
+ Check(observed["gameplay"]!["hitchToleranceMs"]!.GetValue<double>() == 43.91805,
+     "Hitch tolerance lost");
+ Check(observed["gcPressure"]!["observedSlowStepSamples"]!.GetValue<int>() == 3 &&
+@@ -360,28 +354,11 @@ bool CurrentCaptureInstalled(JsonNode decision, string folder)
+     var composed = new List<object>();
+     Check(Stage(decision,tempRoot,generated,new List<object>(),applied,composed),
+         "Capture-qualified applied rule estimate did not generate");
+-    Check(generated.Count == 2 && composed.Count == applied.Count + 1,
++    Check(generated.Count == 1 && composed.Count == applied.Count + 1,
+         "G-GC created extra owner or lost manifest");
+     var source = Encoding.UTF8.GetString(generated["G-GC/init.lua"]);
+-    var threshold = Encoding.UTF8.GetString(generated["G-GC/threshold.lua"]);
+-    foreach (var token in new[] {
+-        "schema = 4", "estimatedOriginalCetMsPerSecond = 120",
+-        "estimatedCoveredCetMsPerSecond = 120",
+-        "estimatedSemanticSavingMsPerSecond = 57.6",
+-        "estimatedOptimizedCetMsPerSecond = " +
+-            Val(values,"EstimatedOptimizedCetMsPerSecond").ToString("0.######",
+-                System.Globalization.CultureInfo.InvariantCulture),
+-        "estimatedFreedCetMsPerSecond = " +
+-            Val(values,"EstimatedFreedCetMsPerSecond").ToString("0.######",
+-                System.Globalization.CultureInfo.InvariantCulture),
+-        "estimatedGenericSavingMsPerSecond = " +
+-            Val(values,"EstimatedGenericSavingMsPerSecond").ToString("0.######",
+-                System.Globalization.CultureInfo.InvariantCulture)
+-    })
+-        Check(threshold.Contains(token), "Missing rule-based config: " + token);
+-    Check(!threshold.Contains("defaultIntensity") &&
+-          !threshold.Contains("defaultFrequencyMs") &&
+-          !threshold.Contains("estimatedGgcStartingCpuMsPerSecond") &&
++    Check(!generated.ContainsKey("G-GC/threshold.lua") &&
++          !source.Contains("require(\"threshold\")") &&
+           source.Contains("local stepSizes = {0, 1, 10, 50, 200}") &&
+           source.Contains("local intervals = {0, 30000, 20000, 10000, 5000, 3000, 2000, 1000, 500, 200}") &&
+           source.Contains("local manualKiB, manualIntervalMs = 0, 10000") &&
+@@ -405,6 +382,10 @@ bool CurrentCaptureInstalled(JsonNode decision, string folder)
+     var doc = JsonSerializer.SerializeToElement(composed[^1]);
+     Check(doc.GetProperty("type").GetString() == "GC_CONTROLLER" &&
+           !doc.GetProperty("runtimeUpgrade").GetBoolean() &&
++          doc.GetProperty("supportOnly").GetBoolean() &&
++          !doc.GetProperty("captureCalibrationRequired").GetBoolean() &&
++          doc.GetProperty("files").EnumerateArray().Select(x => x.GetString())
++              .SequenceEqual(new[] { "G-GC/init.lua" }) &&
+           doc.GetProperty("perRuleEstimates").GetArrayLength() == 5 &&
+           doc.GetProperty("appliedFrameCallbacksConsolidated").GetInt32() == 3 &&
+           doc.GetProperty("appliedSourceProvenSemanticRules").GetInt32() == 2 &&
+@@ -429,7 +410,7 @@ bool CurrentCaptureInstalled(JsonNode decision, string folder)
+     }
+     // Source-proven upgrade for all previously generated single-controller
+     // versions, never marker-only trust or a second independent worker.
+-    foreach(var version in new[]{"V1","V2","V3","V4","V5","V6","V7","V8","V9","V10","V11","V12","V13"})
++    foreach(var version in new[]{"V1","V2","V3","V4","V5","V6","V7","V8","V9","V10","V11","V12","V13","V14"})
+     {
+         using var stream=assembly.GetManifestResourceStream(
+             "GCETRuntimeProfiler.GgcGeneratedRuntime"+version+".reference.lua");
+@@ -440,116 +421,66 @@ bool CurrentCaptureInstalled(JsonNode decision, string folder)
+         var upgradeManifest=new List<object>();
+         Check(Stage(decision,tempRoot,upgraded,new List<object>(),applied,upgradeManifest),
+             "Source-proven "+version+" upgrade failed");
+-        Check(JsonSerializer.SerializeToElement(upgradeManifest[^1])
+-            .GetProperty("runtimeUpgrade").GetBoolean(),
+-            "Recognized installed runtime upgrade was treated as calibration-only");
++        var upgrade = JsonSerializer.SerializeToElement(upgradeManifest[^1]);
++        Check(upgrade.GetProperty("runtimeUpgrade").GetBoolean() &&
++              upgrade.GetProperty("supportOnly").GetBoolean() && upgraded.Count == 1,
++            "Recognized installed runtime migration is not support-only");
+         Check(upgraded["G-GC/init.lua"].SequenceEqual(generated["G-GC/init.lua"]),
+             "Version "+version+" upgrade altered generated ownership");
+     }
+     File.WriteAllBytes(Path.Combine(tempRoot,"G-GC","init.lua"),generated["G-GC/init.lua"]);
+-    Check(CurrentCaptureInstalled(decision,tempRoot),
+-        "ANALYZE still offers an unchanged G-GC as a new installation");
++    // Repeated support staging is byte-stable, but never a new optimization.
++    // The combined/standalone admission tests cover public no-op publication.
++    var preferences = Path.Combine(tempRoot, "G-GC", "user_settings.txt");
++    var legacyThreshold = Path.Combine(tempRoot, "G-GC", "threshold.lua");
++    File.WriteAllText(preferences, "v3 50 0\n");
++    File.WriteAllText(legacyThreshold, "-- legacy configuration stays untouched");
+     var repeated=new Dictionary<string,byte[]>();
+-    var repeatedSkips=new List<object>();
+-    Check(!Stage(decision,tempRoot,repeated,repeatedSkips,applied) &&
+-          repeated.Count==0 && repeatedSkips.Any(row =>
+-              JsonSerializer.SerializeToElement(row).GetProperty("category")
+-                  .GetString()=="ALREADY_IMPLEMENTED"),
+-        "Same capture should preserve installed GC calibration without overlay");
+-
+-    // The existing FIRST-PASS calibration remains authoritative. The next
+-    // run sees zero NEW rule credits but must not reset its initial settings.
+-    var noRuleFiles=new Dictionary<string,byte[]>();
+-    Check(!Stage(decision,tempRoot,noRuleFiles,new List<object>()) &&
+-          noRuleFiles.Count==0 &&
+-          File.ReadAllBytes(Path.Combine(tempRoot,"G-GC","threshold.lua"))
+-              .SequenceEqual(generated["G-GC/threshold.lua"]),
+-        "Second no-new-rule pass reset the previous G-GC calibration");
+-
+-    // Fresh installs still produce a controller even without credited work.
++    var repeatedManifest=new List<object>();
++    Check(Stage(decision,tempRoot,repeated,new List<object>(),applied,repeatedManifest) &&
++          repeated.Count == 1 &&
++          repeated["G-GC/init.lua"].SequenceEqual(generated["G-GC/init.lua"]) &&
++          !JsonSerializer.SerializeToElement(repeatedManifest[^1])
++              .GetProperty("runtimeUpgrade").GetBoolean(),
++        "Current support runtime is not deterministic");
+     var freshRoot=Path.Combine(tempRoot,"fresh");
+     Directory.CreateDirectory(freshRoot);
+-    var freshFiles=new Dictionary<string,byte[]>();
+-    Check(Stage(decision,freshRoot,freshFiles,new List<object>()) &&
+-          freshFiles.Count==2 &&
+-          Encoding.UTF8.GetString(freshFiles["G-GC/threshold.lua"])
+-              .Contains("schema = 4") &&
+-          !Encoding.UTF8.GetString(freshFiles["G-GC/threshold.lua"])
+-              .Contains("defaultIntensity"),
+-        "First G-GC install unexpectedly required new credited work");
+-
+-    // A small Lua heap is not a reason to suppress this fixed-cadence
+-    // helper. Reproduce the observed 24.66 MiB median with a measured
+-    // frame allowance and verify the actual emitted configuration.
+     var smallHeap = Decision(
+         """{"capture":{"exclusiveMsPerSecond":12},"hitchPressure":{"baselineFrameMs":20,"toleranceFrameMs":35},"garbageCollection":{"slowOperations":[{"heapBeforeMiB":23,"wallMs":5},{"heapBeforeMiB":24.66,"wallMs":10.39},{"heapBeforeMiB":26,"wallMs":6}]}}""", false);
+-    var smallRoot = Path.Combine(tempRoot, "small-heap");
+-    Directory.CreateDirectory(smallRoot);
+-    var smallFiles = new Dictionary<string,byte[]>();
+-    Check(Stage(smallHeap, smallRoot, smallFiles, new List<object>()) && smallFiles.Count == 2,
+-        "Small measured heap incorrectly prevents G-GC generation");
+-    var smallConfig = Encoding.UTF8.GetString(smallFiles["G-GC/threshold.lua"]);
+-    Check(smallConfig.Contains("pressureReferenceMiB = 24.66,") &&
+-        smallConfig.Contains("pressureStartMiB = 0,") &&
+-        smallConfig.Contains("pressureHighMiB = 56.66,") &&
+-        smallConfig.Contains("pressureSampleCount = 3,") &&
+-        smallFiles["G-GC/init.lua"].SequenceEqual(generated["G-GC/init.lua"]),
+-        "Small-heap calibration invented a minimum or altered runtime cadence");
+-    foreach (var item in smallFiles)
+-    {
+-        var path = Path.Combine(smallRoot, item.Key.Replace('/', Path.DirectorySeparatorChar));
+-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+-        File.WriteAllBytes(path, item.Value);
+-    }
+-    Check(CurrentCaptureInstalled(smallHeap, smallRoot) &&
+-        !Stage(smallHeap, smallRoot, new Dictionary<string,byte[]>(), new List<object>()),
+-        "Small-heap same-capture generation is not idempotent");
+-    foreach (var field in new[] { "observedHeapP25MiB", "observedHeapP75MiB", "observedSlowStepSamples" })
+-    {
+-        var malformed = smallHeap.DeepClone();
+-        malformed["gGcCaptureCalibration"]!["gcPressure"]![field] =
+-            field == "observedHeapP25MiB" ? 30.0 :
+-            field == "observedHeapP75MiB" ? 20.0 : 1.5;
+-        var badFiles = new Dictionary<string,byte[]>();
+-        Check(!Stage(malformed, freshRoot, badFiles, new List<object>()) && badFiles.Count == 0,
+-            "Malformed pressure evidence accepted: " + field);
+-    }
+-    Console.WriteLine("PASS G-GC small measured heap 24.66 MiB, unchanged runtime, repeat and malformed-evidence refusal");
+-
+-    // Same name but changed measured evidence is a different profile.
++    Check(smallHeap["gGcCaptureCalibration"]!["gcPressure"]!["observedHeapMedianMiB"]!.GetValue<double>() == 24.66,
++        "Small-heap diagnostic was lost");
+     var changedEvidence=Decision(
+         """{"capture":{"exclusiveMsPerSecond":120},"hitchPressure":{"baselineFrameMs":20,"toleranceFrameMs":35},"garbageCollection":{"slowOperations":[{"heapBeforeMiB":713,"wallMs":120}]}}""",
+         true);
+-    Check(!CurrentCaptureInstalled(changedEvidence,tempRoot),
+-        "ANALYZE hid a newly measured profile with reused capture name");
+-    var changedFiles=new Dictionary<string,byte[]>();
+-    Check(Stage(changedEvidence,tempRoot,changedFiles,new List<object>(),applied) &&
+-          changedFiles.ContainsKey("G-GC/threshold.lua") &&
+-          !changedFiles["G-GC/threshold.lua"]
+-              .SequenceEqual(generated["G-GC/threshold.lua"]),
+-        "Changed measurements under the same capture name were ignored");
+-
+     var noCycle=Decision(
+         """{"capture":{"exclusiveMsPerSecond":100},"hitchPressure":{"baselineFrameMs":19,"toleranceFrameMs":31},"garbageCollection":{"slowOperations":[]}}""",false);
+-    var noCycleFiles=new Dictionary<string,byte[]>();
+-    Check(Stage(noCycle,tempRoot,noCycleFiles,new List<object>()),
+-        "No collector cycle incorrectly prevented safe generation");
+-    var noCycleThreshold=Encoding.UTF8.GetString(noCycleFiles["G-GC/threshold.lua"]);
+-    Check(noCycleThreshold.Contains("pressureStartMiB = nil") &&
+-          noCycleThreshold.Contains("pressureSampleCount = 0"),
+-        "No-cycle generation fabricated an observed trigger");
+-    File.WriteAllBytes(Path.Combine(tempRoot,"G-GC","threshold.lua"),
+-        noCycleFiles["G-GC/threshold.lua"]);
+-    var sameNoCycle=new Dictionary<string,byte[]>();
+-    Check(!Stage(noCycle,tempRoot,sameNoCycle,new List<object>()) &&
+-          sameNoCycle.Count==0,
+-        "Same no-GC-cycle evidence needlessly regenerated G-GC");
+-
++    Check(noCycle["gGcCaptureCalibration"]!["gcPressure"]!["observedSlowStepSamples"]!.GetValue<int>() == 0 &&
++          noCycle["gGcCaptureCalibration"]!["gcPressure"]!["observedHeapMedianMiB"] is null,
++        "No-cycle diagnostics fabricated a pressure region");
+     var missing=Decision("""{"capture":{"exclusiveMsPerSecond":120},"hitchPressure":{"baselineFrameMs":21},"garbageCollection":{"slowOperations":[]}}""",false);
+-    var missingFiles=new Dictionary<string,byte[]>();var skips=new List<object>();
+-    Check(!Stage(missing,tempRoot,missingFiles,skips) &&
+-          missingFiles.Count==0 && skips.Count==1,
+-        "Missing measured hitch tolerance silently deployed controller");
++    Check(!missing["gGcCaptureCalibration"]!["available"]!.GetValue<bool>(),
++        "Missing frame evidence was represented as measured");
++    var malformed=smallHeap.DeepClone();
++    malformed["gGcCaptureCalibration"]!["gcPressure"]!["observedSlowStepSamples"]=1.5;
++    var absent = new JsonObject();
++    foreach (var evidence in new[] { decision, smallHeap, changedEvidence, noCycle, missing, malformed, absent })
++    {
++        foreach (var folder in new[]{freshRoot,tempRoot})
++        {
++            var files = new Dictionary<string,byte[]>();
++            var skips = new List<object>();
++            var report = new List<object>();
++            Check(Stage(evidence,folder,files,skips,finalManifest:report) &&
++                  files.Count==1 && skips.Count==0 &&
++                  files["G-GC/init.lua"].SequenceEqual(generated["G-GC/init.lua"]) &&
++                  JsonSerializer.SerializeToElement(report[^1]).GetProperty("supportOnly").GetBoolean(),
++                  "Capture evidence changed fixed support bytes or admission");
++        }
++    }
++    Check(File.ReadAllText(preferences)=="v3 50 0\n" &&
++          File.ReadAllText(legacyThreshold)=="-- legacy configuration stays untouched",
++        "Fixed support generation modified user preferences or old calibration");
++    Console.WriteLine("PASS fixed support with valid/missing/malformed/changed capture evidence and preserved user data");
+ 
+     var init=Path.Combine(tempRoot,"G-GC","init.lua");
+     File.AppendAllText(init,"\nprint('source drift')\n");
+@@ -561,4 +492,4 @@ bool CurrentCaptureInstalled(JsonNode decision, string folder)
+           new List<object>(),applied),"Foreign G-GC was overwritten");
+ }
+ finally { Directory.Delete(tempRoot,true); }
+-Console.WriteLine("G-GC applied per-rule estimates, current-source idempotence, drift and defaults PASSED");
++Console.WriteLine("G-GC diagnostic estimates, fixed support, exact legacy migration, drift and defaults PASSED");
+diff --git a/tests/GgcRuntimeLuaContract.lua b/tests/GgcRuntimeLuaContract.lua
+--- a/tests/GgcRuntimeLuaContract.lua
++++ b/tests/GgcRuntimeLuaContract.lua
+@@ -19,10 +19,10 @@ io = { open = function(path, mode)
+   return {write = function(_, value) savedSettings = value end,
+           close = function() end}
+ end }
+-package.preload["threshold"] = function() return {
+-  schema=4, capture="STOCK_STACK", baselineFrameMs=32.1,
+-  hitchToleranceMs=48.2, pressureReferenceMiB=863
+-} end
++package.loaded["threshold"] = nil
++package.preload["threshold"] = function()
++  error("Fixed support runtime must not require capture calibration")
++end
+ registerForEvent = function(name, fn)
+   assert(hooks[name] == nil, "duplicate callback: " .. name)
+   hooks[name] = fn
+@@ -265,4 +265,4 @@ assert(savedSettings == "v3 0 0\n" and #steps == 0)
+ hooks.onShutdown()
+ 
+ os, print, io = realOS, realPrint, realIO
+-print("G-GC V14 manual controls, 0-KiB GC nudge, honest reporting, safe preferences, world guard PASS")
++print("G-GC fixed support manual controls, 0-KiB GC nudge, honest reporting, safe preferences, world guard PASS")
+diff --git a/tests/NativeReadReuseContract/Program.cs b/tests/NativeReadReuseContract/Program.cs
+--- a/tests/NativeReadReuseContract/Program.cs
++++ b/tests/NativeReadReuseContract/Program.cs
+@@ -894,6 +894,120 @@ object[] InspectProvider(string lua)
+     Console.WriteLine("200-local author chunk with onUpdate+onDraw: "+
+         "two exact scoped registrations; no new main locals PASS");
+ 
++    // The full generic phase must not discard the independently safe
++    // frame operations when only the inline provider preamble overflows.
++    // The next existing generic-read stage owns the deferred raw getter.
++    var mixedSource = saturatedLocals +
++        "registerForEvent(\"onUpdate\", function(delta) return Game.GetPlayer() end)\n" +
++        "registerForEvent(\"onDraw\", function() return true end)\n";
++    var mixedCandidates = (System.Collections.IList)
++        Activator.CreateInstance(typeof(List<>).MakeGenericType(candidateType))!;
++    mixedCandidates.Add(NewCandidate("Frame",saturatedOwner,
++        saturatedOwner+"/init.lua","", "onUpdate", mixedSource,34201));
++    mixedCandidates.Add(NewCandidate("Frame",saturatedOwner,
++        saturatedOwner+"/init.lua","", "onDraw", mixedSource,34202));
++    mixedCandidates.Add(NewCandidate("SharedProvider",saturatedOwner,
++        saturatedOwner+"/init.lua","PLAYER", "onUpdate", mixedSource,34201));
++    for (int i=0;i<3;i++)
++    {
++        int line=i==1 ? 3 : 2;
++        candidateType.GetProperty("LineStart")!.SetValue(mixedCandidates[i],line);
++        candidateType.GetProperty("LineEnd")!.SetValue(mixedCandidates[i],line);
++    }
++    var mixedManifest=new List<object>();
++    var mixedSkips=new List<object>();
++    var mixedResult=frameGenerator.Invoke(null,[
++        Encoding.UTF8.GetBytes(mixedSource),mixedCandidates,
++        mods,mixedManifest,mixedSkips])!;
++    var mixedOutput=Encoding.UTF8.GetString((byte[])mixedResult.GetType()
++        .GetProperty("Bytes")!.GetValue(mixedResult)!);
++    var mixedRows=mixedManifest.Select(x=>JsonSerializer.SerializeToElement(x)).ToArray();
++    var mixedDeferrals=mixedSkips.Select(x=>JsonSerializer.SerializeToElement(x))
++        .Where(x=>x.TryGetProperty("recoveredTransforms",out _)).ToArray();
++    Check((int)mixedResult.GetType().GetProperty("AppliedTransforms")!.GetValue(mixedResult)! == 2 &&
++          mixedRows.Length==2 &&
++          mixedRows.All(x=>x.GetProperty("type").GetString()=="FRAME_DISPATCH_CONSOLIDATION") &&
++          mixedDeferrals.Length==1 &&
++          mixedDeferrals[0].GetProperty("recoveredTransforms").GetInt32()==2 &&
++          mixedDeferrals[0].GetProperty("deferredProviders").EnumerateArray()
++              .Any(x=>x.GetString()=="PLAYER") &&
++          mixedOutput.StartsWith(saturatedLocals,StringComparison.Ordinal) &&
++          mixedOutput.Contains("return Game.GetPlayer()",StringComparison.Ordinal) &&
++          !mixedOutput.Contains("-- G-CET shared provider: PLAYER",StringComparison.Ordinal) &&
++          mixedOutput.Split("MakeEventRegistrar(\""+saturatedOwner+"\"",
++              StringSplitOptions.None).Length==3 &&
++          (int)peakProperty.GetValue(budgetMethod.Invoke(null,[mixedOutput])!)!<=200,
++        "An overflowing inline provider discarded independently safe frame edits.");
++    Console.WriteLine("PASS mixed saturated provider/frame composition retains safe operations");
++
++    // Nested registrations nominate one physical getter through overlapping
++    // ranges. A missing unrelated range must remain a genuine refusal.
++    var overlapSource =
++        "registerForEvent(\"onInit\", function()\n" +
++        "    Observe(\"NPCPuppet\", \"OnGameAttached\", function(self)\n" +
++        "        return Game.GetPlayer()\n" +
++        "    end)\n" +
++        "end)\n" +
++        "registerForEvent(\"onDraw\", function() return true end)\n";
++    var overlapCandidates = (System.Collections.IList)
++        Activator.CreateInstance(typeof(List<>).MakeGenericType(candidateType))!;
++    foreach (var (start,end,id) in new[]{(2,4,34301L),(1,5,34302L),(6,6,34303L)})
++    {
++        var row=NewCandidate("SharedProvider","NestedOwner","NestedOwner/init.lua",
++            "PLAYER","",overlapSource,id);
++        candidateType.GetProperty("LineStart")!.SetValue(row,start);
++        candidateType.GetProperty("LineEnd")!.SetValue(row,end);
++        overlapCandidates.Add(row);
++    }
++    var overlapManifest=new List<object>();
++    var overlapSkips=new List<object>();
++    var overlapResult=frameGenerator.Invoke(null,[
++        Encoding.UTF8.GetBytes(overlapSource),overlapCandidates,
++        mods,overlapManifest,overlapSkips])!;
++    var overlapOutput=Encoding.UTF8.GetString((byte[])overlapResult.GetType()
++        .GetProperty("Bytes")!.GetValue(overlapResult)!);
++    var overlapDiagnostics=overlapSkips.Select(x=>JsonSerializer.SerializeToElement(x)).ToArray();
++    Check((int)overlapResult.GetType().GetProperty("AppliedTransforms")!.GetValue(overlapResult)! == 1 &&
++          overlapManifest.Count==1 && overlapDiagnostics.Length==2 &&
++          overlapDiagnostics.Count(x=>x.GetProperty("reason").GetString()!
++              .StartsWith("Overlapping callback range:",StringComparison.Ordinal))==1 &&
++          overlapDiagnostics.Count(x=>x.GetProperty("reason").GetString()!
++              .Contains("no verified completed consumer",StringComparison.Ordinal))==1 &&
++          overlapOutput.Contains("return __gcetGetPlayer()",StringComparison.Ordinal) &&
++          overlapOutput.Contains("return Game.GetPlayer()",StringComparison.Ordinal),
++        "Nested callback coverage must not count twice or hide a missing unrelated range.");
++
++    // A worker needs one chunk-local import. Avoid filling that slot with
++    // a generated registrar when the source has 199 locals and raw getters.
++    var workerSlotLocals = "local " +
++        string.Join(",", Enumerable.Range(1,199).Select(i=>"author"+i))+"\n";
++    var workerSlotSource=workerSlotLocals +
++        "registerForEvent(\"onUpdate\", function(delta) return Game.GetPlayer() end)\n";
++    var workerSlotCandidate=NewCandidate("Frame","WorkerSlot","WorkerSlot/init.lua",
++        "","onUpdate",workerSlotSource,34401);
++    candidateType.GetProperty("LineStart")!.SetValue(workerSlotCandidate,2);
++    candidateType.GetProperty("LineEnd")!.SetValue(workerSlotCandidate,2);
++    var workerSlotPass=GenerateGeneric(workerSlotSource,workerSlotCandidate);
++    Check(workerSlotPass.Applied==1 &&
++          workerSlotPass.Result.StartsWith(workerSlotLocals,StringComparison.Ordinal) &&
++          workerSlotPass.Result.Contains("return Game.GetPlayer()",StringComparison.Ordinal) &&
++          (int)peakProperty.GetValue(budgetMethod.Invoke(null,[workerSlotPass.Result])!)! == 199,
++        "Frame registration consumed the last local slot needed by the generic read worker.");
++
++    var workerSlotRewrite=workerType.GetMethod("TryRewrite",
++        BindingFlags.NonPublic|BindingFlags.Static)!;
++    object?[] workerSlotArgs=[mods,"WorkerSlot/init.lua",workerSlotPass.Result,
++        new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase),actualRecipes,
++        null,null,null,0,0,0,null];
++    Check((bool)workerSlotRewrite.Invoke(null,workerSlotArgs)! &&
++          ((string)workerSlotArgs[5]!).Contains("__gcetNativeReads.GetPlayer()") &&
++          ((string)workerSlotArgs[6]!).Contains("return Game.GetPlayer()") &&
++          (int)workerSlotArgs[8]! == 199 && (int)workerSlotArgs[9]! == 200,
++        "Existing external read coordinator could not adopt the reserved slot.");
++    Console.WriteLine("PASS exact overlapping provider coverage and reserved worker import capacity");
++
++
++
+     var providerIndex=0L;
+     foreach(var (provider, pair) in reviewedHeaders)
+     {
+diff --git a/tests/OriginalSourceSecondPassContract.ps1 b/tests/OriginalSourceSecondPassContract.ps1
+--- a/tests/OriginalSourceSecondPassContract.ps1
++++ b/tests/OriginalSourceSecondPassContract.ps1
+@@ -26,12 +26,13 @@ try {
+         $script:copied++
+     }
+     if($copied -lt 1){throw 'REPEAT_PASS_INPUT_MISSING: empty overlay'}
+-    $ggc=Join-Path $live 'G-GC/threshold.lua'
++    $ggc=Join-Path $live 'G-GC/init.lua'
+     $beforeGgc=if(Test-Path -LiteralPath $ggc){
+         (Get-FileHash -LiteralPath $ggc -Algorithm SHA256).Hash
+     }else{$null}
+     $secondZip=Join-Path $root 'repeated.zip'
+-    $secondResult=(& $ResolverExe --capture $Capture --mods $live --generate-pass --pass-output $secondZip --json | ConvertFrom-Json)
++    # Private staging can expose fixed support, never actual new work.
++    $secondResult=(& $ResolverExe --capture $Capture --mods $live --generate-pass --combined-stage --pass-output $secondZip --json | ConvertFrom-Json)
+     if($LASTEXITCODE -ne 0 -or !$secondResult.ok -or !$secondResult.pass){
+         throw 'SECOND_PASS_GENERATION_FAILED'
+     }
+@@ -90,7 +91,8 @@ try {
+             ' firstHotscenesTransforms=' + ($hFirst -join ',') +
+             ' firstHotscenesSkipped=' + ($hSkipped -join '|'))
+     }
+-    $new=@($second.transforms)
++    $support=@($second.transforms | Where-Object {$_.type -eq 'GC_CONTROLLER' -and $_.supportOnly -eq $true})
++    $new=@($second.transforms | Where-Object {!($_.type -eq 'GC_CONTROLLER' -and $_.supportOnly -eq $true)})
+     $fail=@($second.skipOutcomes.entries | Where-Object {$_.category -eq 'GENERATION_FAILURE'})
+     if($fail.Count -gt 0){
+         $types=@($fail | ForEach-Object {$_.type} | Select-Object -Unique)
+@@ -129,9 +131,27 @@ try {
+         throw ("SECOND_PASS_DUPLICATED_TRANSFORMS: count=$($new.Count) types=$($types -join ',')" +
+             " stageIds=$($identities -join ',')" + $tunnelSummary)
+     }
+-    if(@($second.files | Where-Object {$_.path -like 'G-GC/*'}).Count -gt 0){
+-        throw 'SECOND_PASS_REGENERATED_UNCHANGED_GGC'
+-    }
++    $ggcFiles=@($second.files | Where-Object {$_.path -like 'G-GC/*'})
++    if($support.Count -ne 1 -or $ggcFiles.Count -ne 1 -or
++       $ggcFiles[0].path -ne 'G-GC/init.lua' -or
++       [int]$ggcFiles[0].appliedTransforms -ne 0){
++        throw 'SECOND_PASS_GGC_SUPPORT_ONLY_CONTRACT_FAILED'
++    }
++    Add-Type -AssemblyName System.IO.Compression.FileSystem
++    $archive=[IO.Compression.ZipFile]::OpenRead($secondZip)
++    try {
++        $entry=$archive.GetEntry('bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/init.lua')
++        if($null -eq $entry){throw 'SECOND_PASS_GGC_PAYLOAD_MISSING'}
++        $stream=$entry.Open()
++        try {
++            $sha=[Security.Cryptography.SHA256]::Create()
++            try { $supportHash=[Convert]::ToHexString($sha.ComputeHash($stream)) }
++            finally {$sha.Dispose()}
++        } finally {$stream.Dispose()}
++        if($beforeGgc -ne $null -and $beforeGgc -ne $supportHash){
++            throw 'SECOND_PASS_GGC_PAYLOAD_NOT_BYTE_STABLE'
++        }
++    } finally {$archive.Dispose()}
+     if($beforeGgc -ne $null -and $beforeGgc -ne
+        (Get-FileHash -LiteralPath $ggc -Algorithm SHA256).Hash){
+         throw 'SECOND_PASS_CHANGED_LIVE_GGC'
+@@ -157,7 +177,12 @@ end)
+         $_.file -eq "$owner/init.lua" -and $_.type -eq 'NATIVE_READ_REUSE'
+     })
+     if($adopted.Count -ne 1){throw 'UNMEASURED_NEW_OWNER_GENERIC_ADOPTION_FAILED'}
+-    $other=@($newManifest.transforms | Where-Object {$_.file -ne "$owner/init.lua"})
++    $other=@($newManifest.transforms | Where-Object {
++        $_.file -ne "$owner/init.lua" -and !($_.type -eq 'GC_CONTROLLER' -and $_.supportOnly -eq $true)
++    })
++    if(@($newManifest.files | Where-Object {$_.path -eq 'G-GC/init.lua'}).Count -ne 1){
++        throw 'NEW_OWNER_PASS_MISSING_FIXED_GGC_SUPPORT'
++    }
+     if($other.Count -gt 0){throw 'NEW_OWNER_PASS_REGENERATED_COMPLETED_OTHER_MODS'}
+     # A new source-only observer group must be visible to ANALYZE even if
+     # neither its owner nor callback family exists in the historical capture.

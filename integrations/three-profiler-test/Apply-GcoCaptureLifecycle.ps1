@@ -218,3 +218,33 @@ Patch $gm @'
 Patch $gp '?? (parsed.Has("collect") ? "collect" : null)' ('?? (parsed.Has("collect") ? "collect" : null)' + [Environment]::NewLine + '                ?? (parsed.Has("discard-live") ? "discard-live" : null)')
 Patch $gp '                "collect" => CollectWithReport(gameRoot),' ('                "collect" => CollectWithReport(gameRoot),' + [Environment]::NewLine + '                "discard-live" => new { discarded = ManagerServices.DiscardLive(gameRoot) },')
 Write-Host 'PASS pinned GCO-only managed adaptations and source-owned GRSP strict-F11 feature checks'
+
+# Apply only the reviewed shared managed CET maintenance diff to the exact
+# already-pinned CP2.31 source. This checkout is disposable and already
+# retargeted to the package's existing .NET 10 runtime; never alter a donor
+# repository or the prebuilt native owner binaries.
+$maintenancePatch=Join-Path $PSScriptRoot 'Cet-CP231-Maintenance.patch'
+if ((git -C vendor-cet rev-parse HEAD).Trim() -ne '007e07109af416a43f5aa88a8ad8bb1be6734eb9' -or
+    $LASTEXITCODE -ne 0) { throw 'CP2.31 maintenance patch donor identity mismatch' }
+$patchPaths=@(git -C vendor-cet apply --numstat $maintenancePatch)
+if ($LASTEXITCODE -ne 0 -or $patchPaths.Count -ne 20) {
+    throw 'Unexpected CP2.31 maintenance patch inventory'
+}
+# GitHub Windows checkout may use CRLF. Normalize ONLY the patch's existing
+# files in the disposable owner checkout, preserving all other owner bytes.
+foreach ($row in $patchPaths) {
+    $relative=($row -split "\t",3)[2]
+    if ($relative -notmatch '^(src/|resolver-knowledge/|tests/)' -or
+        $relative -match '(^|/)\.\.(/|$)') { throw 'Unsafe maintenance source path' }
+    $file=Join-Path 'vendor-cet' $relative
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
+        $text=[IO.File]::ReadAllText((Resolve-Path -LiteralPath $file).Path)
+        [IO.File]::WriteAllText((Resolve-Path -LiteralPath $file).Path,
+            $text.Replace(([string][char]13+[string][char]10),[string][char]10),[Text.UTF8Encoding]::new($false))
+    }
+}
+& git -C vendor-cet apply --check --whitespace=nowarn $maintenancePatch
+if ($LASTEXITCODE -ne 0) { throw 'Pinned CP2.31 maintenance source patch does not apply' }
+& git -C vendor-cet apply --whitespace=nowarn $maintenancePatch
+if ($LASTEXITCODE -ne 0) { throw 'Pinned CP2.31 maintenance source patch failed' }
+Write-Host 'PASS exact-pinned CP2.31 managed CET maintenance source adaptation'

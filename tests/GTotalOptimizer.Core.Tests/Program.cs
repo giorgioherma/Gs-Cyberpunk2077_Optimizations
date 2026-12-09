@@ -507,7 +507,8 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
             using var zip = System.IO.Compression.ZipFile.Open(ownerZip,
                 System.IO.Compression.ZipArchiveMode.Create);
             foreach (var entry in new[] { (dll, payload), (data, "owner-locations"),
-                ("bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/init.lua", "calibration"),
+                ("bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/init.lua", "fixed-support"),
+                ("bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/threshold.lua", "legacy-threshold"),
                 ("bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine/init.lua", "support") })
             {
                 using var writer = new StreamWriter(zip.CreateEntry(entry.Item1).Open());
@@ -523,9 +524,13 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
         var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var copy = typeof(CombinedOptimizationPassService).GetMethod("CopyOwnerZip", flags)!;
         int copied = (int)copy.Invoke(null, [ownerZip, overlay, owners, true])!;
-        if (copied != 2 || owners.Count != 2 || !owners.ContainsKey(dll) || !owners.ContainsKey(data) ||
-            Directory.Exists(Path.Combine(overlay, "bin")))
-            throw new InvalidDataException("NATIVE_ONLY_PASS_CONTAINS_UNRELATED_FILES");
+        const string ggc = "bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/init.lua";
+        if (copied != 3 || owners.Count != 3 ||
+            !owners.ContainsKey(dll) || !owners.ContainsKey(data) || !owners.ContainsKey(ggc) ||
+            File.ReadAllText(Path.Combine(overlay, ggc.Replace('/', Path.DirectorySeparatorChar))) != "fixed-support" ||
+            File.Exists(Path.Combine(overlay, "bin", "x64", "plugins", "cyber_engine_tweaks", "mods", "G-GC", "threshold.lua")) ||
+            Directory.Exists(Path.Combine(overlay, "bin", "x64", "plugins", "cyber_engine_tweaks", "mods", "0-Engine")))
+            throw new InvalidDataException("NATIVE_ONLY_PASS_MUST_KEEP_FIXED_SUPPORT_AND_EXCLUDE_UNRELATED_FILES");
         File.WriteAllText(liveData, "changed-location-data");
         Reject(() => type.GetMethod("VerifyCurrent", flags)!.Invoke(update, [game]),
             "NATIVE_ONLY_CHANGED_INSTALLED_PAIR_ACCEPTED");
@@ -548,10 +553,35 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
     finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
 }
 
+// Settled incomplete captures can be reset; sealed/complete/unknown evidence cannot.
+{
+    var idleOwners = new LiveProfilerState("PROFILER_ACTIVE", true, false,
+        "INSTALLED_CURRENT", true, false);
+    var attempt = new CollectedCaptureIndex(new string('e', 32), @"C:\fixture",
+        null, null, null);
+    if (!CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt) ||
+        !CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners with { CetCaptureReady = true }, attempt) ||
+        !CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt with { CollectInvoked = true }) ||
+        CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners with {
+            CetCaptureReady = true, GrspCaptureReady = true }, attempt) ||
+        CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt, true, true) ||
+        CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt with { CollectionAttempted = true }) ||
+        CaptureAdmissionPolicy.ShouldResetClosedAttempt(null, attempt) ||
+        CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, null))
+        throw new InvalidDataException("CLOSED_CAPTURE_RESET_EVIDENCE_REGRESSION");
+    var directGuidance = UserFacingConsoleText.ResetCaptureGuidance((false, false));
+    var mo2Guidance = UserFacingConsoleText.ResetCaptureGuidance((false, false), mo2: true);
+    if (!directGuidance.Contains("NO CET capture") ||
+        !directGuidance.Contains("NO REDscript capture") ||
+        !directGuidance.Contains("without GCO") ||
+        !mo2Guidance.Contains("same MO2 instance/profile"))
+        throw new InvalidDataException("CLOSED_CAPTURE_RESET_GUIDANCE_REGRESSION");
+    Console.WriteLine("PASS closed capture reset protects sealed and unknown evidence");
+}
+
 // Only source-changing transforms count as new optimization work.
-// Source-owner G-GC calibration is valid capture data but cannot authorize
-// a second combined pass or regenerate a support-only optimization ZIP.
-// A source-proven obsolete installed G-GC runtime update is real work.
+// G-GC is support-only, including first delivery and recognized runtime
+// migration. No installed state can authorize a support-only ZIP.
 {
     var classify = typeof(CetReadOnlyAnalysisService).GetMethod(
         "CountOptimizationTransforms",
@@ -569,8 +599,9 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
     if (Count("""{"transforms":[{"type":"GC_CONTROLLER"}]}""") != 0 ||
         Count("""{"transforms":[{"type":"GC_CONTROLLER","runtimeUpgrade":false}]}""") != 0 ||
         Count("""{"transforms":[{"type":"GC_CONTROLLER","runtimeUpgrade":"true"}]}""") != 0 ||
-        Count("""{"transforms":[{"type":"GC_CONTROLLER","runtimeUpgrade":true}]}""") != 1 ||
-        Count("""{"transforms":[{"type":"GC_CONTROLLER"},{"type":"SEMANTIC_RULE"}]}""") != 1 ||
+        Count("""{"transforms":[{"type":"GC_CONTROLLER","runtimeUpgrade":true}]}""") != 0 ||
+        Count("""{"transforms":[{"type":"GC_CONTROLLER","runtimeUpgrade":true,"supportOnly":true},{"type":"SEMANTIC_RULE"}]}""") != 1 ||
+        Count("""{"transforms":[{"type":"GC_CONTROLLER","supportOnly":true}]}""") != 0 ||
         Count("""{"transforms":[{"type":"PERSONAL_HOTSCENES_ENGLISH_ONLY"}]}""") != 1 ||
         new CombinedPassAvailability(0, 0, []).HasNewOptimizations ||
         !new CombinedPassAvailability(1, 0, []).HasNewOptimizations ||
@@ -769,7 +800,7 @@ void Require(bool valid, string message)
 }
 
 // Framework omission happens after complete owner staging and excludes
-// only exact complete framework payloads, never G-GC calibration or mods.
+// only exact complete framework payloads, never fixed G-GC support or mods.
 {
     var find = typeof(CombinedOptimizationPassService).GetMethod(
         "FindIdenticalFrameworkFiles",
