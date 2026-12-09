@@ -21,6 +21,10 @@ public static class Mo2CompanionInstaller
                    StringComparison.OrdinalIgnoreCase) ||
                sha.Equals("ee42d2e9ab862d1a8b4b3c3004ed854db3c8549e61a339644ff17111e3ab6f8b",
                    StringComparison.OrdinalIgnoreCase) ||
+               // Original public v1.2.7 (source 824a42eb62a5a963f8bec1f3bc040cf554b3d8ea).
+               // Also matches the owner's actual installed bridge, CRLF-normalized.
+               sha.Equals("b913ef999889643ba7654f6670697af29f8e4d123aefd38cb33b74660d24ccf1",
+                   StringComparison.OrdinalIgnoreCase) ||
                // Target-labelled official distributions share MO2's plugin path.
                // CP2.31 and CP2.50 bridge bytes (LF-normalized), verified against
                // main and 099dfb095c75cc69aa3a705ab5b5ad104f2d5bf3 respectively.
