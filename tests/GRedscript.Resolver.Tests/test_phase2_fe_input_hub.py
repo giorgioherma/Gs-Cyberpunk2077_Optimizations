@@ -289,6 +289,39 @@ class FeHubTests(unittest.TestCase):
         self.assertEqual(repeated['status'], 'COMPLETE', repeated)
         self.assertIsNone(none)
 
+    def test_author_named_listener_reports_retained_layout(self):
+        source = """module FlushingEtiquette
+public class FEInputListener {
+  public func Register(player: ref<PlayerPuppet>) -> Void {
+    player.RegisterInputListener(this, n"Flush_Relief");
+    player.RegisterInputListener(this, n"Flush_VehicleRelief");
+    player.RegisterInputListener(this, n"Flush_WashHands");
+    player.RegisterInputListener(this, n"FEM_Flush_Relief");
+    player.RegisterInputListener(this, n"FEM_Flush_VehicleRelief");
+    player.RegisterInputListener(this, n"FEM_Flush_WashHands");
+  }
+  public func Unregister(player: ref<PlayerPuppet>) -> Void {
+    player.UnregisterInputListener(this);
+  }
+  protected cb func OnAction(action: ListenerAction, consumer: ListenerActionConsumer) -> Bool {
+    let name = ListenerAction.GetName(action);
+    let kind = ListenerAction.GetType(action);
+    return false;
+  }
+}
+public abstract class FEInput {}
+"""
+        report, output = self.generate(source)
+        self.assertEqual(report["status"], "REFUSED", report)
+        self.assertTrue(report["reason"].startswith("AUTHOR_IMPLEMENTATION_CHANGED:"), report)
+        self.assertIsNone(output)
+        incomplete = source.replace('player.RegisterInputListener(this, n"FEM_Flush_WashHands");',
+                                    '// player.RegisterInputListener(this, n"FEM_Flush_WashHands");')
+        report, output = self.generate(incomplete)
+        self.assertEqual(report["status"], "REFUSED", report)
+        self.assertFalse(report["reason"].startswith("AUTHOR_IMPLEMENTATION_CHANGED:"), report)
+        self.assertIsNone(output)
+
     def test_missing_framework_refuses(self):
         report, output=self.generate(framework=False)
         self.assertEqual(report['status'],'REFUSED',report)
