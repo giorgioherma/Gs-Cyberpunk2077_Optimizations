@@ -18,8 +18,6 @@ var controllerType = assembly.GetType(
     "GCETRuntimeProfiler.Core.Services.GgcControllerSource", true)!;
 var stage = controllerType.GetMethod(
     "TryStage", BindingFlags.NonPublic | BindingFlags.Static)!;
-var currentCapture = controllerType.GetMethod(
-    "IsCurrentCaptureInstalled", BindingFlags.NonPublic | BindingFlags.Static)!;
 var estimate = calibrationType.GetMethod(
     "EstimateAppliedDefaults", BindingFlags.NonPublic | BindingFlags.Static)!;
 
@@ -124,15 +122,11 @@ bool Stage(JsonNode decision, string folder,
     return ok;
 }
 
-bool CurrentCaptureInstalled(JsonNode decision, string folder)
-{
-    using var doc = JsonDocument.Parse(decision.ToJsonString());
-    return (bool)currentCapture.Invoke(null,[doc.RootElement,folder])!;
-}
-
 var observed = Interpret(untouched);
-Check(observed["available"]!.GetValue<bool>(),
-    "Measured hitch capture not available");
+Check(observed["available"]!.GetValue<bool>() &&
+      !observed["generator"]!["installAuthorized"]!.GetValue<bool>() &&
+      !observed["generator"]!["captureCalibrationRequired"]!.GetValue<bool>(),
+    "Measured diagnostics lost or still authorize support-only generation");
 Check(observed["gameplay"]!["hitchToleranceMs"]!.GetValue<double>() == 43.91805,
     "Hitch tolerance lost");
 Check(observed["gcPressure"]!["observedSlowStepSamples"]!.GetValue<int>() == 3 &&
@@ -360,28 +354,11 @@ try
     var composed = new List<object>();
     Check(Stage(decision,tempRoot,generated,new List<object>(),applied,composed),
         "Capture-qualified applied rule estimate did not generate");
-    Check(generated.Count == 2 && composed.Count == applied.Count + 1,
+    Check(generated.Count == 1 && composed.Count == applied.Count + 1,
         "G-GC created extra owner or lost manifest");
     var source = Encoding.UTF8.GetString(generated["G-GC/init.lua"]);
-    var threshold = Encoding.UTF8.GetString(generated["G-GC/threshold.lua"]);
-    foreach (var token in new[] {
-        "schema = 4", "estimatedOriginalCetMsPerSecond = 120",
-        "estimatedCoveredCetMsPerSecond = 120",
-        "estimatedSemanticSavingMsPerSecond = 57.6",
-        "estimatedOptimizedCetMsPerSecond = " +
-            Val(values,"EstimatedOptimizedCetMsPerSecond").ToString("0.######",
-                System.Globalization.CultureInfo.InvariantCulture),
-        "estimatedFreedCetMsPerSecond = " +
-            Val(values,"EstimatedFreedCetMsPerSecond").ToString("0.######",
-                System.Globalization.CultureInfo.InvariantCulture),
-        "estimatedGenericSavingMsPerSecond = " +
-            Val(values,"EstimatedGenericSavingMsPerSecond").ToString("0.######",
-                System.Globalization.CultureInfo.InvariantCulture)
-    })
-        Check(threshold.Contains(token), "Missing rule-based config: " + token);
-    Check(!threshold.Contains("defaultIntensity") &&
-          !threshold.Contains("defaultFrequencyMs") &&
-          !threshold.Contains("estimatedGgcStartingCpuMsPerSecond") &&
+    Check(!generated.ContainsKey("G-GC/threshold.lua") &&
+          !source.Contains("require(\"threshold\")") &&
           source.Contains("local stepSizes = {0, 1, 10, 50, 200}") &&
           source.Contains("local intervals = {0, 30000, 20000, 10000, 5000, 3000, 2000, 1000, 500, 200}") &&
           source.Contains("local manualKiB, manualIntervalMs = 0, 10000") &&
@@ -405,6 +382,10 @@ try
     var doc = JsonSerializer.SerializeToElement(composed[^1]);
     Check(doc.GetProperty("type").GetString() == "GC_CONTROLLER" &&
           !doc.GetProperty("runtimeUpgrade").GetBoolean() &&
+          doc.GetProperty("supportOnly").GetBoolean() &&
+          !doc.GetProperty("captureCalibrationRequired").GetBoolean() &&
+          doc.GetProperty("files").EnumerateArray().Select(x => x.GetString())
+              .SequenceEqual(new[] { "G-GC/init.lua" }) &&
           doc.GetProperty("perRuleEstimates").GetArrayLength() == 5 &&
           doc.GetProperty("appliedFrameCallbacksConsolidated").GetInt32() == 3 &&
           doc.GetProperty("appliedSourceProvenSemanticRules").GetInt32() == 2 &&
@@ -429,7 +410,7 @@ try
     }
     // Source-proven upgrade for all previously generated single-controller
     // versions, never marker-only trust or a second independent worker.
-    foreach(var version in new[]{"V1","V2","V3","V4","V5","V6","V7","V8","V9","V10","V11","V12","V13"})
+    foreach(var version in new[]{"V1","V2","V3","V4","V5","V6","V7","V8","V9","V10","V11","V12","V13","V14"})
     {
         using var stream=assembly.GetManifestResourceStream(
             "GCETRuntimeProfiler.GgcGeneratedRuntime"+version+".reference.lua");
@@ -440,116 +421,66 @@ try
         var upgradeManifest=new List<object>();
         Check(Stage(decision,tempRoot,upgraded,new List<object>(),applied,upgradeManifest),
             "Source-proven "+version+" upgrade failed");
-        Check(JsonSerializer.SerializeToElement(upgradeManifest[^1])
-            .GetProperty("runtimeUpgrade").GetBoolean(),
-            "Recognized installed runtime upgrade was treated as calibration-only");
+        var upgrade = JsonSerializer.SerializeToElement(upgradeManifest[^1]);
+        Check(upgrade.GetProperty("runtimeUpgrade").GetBoolean() &&
+              upgrade.GetProperty("supportOnly").GetBoolean() && upgraded.Count == 1,
+            "Recognized installed runtime migration is not support-only");
         Check(upgraded["G-GC/init.lua"].SequenceEqual(generated["G-GC/init.lua"]),
             "Version "+version+" upgrade altered generated ownership");
     }
     File.WriteAllBytes(Path.Combine(tempRoot,"G-GC","init.lua"),generated["G-GC/init.lua"]);
-    Check(CurrentCaptureInstalled(decision,tempRoot),
-        "ANALYZE still offers an unchanged G-GC as a new installation");
+    // Repeated support staging is byte-stable, but never a new optimization.
+    // The combined/standalone admission tests cover public no-op publication.
+    var preferences = Path.Combine(tempRoot, "G-GC", "user_settings.txt");
+    var legacyThreshold = Path.Combine(tempRoot, "G-GC", "threshold.lua");
+    File.WriteAllText(preferences, "v3 50 0\n");
+    File.WriteAllText(legacyThreshold, "-- legacy configuration stays untouched");
     var repeated=new Dictionary<string,byte[]>();
-    var repeatedSkips=new List<object>();
-    Check(!Stage(decision,tempRoot,repeated,repeatedSkips,applied) &&
-          repeated.Count==0 && repeatedSkips.Any(row =>
-              JsonSerializer.SerializeToElement(row).GetProperty("category")
-                  .GetString()=="ALREADY_IMPLEMENTED"),
-        "Same capture should preserve installed GC calibration without overlay");
-
-    // The existing FIRST-PASS calibration remains authoritative. The next
-    // run sees zero NEW rule credits but must not reset its initial settings.
-    var noRuleFiles=new Dictionary<string,byte[]>();
-    Check(!Stage(decision,tempRoot,noRuleFiles,new List<object>()) &&
-          noRuleFiles.Count==0 &&
-          File.ReadAllBytes(Path.Combine(tempRoot,"G-GC","threshold.lua"))
-              .SequenceEqual(generated["G-GC/threshold.lua"]),
-        "Second no-new-rule pass reset the previous G-GC calibration");
-
-    // Fresh installs still produce a controller even without credited work.
+    var repeatedManifest=new List<object>();
+    Check(Stage(decision,tempRoot,repeated,new List<object>(),applied,repeatedManifest) &&
+          repeated.Count == 1 &&
+          repeated["G-GC/init.lua"].SequenceEqual(generated["G-GC/init.lua"]) &&
+          !JsonSerializer.SerializeToElement(repeatedManifest[^1])
+              .GetProperty("runtimeUpgrade").GetBoolean(),
+        "Current support runtime is not deterministic");
     var freshRoot=Path.Combine(tempRoot,"fresh");
     Directory.CreateDirectory(freshRoot);
-    var freshFiles=new Dictionary<string,byte[]>();
-    Check(Stage(decision,freshRoot,freshFiles,new List<object>()) &&
-          freshFiles.Count==2 &&
-          Encoding.UTF8.GetString(freshFiles["G-GC/threshold.lua"])
-              .Contains("schema = 4") &&
-          !Encoding.UTF8.GetString(freshFiles["G-GC/threshold.lua"])
-              .Contains("defaultIntensity"),
-        "First G-GC install unexpectedly required new credited work");
-
-    // A small Lua heap is not a reason to suppress this fixed-cadence
-    // helper. Reproduce the observed 24.66 MiB median with a measured
-    // frame allowance and verify the actual emitted configuration.
     var smallHeap = Decision(
         """{"capture":{"exclusiveMsPerSecond":12},"hitchPressure":{"baselineFrameMs":20,"toleranceFrameMs":35},"garbageCollection":{"slowOperations":[{"heapBeforeMiB":23,"wallMs":5},{"heapBeforeMiB":24.66,"wallMs":10.39},{"heapBeforeMiB":26,"wallMs":6}]}}""", false);
-    var smallRoot = Path.Combine(tempRoot, "small-heap");
-    Directory.CreateDirectory(smallRoot);
-    var smallFiles = new Dictionary<string,byte[]>();
-    Check(Stage(smallHeap, smallRoot, smallFiles, new List<object>()) && smallFiles.Count == 2,
-        "Small measured heap incorrectly prevents G-GC generation");
-    var smallConfig = Encoding.UTF8.GetString(smallFiles["G-GC/threshold.lua"]);
-    Check(smallConfig.Contains("pressureReferenceMiB = 24.66,") &&
-        smallConfig.Contains("pressureStartMiB = 0,") &&
-        smallConfig.Contains("pressureHighMiB = 56.66,") &&
-        smallConfig.Contains("pressureSampleCount = 3,") &&
-        smallFiles["G-GC/init.lua"].SequenceEqual(generated["G-GC/init.lua"]),
-        "Small-heap calibration invented a minimum or altered runtime cadence");
-    foreach (var item in smallFiles)
-    {
-        var path = Path.Combine(smallRoot, item.Key.Replace('/', Path.DirectorySeparatorChar));
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllBytes(path, item.Value);
-    }
-    Check(CurrentCaptureInstalled(smallHeap, smallRoot) &&
-        !Stage(smallHeap, smallRoot, new Dictionary<string,byte[]>(), new List<object>()),
-        "Small-heap same-capture generation is not idempotent");
-    foreach (var field in new[] { "observedHeapP25MiB", "observedHeapP75MiB", "observedSlowStepSamples" })
-    {
-        var malformed = smallHeap.DeepClone();
-        malformed["gGcCaptureCalibration"]!["gcPressure"]![field] =
-            field == "observedHeapP25MiB" ? 30.0 :
-            field == "observedHeapP75MiB" ? 20.0 : 1.5;
-        var badFiles = new Dictionary<string,byte[]>();
-        Check(!Stage(malformed, freshRoot, badFiles, new List<object>()) && badFiles.Count == 0,
-            "Malformed pressure evidence accepted: " + field);
-    }
-    Console.WriteLine("PASS G-GC small measured heap 24.66 MiB, unchanged runtime, repeat and malformed-evidence refusal");
-
-    // Same name but changed measured evidence is a different profile.
+    Check(smallHeap["gGcCaptureCalibration"]!["gcPressure"]!["observedHeapMedianMiB"]!.GetValue<double>() == 24.66,
+        "Small-heap diagnostic was lost");
     var changedEvidence=Decision(
         """{"capture":{"exclusiveMsPerSecond":120},"hitchPressure":{"baselineFrameMs":20,"toleranceFrameMs":35},"garbageCollection":{"slowOperations":[{"heapBeforeMiB":713,"wallMs":120}]}}""",
         true);
-    Check(!CurrentCaptureInstalled(changedEvidence,tempRoot),
-        "ANALYZE hid a newly measured profile with reused capture name");
-    var changedFiles=new Dictionary<string,byte[]>();
-    Check(Stage(changedEvidence,tempRoot,changedFiles,new List<object>(),applied) &&
-          changedFiles.ContainsKey("G-GC/threshold.lua") &&
-          !changedFiles["G-GC/threshold.lua"]
-              .SequenceEqual(generated["G-GC/threshold.lua"]),
-        "Changed measurements under the same capture name were ignored");
-
     var noCycle=Decision(
         """{"capture":{"exclusiveMsPerSecond":100},"hitchPressure":{"baselineFrameMs":19,"toleranceFrameMs":31},"garbageCollection":{"slowOperations":[]}}""",false);
-    var noCycleFiles=new Dictionary<string,byte[]>();
-    Check(Stage(noCycle,tempRoot,noCycleFiles,new List<object>()),
-        "No collector cycle incorrectly prevented safe generation");
-    var noCycleThreshold=Encoding.UTF8.GetString(noCycleFiles["G-GC/threshold.lua"]);
-    Check(noCycleThreshold.Contains("pressureStartMiB = nil") &&
-          noCycleThreshold.Contains("pressureSampleCount = 0"),
-        "No-cycle generation fabricated an observed trigger");
-    File.WriteAllBytes(Path.Combine(tempRoot,"G-GC","threshold.lua"),
-        noCycleFiles["G-GC/threshold.lua"]);
-    var sameNoCycle=new Dictionary<string,byte[]>();
-    Check(!Stage(noCycle,tempRoot,sameNoCycle,new List<object>()) &&
-          sameNoCycle.Count==0,
-        "Same no-GC-cycle evidence needlessly regenerated G-GC");
-
+    Check(noCycle["gGcCaptureCalibration"]!["gcPressure"]!["observedSlowStepSamples"]!.GetValue<int>() == 0 &&
+          noCycle["gGcCaptureCalibration"]!["gcPressure"]!["observedHeapMedianMiB"] is null,
+        "No-cycle diagnostics fabricated a pressure region");
     var missing=Decision("""{"capture":{"exclusiveMsPerSecond":120},"hitchPressure":{"baselineFrameMs":21},"garbageCollection":{"slowOperations":[]}}""",false);
-    var missingFiles=new Dictionary<string,byte[]>();var skips=new List<object>();
-    Check(!Stage(missing,tempRoot,missingFiles,skips) &&
-          missingFiles.Count==0 && skips.Count==1,
-        "Missing measured hitch tolerance silently deployed controller");
+    Check(!missing["gGcCaptureCalibration"]!["available"]!.GetValue<bool>(),
+        "Missing frame evidence was represented as measured");
+    var malformed=smallHeap.DeepClone();
+    malformed["gGcCaptureCalibration"]!["gcPressure"]!["observedSlowStepSamples"]=1.5;
+    var absent = new JsonObject();
+    foreach (var evidence in new[] { decision, smallHeap, changedEvidence, noCycle, missing, malformed, absent })
+    {
+        foreach (var folder in new[]{freshRoot,tempRoot})
+        {
+            var files = new Dictionary<string,byte[]>();
+            var skips = new List<object>();
+            var report = new List<object>();
+            Check(Stage(evidence,folder,files,skips,finalManifest:report) &&
+                  files.Count==1 && skips.Count==0 &&
+                  files["G-GC/init.lua"].SequenceEqual(generated["G-GC/init.lua"]) &&
+                  JsonSerializer.SerializeToElement(report[^1]).GetProperty("supportOnly").GetBoolean(),
+                  "Capture evidence changed fixed support bytes or admission");
+        }
+    }
+    Check(File.ReadAllText(preferences)=="v3 50 0\n" &&
+          File.ReadAllText(legacyThreshold)=="-- legacy configuration stays untouched",
+        "Fixed support generation modified user preferences or old calibration");
+    Console.WriteLine("PASS fixed support with valid/missing/malformed/changed capture evidence and preserved user data");
 
     var init=Path.Combine(tempRoot,"G-GC","init.lua");
     File.AppendAllText(init,"\nprint('source drift')\n");
@@ -561,4 +492,4 @@ try
           new List<object>(),applied),"Foreign G-GC was overwritten");
 }
 finally { Directory.Delete(tempRoot,true); }
-Console.WriteLine("G-GC applied per-rule estimates, current-source idempotence, drift and defaults PASSED");
+Console.WriteLine("G-GC diagnostic estimates, fixed support, exact legacy migration, drift and defaults PASSED");
