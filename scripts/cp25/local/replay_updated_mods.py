@@ -1,4 +1,4 @@
-"""Local-only updated-mod regression: actual GCO Analyze -> Generate -> repeat.
+"""Local-only collection source regression: actual GCO Analyze -> Generate.
 All source and binaries are copied into D:\CP25-Compatibility. No game/mod
 execution, deployment, downloads, uploads, CI or production manifest changes.
 Synthetic workload is test admission evidence, NEVER measured performance.
@@ -26,7 +26,8 @@ import stock_mod_compatibility as stock
 ROOT = replay.ROOT
 WORKSPACE = Path(r"D:\CP25-Compatibility")
 DEFAULT_GAME = Path(r"D:\Users\grego\Cyberpunk 2077 - 2.5 EDGERUNNER 2\Cyberpunk 2077")
-DEFAULT_ARCHIVES = Path(r"D:\Users\grego\Cyberpunk 2077 - 2.5 EDGERUNNER 2\dev_Cyberpunk2077_v2.5\Mods from 2.31 that have 2.5 optimizations")
+DEFAULT_ACQUISITION = WORKSPACE / "latest-acquisition"
+DEFAULT_BATCHES = Path(r"D:\Users\grego\Cyberpunk 2077 - 2.5 EDGERUNNER 2\dev_Cyberpunk2077_v2.5\Auto update mods\mods_to_check_2.5_compatibility")
 PROTECTED = (Path(r"D:\Games\PC\Cyberpunk 2077"), Path(r"D:\Vortex Mods"),
              DEFAULT_GAME, DEFAULT_GAME.parent / "Vortex_Staging",
              Path(os.environ.get("APPDATA", r"C:\Users\grego\AppData\Roaming")) / "Vortex")
@@ -124,36 +125,152 @@ def source_rows(unit):
             for f in unit["lua"] + unit["red"] + unit["external"]]
 
 
+def receipt_inputs(root):
+    # The queue and aggregate results identify the actual acquisition set,
+    # including VERIFIED_LOCAL receipts without a candidate file.
+    queue=read_json(safe_root(root/"queue.json"))["rows"]
+    results=read_json(safe_root(root/"acquisition-results.json"))
+    def identity(row):
+        return int(row["mod_id"]),int(row["file_id"])
+    q={identity(row):row for row in queue}
+    receipts={identity(row):row for row in results}
+    require(len(q)==len(queue) and len(receipts)==len(results) and q.keys()==receipts.keys(),
+            "ACQUISITION_QUEUE_RECEIPT_IDENTITY_MISMATCH")
+    for key,entry in sorted(receipts.items()):
+        mod,file=key
+        folder=root/("%d-%d" % key)
+        meta={"collection":"MY_STACK","archive":str(folder.relative_to(root)),
+              "modId":mod,"fileId":file,"name":q[key].get("name"),
+              "version":entry.get("version"),"acquisitionStatus":entry.get("status"),
+              "originalFileIds":[o.get("installed_file_id") for o in q[key].get("owners",[])]}
+        try:
+            receipt=read_json(safe_root(folder/"receipt.json"))
+            require(identity(receipt)==key and all(receipt.get(k)==entry.get(k)
+                    for k in ("sha256","bytes","status","archive")),
+                    "ACQUISITION_RECEIPT_MISMATCH")
+            require(entry["status"] in ("VERIFIED_LOCAL","VERIFIED_DOWNLOAD"),
+                    "ACQUISITION_NOT_VERIFIED")
+            if entry["status"]=="VERIFIED_LOCAL":
+                path=safe_root(Path(receipt["archive"]))
+            else:
+                candidates=[p for p in safe_root(folder).iterdir()
+                            if p.stem.casefold()=="candidate" and p.suffix.casefold() in stock.ARCHIVE_SUFFIXES]
+                require(len(candidates)==1,"ACQUISITION_CANDIDATE_MISSING_OR_AMBIGUOUS")
+                path=safe_root(candidates[0])
+            require(path.suffix.casefold() in stock.ARCHIVE_SUFFIXES and path.is_file()
+                    and path.stat().st_size==entry["bytes"],"ACQUISITION_ARCHIVE_SIZE_OR_TYPE")
+            meta["archivePath"]=str(path)
+            yield path,meta,entry["sha256"]
+        except (OSError,ValueError,TypeError,KeyError,RuntimeError) as exc:
+            yield None,dict(meta,status="INTAKE_BLOCKED",reason=str(exc)),None
+
+
+def batch_manifest(folder):
+    # Hashes, not filenames, associate a historical member with the manifest.
+    index={}
+    for path in sorted(folder.glob("*manifest*.csv")):
+        with safe_root(path).open(encoding="utf-8-sig",newline="") as stream:
+            for row in csv.DictReader(stream):
+                for digest in {row.get("BatchSHA256",""),row.get("OriginalSHA256","")}:
+                    if digest and len(digest)==64:
+                        index.setdefault(digest.casefold(),[]).append({
+                            "manifest":path.name,"modId":row.get("ModId"),
+                            "originalFileId":row.get("OriginalFileId"),
+                            "selectedFileId":row.get("SelectedFileId"),
+                            "status":row.get("RecoveryStatus") or row.get("Status")})
+    return index
+
+
 def intake(args, run):
     rows, units, seen = [], [], set()
+    def process(path,meta,expected=None,manifest=None):
+        row=dict(meta,status="PENDING")
+        try:
+            digest=stock.sha_file(path)
+            row["sha256"]=digest
+            require(expected is None or digest.casefold()==expected.casefold(),
+                    "ACQUISITION_ARCHIVE_HASH_MISMATCH")
+            if manifest is not None:
+                row["manifestMatches"]=manifest.get(digest,[])
+                row["provenanceStatus"]="MATCHED_HASH" if row["manifestMatches"] else "UNMATCHED_HASH"
+            if digest in seen:
+                row["status"]="DUPLICATE_BYTES"
+                rows.append(row)
+                return
+            result=stock.archive_package(path,run/"intake",len(rows)+1,digest,scripts_only=True)
+            require(stock.sha_file(path)==digest,"ARCHIVE_CHANGED_DURING_INTAKE")
+            if result.get("archiveError"):
+                row.update(status="REVIEW_ARCHIVE_LAYOUT",reason=result["archiveError"])
+                rows.append(row)
+                return
+            seen.add(digest)
+            variants=result["variants"]
+            row["ignoredScriptPaths"]=result["ignoredScriptPaths"]
+            if not variants:
+                row["status"]="NO_REWRITE_SOURCE"
+                rows.append(row)
+                return
+            for number,unit in enumerate(variants,1):
+                variant=dict(row,variant=number,wrapper=unit["wrapper"],
+                             lua=len(unit["lua"]),reds=len(unit["red"]),
+                             external=len(unit["external"]),outside=len(unit["outside"]))
+                # Archive identity remains unique even for generic candidate.zip
+                # names or multiple author wrapper variants.
+                variant["archive"]=row["archive"]+"#"+str(number)
+                sources=source_rows(unit)
+                keys={owner_key(p) for p,_ in sources}
+                variant.update(status="STAGED",owners=sorted(keys))
+                rows.append(variant)
+                units.append((variant,sources,keys))
+        except (OSError,ValueError,TypeError,RuntimeError) as exc:
+            rows.append(dict(row,status="INTAKE_BLOCKED",reason=str(exc)))
+
+    for root in args.acquisition:
+        for path,meta,expected in receipt_inputs(root):
+            if path is None:
+                rows.append(meta)
+            else:
+                process(path,meta,expected=expected)
+    for root in args.batches:
+        for folder in sorted(root.glob("CP25-batch*")):
+            folder=safe_root(folder)
+            if not folder.is_dir():
+                continue
+            manifest=batch_manifest(folder)
+            for outer in sorted(folder.glob("*.zip")):
+                outer=safe_root(outer)
+                prefix=str(outer.relative_to(root))
+                print("Historical batch:",prefix,flush=True)
+                try:
+                    with zipfile.ZipFile(outer) as z:
+                        for member in z.infolist():
+                            suffix=Path(member.filename).suffix.casefold()
+                            if member.is_dir() or suffix not in stock.ARCHIVE_SUFFIXES:
+                                continue
+                            meta={"collection":"REST_OF_STACK","archive":prefix+"!/"+member.filename,
+                                  "batchArchive":prefix,"batchMember":member.filename}
+                            if stat.S_ISLNK(member.external_attr>>16):
+                                rows.append(dict(meta,status="INTAKE_BLOCKED",reason="BATCH_MEMBER_SYMLINK"))
+                                continue
+                            # Do not extract by author filename or into original
+                            # folders. Stream each nested archive to a unique
+                            # workspace temp file and discard it after intake.
+                            with tempfile.TemporaryDirectory(dir=run) as scratch:
+                                path=Path(scratch)/("member"+suffix)
+                                try:
+                                    with z.open(member) as src,path.open("xb") as dst:
+                                        shutil.copyfileobj(src,dst,1024*1024)
+                                    require(path.stat().st_size==member.file_size,"BATCH_MEMBER_SIZE_MISMATCH")
+                                    process(path,meta,manifest=manifest)
+                                except (OSError,ValueError,RuntimeError,zipfile.BadZipFile) as exc:
+                                    rows.append(dict(meta,status="INTAKE_BLOCKED",reason=str(exc)))
+                except (OSError,ValueError,RuntimeError,zipfile.BadZipFile) as exc:
+                    rows.append({"collection":"REST_OF_STACK","archive":prefix,
+                                 "status":"INTAKE_BLOCKED","reason":str(exc)})
     for root in args.archives:
         for path in walk_files(root):
-            if path.suffix.casefold() not in stock.ARCHIVE_SUFFIXES:
-                continue
-            digest = stock.sha_file(path)
-            row = {"archive": path.name, "sha256": digest, "status": "PENDING"}
-            rows.append(row)
-            if digest in seen:
-                row["status"] = "DUPLICATE_BYTES"
-                continue
-            seen.add(digest)
-            unit = stock.archive_package(path, run / "intake", len(rows), digest)
-            require(stock.sha_file(path) == digest, "ARCHIVE_CHANGED_DURING_INTAKE")
-            row.update(lua=len(unit["lua"]), reds=len(unit["red"]),
-                       external=len(unit["external"]), native=unit.get("nativeCount", 0),
-                       outside=len(unit["outside"]))
-            if unit.get("archiveError") or unit["outside"]:
-                row["status"] = "REVIEW_ARCHIVE_LAYOUT"
-                row["reason"] = unit.get("archiveError") or "SOURCE_OUTSIDE_RECOGNIZED_ROOT"
-                continue
-            sources = source_rows(unit)
-            if not sources:
-                row["status"] = "NO_REWRITE_SOURCE"
-                continue
-            keys = {owner_key(p) for p, _ in sources}
-            row["owners"] = sorted(keys)
-            row["status"] = "STAGED"
-            units.append((row, sources, keys))
+            if path.suffix.casefold() in stock.ARCHIVE_SUFFIXES:
+                process(path,{"collection":"EXPLICIT_ARCHIVES","archive":str(path)})
     for root in args.source_tree:
         unit = stock.package(root)
         row = {"archive": root.name, "kind": "EXTRACTED_SOURCE_TREE",
@@ -373,101 +490,84 @@ def run_case(args, run, batch, number, shared, harness, env, expected):
 
     first = page("page2-stock")
     require(replay.inventory(game) == before, "ANALYZE_GENERATE_MUTATED_INPUT")
-    owner, owner_zip = replay.owner_probe(resolver, manager, package, game, cet, case, "stock", expected)
-    require(replay.inventory(game) == before, "OWNER_PROBE_MUTATED_INPUT")
-    pass_data = first["pass"]
-    outcome = {"status": "PASS_NO_NEW_WORK" if pass_data is None else "GENERATED",
-               "synthetic": capture, "targetIdentity": identity,
-               "cetRuleResults": owner,
-               "redscriptPlan": [{k: row.get(k) for k in
-                    ("Id", "Status", "Eligible", "AlreadyComplete", "SourceRefusal")}
-                    for row in first["redPlan"]["Rules"]],
-               "redscriptSkipped": first["availability"]["RedscriptSkipped"],
-               "output": None, "repeatNoOp": None, "luaSyntax": "NOT_RUN",
-               "scc": "NOT_RUN", "gameplayValidated": False}
-    write_json(case / "case-summary.json", outcome)
-    if pass_data is None:
-        outcome["repeatNoOp"] = True
-        return outcome
-    zpath = Path(pass_data["ZipPath"])
-    require(zpath.resolve().is_relative_to(case), "GENERATED_ZIP_OUTSIDE_CASE")
-    side = read_json(Path(str(zpath) + ".ownership.json"))
-    emitted = Counter()
-    lua_failed = []
-    new_files = []
-    with zipfile.ZipFile(zpath) as z:
-        for info in z.infolist():
-            if info.is_dir():
-                continue
-            rel = rel_safe(info.filename)
-            path = game / rel
-            require(path.resolve().is_relative_to(game), "OVERLAY_PATH_ESCAPE")
-            content = z.read(info)
-            if rel.suffix.casefold() == ".lua" and args.parser and not replay.lua_syntax(args.parser, content):
-                lua_failed.append(rel.as_posix())
-            if not path.is_file() or path.read_bytes() != content:
-                group = ownership.get(rel.as_posix().casefold())
+    pass_data=first["pass"]
+    outcome={"status":"PASS_NO_NEW_WORK" if pass_data is None else "GENERATED",
+             "synthetic":capture,"targetIdentity":identity,"cetAnalysis":first["cet"],
+             "redscriptPlan":[{k:row.get(k) for k in
+                 ("Id","Status","Eligible","AlreadyComplete","SourceRefusal")}
+                 for row in first["redPlan"]["Rules"]],
+             "redscriptSkipped":first["availability"]["RedscriptSkipped"],
+             "cetSkipped":[],"output":None,"changedOriginalFilesByArchive":{}}
+    # The actual Page 2 ZIP is the evidence. Never install/apply it or run a
+    # repeat, compiler, syntax, runtime or optimization-correctness test.
+    if pass_data is not None:
+        zpath=Path(pass_data["ZipPath"])
+        require(zpath.resolve().is_relative_to(case),"GENERATED_ZIP_OUTSIDE_CASE")
+        side=read_json(Path(str(zpath)+".ownership.json"))
+        emitted=Counter()
+        new_files=0
+        with zipfile.ZipFile(zpath) as z:
+            for info in z.infolist():
+                if info.is_dir():
+                    continue
+                rel=rel_safe(info.filename)
+                group=ownership.get(rel.as_posix().casefold())
                 if group:
-                    emitted[group] += 1
+                    emitted[group]+=1
                 else:
-                    new_files.append(rel.as_posix())
-        outcome["output"] = {k: pass_data[k] for k in
-            ("CetTransforms", "RedscriptEdits", "GeneratedFiles")}
-        outcome["changedOriginalFilesByArchive"] = dict(emitted)
-        outcome["newOrFrameworkFiles"] = len(new_files)
-        outcome["redscriptApplied"] = side["redscriptAppliedRules"]
-        outcome["redscriptSkipped"] = side["redscriptSkippedRules"]
-        outcome["cetSkipped"] = pass_data["CetSkipDetails"]
-        outcome["luaSyntax"] = "FAIL" if lua_failed else "PASS" if args.parser else "NOT_RUN"
-        outcome["luaSyntaxFailures"] = lua_failed
-        write_json(case / "case-summary.json", outcome)
-        if lua_failed:
-            outcome["status"] = "EMITTED_LUA_SYNTAX_FAILURE"
-            return outcome
-        # Apply solely to the independent test copy, after real harness
-        # validated every optimized/original hash and the complete ZIP.
-        for info in z.infolist():
-            if not info.is_dir():
-                p = game / rel_safe(info.filename)
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_bytes(z.read(info))
-    repeated = page("page2-repeat")
-    outcome["repeatNoOp"] = repeated["pass"] is None
-    if not outcome["repeatNoOp"]:
-        outcome["status"] = "REPEAT_REQUIRES_REVIEW"
-        outcome["repeat"] = {k: repeated["pass"][k] for k in
-            ("CetTransforms", "RedscriptEdits", "GeneratedFiles", "CetSkipDetails", "RedscriptSkipped")}
+                    new_files+=1
+        outcome.update(output={k:pass_data[k] for k in
+                       ("CetTransforms","RedscriptEdits","GeneratedFiles")},
+                       changedOriginalFilesByArchive=dict(emitted),
+                       newOrFrameworkFiles=new_files,
+                       redscriptApplied=side["redscriptAppliedRules"],
+                       redscriptSkipped=side["redscriptSkippedRules"],
+                       cetSkipped=pass_data["CetSkipDetails"])
+    write_json(case/"case-summary.json",outcome)
+    # The shared Page 2 service intentionally discards the raw owner report.
+    # Retain existing owner diagnostic probe for per-rule recognition and
+    # skip reasons (including no-op cases), not an optimized-source repeat.
+    try:
+        owner,_=replay.owner_probe(resolver,manager,package,game,cet,case,"stock",expected)
+        outcome["cetRuleResults"]=owner
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
+        outcome["cetDiagnosticError"]=str(exc)
+    require(replay.inventory(game)==before,"OWNER_PROBE_MUTATED_INPUT")
+    write_json(case/"case-summary.json",outcome)
     return outcome
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--package", type=Path, required=True, help="Extracted full GCO 2.5 package, read-only")
-    p.add_argument("--archives", type=Path, action="append", default=None, help="Folder of individual ZIP/7z/RAR updates; repeat if needed")
+    p.add_argument("--acquisition", type=Path, action="append", default=[], help="MY STACK acquisition queue/receipt root")
+    p.add_argument("--batches", type=Path, action="append", default=[], help="REST OF STACK historical nested batch root")
+    p.add_argument("--archives", type=Path, action="append", default=[], help="Optional individual ZIP/7z/RAR directory; repeat if needed")
     p.add_argument("--source-tree", type=Path, action="append", default=[], help="Optional extracted game-relative mod source collection")
     p.add_argument("--game", type=Path, default=DEFAULT_GAME, help="Read-only CP2.5 executable/framework source")
     p.add_argument("--host", type=Path, help="Original 0-Engine folder if not physically deployed")
     p.add_argument("--work", type=Path, default=WORKSPACE)
-    p.add_argument("--parser", type=Path, help="Optional already-installed matching LuaJIT executable")
     a = p.parse_args()
     require(os.name == "nt", "RUN_ON_LOCAL_WINDOWS_PC")
     a.work = safe_root(a.work)
     require(a.work == safe_root(WORKSPACE), "USE_EXTERNAL_CP25_WORKSPACE")
     a.package, a.game = safe_root(a.package), safe_root(a.game)
-    a.archives = [safe_root(x) for x in (a.archives if a.archives is not None else
-                  ([] if a.source_tree else [DEFAULT_ARCHIVES]))]
-    a.source_tree = [safe_root(x) for x in a.source_tree]
+    if not (a.acquisition or a.batches or a.archives or a.source_tree):
+        a.acquisition=[DEFAULT_ACQUISITION]
+        a.batches=[DEFAULT_BATCHES]
+    a.acquisition=[safe_root(x) for x in a.acquisition]
+    a.batches=[safe_root(x) for x in a.batches]
+    a.archives=[safe_root(x) for x in a.archives]
+    a.source_tree=[safe_root(x) for x in a.source_tree]
     a.host = safe_root(a.host or (a.game / CET / "0-Engine"))
-    if a.parser:
-        a.parser = safe_root(a.parser)
-    for root in [a.game, a.package, a.host, *a.archives, *a.source_tree,
+    for root in [a.game, a.package, a.host, *a.acquisition, *a.batches, *a.archives, *a.source_tree,
                  *(x.resolve() for x in PROTECTED if x.exists())]:
         # Package/archive inputs may be in workspace (common), but the
         # unique new output cannot be inside any read-only input directory.
         require(root != a.work and not a.work.is_relative_to(root),
                 "WORKSPACE_INSIDE_READ_ONLY_INPUT")
     run = Path(tempfile.mkdtemp(prefix="Updated-Mod-Replay-", dir=a.work))
-    for root in [a.game, a.package, a.host, *a.archives, *a.source_tree, *PROTECTED]:
+    for root in [a.game, a.package, a.host, *a.acquisition, *a.batches, *a.archives, *a.source_tree, *PROTECTED]:
         require(not overlaps(run, root.resolve()), "WORKSPACE_OVERLAPS_INPUT")
     env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1",
                DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE="true",
@@ -475,6 +575,14 @@ def main():
     tmp = run / "temp"
     tmp.mkdir()
     env.update(TEMP=str(tmp), TMP=str(tmp), TMPDIR=str(tmp))
+    tempfile.tempdir=str(tmp)
+    # Archive reader runs in this Python process, not the child env.
+    if Path(env["GCO_STOCK_7ZIP"]).is_file():
+        os.environ["GCO_STOCK_7ZIP"]=env["GCO_STOCK_7ZIP"]
+    elif os.environ.get("GCO_STOCK_7ZIP"):
+        env["GCO_STOCK_7ZIP"]=os.environ["GCO_STOCK_7ZIP"]
+    else:
+        env.pop("GCO_STOCK_7ZIP",None)
     report = {"scope": "LOCAL_SYNTHETIC_GENERATOR_REPLAY", "target": "2.5",
               "gameplayValidated": False, "compilerValidated": False,
               "archiveResults": [], "cohorts": [], "status": "STARTED"}
@@ -504,20 +612,29 @@ def main():
                 result.update(run_case(a, run, batch, number, package, harness, env, expected))
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                 result.update(status="REPLAY_FAILED", reason=str(exc).replace(str(run), "[WORKSPACE]"))
+                log=run/("cohort-%03d" % number)/"page2-stock.log"
+                if log.is_file():
+                    result["stageDiagnostics"]=[line for line in log.read_text(encoding="utf-8-sig",errors="replace").splitlines()
+                                                if line.startswith("REPLAY_STAGE_")]
             report["cohorts"].append(result)
             for row, _ in batch["units"]:
-                row["status"] = result["status"]
+                row["cohortStatus"]=result["status"]
+                row["changedOriginalFiles"]=result.get("changedOriginalFilesByArchive",{}).get(row["archive"],0)
+                row["status"]=("REPLAYED_WITH_SOURCE_OUTPUT" if row["changedOriginalFiles"]
+                               else "REPLAYED_NO_SOURCE_OUTPUT") if result["status"] in (
+                               "GENERATED","PASS_NO_NEW_WORK") else result["status"]
             write_json(out, report)
         report["status"] = "REVIEW_REQUIRED" if any(
-            x["status"] not in ("GENERATED", "PASS_NO_NEW_WORK", "DUPLICATE_BYTES", "NO_REWRITE_SOURCE")
+            x["status"] not in ("REPLAYED_WITH_SOURCE_OUTPUT","REPLAYED_NO_SOURCE_OUTPUT","DUPLICATE_BYTES","NO_REWRITE_SOURCE")
+            or x.get("provenanceStatus")=="UNMATCHED_HASH"
             for x in rows) or any(x.get("cetSkipped") or x.get("redscriptSkipped")
-                                  or x.get("cetRuleResults", {}).get("skipped") for x in report["cohorts"]) else "COMPLETE"
+                                  or x.get("cetDiagnosticError") or x.get("cetRuleResults", {}).get("skipped") for x in report["cohorts"]) else "COMPLETE"
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         report.update(status="BLOCKED", reason=str(exc).replace(str(run), "[WORKSPACE]"))
     finally:
         write_json(out, report)
         with (run / "archive-results.csv").open("w", encoding="utf-8-sig", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=["archive", "sha256", "status", "cohort", "lua", "reds", "external", "native", "outside", "reason"], extrasaction="ignore")
+            writer = csv.DictWriter(f, fieldnames=["collection","archive","modId","fileId","name","version","sha256","status","cohort","cohortStatus","changedOriginalFiles","variant","wrapper","lua","reds","external","ignoredScriptPaths","outside","provenanceStatus","reason"], extrasaction="ignore")
             writer.writeheader()
             writer.writerows(report["archiveResults"])
         print("STATUS:", report["status"], flush=True)
