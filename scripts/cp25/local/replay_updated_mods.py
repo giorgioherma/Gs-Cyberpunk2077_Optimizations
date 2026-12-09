@@ -1,0 +1,529 @@
+"""Local-only updated-mod regression: actual GCO Analyze -> Generate -> repeat.
+All source and binaries are copied into D:\CP25-Compatibility. No game/mod
+execution, deployment, downloads, uploads, CI or production manifest changes.
+Synthetic workload is test admission evidence, NEVER measured performance.
+"""
+import argparse
+from collections import Counter
+import csv
+from datetime import datetime
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import uuid
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import semantic_replacement_replay as replay
+import stock_mod_compatibility as stock
+
+ROOT = replay.ROOT
+WORKSPACE = Path(r"D:\CP25-Compatibility")
+DEFAULT_GAME = Path(r"D:\Users\grego\Cyberpunk 2077 - 2.5 EDGERUNNER 2\Cyberpunk 2077")
+DEFAULT_ARCHIVES = Path(r"D:\Users\grego\Cyberpunk 2077 - 2.5 EDGERUNNER 2\dev_Cyberpunk2077_v2.5\Mods from 2.31 that have 2.5 optimizations")
+PROTECTED = (Path(r"D:\Games\PC\Cyberpunk 2077"), Path(r"D:\Vortex Mods"),
+             DEFAULT_GAME, DEFAULT_GAME.parent / "Vortex_Staging",
+             Path(os.environ.get("APPDATA", r"C:\Users\grego\AppData\Roaming")) / "Vortex")
+RESOLVER = Path("components/cet-resolver/app")
+IDENTITY_FILES = (
+    "bin/x64/Cyberpunk2077.exe", "red4ext/RED4ext.dll",
+    "engine/tools/scc.exe", "engine/tools/scc_lib.dll",
+    "engine/tools/scc.dll", "engine/config/base/scripts.ini",
+    "bin/x64/plugins/cyber_engine_tweaks.asi",
+)
+REPARSE = 0x400
+CET = stock.LUA
+RED = stock.RED
+EXT = stock.EXT
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def write_json(path, value):
+    replay.write_json(path, value)
+
+
+def regular(path):
+    st = path.lstat()
+    require(not path.is_symlink() and not getattr(st, "st_file_attributes", 0) & REPARSE
+            and (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)),
+            "LINKED_OR_NONREGULAR_INPUT: " + str(path))
+    return st
+
+
+def safe_root(path):
+    path = path.absolute()
+    for part in reversed((path, *path.parents)):
+        regular(part)
+    return path.resolve(strict=True)
+
+
+def overlaps(a, b):
+    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
+
+
+def walk_files(root):
+    root = safe_root(root)
+    for folder, dirs, files in os.walk(root, followlinks=False):
+        for name in sorted(dirs, key=str.casefold):
+            regular(Path(folder) / name)
+        for name in sorted(files, key=str.casefold):
+            p = Path(folder) / name
+            regular(p)
+            yield p
+
+
+def copy_file(src, dst):
+    src = safe_root(src)
+    before = stock.sha_file(src)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    require(not dst.exists(), "DESTINATION_COLLISION: " + str(dst))
+    shutil.copyfile(src, dst)
+    require(stock.sha_file(dst) == before == stock.sha_file(src),
+            "INPUT_DRIFT_OR_COPY_FAILURE: " + str(src))
+    return before
+
+
+def copy_tree(src, dst):
+    for p in walk_files(src):
+        copy_file(p, dst / p.relative_to(src))
+
+
+def rel_safe(value):
+    p = PurePosixPath(str(value).replace("\\", "/"))
+    require(not p.is_absolute() and p.parts and ".." not in p.parts
+            and not any(":" in k for k in p.parts), "UNSAFE_RELATIVE_PATH")
+    return Path(*p.parts)
+
+
+def owner_key(path):
+    p = Path(path)
+    for prefix in (CET, RED, EXT):
+        if p.is_relative_to(prefix):
+            rel = p.relative_to(prefix)
+            if rel.parts:
+                return (prefix.as_posix() + "/" + rel.parts[0]).casefold()
+    raise RuntimeError("OUTSIDE_SOURCE_ROOT")
+
+
+def source_rows(unit):
+    return [(f.relative_to(unit["root"]).as_posix(), f)
+            for f in unit["lua"] + unit["red"] + unit["external"]]
+
+
+def intake(args, run):
+    rows, units, seen = [], [], set()
+    for root in args.archives:
+        for path in walk_files(root):
+            if path.suffix.casefold() not in stock.ARCHIVE_SUFFIXES:
+                continue
+            digest = stock.sha_file(path)
+            row = {"archive": path.name, "sha256": digest, "status": "PENDING"}
+            rows.append(row)
+            if digest in seen:
+                row["status"] = "DUPLICATE_BYTES"
+                continue
+            seen.add(digest)
+            unit = stock.archive_package(path, run / "intake", len(rows), digest)
+            require(stock.sha_file(path) == digest, "ARCHIVE_CHANGED_DURING_INTAKE")
+            row.update(lua=len(unit["lua"]), reds=len(unit["red"]),
+                       external=len(unit["external"]), native=unit.get("nativeCount", 0),
+                       outside=len(unit["outside"]))
+            if unit.get("archiveError") or unit["outside"]:
+                row["status"] = "REVIEW_ARCHIVE_LAYOUT"
+                row["reason"] = unit.get("archiveError") or "SOURCE_OUTSIDE_RECOGNIZED_ROOT"
+                continue
+            sources = source_rows(unit)
+            if not sources:
+                row["status"] = "NO_REWRITE_SOURCE"
+                continue
+            keys = {owner_key(p) for p, _ in sources}
+            row["owners"] = sorted(keys)
+            row["status"] = "STAGED"
+            units.append((row, sources, keys))
+    for root in args.source_tree:
+        unit = stock.package(root)
+        row = {"archive": root.name, "kind": "EXTRACTED_SOURCE_TREE",
+               "lua": len(unit["lua"]), "reds": len(unit["red"]),
+               "external": len(unit["external"]), "outside": len(unit["outside"])}
+        rows.append(row)
+        sources = source_rows(unit)
+        if not sources or unit["outside"]:
+            row["status"] = "REVIEW_SOURCE_LAYOUT"
+            continue
+        keys = {owner_key(p) for p, _ in sources}
+        row["owners"] = sorted(keys)
+        row["status"] = "STAGED"
+        units.append((row, sources, keys))
+    return rows, units
+
+
+def cohorts(units):
+    # Distinct archives with the same physical owner root must not blend
+    # releases, even when individual filenames do not conflict. Greedy,
+    # deterministic cohorts keep all distinct source-bearing packages tested.
+    batches = []
+    for row, sources, keys in units:
+        for batch in batches:
+            if not keys.intersection(batch["keys"]):
+                break
+        else:
+            batch = {"keys": set(), "units": []}
+            batches.append(batch)
+        batch["keys"].update(keys)
+        batch["units"].append((row, sources))
+        row["cohort"] = batches.index(batch) + 1
+    return batches
+
+
+def verify_package(package, manifest):
+    require(manifest.get("schemaVersion") == 3 and manifest.get("targetGame") == "2.5",
+            "USE_COMPLETE_CP25_GCO_PACKAGE")
+    require(len(manifest.get("analysisTools", [])) == 1, "MISSING_RESOLVER_MANIFEST")
+    checks = [(x["executable"], x["sha256"]) for x in
+              manifest["components"] + manifest["analysisTools"]]
+    checks += [(x["path"], x["sha256"]) for x in manifest["payloads"]]
+    checks += [(x["path"], x["sha256"]) for x in manifest["analysisTools"][0]["files"]]
+    for rel, digest in checks:
+        p = safe_root(package / rel_safe(rel))
+        require(p.is_relative_to(package) and stock.sha_file(p).casefold() == digest.casefold(),
+                "GCO_PACKAGE_HASH_MISMATCH: " + rel)
+
+
+def exec_local(args, log, env, cwd=ROOT, timeout=1800):
+    print("  " + log.stem, flush=True)
+    with log.open("wb") as stream:
+        result = subprocess.run([str(x) for x in args], cwd=cwd,
+                                stdout=stream, stderr=subprocess.STDOUT,
+                                env=env, timeout=timeout)
+    require(result.returncode == 0,
+            "COMMAND_FAILED: " + str(log) + " (exit " + str(result.returncode) + ")")
+
+
+def prepare_tools(args, run, env):
+    # Real checked-in managed code, not an old bundled Resolver or a mocked
+    # generator. Build once; use ONLY installed SDK/packs/local NuGet cache.
+    require(ROOT.is_relative_to(args.work), "PUT_GCO_CHECKOUT_INSIDE_WORKSPACE")
+    git = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                                  env=env, text=True).strip()
+    require(not subprocess.check_output(["git", "-C", str(ROOT), "status",
+                "--porcelain", "--untracked-files=no"], env=env, text=True).strip(),
+            "COMMIT_OR_REVERT_TRACKED_CHECKOUT_CHANGES_FIRST")
+    harness_project = ROOT / "tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj"
+    cet_project = ROOT / "components/cet/src/G.CETResolver.App/G.CETResolver.App.csproj"
+    empty = run / "offline-nuget"
+    empty.mkdir()
+    harness = run / "harness"
+    published = run / "current-resolver"
+    for project, tag in ((harness_project, "harness"), (cet_project, "cet")):
+        exec_local(["dotnet", "restore", project, "--source", empty, "-p:NuGetAudit=false"],
+                   run / ("restore-" + tag + ".log"), env)
+    exec_local(["dotnet", "build", harness_project, "-c", "Release", "--no-restore",
+                "-o", harness], run / "build-harness.log", env)
+    exec_local(["dotnet", "publish", cet_project, "-c", "Release", "--no-restore",
+                "--self-contained", "false", "-o", published], run / "publish-cet.log", env)
+    dll = harness / "GTotalOptimizer.Core.Tests.dll"
+    require(dll.is_file() and (published / "G-CET-Resolver.exe").is_file(),
+            "MANAGED_BUILD_OUTPUT_MISSING")
+    return git, dll, published
+
+
+def stage_package(args, run, git, published):
+    original_manifest = args.package / "components/manifest.json"
+    manifest = read_json(original_manifest)
+    verify_package(args.package, manifest)
+    original_hash = stock.sha_file(original_manifest)
+    package = run / "package"
+    for directory in ("components", "runtime"):
+        copy_tree(args.package / directory, package / directory)
+    # The existing private replay replaces only the current managed
+    # resolver publish. Native producers and their exact pins stay unchanged.
+    resolver = package / RESOLVER
+    for p in walk_files(published):
+        rel = p.relative_to(published)
+        require(rel.parts[:2] != ("runtime", "native"), "MANAGED_NATIVE_COLLISION")
+        dst = resolver / rel
+        if dst.exists():
+            dst.unlink()  # independent sandbox file only
+        copy_file(p, dst)
+    entry = manifest["analysisTools"][0]
+    entry["sha256"] = stock.sha_file(package / rel_safe(entry["executable"]))
+    entry["sourceCommit"] = git
+    entry["files"] = [{"path": p.relative_to(package).as_posix(),
+                       "sha256": stock.sha_file(p)} for p in walk_files(resolver)]
+    write_json(package / "components/manifest.json", manifest)
+    require(stock.sha_file(original_manifest) == original_hash, "ORIGINAL_MANIFEST_CHANGED")
+    verify_package(package, read_json(package / "components/manifest.json"))
+    manager = package / rel_safe(next(x["executable"] for x in manifest["components"] if x["id"] == "cet"))
+    return package, resolver, manager, original_hash
+
+
+def stage_game(args, case, batch):
+    game = case / "game"
+    identity = {}
+    for rel in IDENTITY_FILES:
+        p = args.game / rel
+        if p.is_file():
+            identity[rel] = copy_file(p, game / rel)
+    require("bin/x64/Cyberpunk2077.exe" in identity, "CP25_GAME_EXE_MISSING")
+    # Original 0-Engine is a real source prerequisite, never a fake mod.
+    # An explicitly tested archive that owns 0-Engine is kept separate.
+    has_host = (CET / "0-Engine").as_posix().casefold() in batch["keys"]
+    if not has_host:
+        copy_tree(args.host, game / CET / "0-Engine")
+    index = {}
+    for row, sources in batch["units"]:
+        for rel, src in sources:
+            key = rel.casefold()
+            require(key not in index, "SOURCE_CASE_COLLISION")
+            index[key] = row["archive"]
+            copy_file(src, game / rel_safe(rel))
+    require((game / CET / "0-Engine/init.lua").is_file(), "SOURCE_HOST_INIT_MISSING")
+    (game / RED).mkdir(parents=True, exist_ok=True)
+    (game / EXT).mkdir(parents=True, exist_ok=True)
+    return game, index, identity
+
+
+def synthetic_capture(game, package, case_number, manager, env, case):
+    # Actual source-derived literal registrations only; no invented mod
+    # timings presented as measurements. Neutral test-only sentinel for a
+    # missing domain allows Page 2's required paired-evidence path to run.
+    def has_callbacks():
+        for p in (game / CET).rglob("*.lua"):
+            owner = p.relative_to(game / CET).parts[0].casefold()
+            if owner in ("0-engine", "g-gc"):
+                continue
+            try:
+                if replay.registrations(p.read_text(encoding="utf-8-sig"))[0]:
+                    return True
+            except UnicodeError:
+                pass
+        return False
+
+    sentinels = []
+    if not has_callbacks():
+        p = game / CET / "GCO_LocalReplaySentinel/init.lua"
+        require(not p.exists(), "SENTINEL_OWNER_COLLISION")
+        p.parent.mkdir(parents=True)
+        p.write_text('registerForEvent("onInit", function() end)\n', encoding="utf-8")
+        sentinels.append("CET")
+    # The shared synthesizer expects at least one source declaration.
+    # Add a neutral declaration only when none is present in r6/scripts.
+    import re
+    declaration = re.compile(r"(?m)^\s*(?:(?:public|private|protected|static|final|native|cb)\s+)*func\s+[A-Za-z_]\w*\s*\(")
+    if not any(declaration.search(p.read_text(encoding="utf-8-sig", errors="replace"))
+               for p in (game / RED).rglob("*.reds")):
+        p = game / RED / "GCO_LocalReplaySentinel.reds"
+        require(not p.exists(), "SENTINEL_OWNER_COLLISION")
+        p.write_text("public class GCOLocalReplaySentinel {\n public func Probe() -> Bool { return true; }\n}\n", encoding="utf-8")
+        sentinels.append("REDscript")
+    sid = uuid.uuid4().hex
+    # Dated layout is mandatory; each cohort receives its own isolated
+    # package RESULTS tree, so date names cannot collide.
+    session = package / "RESULTS" / datetime.now().strftime("GCO-Capture-%d%m%Y_%H%M%S")
+    cet, red = session / "G-CET", session / "G-REDscript"
+    cet.mkdir(parents=True)
+    callbacks, unresolved = replay.synthesize_cet(game, cet)
+    declarations = replay.synthesize_red(game, red)
+    exec_local([manager, "--report", "--capture", cet, "--json"],
+               case / "reporter.log", env, timeout=240)
+    require((cet / "CET_Summary.json").is_file(), "CET_SUMMARY_MISSING")
+    write_json(session / "collection.json", {"SessionId": sid, "GameRoot": str(game),
+        "Cet": replay.indexed(cet), "Redscript": replay.indexed(red),
+        "FrameTimeCsv": None, "Restored": True, "CollectionAttempted": True,
+        "PresentMonStopVerified": True, "CollectInvoked": True, "Skipped": [],
+        "TargetGame": "2.5", "PackageManifestSha256": stock.sha_file(package / "components/manifest.json")})
+    return sid, cet, dict(literalCallbacks=callbacks, unresolvedCallbackForms=unresolved,
+                          declarations=declarations, testOnlySentinels=sentinels)
+
+
+def run_case(args, run, batch, number, shared, harness, env, expected):
+    case = run / ("cohort-%03d" % number)
+    case.mkdir()
+    # Copy package from the checked sandbox (never use the live package).
+    package = case / "package"
+    copy_tree(shared, package)
+    resolver = package / RESOLVER
+    manifest = read_json(package / "components/manifest.json")
+    manager = package / rel_safe(next(x["executable"] for x in manifest["components"] if x["id"] == "cet"))
+    env = dict(env, DOTNET_ROOT=str(package / "runtime"),
+               DOTNET_ROOT_X64=str(package / "runtime"), DOTNET_MULTILEVEL_LOOKUP="0")
+    game, ownership, identity = stage_game(args, case, batch)
+    sid, cet, capture = synthetic_capture(game, package, number, manager, env, case)
+    before = replay.inventory(game)
+
+    def page(label):
+        out = case / (label + ".json")
+        exec_local(["dotnet", harness, "--cp25-semantic-replay", package, game, sid, out],
+                   case / (label + ".log"), env)
+        return read_json(out)
+
+    first = page("page2-stock")
+    require(replay.inventory(game) == before, "ANALYZE_GENERATE_MUTATED_INPUT")
+    owner, owner_zip = replay.owner_probe(resolver, manager, package, game, cet, case, "stock", expected)
+    require(replay.inventory(game) == before, "OWNER_PROBE_MUTATED_INPUT")
+    pass_data = first["pass"]
+    outcome = {"status": "PASS_NO_NEW_WORK" if pass_data is None else "GENERATED",
+               "synthetic": capture, "targetIdentity": identity,
+               "cetRuleResults": owner,
+               "redscriptPlan": [{k: row.get(k) for k in
+                    ("Id", "Status", "Eligible", "AlreadyComplete", "SourceRefusal")}
+                    for row in first["redPlan"]["Rules"]],
+               "redscriptSkipped": first["availability"]["RedscriptSkipped"],
+               "output": None, "repeatNoOp": None, "luaSyntax": "NOT_RUN",
+               "scc": "NOT_RUN", "gameplayValidated": False}
+    write_json(case / "case-summary.json", outcome)
+    if pass_data is None:
+        outcome["repeatNoOp"] = True
+        return outcome
+    zpath = Path(pass_data["ZipPath"])
+    require(zpath.resolve().is_relative_to(case), "GENERATED_ZIP_OUTSIDE_CASE")
+    side = read_json(Path(str(zpath) + ".ownership.json"))
+    emitted = Counter()
+    lua_failed = []
+    new_files = []
+    with zipfile.ZipFile(zpath) as z:
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            rel = rel_safe(info.filename)
+            path = game / rel
+            require(path.resolve().is_relative_to(game), "OVERLAY_PATH_ESCAPE")
+            content = z.read(info)
+            if rel.suffix.casefold() == ".lua" and args.parser and not replay.lua_syntax(args.parser, content):
+                lua_failed.append(rel.as_posix())
+            if not path.is_file() or path.read_bytes() != content:
+                group = ownership.get(rel.as_posix().casefold())
+                if group:
+                    emitted[group] += 1
+                else:
+                    new_files.append(rel.as_posix())
+        outcome["output"] = {k: pass_data[k] for k in
+            ("CetTransforms", "RedscriptEdits", "GeneratedFiles")}
+        outcome["changedOriginalFilesByArchive"] = dict(emitted)
+        outcome["newOrFrameworkFiles"] = len(new_files)
+        outcome["redscriptApplied"] = side["redscriptAppliedRules"]
+        outcome["redscriptSkipped"] = side["redscriptSkippedRules"]
+        outcome["cetSkipped"] = pass_data["CetSkipDetails"]
+        outcome["luaSyntax"] = "FAIL" if lua_failed else "PASS" if args.parser else "NOT_RUN"
+        outcome["luaSyntaxFailures"] = lua_failed
+        write_json(case / "case-summary.json", outcome)
+        if lua_failed:
+            outcome["status"] = "EMITTED_LUA_SYNTAX_FAILURE"
+            return outcome
+        # Apply solely to the independent test copy, after real harness
+        # validated every optimized/original hash and the complete ZIP.
+        for info in z.infolist():
+            if not info.is_dir():
+                p = game / rel_safe(info.filename)
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(z.read(info))
+    repeated = page("page2-repeat")
+    outcome["repeatNoOp"] = repeated["pass"] is None
+    if not outcome["repeatNoOp"]:
+        outcome["status"] = "REPEAT_REQUIRES_REVIEW"
+        outcome["repeat"] = {k: repeated["pass"][k] for k in
+            ("CetTransforms", "RedscriptEdits", "GeneratedFiles", "CetSkipDetails", "RedscriptSkipped")}
+    return outcome
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--package", type=Path, required=True, help="Extracted full GCO 2.5 package, read-only")
+    p.add_argument("--archives", type=Path, action="append", default=None, help="Folder of individual ZIP/7z/RAR updates; repeat if needed")
+    p.add_argument("--source-tree", type=Path, action="append", default=[], help="Optional extracted game-relative mod source collection")
+    p.add_argument("--game", type=Path, default=DEFAULT_GAME, help="Read-only CP2.5 executable/framework source")
+    p.add_argument("--host", type=Path, help="Original 0-Engine folder if not physically deployed")
+    p.add_argument("--work", type=Path, default=WORKSPACE)
+    p.add_argument("--parser", type=Path, help="Optional already-installed matching LuaJIT executable")
+    a = p.parse_args()
+    require(os.name == "nt", "RUN_ON_LOCAL_WINDOWS_PC")
+    a.work = safe_root(a.work)
+    require(a.work == safe_root(WORKSPACE), "USE_EXTERNAL_CP25_WORKSPACE")
+    a.package, a.game = safe_root(a.package), safe_root(a.game)
+    a.archives = [safe_root(x) for x in (a.archives if a.archives is not None else
+                  ([] if a.source_tree else [DEFAULT_ARCHIVES]))]
+    a.source_tree = [safe_root(x) for x in a.source_tree]
+    a.host = safe_root(a.host or (a.game / CET / "0-Engine"))
+    if a.parser:
+        a.parser = safe_root(a.parser)
+    for root in [a.game, a.package, a.host, *a.archives, *a.source_tree,
+                 *(x.resolve() for x in PROTECTED if x.exists())]:
+        # Package/archive inputs may be in workspace (common), but the
+        # unique new output cannot be inside any read-only input directory.
+        require(root != a.work and not a.work.is_relative_to(root),
+                "WORKSPACE_INSIDE_READ_ONLY_INPUT")
+    run = Path(tempfile.mkdtemp(prefix="Updated-Mod-Replay-", dir=a.work))
+    for root in [a.game, a.package, a.host, *a.archives, *a.source_tree, *PROTECTED]:
+        require(not overlaps(run, root.resolve()), "WORKSPACE_OVERLAPS_INPUT")
+    env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1",
+               DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE="true",
+               DOTNET_NOLOGO="1", GCO_STOCK_7ZIP=str(Path(os.environ["ProgramFiles"]) / "7-Zip/7z.exe"))
+    tmp = run / "temp"
+    tmp.mkdir()
+    env.update(TEMP=str(tmp), TMP=str(tmp), TMPDIR=str(tmp))
+    report = {"scope": "LOCAL_SYNTHETIC_GENERATOR_REPLAY", "target": "2.5",
+              "gameplayValidated": False, "compilerValidated": False,
+              "archiveResults": [], "cohorts": [], "status": "STARTED"}
+    out = run / "replay-summary.json"
+    print("Local workspace:", run, flush=True)
+    try:
+        # Validate source trees before archive intake; never traverse links.
+        for root in [*a.source_tree]:
+            list(walk_files(root))
+        rows, units = intake(a, run)
+        report["archiveResults"] = rows
+        batches = cohorts(units)
+        report["sourcePackages"] = len(units)
+        report["cohortCount"] = len(batches)
+        write_json(out, report)
+        require(batches, "NO_SUPPORTED_SOURCE_PACKAGES_FOUND")
+        git, harness, published = prepare_tools(a, run, env)
+        package, _, _, base_hash = stage_package(a, run, git, published)
+        report.update(sourceCommit=git, originalPackageManifestSha256=base_hash,
+                      sandboxPackageManifestSha256=stock.sha_file(package / "components/manifest.json"))
+        library = read_json(ROOT / "components/cet/resolver-knowledge/semantic-library.json")
+        expected = {x["id"] for x in library["entries"]}
+        for number, batch in enumerate(batches, 1):
+            print("Cohort", number, "/", len(batches), "packages:", len(batch["units"]), flush=True)
+            result = {"cohort": number, "archives": [row["archive"] for row, _ in batch["units"]]}
+            try:
+                result.update(run_case(a, run, batch, number, package, harness, env, expected))
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                result.update(status="REPLAY_FAILED", reason=str(exc).replace(str(run), "[WORKSPACE]"))
+            report["cohorts"].append(result)
+            for row, _ in batch["units"]:
+                row["status"] = result["status"]
+            write_json(out, report)
+        report["status"] = "REVIEW_REQUIRED" if any(
+            x["status"] not in ("GENERATED", "PASS_NO_NEW_WORK", "DUPLICATE_BYTES", "NO_REWRITE_SOURCE")
+            for x in rows) or any(x.get("cetSkipped") or x.get("redscriptSkipped")
+                                  or x.get("cetRuleResults", {}).get("skipped") for x in report["cohorts"]) else "COMPLETE"
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        report.update(status="BLOCKED", reason=str(exc).replace(str(run), "[WORKSPACE]"))
+    finally:
+        write_json(out, report)
+        with (run / "archive-results.csv").open("w", encoding="utf-8-sig", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=["archive", "sha256", "status", "cohort", "lua", "reds", "external", "native", "outside", "reason"], extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(report["archiveResults"])
+        print("STATUS:", report["status"], flush=True)
+        print("SEND ME:", out, flush=True)
+    return 0 if report["status"] == "COMPLETE" else 2 if report["status"] == "REVIEW_REQUIRED" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
