@@ -1,4 +1,4 @@
-"""Local-only collection source regression: actual GCO Analyze -> Generate.
+r"""Local-only collection source regression: actual GCO Analyze -> Generate.
 All source and binaries are copied into D:\CP25-Compatibility. No game/mod
 execution, deployment, downloads, uploads, CI or production manifest changes.
 Synthetic workload is test admission evidence, NEVER measured performance.
@@ -125,7 +125,7 @@ def source_rows(unit):
             for f in unit["lua"] + unit["red"] + unit["external"]]
 
 
-def receipt_inputs(root):
+def receipt_inputs(root, selected=None):
     # The queue and aggregate results identify the actual acquisition set,
     # including VERIFIED_LOCAL receipts without a candidate file.
     queue=read_json(safe_root(root/"queue.json"))["rows"]
@@ -138,6 +138,8 @@ def receipt_inputs(root):
             "ACQUISITION_QUEUE_RECEIPT_IDENTITY_MISMATCH")
     for key,entry in sorted(receipts.items()):
         mod,file=key
+        if selected is not None and ("%d-%d" % key) not in selected:
+            continue
         folder=root/("%d-%d" % key)
         meta={"collection":"MY_STACK","archive":str(folder.relative_to(root)),
               "modId":mod,"fileId":file,"name":q[key].get("name"),
@@ -182,13 +184,22 @@ def batch_manifest(folder):
     return index
 
 
-def intake(args, run):
+def intake(args, run, retry_rows=None):
     rows, units, seen = [], [], set()
+    selected=None if retry_rows is None else {
+        (x["collection"],x["archive"]):x for x in retry_rows}
+    visited=set()
+    if selected is not None:
+        require(len(selected)==len(retry_rows),"DUPLICATE_RETRY_RECORD_IDENTITY")
     def process(path,meta,expected=None,manifest=None):
         row=dict(meta,status="PENDING")
         try:
             digest=stock.sha_file(path)
             row["sha256"]=digest
+            if selected is not None:
+                key=(meta["collection"],meta["archive"])
+                require(key in selected,"UNEXPECTED_RETRY_INPUT")
+                require(digest==selected[key]["sha256"],"RETRY_ARCHIVE_CHANGED")
             require(expected is None or digest.casefold()==expected.casefold(),
                     "ACQUISITION_ARCHIVE_HASH_MISMATCH")
             if manifest is not None:
@@ -227,7 +238,12 @@ def intake(args, run):
             rows.append(dict(row,status="INTAKE_BLOCKED",reason=str(exc)))
 
     for root in args.acquisition:
-        for path,meta,expected in receipt_inputs(root):
+        wanted=None if selected is None else {name for (collection,name) in selected if collection=="MY_STACK"}
+        for path,meta,expected in receipt_inputs(root,wanted):
+            if selected is not None:
+                key=(meta["collection"],meta["archive"])
+                require(key not in visited,"DUPLICATE_RETRY_INPUT")
+                visited.add(key)
             if path is None:
                 rows.append(meta)
             else:
@@ -241,6 +257,10 @@ def intake(args, run):
             for outer in sorted(folder.glob("*.zip")):
                 outer=safe_root(outer)
                 prefix=str(outer.relative_to(root))
+                if selected is not None and not any(
+                        collection=="REST_OF_STACK" and old.get("batchArchive")==prefix
+                        for (collection,_),old in selected.items()):
+                    continue
                 print("Historical batch:",prefix,flush=True)
                 try:
                     with zipfile.ZipFile(outer) as z:
@@ -250,6 +270,12 @@ def intake(args, run):
                                 continue
                             meta={"collection":"REST_OF_STACK","archive":prefix+"!/"+member.filename,
                                   "batchArchive":prefix,"batchMember":member.filename}
+                            if selected is not None:
+                                key=(meta["collection"],meta["archive"])
+                                if key not in selected:
+                                    continue
+                                require(key not in visited,"DUPLICATE_RETRY_INPUT")
+                                visited.add(key)
                             if stat.S_ISLNK(member.external_attr>>16):
                                 rows.append(dict(meta,status="INTAKE_BLOCKED",reason="BATCH_MEMBER_SYMLINK"))
                                 continue
@@ -268,6 +294,11 @@ def intake(args, run):
                 except (OSError,ValueError,RuntimeError,zipfile.BadZipFile) as exc:
                     rows.append({"collection":"REST_OF_STACK","archive":prefix,
                                  "status":"INTAKE_BLOCKED","reason":str(exc)})
+    if selected is not None:
+        # Preserve missing/renamed entries as unresolved, not as successes.
+        for key in sorted(selected.keys()-visited):
+            rows.append(dict(selected[key],status="INTAKE_BLOCKED",reason="RETRY_INPUT_NOT_FOUND"))
+        return rows, units
     for root in args.archives:
         for path in walk_files(root):
             if path.suffix.casefold() in stock.ARCHIVE_SUFFIXES:
@@ -357,6 +388,40 @@ def prepare_tools(args, run, env):
     require(dll.is_file() and (published / "G-CET-Resolver.exe").is_file(),
             "MANAGED_BUILD_OUTPUT_MISSING")
     return git, dll, published
+
+
+def reuse_retry_tools(args, previous, prior_report, env):
+    # Only the local intake driver and its living task record may differ.
+    # The actual managed Resolver/harness sources must be unchanged.
+    git=subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD"],env=env,text=True).strip()
+    require(ROOT.is_relative_to(args.work),"PUT_GCO_CHECKOUT_INSIDE_WORKSPACE")
+    require(not subprocess.check_output(["git","-C",str(ROOT),"status","--porcelain","--untracked-files=no"],
+                                        env=env,text=True).strip(),"COMMIT_OR_REVERT_TRACKED_CHECKOUT_CHANGES_FIRST")
+    prior_commit=prior_report["sourceCommit"]
+    require(len(prior_commit)==40 and all(c in "0123456789abcdef" for c in prior_commit),"INVALID_PREVIOUS_SOURCE_COMMIT")
+    changed=subprocess.check_output(["git","-C",str(ROOT),"diff","--name-only",prior_commit,git,"--"],
+                                    env=env,text=True).splitlines()
+    require(set(changed)<={"scripts/cp25/local/replay_updated_mods.py","CURRENT-TASK.md"},
+            "PREVIOUS_REPLAY_MANAGED_SOURCE_CHANGED")
+    package=safe_root(previous/"package")
+    harness=safe_root(previous/"harness/GTotalOptimizer.Core.Tests.dll")
+    original=safe_root(args.package/"components/manifest.json")
+    base_hash=stock.sha_file(original)
+    require(base_hash==prior_report["originalPackageManifestSha256"],"PREVIOUS_REPLAY_ORIGINAL_PACKAGE_CHANGED")
+    manifest_path=safe_root(package/"components/manifest.json")
+    require(stock.sha_file(manifest_path)==prior_report["sandboxPackageManifestSha256"],
+            "PREVIOUS_REPLAY_SANDBOX_MANIFEST_CHANGED")
+    manifest=read_json(manifest_path)
+    require(manifest["analysisTools"][0]["sourceCommit"]==prior_commit,"PREVIOUS_REPLAY_RESOLVER_COMMIT_MISMATCH")
+    verify_package(package,manifest)
+    require("Build succeeded." in safe_root(previous/"build-harness.log").read_text(encoding="utf-8-sig",errors="replace"),
+            "PREVIOUS_REPLAY_HARNESS_BUILD_NOT_VERIFIED")
+    # The first run did not record historical harness hashes. Record the
+    # reused bytes now and verify immutability during this retry; do not
+    # claim retrospective byte-identity proof for that harness.
+    harness_inventory={p.relative_to(harness.parent).as_posix():stock.sha_file(p)
+                       for p in walk_files(harness.parent)}
+    return prior_commit,harness,package,base_hash,git,harness_inventory
 
 
 def stage_package(args, run, git, published):
@@ -546,6 +611,7 @@ def main():
     p.add_argument("--game", type=Path, default=DEFAULT_GAME, help="Read-only CP2.5 executable/framework source")
     p.add_argument("--host", type=Path, help="Original 0-Engine folder if not physically deployed")
     p.add_argument("--work", type=Path, default=WORKSPACE)
+    p.add_argument("--retry-from",type=Path,help="Prior local replay-summary.json: retry ZIP_READER_MISSING entries only")
     a = p.parse_args()
     require(os.name == "nt", "RUN_ON_LOCAL_WINDOWS_PC")
     a.work = safe_root(a.work)
@@ -565,6 +631,25 @@ def main():
         # unique new output cannot be inside any read-only input directory.
         require(root != a.work and not a.work.is_relative_to(root),
                 "WORKSPACE_INSIDE_READ_ONLY_INPUT")
+    prior_report=None
+    retry_rows=None
+    if a.retry_from:
+        a.retry_from=safe_root(a.retry_from)
+        require(a.retry_from.is_relative_to(a.work) and a.retry_from.name=="replay-summary.json"
+                and a.retry_from.parent.name.startswith("Updated-Mod-Replay-"),"USE_PREVIOUS_LOCAL_REPLAY_SUMMARY")
+        require(not a.archives and not a.source_tree,"RETRY_USES_ORIGINAL_COLLECTIONS_ONLY")
+        prior_report=read_json(a.retry_from)
+        require(prior_report["scope"]=="LOCAL_SYNTHETIC_GENERATOR_REPLAY" and prior_report["target"]=="2.5"
+                and prior_report["status"] in ("COMPLETE","REVIEW_REQUIRED"),"INVALID_PREVIOUS_REPLAY")
+        retry_rows=[x for x in prior_report["archiveResults"]
+                    if x.get("status")=="REVIEW_ARCHIVE_LAYOUT" and x.get("reason")=="ZIP_READER_MISSING"]
+        require(retry_rows and all(x["collection"] in ("MY_STACK","REST_OF_STACK") for x in retry_rows),
+                "NO_MISSING_READER_ENTRIES_TO_RETRY")
+        previous_seen={x["sha256"] for x in prior_report["archiveResults"]
+                       if x.get("status") in ("REPLAYED_WITH_SOURCE_OUTPUT","REPLAYED_NO_SOURCE_OUTPUT",
+                                             "NO_REWRITE_SOURCE","DUPLICATE_BYTES") and "sha256" in x}
+        require(not previous_seen.intersection(x["sha256"] for x in retry_rows),
+                "RETRY_ALREADY_PROCESSED_BYTES")
     run = Path(tempfile.mkdtemp(prefix="Updated-Mod-Replay-", dir=a.work))
     for root in [a.game, a.package, a.host, *a.acquisition, *a.batches, *a.archives, *a.source_tree, *PROTECTED]:
         require(not overlaps(run, root.resolve()), "WORKSPACE_OVERLAPS_INPUT")
@@ -592,17 +677,32 @@ def main():
         # Validate source trees before archive intake; never traverse links.
         for root in [*a.source_tree]:
             list(walk_files(root))
-        rows, units = intake(a, run)
+        if retry_rows is not None:
+            reader=os.environ.get("GCO_STOCK_7ZIP") or shutil.which("7z") or shutil.which("7zz")
+            require(reader and Path(reader).is_file(),"ZIP_READER_MISSING_INSTALL_OR_SET_GCO_STOCK_7ZIP")
+            exec_local([reader,"i"],run/"7zip-preflight.log",env,timeout=30)
+            report.update(retryFrom=str(a.retry_from),retryFromSha256=stock.sha_file(a.retry_from),
+                          retryInputCount=len(retry_rows),
+                          retryUniqueArchiveCount=len({x["sha256"] for x in retry_rows}))
+            print("Retry entries:",len(retry_rows),"unique hashes:",report["retryUniqueArchiveCount"],flush=True)
+            git,harness,package,base_hash,driver_git,harness_inventory=reuse_retry_tools(
+                a,a.retry_from.parent,prior_report,env)
+            report.update(reusedManagedBuild=True,driverCommit=driver_git,
+                          reusedHarnessSha256=harness_inventory,
+                          sourceCommit=git,originalPackageManifestSha256=base_hash,
+                          sandboxPackageManifestSha256=stock.sha_file(package/"components/manifest.json"))
+        rows, units = intake(a, run, retry_rows)
         report["archiveResults"] = rows
         batches = cohorts(units)
         report["sourcePackages"] = len(units)
         report["cohortCount"] = len(batches)
         write_json(out, report)
-        require(batches, "NO_SUPPORTED_SOURCE_PACKAGES_FOUND")
-        git, harness, published = prepare_tools(a, run, env)
-        package, _, _, base_hash = stage_package(a, run, git, published)
-        report.update(sourceCommit=git, originalPackageManifestSha256=base_hash,
-                      sandboxPackageManifestSha256=stock.sha_file(package / "components/manifest.json"))
+        if retry_rows is None:
+            require(batches, "NO_SUPPORTED_SOURCE_PACKAGES_FOUND")
+            git, harness, published = prepare_tools(a, run, env)
+            package, _, _, base_hash = stage_package(a, run, git, published)
+            report.update(sourceCommit=git, originalPackageManifestSha256=base_hash,
+                          sandboxPackageManifestSha256=stock.sha_file(package / "components/manifest.json"))
         library = read_json(ROOT / "components/cet/resolver-knowledge/semantic-library.json")
         expected = {x["id"] for x in library["entries"]}
         for number, batch in enumerate(batches, 1):
@@ -627,6 +727,14 @@ def main():
                                else "REPLAYED_NO_SOURCE_OUTPUT") if result["status"] in (
                                "GENERATED","PASS_NO_NEW_WORK") else result["status"]
             write_json(out, report)
+        if retry_rows is not None:
+            require({p.relative_to(harness.parent).as_posix():stock.sha_file(p)
+                     for p in walk_files(harness.parent)}==harness_inventory,
+                    "PREVIOUS_REPLAY_HARNESS_MUTATED")
+            require(stock.sha_file(package/"components/manifest.json")==report["sandboxPackageManifestSha256"],
+                    "PREVIOUS_REPLAY_SANDBOX_MANIFEST_MUTATED")
+            verify_package(package,read_json(package/"components/manifest.json"))
+            require(stock.sha_file(a.retry_from)==report["retryFromSha256"],"PREVIOUS_REPLAY_SUMMARY_MUTATED")
         report["status"] = "REVIEW_REQUIRED" if any(
             x["status"] not in ("REPLAYED_WITH_SOURCE_OUTPUT","REPLAYED_NO_SOURCE_OUTPUT","DUPLICATE_BYTES","NO_REWRITE_SOURCE")
             or x.get("provenanceStatus")=="UNMATCHED_HASH"
