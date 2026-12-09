@@ -758,7 +758,7 @@
       },
       "behavior": {
         "handler": "SEMANTIC_SCAN_ACTIVITY_SPLIT",
-        "note": "Keep remote-control following and Cron frame-responsive. Refresh cached crosshair target at 5 Hz while UI/scanner features are dormant because hotkeys consume ent/entID; use 30 Hz while active."
+        "note": "Keep remote-control following and Cron frame-responsive. Refresh crosshair target at 5 Hz while dormant and 30 Hz while active. Select the proven legacy cached-target hotkey layout or current direct-target hotkey and window/highlight layout from installed source."
       },
       "generation": {
         "enabled": true,
@@ -8134,8 +8134,13 @@
       "sourceProof": {
         "ownerAll": [
           "AMM.Props.presetLoadInProgress",
-          "Util:FreezePlayer()",
-          "Util:RemovePlayerEffects()"
+          "Util:FreezePlayer()"
+        ],
+        "ownerAnyGroups": [
+          [
+            "Util:RemovePlayerEffects()",
+            "Util:ReleasePlayer("
+          ]
         ],
         "alreadySatisfiedMarker": "G-CET semantic:appearance-menu-mod-preset-once",
         "expectedMarkerFileCount": 1,
@@ -8148,7 +8153,7 @@
           "avoidUnnecessaryLuaNativeReads",
           "versionFluidSourceProof"
         ],
-        "note": "One Cron.After(5) per preset load with generation ticket; preserve author per-frame player freeze and end-of-load cleanup. Only applies to the unique source block."
+        "note": "One Cron.After(5) per preset load with generation ticket; preserve author per-frame player freeze and the source-proven legacy global or current owner-specific props_preset release. Only applies to the unique source block."
       },
       "generation": {
         "enabled": true,
