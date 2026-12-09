@@ -25,6 +25,8 @@ internal static class Program
             string? semanticLibrary = null;
             string? passOutput = null;
             var generatePass = false;
+            var combinedStage = false;
+            var nativeReplacement = false;
             var hotscenesEnglishOnly = false;
 
             for (var i = 0; i < args.Length; i++)
@@ -36,6 +38,8 @@ internal static class Program
                     case "--game" when i + 1 < args.Length: game = args[++i]; break;
                     case "--semantic-library" when i + 1 < args.Length: semanticLibrary = args[++i]; break;
                     case "--generate-pass": generatePass = true; break;
+                    case "--combined-stage": combinedStage = true; break;
+                    case "--combined-native-replacement": nativeReplacement = true; break;
                     case "--hotscenes-english-only": hotscenesEnglishOnly = true; break;
                     case "--pass-output" when i + 1 < args.Length: passOutput = args[++i]; break;
                     case "--json": break;
@@ -65,11 +69,18 @@ internal static class Program
                 mods = Path.Combine(Path.GetFullPath(game), "bin", "x64", "plugins", "cyber_engine_tweaks", "mods");
             }
 
+            if (combinedStage && (!generatePass || string.IsNullOrWhiteSpace(passOutput)) ||
+                nativeReplacement && !combinedStage)
+                throw new ArgumentException("Private combined staging requires --generate-pass and --pass-output.");
+
             var result = ResolverService.Resolve(capture, mods, semanticLibrary);
             PassBuildResult? pass = null;
             if (generatePass)
-                pass = ResolverService.GeneratePass(capture, mods, passOutput,
-                    hotscenesEnglishOnly);
+                pass = combinedStage
+                    ? ResolverService.GenerateCombinedStage(capture, mods, passOutput!,
+                        hotscenesEnglishOnly, nativeReplacement)
+                    : ResolverService.GeneratePass(capture, mods, passOutput,
+                        hotscenesEnglishOnly);
 
             Console.WriteLine(JsonSerializer.Serialize(new
             {
