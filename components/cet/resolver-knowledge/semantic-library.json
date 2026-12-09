@@ -8139,7 +8139,7 @@
         "ownerAnyGroups": [
           [
             "Util:RemovePlayerEffects()",
-            "Util:ReleasePlayer("
+            "Util:ReleasePlayer(\"props_preset\")"
           ]
         ],
         "alreadySatisfiedMarker": "G-CET semantic:appearance-menu-mod-preset-once",
