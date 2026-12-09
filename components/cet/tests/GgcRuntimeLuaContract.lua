@@ -19,10 +19,10 @@ io = { open = function(path, mode)
   return {write = function(_, value) savedSettings = value end,
           close = function() end}
 end }
-package.preload["threshold"] = function() return {
-  schema=4, capture="STOCK_STACK", baselineFrameMs=32.1,
-  hitchToleranceMs=48.2, pressureReferenceMiB=863
-} end
+package.loaded["threshold"] = nil
+package.preload["threshold"] = function()
+  error("Fixed support runtime must not require capture calibration")
+end
 registerForEvent = function(name, fn)
   assert(hooks[name] == nil, "duplicate callback: " .. name)
   hooks[name] = fn
@@ -265,4 +265,4 @@ assert(savedSettings == "v3 0 0\n" and #steps == 0)
 hooks.onShutdown()
 
 os, print, io = realOS, realPrint, realIO
-print("G-GC V14 manual controls, 0-KiB GC nudge, honest reporting, safe preferences, world guard PASS")
+print("G-GC fixed support manual controls, 0-KiB GC nudge, honest reporting, safe preferences, world guard PASS")
