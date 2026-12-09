@@ -205,8 +205,7 @@ internal sealed class ResolverForm : Form
         return result.GenericResolvedCount > 0 ||
                result.OptimizationCoverage.ReadyModCount > 0 ||
                result.SharedProviderReadyCallbackCount > 0 ||
-               result.SourceGenericReadyFileCount > 0 ||
-               result.GgcControllerReady;
+               result.SourceGenericReadyFileCount > 0;
     }
 
     private void UpdateSummary(ResolverBuildResult result)
