@@ -6,14 +6,79 @@ namespace GCETRuntimeProfiler.Core.Services;
 // Mod-owned source transformations. Shared proof/replace helpers remain in SemanticInjectors.cs.
 internal static partial class SemanticInjectors
 {
+    // The newer author draws camera/timeline/axis overlays even when the
+    // main AMM window is closed. Prove the entire current draw lane before
+    // inserting a return, and preserve the prelude byte-for-byte.
+    private const string AmmHiddenUiGate =
+        "if not drawWindow and not AMM.Props.buildMode then return end";
+
+    private static bool HasAmmIndependentDrawPrelude(string source) =>
+        source.Contains("AMM.CameraMarkers.Draw(", StringComparison.Ordinal) ||
+        source.Contains("AMM.TimelineWindow.DrawCountdown(", StringComparison.Ordinal) ||
+        source.Contains("AMM.AxisArrows.Draw(", StringComparison.Ordinal);
+
+    private static string RewriteAmmCurrentDraw(string source)
+    {
+        const string prelude = """
+AMM.CameraMarkers.Draw(AMM.Cameras)
+AMM.TimelineWindow.DrawCountdown(AMM.Cameras)
+AMM.AxisArrows.Draw(AMM.Tools, drawWindow and AMM.playerAttached, AMM.CameraMarkers.CaptureView)
+AMM.Tools.axisHot = nil
+""";
+        const string tail = """
+ImGui.SetNextWindowPos(500, 500, ImGuiCond.FirstUseEver)
+
+if drawWindow or AMM.Props.buildMode then
+    -- Load Theme --
+    if AMM.UI.currentTheme ~= AMM.selectedTheme then
+        AMM.UI:Load(AMM.selectedTheme)
+        AMM:UpdateSettings()
+    end
+    AMM.UI:Start()
+end
+if drawWindow then
+    AMM:Begin()
+end
+if AMM.Props.buildMode then
+    AMM.Scan:DrawMinimalUI()
+end
+if drawWindow or AMM.Props.buildMode then
+    AMM.UI:End()
+end
+end)
+""";
+        var regex = new Regex(
+            @"(?m)^[ \t]*(?:registerForEvent|registerRuntimeEvent|__gcetRegisterEvent_\d+)\s*\(\s*['""]onDraw['""]\s*,\s*function\s*\(\s*\)[ \t]*\r?\n" +
+            @"(?:[ \t]*--[^\r\n]*\r?\n)*[ \t]*" +
+            BuildFlexibleLiteralPattern(prelude.Trim()) + @"[ \t]*\r?\n" +
+            @"(?:[ \t]*\r?\n)*(?<gate>[ \t]*" + BuildFlexibleLiteralPattern(AmmHiddenUiGate) +
+            @"[ \t]*\r?\n)?(?<indent>[ \t]*)(?<tail>" +
+            BuildFlexibleLiteralPattern(tail.Trim()) + @")[ \t]*(?=\r?$)",
+            RegexOptions.CultureInvariant);
+        var matches = regex.Matches(source);
+        if (matches.Count != 1)
+            throw new InvalidOperationException("AMM independent-overlay draw lane changed or ambiguous.");
+        var match = matches[0];
+        var gates = Regex.Matches(source, @"(?m)^[ \t]*" +
+            BuildFlexibleLiteralPattern(AmmHiddenUiGate) + @"[ \t]*(?=\r?$)");
+        if (match.Groups["gate"].Success && gates.Count == 1) return source;
+        if (gates.Count != 0)
+            throw new InvalidOperationException("AMM main UI dormancy gate is misplaced or ambiguous.");
+        var nl = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        return source.Insert(match.Groups["indent"].Index,
+            match.Groups["indent"].Value + AmmHiddenUiGate + nl);
+    }
+
     internal static bool IsAppearanceMenuModSqueezeComplete(string ownerFolder)
     {
         try
         {
             var source = File.ReadAllText(Path.Combine(ownerFolder, "init.lua"));
-            if (!source.Contains("if not drawWindow and not AMM.Props.buildMode then return end",
-                    StringComparison.Ordinal) ||
-                !source.Contains("local targetingSystem =", StringComparison.Ordinal))
+            if (HasAmmIndependentDrawPrelude(source)
+                ? RewriteAmmCurrentDraw(source) != source
+                : !source.Contains(AmmHiddenUiGate, StringComparison.Ordinal))
+                return false;
+            if (!source.Contains("local targetingSystem =", StringComparison.Ordinal))
                 return false;
             // Older supported sources without gtaTravel integration need no
             // new stage; real modern AMM source must satisfy this extra proof.
@@ -26,6 +91,7 @@ internal static partial class SemanticInjectors
         }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
+        catch (InvalidOperationException) { return false; }
     }
 
     private static SemanticInjectionResult ApplyAppearanceMenuModSqueeze(
@@ -48,7 +114,9 @@ internal static partial class SemanticInjectors
         // UI lane: AMM's draw callback does not need to execute at all unless
         // the main window or Decor build-mode UI is visible. No world/runtime
         // work is moved behind this gate.
-        if (!Regex.IsMatch(text, @"\bif\s+not\s+drawWindow\s+and\s+not\s+AMM\.Props\.buildMode\s+then\s+return\s+end", RegexOptions.CultureInvariant))
+        if (HasAmmIndependentDrawPrelude(text))
+            text = RewriteAmmCurrentDraw(text);
+        else if (!Regex.IsMatch(text, @"\bif\s+not\s+drawWindow\s+and\s+not\s+AMM\.Props\.buildMode\s+then\s+return\s+end", RegexOptions.CultureInvariant))
         {
         text = RegexReplaceOnce(
             text,
