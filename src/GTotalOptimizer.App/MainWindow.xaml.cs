@@ -1661,6 +1661,7 @@ public partial class MainWindow : Window
             ContinueButton.IsEnabled = false;
         try
         {
+            string? resetGuidance = null;
             var saved = UserSettings.ReadMo2Setup();
             var binding = Workflow.ReadMo2CaptureIdentity();
             var folder = binding?.ApplicationDirectory ?? Mo2PathBox.Text;
@@ -1751,10 +1752,18 @@ public partial class MainWindow : Window
                     {
                         if (!binding.Matches(result))
                             throw new InvalidDataException("The original MO2 capture source changed.");
-                        if (mo2Prepared is null)
+                        // Rehydrate from durable state on each refresh, not a
+                        // cached preparation whose one-shot layer may be retired.
+                        mo2Prepared = await Task.Run(() => Workflow.ResumeMo2CaptureAttempt(result));
+                        mo2LaunchAttempted = mo2Prepared is not null;
+                        if (mo2Prepared is null && !GameRunning() &&
+                            DateTime.UtcNow >= launchProcessGuardUntilUtc &&
+                            await Task.Run(() => Workflow.ResumeMo2CaptureForReset(result)) is not null)
                         {
-                            mo2Prepared = await Task.Run(() => Workflow.ResumeMo2CaptureAttempt(result));
-                            mo2LaunchAttempted = mo2Prepared is not null;
+                            // Prepared/retired, not a potentially dispatched launch.
+                            result = await ResetMo2ForNextCaptureAsync(result);
+                            stack = result.CandidateSource!;
+                            binding = null;
                         }
                     }
                     mo2SelectedSource = result;
@@ -1765,16 +1774,23 @@ public partial class MainWindow : Window
                         mo2LaunchAttempted && !GameRunning())
                     {
                         savedCapture = Workflow.ReadCollected(result.GameDirectory, verifyHashes: true);
-                        if (savedCapture?.CollectInvoked != true && savedCapture?.CollectionAttempted != true)
+                        if (savedCapture?.CollectionAttempted != true)
                         {
-                            try
+                            liveState = await Task.Run(() =>
+                                Workflow.InspectMo2CaptureAsync(result.GameDirectory, result));
+                            var staged = Workflow.PendingStagedNativeCaptures(result.GameDirectory);
+                            // The one-shot Collect latch is not a reset gate.
+                            // Propagate reset failure instead of presenting a
+                            // stale preparation as ready to start.
+                            if (DateTime.UtcNow >= launchProcessGuardUntilUtc &&
+                                CaptureAdmissionPolicy.ShouldResetClosedAttempt(liveState, savedCapture,
+                                    staged.Cet, staged.Redscript))
                             {
-                                liveState = await Task.Run(() =>
-                                    Workflow.InspectMo2CaptureAsync(result.GameDirectory, result));
-                            }
-                            catch (Exception ex)
-                            {
-                                Trace.TraceWarning("MO2 owner capture inspection: " + ex);
+                                var previous = CaptureAdmissionPolicy.AvailableNativeCaptures(
+                                    liveState, savedCapture, staged.Cet, staged.Redscript);
+                                result = await ResetMo2ForNextCaptureAsync(result);
+                                stack = result.CandidateSource!;
+                                resetGuidance = UserFacingConsoleText.ResetCaptureGuidance(previous, mo2: true);
                             }
                         }
                         else if (CaptureAdmissionPolicy.CanContinue(savedCapture,
@@ -1790,10 +1806,17 @@ public partial class MainWindow : Window
                 Mo2StatusText.Text = result.Recognized && stack is not null
                     ? $"Bridge OK | {stack.EnabledPackages} enabled mods | {stack.CetModCount} CET mods | {stack.RedscriptModCount} REDscript mods"
                     : result.Detail;
-                SetStatus(result.Recognized
-                    ? (mo2Framework?.Ready == true ? $"Profile ready: {selected}."
-                        : mo2Framework?.Detail ?? "Framework compatibility unverified.")
-                    : result.Detail);
+                if (result.Recognized && mo2Framework is { Ready: false } blocked)
+                {
+                    ClearStatusPin();
+                    SetStatus(UserFacingConsoleText.FrameworkGuidance(blocked));
+                    StatusText.ToolTip = blocked.Detail;
+                }
+                else
+                    SetStatus(result.Recognized
+                        ? (mo2Framework?.Ready == true ? (resetGuidance ?? $"Profile ready: {selected}.")
+                            : "Click VERIFY to check the selected profile.")
+                        : result.Detail);
             }
             finally { mo2SelectionUpdating = false; }
         }
@@ -1841,7 +1864,8 @@ public partial class MainWindow : Window
             mo2Connected is not null && mo2Framework?.Ready == true;
         LaunchButton.IsEnabled = !busy && !mo2RefreshRunning && !running && !processLaunchPending &&
             mo2Prepared is { } prepared &&
-            (!mo2LaunchAttempted || Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(prepared)) && !mo2VerifyRequired &&
+            (!mo2LaunchAttempted || Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(prepared) ||
+                Mo2ProfilerOverlayBuilder.CanRestartRetiredTest(prepared)) && !mo2VerifyRequired &&
             mo2Connected is not null && mo2Framework?.Ready == true;
         var captureReady = !busy && !mo2RefreshRunning && !running && !processLaunchPending &&
             !mo2VerifyRequired && mo2SelectedSource is not null && mo2Prepared is not null &&
@@ -1885,7 +1909,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<Mo2ProfileSelection> InspectMo2SelectionAsync()
+    private async Task<Mo2ProfileSelection> InspectMo2SelectionAsync(bool requireProfilingAdmission = true)
     {
         if (Mo2ProfilerOverlayBuilder.RequiresVerificationAfterRestore())
             throw new InvalidOperationException("Click VERIFY before installing profilers.");
@@ -1910,9 +1934,15 @@ public partial class MainWindow : Window
         if (!selection.Recognized || selection.CandidateSource is null)
             throw new InvalidOperationException(selection.Detail);
         mo2Connected = connected;
-        mo2Framework = await Task.Run(() => Workflow.InspectMo2Frameworks(selection));
-        SetFrameworkStatuses(mo2Framework);
-        if (!mo2Framework.Ready) throw new InvalidOperationException(mo2Framework.Detail);
+        // Collection still verifies the selected profile, bridge and package;
+        // it does not install or launch another native profiler.
+        if (requireProfilingAdmission)
+        {
+            mo2Framework = await Task.Run(() => Workflow.InspectMo2Frameworks(selection));
+            SetFrameworkStatuses(mo2Framework);
+            if (!mo2Framework.Ready)
+                throw new InvalidOperationException(UserFacingConsoleText.FrameworkGuidance(mo2Framework));
+        }
         return selection;
     }
 
@@ -1927,6 +1957,42 @@ public partial class MainWindow : Window
         mo2LaunchAttempted = false;
     }
 
+    // After verified owner cleanup, invalidate all ephemeral launch/capture
+    // state, not just the visible buttons. Never reset a newly running game.
+    private void ResetClosedCaptureFlags()
+    {
+        if (GameRunning()) throw new InvalidOperationException("Cyberpunk started during capture reset.");
+        if (observedGamePid is int pid) gameProcesses.Untrack(pid);
+        observedGamePid = null;
+        gcoLaunchedGamePid = null;
+        gcoLaunchInProgress = false;
+        pendingExternalGameStart = false;
+        pendingExternalGamePid = null;
+        pendingGameExitRefresh = false;
+        launchProcessGuardUntilUtc = DateTime.MinValue;
+        ++launchProcessGuardGeneration;
+        savedCapture = null;
+        liveState = null;
+        ClearStatusPin();
+    }
+
+    private async Task<Mo2ProfileSelection> ResetMo2ForNextCaptureAsync(Mo2ProfileSelection selection)
+    {
+        var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot);
+        if (!stop.Stopped) throw new InvalidOperationException(stop.Error);
+        await Task.Run(() => Workflow.ResetMo2AttemptForRestart(selection));
+        mo2Prepared = null;
+        mo2LaunchAttempted = false;
+        ResetClosedCaptureFlags();
+        // Restore of the previous physical CET ASI changes the effective
+        // source. Re-resolve and prepare the next one-shot layer from stock.
+        var fresh = await InspectMo2SelectionAsync();
+        mo2SelectedSource = fresh;
+        await PrepareMo2DeploymentAsync(fresh);
+        SetPortraitStage(PortraitStage.Installed);
+        return fresh;
+    }
+
     private async Task<Mo2ProfileSelection> PrepareMo2LaunchAsync()
     {
         var selection = await InspectMo2SelectionAsync();
@@ -1937,42 +2003,16 @@ public partial class MainWindow : Window
             var binding = Workflow.ReadMo2CaptureIdentity();
             if (binding is null || binding.SessionId != prepared.SessionId || !binding.Matches(selection))
                 throw new InvalidDataException("The original MO2 capture source changed.");
-            if (mo2LaunchAttempted && Workflow.ResumeMo2CaptureAttempt(selection) is null)
-                throw new InvalidOperationException("Previous capture requires recovery.");
-        }
-        if (mo2LaunchAttempted)
-        {
-            // The MO2 mapper is one-shot. Recreate only its deployment for
-            // another START, with the existing owner-scoped discard policy.
-            var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot);
-            if (!stop.Stopped) throw new InvalidOperationException(stop.Error);
-            Mo2ProfilerOverlayBuilder.RetireCompletedTest(prepared);
-            if (Workflow.HasMo2CaptureAttempt)
-                Workflow.RetireMo2CaptureAttempt(selection.GameDirectory, prepared.SessionId);
-            mo2Prepared = null;
-            mo2LaunchAttempted = false;
-            selection = await InspectMo2SelectionAsync();
-            await PrepareMo2DeploymentAsync(selection);
+            // A complete F11 capture is durable before START can retire its
+            // layer. Incomplete/settled unlaunched attempts use the same reset.
+            if (Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(prepared))
+                await PreserveCompleteBeforeRestartAsync(selection.GameDirectory, selection);
+            selection = await ResetMo2ForNextCaptureAsync(selection);
             prepared = mo2Prepared!;
         }
+        else if (mo2LaunchAttempted)
+            throw new InvalidOperationException("Previous capture identity unavailable. Click RESTORE.");
         Mo2ProfilerOverlayBuilder.VerifyPrepared(prepared, selection.CandidateSource!);
-        // A failure before dispatch can leave a provisioned, unlaunched
-        // attempt. Retire only its own index; uncertain dispatch still blocks.
-        if (Workflow.HasMo2CaptureAttempt)
-        {
-            if (!Mo2ProfilerOverlayBuilder.IsStillPrepared(prepared) ||
-                Workflow.ReadRecoverySessionId(selection.GameDirectory) != prepared.SessionId)
-                throw new InvalidOperationException("Previous capture requires recovery.");
-            var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot);
-            if (!stop.Stopped) throw new InvalidOperationException(stop.Error);
-            // Reuse the prepared layer but give the next attempt a fresh
-            // one-shot deployment identity, just as on repeated START.
-            Mo2ProfilerOverlayBuilder.RetireUnlaunched(prepared);
-            Workflow.RetireMo2CaptureAttempt(selection.GameDirectory, prepared.SessionId);
-            mo2Prepared = null;
-            await PrepareMo2DeploymentAsync(selection);
-            prepared = mo2Prepared!;
-        }
         Workflow.BeginMo2CaptureAttempt(selection, prepared);
         return selection;
     }
@@ -2091,7 +2131,9 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Trace.TraceWarning("MO2 setup: " + ex);
-            PinStatus("MO2 verification failed: " + ex.Message);
+            PinStatus("MO2 verification failed: " + ex.Message +
+                "\nCheck the selected instance; click VERIFY to retry. If recovery is shown, use RESTORE.", ex.ToString());
+            StatusText.ToolTip = ex.Message + "\nCheck the selected MO2 instance and retry VERIFY. If recovery is shown, use RESTORE.";
         }
         finally
         {
@@ -2466,23 +2508,55 @@ public partial class MainWindow : Window
                 ? FrameworkPreflightResult.FromVerifiedInstalledBaseline()
                 : FrameworkPreflight.Inspect(current.GameRoot!);
             SetFrameworkStatuses(framework);
-            var saved = session ? Workflow.ReadCollected(current.GameRoot!, verifyHashes: true) : null;
+            // A retained Direct installation journal is not a capture.
+            // ReadCollected intentionally supplies an empty index for a
+            // missing capture file; never cache that placeholder in WPF.
+            var saved = session && Workflow.HasCaptureAttempt(current.GameRoot!)
+                ? Workflow.ReadCollected(current.GameRoot!, verifyHashes: true) : null;
+            string? resetGuidance = null;
+            if (!running && DateTime.UtcNow >= launchProcessGuardUntilUtc &&
+                session && Workflow.HasCaptureAttempt(current.GameRoot!))
+            {
+                var stagedReset = Workflow.PendingStagedNativeCaptures(current.GameRoot!);
+                if (CaptureAdmissionPolicy.ShouldResetClosedAttempt(state, saved,
+                    stagedReset.Cet, stagedReset.Redscript))
+                {
+                    var previous = CaptureAdmissionPolicy.AvailableNativeCaptures(
+                        state, saved, stagedReset.Cet, stagedReset.Redscript);
+                    SetBusy(true);
+                    try
+                    {
+                        var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot);
+                        if (!stop.Stopped) throw new InvalidOperationException(stop.Error);
+                        var reset = await Workflow.ResetNativeOutputAsync(current.GameRoot!);
+                        if (!reset.Ok) throw new InvalidOperationException(reset.Detail);
+                        Workflow.AbandonCurrentUncollected(current.GameRoot!);
+                        ResetClosedCaptureFlags();
+                        state = await Workflow.InspectAsync(current.GameRoot!);
+                        liveState = state;
+                        saved = null; // no active attempt after verified abandonment
+                        ClearStatusPin();
+                        resetGuidance = UserFacingConsoleText.ResetCaptureGuidance(previous);
+                    }
+                    finally { SetBusy(false); }
+                }
+            }
             savedCapture = saved;
             var frame = PresentMonCaptureController.ReadTrackedCsv(packageRoot);
 
             // This row describes installed GCO profilers, not base CET/REDscript.
             // CET "OFFICIAL" is the original loader, not our managed profiler.
-            var cetProfiler = state.CetManaged ? "INSTALLED" : "NOT INSTALLED";
-            var redProfiler = state.GrspManaged ? "INSTALLED" : "NOT INSTALLED";
+            var cetProfiler = UserFacingConsoleText.CetProfilerLabel(state);
+            var redProfiler = UserFacingConsoleText.GrspProfilerLabel(state);
             CetStatusText.Text = "G-CET Profiler  ·  " + cetProfiler;
             RedStatusText.Text = "G-REDscript Profiler  ·  " + redProfiler;
             // PresentMon recording evidence is handled separately and remains
             // insufficient to authorize Continue without native capture.
             PresentStatusText.Text = "PresentMon  ·  AUTOMATIC";
 
-            // Reopen/tray resume never resets the session: owners determine
-            // which F11 captures actually completed. A failed Collect is
-            // permanently disabled for this attempt, even after restarting WPF.
+            // A closed incomplete attempt has been reset above. A complete
+            // owner pair stays collectable, or START archives it before reset.
+            // A failed manual Collect remains one-shot for this attempt.
             var captureStarted = session && Workflow.HasCaptureAttempt(current.GameRoot!);
             var staged = captureStarted
                 ? Workflow.PendingStagedNativeCaptures(current.GameRoot!)
@@ -2494,11 +2568,8 @@ public partial class MainWindow : Window
             var processLaunchPending = DateTime.UtcNow < launchProcessGuardUntilUtc;
             InstallButton.IsEnabled = restoreAvailable ||
                 (!foreignSession && framework.Ready && state.CleanForInstall && !running);
-            // Do not start another game while the previous attempt still
-            // needs collection; BeginCaptureAttempt creates a fresh identity
-            // after collection, which re-enables Collect on the next launch.
-            // A user may deliberately skip Collect: a later Start discards
-            // ONLY GCO's uncollected attempt after stopping owned PresentMon.
+            // Pending collection is not a START gate. START preserves a
+            // complete owner pair and uses a fresh identity for the next run.
             LaunchButton.IsEnabled = pinnedFramework &&
                 !running && !processLaunchPending;
             CollectButton.IsEnabled = !running && readyToCollect;
@@ -2534,12 +2605,22 @@ public partial class MainWindow : Window
             // reporting "Game closed" while Cyberpunk is still running.
             if (running || (captureStarted && saved?.CollectInvoked != true))
                 ClearStatusPin();
-            SetStatus(foreignSession
+            // A disabled fresh INSTALL must explain the actual blocker, even
+            // when all framework indicators are green. An earlier success pin
+            // must not conceal a newly discovered unmanaged owner conflict.
+            var ownerBlock = !restoreAvailable && !foreignSession && framework.Ready
+                ? UserFacingConsoleText.InstallerOwnerGuidance(state, running) : "";
+            if (ownerBlock.Length != 0 || (!framework.Ready && !readyToCollect &&
+                !CaptureAdmissionPolicy.CanContinue(saved, frame is null)))
+                ClearStatusPin();
+            SetStatus(ownerBlock.Length != 0 ? ownerBlock : foreignSession
                 ? "Another game session is pending. Restore it before switching games."
                 : restoreAvailable && !session
                     ? "Profiler installation detected. Click RESTORE PROFILERS."
                 : running ? "Cyberpunk running. Record gameplay; F11 START / STOP."
-                : !framework.Ready ? UserFacingConsoleText.FrameworkGuidance(framework)
+                : !framework.Ready && !readyToCollect &&
+                    !CaptureAdmissionPolicy.CanContinue(saved, frame is null)
+                    ? UserFacingConsoleText.FrameworkGuidance(framework)
                 : saved?.CollectionAttempted == true
                     ? UserFacingConsoleText.CollectionGuidance(saved)
                     : captureStarted && saved?.CollectInvoked == true
@@ -2547,7 +2628,7 @@ public partial class MainWindow : Window
                     : captureStarted && state.BothInstalled
                         ? CaptureAdmissionPolicy.PendingCaptureGuidance(available)
                         : state.BothInstalled
-                            ? "Profilers installed. Click START CYBERPUNK.\nIn-game: F11 start, F11 stop."
+                            ? (resetGuidance ?? "Profilers installed. Click START CYBERPUNK.\nIn-game: F11 start, F11 stop.")
                             : session
                                 ? "Profiler recovery needed. Close the game and click RESTORE PROFILERS."
                                 : $"G-CET Profiler: {cetProfiler} | G-REDscript Profiler: {redProfiler}");
@@ -2564,7 +2645,7 @@ public partial class MainWindow : Window
                     ContinueButton.IsEnabled = false;
                 SetFrameworkStatuses(null);
                 Trace.TraceWarning("Profiler status inspection: " + ex);
-                SetStatus("Profiler status unavailable. Retry Refresh.");
+                SetStatus("Profiler status/reset unavailable. Retry REFRESH or RESTORE: " + ex.Message);
             }
         }
         }
@@ -2667,18 +2748,28 @@ public partial class MainWindow : Window
         Func<Task>? authorizedRestart = null;
         if (mo2Selection is null)
         {
+            if (!gameAlreadyRunning)
+            {
+                await PreserveCompleteBeforeRestartAsync(game, null);
+                var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot);
+                if (!stop.Stopped) throw new InvalidOperationException(stop.Error);
+            }
             var reset = await Workflow.ResetNativeOutputAsync(game);
             if (!reset.Ok) throw new InvalidOperationException(reset.Detail);
             clean = await Workflow.InspectAsync(game);
+            Workflow.AbandonCurrentUncollected(game);
+            if (!gameAlreadyRunning) ResetClosedCaptureFlags();
 
-            // Before changing the authoritative journal, provision the next
-            // destination. The ONE elevated controller then stops any prior
-            // GCO-owned PresentMon (including a surviving forced-close writer)
-            // and launches a fresh session with this distinct output CSV.
+            // The new attempt must be durable BEFORE the frame controller
+            // can start. Otherwise a failed START can leave an orphan writer
+            // and no package-bound attempt for the reset path to recover.
             preparedId = Guid.NewGuid().ToString("N");
             CollectedCaptureStore.CreateDatedSessionFolder(
                 packageRoot, preparedId, DateTimeOffset.Now, game,
                 clean.CetCaptureReady, clean.GrspCaptureReady);
+            Workflow.BeginCaptureAttempt(game,
+                observedGameAlreadyRunning: gameAlreadyRunning,
+                ownerBeforeCapture: clean, preparedSessionId: preparedId);
         }
         else
         {
@@ -2732,16 +2823,9 @@ public partial class MainWindow : Window
             }
             finally { foreach (var process in processes) process.Dispose(); }
         }
-        // The controller has positively stopped the prior owned writer.
-        // Retire only uncollected old scratch. A sealed collection stays
-        // immutable. On success RunAsync already updated the tracking pointer
-        // to the new CSV, so do not clear it while switching journals.
-        if (mo2Selection is null) Workflow.AbandonCurrentUncollected(game);
+        // Both deployment modes already bound this new attempt before ETW
+        // dispatch. Do not abandon that new identity or its valid CSV here.
         if (!monStarted) PresentMonCaptureController.ClearTrackedCsv(packageRoot);
-        if (mo2Selection is null)
-            Workflow.BeginCaptureAttempt(game,
-                observedGameAlreadyRunning: gameAlreadyRunning,
-                ownerBeforeCapture: clean, preparedSessionId: preparedId);
         return warning;
     }
 
@@ -2781,7 +2865,8 @@ public partial class MainWindow : Window
     {
         if (busy || (mo2Mode
             ? mo2RefreshRunning || mo2Prepared is not { } prepared ||
-                (mo2LaunchAttempted && !Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(prepared))
+                (mo2LaunchAttempted && !Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(prepared) &&
+                    !Mo2ProfilerOverlayBuilder.CanRestartRetiredTest(prepared))
             : !inspection.IsValidGame || inspection.GameRoot is null)) return;
         if (GameRunning()) { Warn("Cyberpunk is already running.", "Start"); return; }
         if (DateTime.UtcNow < launchProcessGuardUntilUtc)
@@ -2874,13 +2959,11 @@ public partial class MainWindow : Window
                 gcoLaunchInProgress = false;
                 launchProcessGuardUntilUtc = DateTime.MinValue;
                 ++launchProcessGuardGeneration;
-                // A failed game launch is not a meaningful capture. Flush ETW,
-                // then drop its own uncollected folder without touching CET /
-                // REDscript native files or the recovery journal.
+                // Keep the bound attempt until the common closed-game reset
+                // verifies both owners, frame writer/observer and dispatch.
+                // Abandoning here would skip the native reset on Refresh.
                 var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot);
-                if (!mo2Mode && stop.Stopped) Workflow.AbandonCurrentUncollected(game);
-                // MO2 retains its bound attempt until the deployment journal
-                // proves it is safe to retire or VERIFY resolves dispatch.
+                if (!stop.Stopped) Trace.TraceWarning("Failed START frame reset: " + stop.Error);
                 throw;
             }
             SetPortraitStage(PortraitStage.Capturing);
@@ -2964,75 +3047,14 @@ public partial class MainWindow : Window
         long collectActivity = BeginConsoleActivity("Collecting and verifying profiler results");
         long collectProgress = BeginWorkProgress(WorkPhase.Collect, "COLLECT / VERIFY CAPTURES");
         var sealedSuccess = false;
+        bool knownIncomplete = false;
         try
         {
-            var attempt = Workflow.ReadCollected(game) ??
-                throw new InvalidDataException("No matching GCO capture attempt.");
             if (mo2Selection is not null)
-                mo2Selection = await InspectMo2SelectionAsync();
-            var nativeStatus = mo2Selection is null
-                ? await Workflow.InspectAsync(game)
-                : await Task.Run(() => Workflow.InspectMo2CaptureAsync(game, mo2Selection));
-            var indexed = Workflow.ReadCollected(game, verifyHashes: true);
-            var staged = Workflow.PendingStagedNativeCaptures(game);
-            var ready = CaptureAdmissionPolicy.AvailableNativeCaptures(
-                nativeStatus, indexed, staged.Cet, staged.Redscript);
-            if (!ready.Cet || !ready.Redscript)
-                throw new InvalidOperationException(
-                    CaptureAdmissionPolicy.PendingCaptureGuidance(ready));
-            // After the owned writer is stopped, first hash/copy BOTH native
-            // F11 archives; they are the clock authority for frame alignment.
-            var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot,
-                clearTracking: false);
-            string? frameWarning = stop.Error;
-            if (stop.Stopped)
-                SetWorkProgress(collectProgress, WorkPhase.Collect, 1, 10, "COLLECT / PRESENTMON STOPPED");
-            var native = mo2Selection is null
-                ? await Workflow.CollectResultsAsync(game)
-                : await Task.Run(() => Workflow.CollectResultsAsync(game, mo2Selection: mo2Selection));
-            if (native.Ok)
-                SetWorkProgress(collectProgress, WorkPhase.Collect, 2, 10, "COLLECT / CET + REDSCRIPT");
-            if (native.Ok && stop.Stopped && stop.Csv is not null)
-            {
-                var expectedRoot = CollectedCaptureStore.SessionFolder(packageRoot, attempt.SessionId) +
-                    Path.DirectorySeparatorChar;
-                if (!Path.GetFullPath(stop.Csv).StartsWith(expectedRoot,
-                    StringComparison.OrdinalIgnoreCase))
-                    frameWarning = "PresentMon CSV belongs to an earlier attempt; not reused.";
-                else
-                {
-                    try
-                    {
-                        var both = Workflow.ReadCollected(game, verifyHashes: true) ??
-                            throw new InvalidDataException("Native session index missing.");
-                        var overlap = PresentMonCaptureAlignment.RequireOverlap(packageRoot, both);
-                        CollectedCaptureStore.CollectPresentMon(packageRoot, game,
-                            attempt.SessionId, stop.Csv, overlap);
-                    }
-                    catch (Exception ex)
-                    {
-                        // Do not invent frame-time evidence when owner clocks
-                        // or real frame rows cannot prove the common window.
-                        frameWarning = "Frame-time alignment unavailable: " + ex.Message;
-                    }
-                }
-            }
-            SetWorkProgress(collectProgress, WorkPhase.Collect, 3, 10, "COLLECT / FRAME EVIDENCE CHECKED");
-            // Do not seal a failed/empty native collection. Keep the pending
-            // capture intact so Collect may be retried or the run abandoned.
-            var collected = Workflow.ReadCollected(game, verifyHashes: true);
-            if (!native.Ok || !stop.Stopped ||
-                collected?.Cet is null || collected.Redscript is null)
-                throw new InvalidOperationException("Native collection incomplete: " + native.Detail +
-                    (frameWarning is null ? "" : " | PresentMon: " + frameWarning));
-            // Retire the temporary PresentMon pointer only after the CET/GRSP
-            // archives are durable, hashes verify, and ETW is stopped. If this
-            // cleanup fails, do not seal Collect; the same session can retry.
-            PresentMonCaptureController.ClearTrackedCsv(packageRoot);
-            var saved = mo2Selection is null
-                ? Workflow.RecordCollectionAttempt(game, stop.Stopped)
-                : await Task.Run(() => Workflow.RecordCollectionAttempt(game, stop.Stopped, mo2Selection));
-            saved = Workflow.ReadCollected(game, verifyHashes: true) ?? saved;
+                mo2Selection = await InspectMo2SelectionAsync(requireProfilingAdmission: false);
+            var (saved, native, frameWarning) = await ArchiveCurrentCaptureAsync(game, mo2Selection,
+                (step, label) => SetWorkProgress(collectProgress, WorkPhase.Collect, step, 10, label),
+                complete => knownIncomplete = !complete);
             savedCapture = saved;
             sealedSuccess = true;
             SetWorkProgress(collectProgress, WorkPhase.Collect, 4, 10, "COLLECT / CAPTURES VERIFIED");
@@ -3059,9 +3081,9 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (!sealedSuccess)
+            if (!sealedSuccess && knownIncomplete)
             {
-                // Attempt both owner resets, even on partial collection. No
+                // Only a positively incomplete attempt may be discarded. No
                 // file can be cleared while the owned PresentMon writer runs.
                 try
                 {
@@ -3089,6 +3111,13 @@ public partial class MainWindow : Window
                 SetPortraitStage(PortraitStage.Black);
                 PinStatus("Collect failed. START again or RESTORE.");
             }
+            else if (!sealedSuccess)
+            {
+                // A failed archive operation must not erase a verified pair
+                // or unknown evidence. START can retry the same owner copies.
+                PinStatus("Capture preservation incomplete. START retries preservation; RESTORE remains available.",
+                    StatusText.ToolTip?.ToString());
+            }
             EndConsoleActivity(collectActivity);
             bool reportsReady = false;
             if (sealedSuccess && savedCapture is { } complete)
@@ -3097,6 +3126,101 @@ public partial class MainWindow : Window
             SetBusy(false);
             await RefreshSourceAsync();
         }
+    }
+
+    // The same evidence-copy/clock-alignment/seal path serves COLLECT and
+    // an explicit new START. START does not need to build the old report.
+    private async Task<(CollectedCaptureIndex Saved, ProfilerWorkflowResult Native, string? FrameWarning)>
+        ArchiveCurrentCaptureAsync(string game, Mo2ProfileSelection? mo2Selection,
+            Action<int, string>? progress = null, Action<bool>? readiness = null)
+    {
+        var attempt = Workflow.ReadCollected(game) ??
+            throw new InvalidDataException("No matching GCO capture attempt.");
+        var nativeStatus = mo2Selection is null
+            ? await Workflow.InspectAsync(game)
+            : await Task.Run(() => Workflow.InspectMo2CaptureAsync(game, mo2Selection));
+        var indexed = Workflow.ReadCollected(game, verifyHashes: true);
+        var staged = Workflow.PendingStagedNativeCaptures(game);
+        var ready = CaptureAdmissionPolicy.AvailableNativeCaptures(
+            nativeStatus, indexed, staged.Cet, staged.Redscript);
+        readiness?.Invoke(ready.Cet && ready.Redscript);
+        if (!ready.Cet || !ready.Redscript)
+            throw new InvalidOperationException(
+                CaptureAdmissionPolicy.PendingCaptureGuidance(ready));
+        // After the owned writer is stopped, first hash/copy BOTH native
+        // F11 archives; they are the clock authority for frame alignment.
+        var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot,
+            clearTracking: false);
+        string? frameWarning = stop.Error;
+        if (stop.Stopped)
+            progress?.Invoke(1, "COLLECT / PRESENTMON STOPPED");
+        var native = mo2Selection is null
+            ? await Workflow.CollectResultsAsync(game)
+            : await Task.Run(() => Workflow.CollectResultsAsync(game, mo2Selection: mo2Selection));
+        if (native.Ok)
+            progress?.Invoke(2, "COLLECT / CET + REDSCRIPT");
+        if (native.Ok && stop.Stopped && stop.Csv is not null)
+        {
+            var expectedRoot = CollectedCaptureStore.SessionFolder(packageRoot, attempt.SessionId) +
+                Path.DirectorySeparatorChar;
+            if (!Path.GetFullPath(stop.Csv).StartsWith(expectedRoot,
+                StringComparison.OrdinalIgnoreCase))
+                frameWarning = "PresentMon CSV belongs to an earlier attempt; not reused.";
+            else
+            {
+                try
+                {
+                    var both = Workflow.ReadCollected(game, verifyHashes: true) ??
+                        throw new InvalidDataException("Native session index missing.");
+                    var overlap = PresentMonCaptureAlignment.RequireOverlap(packageRoot, both);
+                    CollectedCaptureStore.CollectPresentMon(packageRoot, game,
+                        attempt.SessionId, stop.Csv, overlap);
+                }
+                catch (Exception ex)
+                {
+                    // Do not invent frame-time evidence when owner clocks
+                    // or real frame rows cannot prove the common window.
+                    frameWarning = "Frame-time alignment unavailable: " + ex.Message;
+                }
+            }
+        }
+        progress?.Invoke(3, "COLLECT / FRAME EVIDENCE CHECKED");
+        // Do not seal a failed/empty native collection. Keep the pending
+        // capture intact so Collect may be retried or the run abandoned.
+        var collected = Workflow.ReadCollected(game, verifyHashes: true);
+        if (!native.Ok || !stop.Stopped ||
+            collected?.Cet is null || collected.Redscript is null)
+            throw new InvalidOperationException("Native collection incomplete: " + native.Detail +
+                (frameWarning is null ? "" : " | PresentMon: " + frameWarning));
+        // Retire the temporary PresentMon pointer only after the CET/GRSP
+        // archives are durable, hashes verify, and ETW is stopped. If this
+        // cleanup fails, do not seal Collect; the same session can retry.
+        PresentMonCaptureController.ClearTrackedCsv(packageRoot);
+        var saved = mo2Selection is null
+            ? Workflow.RecordCollectionAttempt(game, stop.Stopped)
+            : await Task.Run(() => Workflow.RecordCollectionAttempt(game, stop.Stopped, mo2Selection));
+        saved = Workflow.ReadCollected(game, verifyHashes: true) ?? saved;
+        return (saved, native, frameWarning);
+    }
+
+    private async Task PreserveCompleteBeforeRestartAsync(string game, Mo2ProfileSelection? selection)
+    {
+        if (selection is null ? !Workflow.HasCaptureAttempt(game) : !Workflow.HasMo2CaptureAttempt)
+            return;
+        var saved = Workflow.ReadCollected(game, verifyHashes: true) ??
+            throw new InvalidDataException("Previous capture index unavailable. RESTORE remains available.");
+        if (saved.CollectionAttempted || saved.Restored) return;
+        var state = selection is null ? await Workflow.InspectAsync(game) :
+            await Task.Run(() => Workflow.InspectMo2CaptureAsync(game, selection));
+        if (!state.BothInstalled)
+            throw new InvalidOperationException("Previous capture ownership unavailable. RESTORE remains available.");
+        var staged = Workflow.PendingStagedNativeCaptures(game);
+        var ready = CaptureAdmissionPolicy.AvailableNativeCaptures(state, saved, staged.Cet, staged.Redscript);
+        if (!ready.Cet || !ready.Redscript) return;
+        // A prior failed manual Collect remains one-shot in the UI. Its
+        // verified owner copies may nevertheless be completed for preservation.
+        if (!saved.CollectInvoked) Workflow.RecordCollectInvoked(game, selection);
+        await ArchiveCurrentCaptureAsync(game, selection);
     }
 
     internal static bool HasCompletedProfilerReport(string packageRoot, string sessionId)
@@ -3923,6 +4047,9 @@ public partial class MainWindow : Window
         if (ResultsPage.Visibility == Visibility.Visible)
             SetResultsConsoleStatus(summary);
         else
+        {
             PinStatus(summary, title + ": " + message);
+            StatusText.ToolTip = message;
+        }
     }
 }

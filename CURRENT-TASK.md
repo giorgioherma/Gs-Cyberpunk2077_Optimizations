@@ -7,7 +7,7 @@ Reference: [CP2.5 living backport checklist at 30b5b4c](https://github.com/giorg
 ## Backport status
 - A/C: exact known previous bridge ownership, portable/global discovery, standard instance restriction, explicit portable -i and associated regression contracts ported. Main already normalized LF/CRLF; keep that. CP2.31 tests pending.
 - G/K: Dark Future owner recognition and FE/NA author-layout diagnostic source and existing tests ported from shared identical pre-change source; CP2.31 SCC and actual generation pending.
-- B/D/E: operation-specific admission/report/restore, settled capture reset/frame recovery and actionable guidance require target-specific composition. Do not copy CP2.50 identity/admission or WPF installer verification blindly.
+- B/D/E: target-neutral UI and core capture changes composed against v1.2.8 using exact reviewed hunks; Direct/MO2 settled reset, preservation of complete F11 evidence, frame dispatch/observer recovery, no stale capture index, owner and no-capture diagnostics. CP2.31 already does not gate sealed collect/report/restore on CP2.5 executable identity; no CP2.5 hash/schema/profile code imported. Additional CP2.31-specific reset regressions and compilation pending.
 - F/I/J/H: CET shared semantic variants, generic overlap/local capacity, fixed G-GC delivery require exact pinned CP2.31 CET source comparison and existing GCO-only disposable owner-source adaptation; coupled combined staging changes for G-GC. Do not change standalone repos or pins.
 - No changes to five expected rule refusals, external/optional packages, collection migration, CP2.51 or game startup settings.
 

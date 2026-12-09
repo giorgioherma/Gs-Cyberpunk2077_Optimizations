@@ -458,7 +458,16 @@ public sealed class UnifiedProfilerWorkflow
     }
 
     public Mo2OverlayPreparation? ResumeMo2CaptureAttempt(Mo2ProfileSelection selection,
-        string? localAppData = null)
+        string? localAppData = null) =>
+        ResumeMo2Attempt(selection, localAppData, allowReset: false);
+
+    // Prepared/retired journals may be resumed for cleanup only, never for
+    // collection or a second dispatch of the same mapper.
+    public Mo2OverlayPreparation? ResumeMo2CaptureForReset(Mo2ProfileSelection selection) =>
+        ResumeMo2Attempt(selection, mo2LocalAppData, allowReset: true);
+
+    private Mo2OverlayPreparation? ResumeMo2Attempt(Mo2ProfileSelection selection,
+        string? localAppData, bool allowReset)
     {
         var identity = ReadMo2CaptureIdentity() ??
             throw new InvalidOperationException("No matching MO2 capture attempt.");
@@ -471,7 +480,8 @@ public sealed class UnifiedProfilerWorkflow
             throw new InvalidDataException("MO2 capture index is unavailable or already restored.");
         return Mo2ProfilerOverlayBuilder.ReadLaunchedPreparation(identity,
             selection.CandidateSource, localAppData ?? mo2LocalAppData,
-            allowRetiredCollected: CaptureAdmissionPolicy.CanContinue(saved, presentMonStopped: true));
+            allowRetiredCollected: CaptureAdmissionPolicy.CanContinue(saved, presentMonStopped: true),
+            allowReset: allowReset);
     }
 
     // Direct mode retains its verified framework baseline during a native
@@ -579,6 +589,35 @@ public sealed class UnifiedProfilerWorkflow
         CollectedCaptureStore.CreateDatedSessionFolder(packageRoot, id, DateTimeOffset.Now, game);
     }
 
+    // The caller must stop its frame writer and preserve any verified full
+    // capture first. Rehydrate only the exact durable deployment identity,
+    // including a reset interrupted between layer retirement and index release.
+    public void ResetMo2AttemptForRestart(Mo2ProfileSelection selection)
+    {
+        if (GameRunning()) throw new InvalidOperationException("Close Cyberpunk before resetting captures.");
+        var identity = ReadMo2CaptureIdentity() ??
+            throw new InvalidOperationException("No matching MO2 capture attempt.");
+        var prepared = ResumeMo2CaptureForReset(selection) ??
+            throw new InvalidOperationException("MO2 launch is not safely settled. Click RESTORE.");
+        var saved = ReadCollected(identity.GameRoot, verifyHashes: true) ??
+            throw new InvalidDataException("Capture index unavailable.");
+        if (!saved.CollectionAttempted && saved.Cet is not null && saved.Redscript is not null)
+            throw new InvalidOperationException("Complete native archives have not been sealed. Preserve them before resetting.");
+        RequireSettledFrameDispatch(CollectedCaptureStore.SessionFolder(packageRoot, identity.SessionId));
+        Mo2ProfilerOverlayBuilder.RetireForRestart(prepared, mo2LocalAppData);
+        RetireMo2CaptureAttempt(identity.GameRoot, identity.SessionId);
+    }
+
+    private static void RequireSettledFrameDispatch(string folder)
+    {
+        var frameProof = Path.Combine(folder, "PresentMon", "PresentMon-controller.json");
+        if (!File.Exists(frameProof)) return;
+        using var proof = JsonDocument.Parse(File.ReadAllText(frameProof));
+        if (proof.RootElement.TryGetProperty("pending", out var pending) &&
+            pending.ValueKind == JsonValueKind.True)
+            throw new InvalidOperationException("PresentMon startup is still unverified. Preserve this capture for recovery.");
+    }
+
     // Only after the caller has retired the matching virtual deployment
     // and verified the frame writer stopped. Reuse the original uncollected
     // output policy; a collected/restored index is never removed.
@@ -596,14 +635,7 @@ public sealed class UnifiedProfilerWorkflow
             // A frame request may have reached the elevated controller even
             // if its acknowledgement was lost. Its original result file is
             // replaced only after the controller has finished starting/stopping.
-            var frameProof = Path.Combine(folder, "PresentMon", "PresentMon-controller.json");
-            if (File.Exists(frameProof))
-            {
-                using var proof = JsonDocument.Parse(File.ReadAllText(frameProof));
-                if (proof.RootElement.TryGetProperty("pending", out var pending) &&
-                    pending.ValueKind == JsonValueKind.True)
-                    throw new InvalidOperationException("PresentMon startup is still unverified. Preserve this capture for recovery.");
-            }
+            RequireSettledFrameDispatch(folder);
             if (!index.CollectionAttempted && !index.Restored)
             {
                 DiscardPendingStaging(expectedId);
@@ -704,11 +736,12 @@ public sealed class UnifiedProfilerWorkflow
                 catch (Exception ex) { failures.Add(kind + ": " + ex.Message); }
             }
             var after = await InspectAsync(ownerGame, token);
-            if (!after.BothInstalled || after.CetCaptureReady || after.GrspCaptureReady)
+            if (failures.Count != 0 || !after.BothInstalled || after.CetCaptureReady || after.GrspCaptureReady)
                 return new(false, "Native capture reset incomplete: " +
                     string.Join("; ", failures) + ". START blocked until both owners are clean.");
-            // Final owner state wins over a command warning only if BOTH
-            // installed profilers and BOTH empty result scopes are verified.
+            // A not-ready flag is not an empty directory: a failed discard
+            // may leave partial output. Require both owner reset commands
+            // and the verified installed/not-ready post-state.
             if (mo2Selection is not null) Mo2NativeOutputReset.Discard(source.Journal);
             return new(true, "Uncollected CET and REDscript native output reset.");
         }
@@ -730,6 +763,9 @@ public sealed class UnifiedProfilerWorkflow
         var state = CollectedCaptureStore.Read(packageRoot, game, id, verifyHashes: true);
         if (state.CollectionAttempted || state.Restored)
             return false; // incomplete/partially copied evidence stays abandonable
+        // Pending controller dispatch is not safe to discard in Direct
+        // either. The caller has already stopped the owned frame session.
+        RequireSettledFrameDispatch(CollectedCaptureStore.SessionFolder(packageRoot, id));
         // Verify staging safety first; then remove the unsealed indexed
         // session and any GCO-private owner archives from the same attempt.
         DiscardPendingStaging(id);
@@ -903,7 +939,7 @@ public sealed class UnifiedProfilerWorkflow
         if (HasMo2CaptureAttempt != (mo2Selection is not null))
             return new(false, "Use the matching capture provider for this session. No files changed.");
         if (GameRunning()) return new(false, "Close Cyberpunk before collecting.");
-        if (!OwnsSession(game)) return new(false, "No matching GCO session. No files changed.");
+        if (!OwnsSession(game)) return new(false, "No matching GCO session. Keep the original capture package and click RESTORE if needed. No files changed.");
         var id = SessionId();
         var saved = CollectedCaptureStore.Read(packageRoot, game, id, verifyHashes: true);
         LiveProfilerState state;

@@ -58,9 +58,35 @@ internal static class PresentMonCaptureController
         if (File.Exists(tracking)) File.Delete(tracking);
     }
 
-    // A finished game may leave its controller JSON and stop event behind.
-    // Windows process enumeration, not those stale files, proves that no
-    // PresentMon writer exists. Never delete a recorded CSV here.
+    // The active package journal can recover the exact current flat frame
+    // destination if its tracking pointer was lost during an interrupted run.
+    // Never scan/stop an unrelated PresentMon session or another package.
+    private static string? RecoverBoundFrameCsv(string root)
+    {
+        var workflow = new UnifiedProfilerWorkflow(root);
+        var game = workflow.ReadRecoveryGameRoot();
+        if (game is null || (!workflow.HasMo2CaptureAttempt && !workflow.HasCaptureAttempt(game)))
+            return null;
+        var id = workflow.ReadRecoverySessionId(game);
+        if (id is null || !CollectedCaptureStore.UsesFlatLayout(root, id)) return null;
+        var csv = PresentMonLifecyclePolicy.ValidateOutputCsv(root,
+            Path.Combine(CollectedCaptureStore.SessionFolder(root, id), "PresentMon", "PresentMon.csv"));
+        return File.Exists(Path.Combine(Path.GetDirectoryName(csv)!, ResultName)) || ObserverReady(id)
+            ? csv : null;
+    }
+
+    private static string? BoundObserverSession(string root, string csv)
+    {
+        var workflow = new UnifiedProfilerWorkflow(root);
+        var game = workflow.ReadRecoveryGameRoot();
+        var id = game is null ? null : workflow.ReadRecoverySessionId(game);
+        return id is not null && csv.StartsWith(
+            Path.GetFullPath(CollectedCaptureStore.SessionFolder(root, id)) + Path.DirectorySeparatorChar,
+            StringComparison.OrdinalIgnoreCase) ? id : null;
+    }
+
+    // Writer absence alone is not observer quiescence. Never delete a CSV
+    // or retire its pointer while the exact session's stop channel is live.
     private static bool NoPresentMonRunning()
     {
         var processes = Process.GetProcessesByName("PresentMon");
@@ -84,7 +110,7 @@ internal static class PresentMonCaptureController
         string? tracked = null;
         try
         {
-            tracked = ReadTrackedCsv(root);
+            tracked = ReadTrackedCsv(root) ?? RecoverBoundFrameCsv(root);
             if (tracked is null) return (null, true, null);
             await WaitForAutoStopAsync(root, tracked);
             if (clearTracking) ClearTrackedCsv(root);
@@ -92,11 +118,12 @@ internal static class PresentMonCaptureController
         }
         catch (Exception ex)
         {
-            // A corrupt/outdated pointer or expired observer must not strand
-            // RESTORE when the writer is gone. Preserve any actual CSV.
+            // A missing/corrupt pointer without a recoverable frame attempt
+            // may be retired once no writer exists. Do not mask a pending
+            // dispatch, live observer or stop failure for a known attempt.
             try
             {
-                if (NoPresentMonRunning())
+                if (tracked is null && NoPresentMonRunning() && RecoverBoundFrameCsv(root) is null)
                 {
                     if (clearTracking) ClearTrackedCsv(root);
                     return (tracked, true, null);
@@ -159,8 +186,27 @@ internal static class PresentMonCaptureController
             psi.ArgumentList.Add(safeCsv);
             psi.ArgumentList.Add(captureSessionId);
 
-            using var controller = Process.Start(psi)
-                ?? throw new InvalidOperationException("Windows could not start the elevated PresentMon controller.");
+            // Direct has the same durable dispatch boundary as MO2. Bind
+            // the pointer before elevation so an interrupted startup cannot
+            // become an untracked active writer.
+            Directory.CreateDirectory(Path.GetDirectoryName(safeCsv)!);
+            WriteAtomicResult(resultPath, JsonSerializer.Serialize(new
+                { ok = false, pending = true, sessionId = captureSessionId }));
+            File.WriteAllText(TrackingFile(packageRoot), safeCsv);
+            Process spawnedController;
+            try
+            {
+                spawnedController = Process.Start(psi)
+                    ?? throw new InvalidOperationException("Windows could not start the elevated PresentMon controller.");
+            }
+            catch (Exception ex)
+            {
+                // No child was dispatched (including declined UAC).
+                WriteAtomicResult(resultPath, JsonSerializer.Serialize(new
+                    { ok = false, sessionId = captureSessionId, detail = ex.Message }));
+                throw;
+            }
+            using var controller = spawnedController;
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             try
             {
@@ -169,6 +215,16 @@ internal static class PresentMonCaptureController
             catch (OperationCanceledException)
             {
                 throw new TimeoutException("PresentMon controller did not finish; no new game launch was authorized.");
+            }
+            // Exit 4 explicitly means the managed controller may still
+            // be alive. Other launcher/child exits settle the dispatch.
+            if (controller.ExitCode != 4 && File.Exists(resultPath))
+            {
+                using var result = JsonDocument.Parse(File.ReadAllText(resultPath));
+                if (result.RootElement.TryGetProperty("pending", out var pending) &&
+                    pending.ValueKind == JsonValueKind.True)
+                    WriteAtomicResult(resultPath, JsonSerializer.Serialize(new
+                        { ok = false, sessionId = captureSessionId, detail = "Controller exited without startup proof." }));
             }
             if (controller.ExitCode != 0)
                 throw new InvalidOperationException(
@@ -217,63 +273,66 @@ internal static class PresentMonCaptureController
         CancellationToken token = default)
     {
         var ownedCsv = PresentMonLifecyclePolicy.ValidateOutputCsv(root, csv);
-        // No writer means stop is complete. Neither a stale controller record
-        // nor a vanished observer event requires another process or UAC.
-        if (NoPresentMonRunning()) return;
-
         var resultPath = Path.Combine(Path.GetDirectoryName(ownedCsv)!, ResultName);
-        if (!File.Exists(resultPath))
+        int? pid = null;
+        string? observerSession = BoundObserverSession(root, ownedCsv);
+        if (File.Exists(resultPath))
         {
-            if (NoPresentMonRunning()) return; // It exited during inspection.
-            throw new InvalidDataException("PresentMon startup proof is missing; stop remains unverified.");
-        }
-
-        int pid;
-        string? observerSession = null;
-        try
-        {
-            using var proof = JsonDocument.Parse(File.ReadAllText(resultPath));
-            var item = proof.RootElement;
-            if (!item.TryGetProperty("ok", out var ok) || ok.ValueKind != JsonValueKind.True ||
-                !item.TryGetProperty("action", out var action) || action.GetString() != "restart" ||
-                !item.TryGetProperty("pid", out var pidNode) ||
-                pidNode.ValueKind != JsonValueKind.Number ||
-                !pidNode.TryGetInt32(out pid) || pid <= 0)
-                throw new InvalidDataException("PresentMon startup proof is incomplete.");
-            if (item.TryGetProperty("sessionId", out var session) &&
-                session.ValueKind == JsonValueKind.String)
-                observerSession = session.GetString();
-        }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException)
-        {
-            if (NoPresentMonRunning()) return;
-            throw;
-        }
-
-        // Only the exact writer PID reported by this attempt can hold its
-        // collection pending. Another PresentMon process is not this writer.
-        if (!WriterPidRunning(pid)) return;
-        if (observerSession is not null)
-        {
-            try { RequestObserverStop(observerSession); }
-            catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException or
-                UnauthorizedAccessException or InvalidDataException)
+            JsonDocument? proof = null;
+            try { proof = JsonDocument.Parse(File.ReadAllText(resultPath)); }
+            catch (Exception ex) when (ex is JsonException or IOException)
             {
-                // The observer may have exited between the two process reads.
-                // A still-running writer must continue to fail closed.
-                if (WriterPidRunning(pid)) throw;
-                return;
+                if (!NoPresentMonRunning()) throw;
+            }
+            using (proof)
+            {
+                if (proof is not null)
+                {
+                    var item = proof.RootElement;
+                    if (item.TryGetProperty("pending", out var pending) && pending.ValueKind == JsonValueKind.True)
+                        throw new InvalidOperationException("PresentMon controller dispatch is still pending.");
+                    if (item.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True)
+                    {
+                        if (!item.TryGetProperty("action", out var action) || action.GetString() != "restart" ||
+                            !item.TryGetProperty("pid", out var writer) || !writer.TryGetInt32(out var recordedPid) ||
+                            recordedPid <= 0)
+                            throw new InvalidDataException("PresentMon startup proof is incomplete.");
+                        pid = recordedPid;
+                        if (item.TryGetProperty("sessionId", out var session) &&
+                            session.ValueKind == JsonValueKind.String)
+                        {
+                            var id = session.GetString()!;
+                            ObserverEvent(id); // validate exact capability, not a process-name guess
+                            if ((observerSession is not null && observerSession != id) ||
+                                !ownedCsv.StartsWith(Path.GetFullPath(CollectedCaptureStore.SessionFolder(root, id)) +
+                                    Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidDataException("PresentMon observer identity does not match the capture.");
+                            observerSession = id;
+                        }
+                    }
+                }
             }
         }
+        if (pid is null && !NoPresentMonRunning() && observerSession is null)
+            throw new InvalidDataException("PresentMon startup proof is missing; stop remains unverified.");
 
-        // Enumerate the verified PID without opening elevated process handles.
+        // Even after the writer exits, a native observer can still be in the
+        // named-ETW shutdown path. Its stop event must close before a fresh
+        // START can reuse the GCO ETW session name. Never kill a process.
+        if (observerSession is not null && ObserverReady(observerSession))
+        {
+            try { RequestObserverStop(observerSession); }
+            catch (WaitHandleCannotBeOpenedException) { /* observer exited */ }
+        }
         for (var attempt = 0; attempt < 80; attempt++)
         {
             token.ThrowIfCancellationRequested();
-            if (!WriterPidRunning(pid)) return;
+            bool writerGone = pid is int writerPid ? !WriterPidRunning(writerPid) : NoPresentMonRunning();
+            bool observerGone = observerSession is null || !ObserverReady(observerSession);
+            if (writerGone && observerGone) return;
             await Task.Delay(250, token);
         }
-        throw new TimeoutException("PresentMon is still recording. Close Cyberpunk and retry.");
+        throw new TimeoutException("PresentMon writer or observer is still active. Close Cyberpunk and retry.");
     }
 
     // Share process ownership classification with the elevated start
@@ -503,7 +562,7 @@ internal static class PresentMonCaptureController
             {
                 if (resultPath is not null)
                     WriteAtomicResult(resultPath,
-                        JsonSerializer.Serialize(new { ok = false, detail = ex.Message }));
+                        JsonSerializer.Serialize(new { ok = false, sessionId = captureSessionId, detail = ex.Message }));
             }
             catch { /* real failure is still the nonzero exit code */ }
             return 2;
