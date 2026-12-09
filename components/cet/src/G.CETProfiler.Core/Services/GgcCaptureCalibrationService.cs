@@ -5,8 +5,8 @@ namespace GCETRuntimeProfiler.Core.Services;
 
 /// <summary>
 /// Interprets the ONE capture selected for the current Resolver run.
-/// This is measured evidence feeding the one source-owned G-GC generator. The
-/// capture alone is not proof of safe runtime GC step wall cost.
+/// This is diagnostic GC/frame/workload evidence, not delivery admission or
+/// runtime tuning. The capture alone is not proof of safe GC step wall cost.
 /// </summary>
 internal static class GgcCaptureCalibrationService
 {
@@ -48,8 +48,8 @@ internal static class GgcCaptureCalibrationService
         var presentMon = provider.ValueKind == JsonValueKind.String &&
             provider.GetString() == "PRESENTMON_2_6";
         var correlation = Child(frameEvidence, "correlation");
-        // A malformed/unproven GCO frame source cannot authorize G-GC.
-        // Standalone legacy CapFrameX calibration behavior is unchanged.
+        // A malformed/unproven GCO frame source cannot supply valid frame
+        // diagnostics. Preserve the existing measured-evidence distinction.
         var presentMonAligned = !presentMon ||
             correlation.ValueKind == JsonValueKind.String &&
             correlation.GetString() == "QPC_F11_CET_WINDOW_CORRELATION_ONLY";
@@ -85,16 +85,13 @@ internal static class GgcCaptureCalibrationService
         double? medianHeap = observedHeap.Count > 0 ? Percentile(observedHeap, 0.5) : null;
         double? lowerHeap = observedHeap.Count > 0 ? Percentile(observedHeap, 0.25) : null;
         double? upperHeap = observedHeap.Count > 0 ? Percentile(observedHeap, 0.75) : null;
-        // Slow GC snapshots are optional FORECAST CONTEXT, never mandatory
-        // admission for the constant helper. Capture-derived frame headroom
-        // is the prerequisite; no observed collector cycle is not a defect.
+        // Slow GC snapshots and frame headroom are optional forecast context,
+        // never mandatory for the fixed, user-controlled support runtime.
         var observedRegion = observedHeap.Count > 0;
         var evidenceValid = validFrames;
 
-        // Measured frame tolerance sets the ceiling, never the demanded GC
-        // work. The starting controls are deliberately conservative heuristics
-        // proportional to AVAILABLE headroom after a substantial reserve.
-        // Actual request size is decided later from the live heap.
+        // Retain measured frame-margin diagnostics for comparison only.
+        // Neither the captured margin nor the live heap changes user cadence.
         var frameRoom = validFrames ? workloadCeiling!.Value - medianFrame!.Value : 0.0;
         var reserve = validFrames ? Math.Max(4.0, frameRoom * 0.60) : 0.0;
         var usableRoom = Math.Max(0.0, frameRoom - reserve);
@@ -175,12 +172,10 @@ internal static class GgcCaptureCalibrationService
             generator = new
             {
                 controllerRuntimeAvailable = true,
-                installAuthorized = evidenceValid,
-                reason = !evidenceValid
-                    ? "MISSING_MEASURED_FRAME_TOLERANCE"
-                    : observedRegion
-                        ? "CAPTURE_FRAME_ALLOWANCE_WITH_OPTIONAL_GC_FORECAST_EXPERIMENTAL"
-                        : "CAPTURE_FRAME_ALLOWANCE_WITHOUT_GC_FORECAST_EXPERIMENTAL"
+                installAuthorized = false,
+                captureCalibrationRequired = false,
+                deliveryPolicy = "SUPPORT_ONLY_WITH_GENUINE_OPTIMIZATION_PASS",
+                reason = "NOT_INDEPENDENT_GENERATION_WORK"
             }
         })!;
     }
