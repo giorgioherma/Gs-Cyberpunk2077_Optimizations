@@ -1,3 +1,7 @@
+## 2026-12-09 — Fixed G-GC support (V15; current CP2.50 contract)
+
+Owner approved fixed support delivery, superseding all historical calibration/admission sections below. First-run 0 KiB / 10 s; existing user_settings.txt, OFF, interval and step choices, world/invalid-update/error guards and monitoring unchanged. No threshold.lua input or output. Existing threshold files remain untouched; exact V1–V14 runtime sources are inert migration identities, not new work. Only a genuine optimization pass admits publication; G-GC accompanies it as support, including REDscript-only and independently admitted native-only delivery. Foreign/manual source drift refuses replacement, preserving unrelated optimizations. Measured frame/heap/callback evidence and conservative forecasts remain diagnostic in existing reports; they do not choose runtime settings. Source implementation and updated existing contracts pending Windows build/execution. See [architecture](../../../../docs/ARCHITECTURE.md) and [living task](../../../../CURRENT-TASK.md). Historical notes below are retained for provenance.
+
 ## 2026-12-01 — G-GC V14
 
 Owner requested removal of 300ms (100ms already removed). Presets: OFF / 30s / 20s / 10s / 5s / 3s / 2s / 1s / 500ms / 200ms. Default 0 KiB / 10s unchanged. Existing saved 300ms choices migrate to 500ms, 50/100ms to 200ms; other choices preserved. V13 inert migration reference retained. No native or gameplay logic changes. CI pending.
