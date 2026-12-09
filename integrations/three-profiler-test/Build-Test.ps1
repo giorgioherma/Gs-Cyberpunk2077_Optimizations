@@ -511,6 +511,7 @@ if ($Integrated) {
     nativeSha256=$nativeResolverHash
     files=$resolverAssetEntries
   }
+  $resolverEntry.gcoManagedMaintenancePatchSha256=$provenance.cetResolver.gcoManagedMaintenancePatchSha256
   $resolverEntry.nativeSourceCommit=$cetPin.NativeSourceCommit
   $resolverEntry.nativeOwnerCiRun=$cetPin.NativeRunId
   $resolverEntry.nativeOwnerArtifactId=$cetPin.NativeArtifactId

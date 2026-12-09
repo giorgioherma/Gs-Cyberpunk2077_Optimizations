@@ -18,7 +18,7 @@ on:
   # Milestone only: source/test/packaging commits do not launch full CI.
   # workflow_dispatch above remains available when a user starts a run.
   push:
-    branches: [ main, feature/presentmon-resolver-integration, feature/redscript-resolver-integration, dev/redscript/resolver_handoff, dev/redscript/integration, MO2_integration ]
+    branches: [ main, feature/presentmon-resolver-integration, feature/redscript-resolver-integration, dev/redscript/resolver_handoff, dev/redscript/integration, MO2_integration, dev/cp231-backport ]
     paths:
       - '.ci/checkpoints/full-gco.txt'
 
@@ -173,11 +173,11 @@ jobs:
       # Read-only MO2 companion API contract on MO2-capable branches.
       # This runs only at a full-gco TXT checkpoint, not every Python change.
       - uses: actions/setup-python@v5
-        if: ${{ github.ref == 'refs/heads/MO2_integration' || github.ref == 'refs/heads/main' }}
+        if: ${{ github.ref == 'refs/heads/MO2_integration' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev/cp231-backport' }}
         with:
           python-version: '3.12'
       - name: Verify MO2 bridge against strict mocked MO2 API
-        if: ${{ github.ref == 'refs/heads/MO2_integration' || github.ref == 'refs/heads/main' }}
+        if: ${{ github.ref == 'refs/heads/MO2_integration' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev/cp231-backport' }}
         shell: pwsh
         working-directory: unified
         run: |
@@ -731,6 +731,29 @@ jobs:
         run: |
           & ./integrations/three-profiler-test/Build-Test.ps1 -Integrated
           if ($LASTEXITCODE -ne 0) { throw 'Integrated package assembly failed' }
+      - name: Verify backported managed CET and REDscript source contracts
+        if: ${{ github.ref == 'refs/heads/dev/cp231-backport' }}
+        shell: pwsh
+        working-directory: unified
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach ($name in @('GgcCaptureCalibrationContract','NativeReadReuseContract')) {
+            $project="vendor-cet/tests/$name/$name.csproj"
+            $source=Get-Content -LiteralPath $project -Raw
+            if ($source -notmatch '<TargetFramework>net8\.0-windows</TargetFramework>') { throw "Unexpected CET test target: $project" }
+            Set-Content -LiteralPath $project -Value ($source.Replace('<TargetFramework>net8.0-windows</TargetFramework>','<TargetFramework>net10.0-windows</TargetFramework>')) -Encoding UTF8
+            dotnet run --project $project -c Release
+            if ($LASTEXITCODE -ne 0) { throw "Backported CET contract failed: $name" }
+          }
+          $resolverRoot=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization for v2.31/components/cet-resolver/app").Path
+          & ./vendor-cet/tests/CyberTrialsSemanticCompositionContract.ps1 -ResolverRoot $resolverRoot
+          if ($LASTEXITCODE -ne 0) { throw 'CyberTrials source composition contract failed' }
+          dotnet build src/GRedscript.Resolver/GRSP.Resolver.csproj -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Backported REDscript Resolver build failed' }
+          foreach ($test in @('dark_future_icons','fe_input','fe_input_hub','fe_pins','new_hot_owners')) {
+            python -m unittest discover -s tests/GRedscript.Resolver.Tests -p "test_phase2_$test.py" -v
+            if ($LASTEXITCODE -ne 0) { throw "Backported REDscript contract failed: $test" }
+          }
       # Compile the exact bundled core with no other mod or plugin sources.
       # Full-stack SCC alone can hide undeclared dependencies.
       - name: Checkout private vanilla script cache for standalone runtime compile
@@ -939,7 +962,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Final packaged GCO identity/integrity verification failed' }
           # MO2 is integrated on main. This focused contract is run only
           # at a deliberate full-gco TXT checkpoint, never per source commit.
-          if ('${{ github.ref }}' -in @('refs/heads/MO2_integration', 'refs/heads/main')) {
+          if ('${{ github.ref }}' -in @('refs/heads/MO2_integration', 'refs/heads/main', 'refs/heads/dev/cp231-backport')) {
             dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --mo2-profile-contract
             if ($LASTEXITCODE -ne 0) { throw 'MO2 selected-profile and companion identity contract failed' }
             $bridge = Join-Path $root 'app/mo2/gco_mo2_bridge.py'

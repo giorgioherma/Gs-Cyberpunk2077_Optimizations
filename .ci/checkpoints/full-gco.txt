@@ -1,1 +1,2 @@
 checkpoint=cp231-1.2.8-controller-support-only-admission-20261207
+2026-12-09 CP2.31 owner-authorized v1.2.8 maintenance: shared fixes, exact-pinned CET adaptation, one focused integrated verification package.

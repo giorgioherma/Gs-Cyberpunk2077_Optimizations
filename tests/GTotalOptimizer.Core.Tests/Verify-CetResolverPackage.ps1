@@ -20,6 +20,10 @@ if ($tools.Count -ne 1 -or $tools[0].id -ne 'cet-resolver' -or
     throw 'CET Resolver source/provenance manifest is not exact.'
 }
 $tool=$tools[0]
+$maintenancePatch=Join-Path $PSScriptRoot '../../integrations/three-profiler-test/Cet-CP231-Maintenance.patch'
+$maintenanceHash=(Get-FileHash -LiteralPath $maintenancePatch -Algorithm SHA256).Hash
+if ($tool.gcoManagedMaintenancePatchSha256 -ne $maintenanceHash) { throw 'Managed CET maintenance patch provenance mismatch' }
+$adaptedCatalog=Join-Path $PSScriptRoot '../../vendor-cet/resolver-knowledge/semantic-library.json'
 if ($tool.nativeSha256 -ne $pin.NativeSha256) { throw 'Resolver native hash differs from selected pin' }
 if ($tool.nativeSourceCommit -ne $pin.NativeSourceCommit -or
     $tool.nativeOwnerCiRun -ne $pin.NativeRunId -or
@@ -94,8 +98,9 @@ foreach ($asset in @(
     'runtime/0-Engine/modules/GCETNativeLocationHost.lua',
     $nativeAsset
 )) {
+    $expectedAsset=if ($asset -eq 'knowledge/semantic-library.json') { $adaptedCatalog } else { Join-Path $ownerRoot $asset }
     if ((Get-FileHash (Join-Path $bin $asset) -Algorithm SHA256).Hash -ne
-        (Get-FileHash (Join-Path $ownerRoot $asset) -Algorithm SHA256).Hash) {
+        (Get-FileHash -LiteralPath $expectedAsset -Algorithm SHA256).Hash) {
         throw "Rebuilt CET Resolver changed owner asset: $asset"
     }
 }
