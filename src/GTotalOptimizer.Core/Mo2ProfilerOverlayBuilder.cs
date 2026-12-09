@@ -512,9 +512,10 @@ public static partial class Mo2ProfilerOverlayBuilder
             throw new InvalidDataException("MO2 resumed deployment identity changed.");
         var phase = j.GetProperty("phase").GetString();
         if (phase != "test-launched" && !(allowRetiredCollected && phase == "retired-test-capture") &&
-            !(allowReset && phase is ("prepared" or "retired-test-capture")))
+            !(allowReset && phase is ("prepared" or "retired-test-capture" or "retired-unlaunched")))
             return null;
-        if ((phase != "prepared" && j.GetProperty("processId").GetInt32() <= 0) ||
+        if ((phase is ("test-launched" or "retired-test-capture") &&
+                j.GetProperty("processId").GetInt32() <= 0) ||
             string.IsNullOrWhiteSpace(selected.OverwriteDirectory) ||
             !string.Equals(j.GetProperty("overwriteRoot").GetString(),
                 selected.OverwriteDirectory, StringComparison.OrdinalIgnoreCase))
@@ -537,7 +538,7 @@ public static partial class Mo2ProfilerOverlayBuilder
         // Every subsequent START builds and verifies a fresh owner layer.
         return new(identity.Profile, identity.SessionId, stage, journal, files,
             j.GetProperty("originalSources").EnumerateObject().Count(),
-            phase == "retired-test-capture" ? "Resumed deployment retirement." :
+            IsRetiredPhase(phase) ? "Resumed deployment retirement." :
             phase == "prepared" ? "Resumed unlaunched deployment for reset." : "Resumed acknowledged launch.");
     }
 
@@ -687,14 +688,20 @@ public static partial class Mo2ProfilerOverlayBuilder
         switch (journal.GetProperty("phase").GetString())
         {
             case "prepared":
+                Mo2NativeOutputReset.Discard(System.Text.Json.Nodes.JsonNode.Parse(
+                    File.ReadAllText(prepared.JournalFile))!.AsObject());
                 RetireUnlaunched(prepared, localAppData);
                 break;
             case "test-launched":
                 RetireCompletedTest(prepared);
                 break;
+            case "retired-unlaunched":
             case "retired-test-capture" when CanRestartRetiredTest(prepared):
-                // Interruption after retirement but before package-journal
-                // release: verify the original ASI again, never replay output cleanup.
+                // An interrupted retirement is a valid reset entry point.
+                // Recheck every owned output root and original ASI, then
+                // release the remaining package journal.
+                Mo2NativeOutputReset.Discard(System.Text.Json.Nodes.JsonNode.Parse(
+                    File.ReadAllText(prepared.JournalFile))!.AsObject());
                 RestorePhysicalCet(journal);
                 break;
             default:

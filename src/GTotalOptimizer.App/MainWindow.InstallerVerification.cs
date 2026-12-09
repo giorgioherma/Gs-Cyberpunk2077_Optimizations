@@ -354,6 +354,45 @@ public partial class MainWindow
             State(first, "installed refresh", true, true, true);
             Frameworks(first);
 
+            // The actual closed-game refresh must reset owner data and
+            // not merely repaint the START button. Exercise a pending frame
+            // dispatch, lost pointer, and writer-exited/observer-live race
+            // using a session-scoped Windows event, without launching a game.
+            var interruptedId = first.Workflow.BeginCaptureAttempt(game);
+            var csv = PresentMonLifecyclePolicy.NewSessionCsv(first.packageRoot, interruptedId);
+            Directory.CreateDirectory(Path.GetDirectoryName(csv)!);
+            var proofPath = Path.Combine(Path.GetDirectoryName(csv)!, "PresentMon-controller.json");
+            var tracking = Path.Combine(first.packageRoot, "RESULTS", "GCO-current-PresentMon.txt");
+            File.WriteAllText(tracking, csv);
+            File.WriteAllText(proofPath, System.Text.Json.JsonSerializer.Serialize(new
+                { ok = false, pending = true, sessionId = interruptedId }));
+            var unsettled = await PresentMonCaptureController.StopTrackedAsync(first.packageRoot);
+            Check(!unsettled.Stopped && File.Exists(tracking),
+                "Pending controller incorrectly admitted as reset");
+            File.WriteAllText(proofPath, System.Text.Json.JsonSerializer.Serialize(new
+                { ok = true, action = "restart", pid = int.MaxValue, observerPid = int.MaxValue,
+                    sessionId = interruptedId }));
+            File.Delete(tracking); // recover the exact bound attempt, not a foreign writer
+            Task<(string? Csv, bool Stopped, string? Error)> stopping;
+            using (var observer = new System.Threading.EventWaitHandle(false,
+                System.Threading.EventResetMode.ManualReset, @"Local\GCO_PM_Stop_" + interruptedId))
+            {
+                stopping = PresentMonCaptureController.StopTrackedAsync(first.packageRoot);
+                await Task.Delay(75);
+                Check(!stopping.IsCompleted && observer.WaitOne(0),
+                    "Writer absence bypassed live observer or lost-pointer reset");
+            }
+            var stopped = await stopping;
+            Check(stopped.Stopped && stopped.Csv == csv, "Observer settlement not verified");
+            await first.RefreshSourceAsync();
+            State(first, "interrupted capture fully reset", true, true, true);
+            Check(!first.Workflow.HasCaptureAttempt(game) &&
+                !Directory.Exists(CollectedCaptureStore.SessionFolder(first.packageRoot, interruptedId)) &&
+                first.savedCapture is null && first.observedGamePid is null &&
+                first.launchProcessGuardUntilUtc == DateTime.MinValue &&
+                !File.Exists(tracking), "UI ready without actual capture reset");
+            Console.WriteLine("PASS WPF closed incomplete capture, pending controller and lost-pointer observer reset");
+
             first.Close();
             window = null;
             var reopened = await OpenAsync();

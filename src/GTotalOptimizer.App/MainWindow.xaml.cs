@@ -1774,26 +1774,20 @@ public partial class MainWindow : Window
                         mo2LaunchAttempted && !GameRunning())
                     {
                         savedCapture = Workflow.ReadCollected(result.GameDirectory, verifyHashes: true);
-                        if (savedCapture?.CollectInvoked != true && savedCapture?.CollectionAttempted != true)
+                        if (savedCapture?.CollectionAttempted != true)
                         {
-                            try
+                            liveState = await Task.Run(() =>
+                                Workflow.InspectMo2CaptureAsync(result.GameDirectory, result));
+                            var staged = Workflow.PendingStagedNativeCaptures(result.GameDirectory);
+                            // The one-shot Collect latch is not a reset gate.
+                            // Propagate reset failure instead of presenting a
+                            // stale preparation as ready to start.
+                            if (DateTime.UtcNow >= launchProcessGuardUntilUtc &&
+                                CaptureAdmissionPolicy.ShouldResetClosedAttempt(liveState, savedCapture,
+                                    staged.Cet, staged.Redscript))
                             {
-                                liveState = await Task.Run(() =>
-                                    Workflow.InspectMo2CaptureAsync(result.GameDirectory, result));
-                                var staged = Workflow.PendingStagedNativeCaptures(result.GameDirectory);
-                                if (DateTime.UtcNow >= launchProcessGuardUntilUtc &&
-                                    CaptureAdmissionPolicy.ShouldResetClosedAttempt(liveState, savedCapture,
-                                        staged.Cet, staged.Redscript))
-                                {
-                                    result = await ResetMo2ForNextCaptureAsync(result);
-                                    stack = result.CandidateSource!;
-                                    savedCapture = null;
-                                    liveState = null;
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                Trace.TraceWarning("MO2 owner capture inspection: " + ex);
+                                result = await ResetMo2ForNextCaptureAsync(result);
+                                stack = result.CandidateSource!;
                             }
                         }
                         else if (CaptureAdmissionPolicy.CanContinue(savedCapture,
@@ -1960,6 +1954,25 @@ public partial class MainWindow : Window
         mo2LaunchAttempted = false;
     }
 
+    // After verified owner cleanup, invalidate all ephemeral launch/capture
+    // state, not just the visible buttons. Never reset a newly running game.
+    private void ResetClosedCaptureFlags()
+    {
+        if (GameRunning()) throw new InvalidOperationException("Cyberpunk started during capture reset.");
+        if (observedGamePid is int pid) gameProcesses.Untrack(pid);
+        observedGamePid = null;
+        gcoLaunchedGamePid = null;
+        gcoLaunchInProgress = false;
+        pendingExternalGameStart = false;
+        pendingExternalGamePid = null;
+        pendingGameExitRefresh = false;
+        launchProcessGuardUntilUtc = DateTime.MinValue;
+        ++launchProcessGuardGeneration;
+        savedCapture = null;
+        liveState = null;
+        ClearStatusPin();
+    }
+
     private async Task<Mo2ProfileSelection> ResetMo2ForNextCaptureAsync(Mo2ProfileSelection selection)
     {
         var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot);
@@ -1967,8 +1980,7 @@ public partial class MainWindow : Window
         await Task.Run(() => Workflow.ResetMo2AttemptForRestart(selection));
         mo2Prepared = null;
         mo2LaunchAttempted = false;
-        savedCapture = null;
-        liveState = null;
+        ResetClosedCaptureFlags();
         // Restore of the previous physical CET ASI changes the effective
         // source. Re-resolve and prepare the next one-shot layer from stock.
         var fresh = await InspectMo2SelectionAsync();
@@ -2514,6 +2526,7 @@ public partial class MainWindow : Window
                         var reset = await Workflow.ResetNativeOutputAsync(current.GameRoot!);
                         if (!reset.Ok) throw new InvalidOperationException(reset.Detail);
                         Workflow.AbandonCurrentUncollected(current.GameRoot!);
+                        ResetClosedCaptureFlags();
                         state = await Workflow.InspectAsync(current.GameRoot!);
                         liveState = state;
                         saved = Workflow.ReadCollected(current.GameRoot!, verifyHashes: true);
@@ -2738,15 +2751,19 @@ public partial class MainWindow : Window
             var reset = await Workflow.ResetNativeOutputAsync(game);
             if (!reset.Ok) throw new InvalidOperationException(reset.Detail);
             clean = await Workflow.InspectAsync(game);
+            Workflow.AbandonCurrentUncollected(game);
+            if (!gameAlreadyRunning) ResetClosedCaptureFlags();
 
-            // Before changing the authoritative journal, provision the next
-            // destination. The ONE elevated controller then stops any prior
-            // GCO-owned PresentMon (including a surviving forced-close writer)
-            // and launches a fresh session with this distinct output CSV.
+            // The new attempt must be durable BEFORE the frame controller
+            // can start. Otherwise a failed START can leave an orphan writer
+            // and no package-bound attempt for the reset path to recover.
             preparedId = Guid.NewGuid().ToString("N");
             CollectedCaptureStore.CreateDatedSessionFolder(
                 packageRoot, preparedId, DateTimeOffset.Now, game,
                 clean.CetCaptureReady, clean.GrspCaptureReady);
+            Workflow.BeginCaptureAttempt(game,
+                observedGameAlreadyRunning: gameAlreadyRunning,
+                ownerBeforeCapture: clean, preparedSessionId: preparedId);
         }
         else
         {
@@ -2800,16 +2817,9 @@ public partial class MainWindow : Window
             }
             finally { foreach (var process in processes) process.Dispose(); }
         }
-        // The controller has positively stopped the prior owned writer.
-        // Retire only uncollected old scratch. A sealed collection stays
-        // immutable. On success RunAsync already updated the tracking pointer
-        // to the new CSV, so do not clear it while switching journals.
-        if (mo2Selection is null) Workflow.AbandonCurrentUncollected(game);
+        // Both deployment modes already bound this new attempt before ETW
+        // dispatch. Do not abandon that new identity or its valid CSV here.
         if (!monStarted) PresentMonCaptureController.ClearTrackedCsv(packageRoot);
-        if (mo2Selection is null)
-            Workflow.BeginCaptureAttempt(game,
-                observedGameAlreadyRunning: gameAlreadyRunning,
-                ownerBeforeCapture: clean, preparedSessionId: preparedId);
         return warning;
     }
 
@@ -2943,13 +2953,11 @@ public partial class MainWindow : Window
                 gcoLaunchInProgress = false;
                 launchProcessGuardUntilUtc = DateTime.MinValue;
                 ++launchProcessGuardGeneration;
-                // A failed game launch is not a meaningful capture. Flush ETW,
-                // then drop its own uncollected folder without touching CET /
-                // REDscript native files or the recovery journal.
+                // Keep the bound attempt until the common closed-game reset
+                // verifies both owners, frame writer/observer and dispatch.
+                // Abandoning here would skip the native reset on Refresh.
                 var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot);
-                if (!mo2Mode && stop.Stopped) Workflow.AbandonCurrentUncollected(game);
-                // MO2 retains its bound attempt until the deployment journal
-                // proves it is safe to retire or VERIFY resolves dispatch.
+                if (!stop.Stopped) Trace.TraceWarning("Failed START frame reset: " + stop.Error);
                 throw;
             }
             SetPortraitStage(PortraitStage.Capturing);

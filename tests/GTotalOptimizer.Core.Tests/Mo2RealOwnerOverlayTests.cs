@@ -583,7 +583,18 @@ internal static class Mo2RealOwnerOverlayTests
             Guid.NewGuid().ToString("N"), localAppData: local);
         Mo2ProfilerOverlayBuilder.VerifyPrepared(third, stack);
         workflow.BeginMo2CaptureAttempt(selection, third);
+        // A crash between prepared-layer retirement and package-journal
+        // release must be as recoverable as the launched retirement case.
+        Mo2ProfilerOverlayBuilder.RetireUnlaunched(third, local);
+        string partial = Path.Combine(stack.OverwriteDirectory!,
+            "red4ext/plugins/G-REDscript-Profiler/RESULTS/partial.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(partial)!);
+        File.WriteAllText(partial, "incomplete capture scratch");
+        Check(workflow.ResumeMo2CaptureForReset(selection) is not null,
+            "Retired unlaunched attempt cannot resume reset");
         workflow.ResetMo2AttemptForRestart(selection);
+        Check(!File.Exists(partial) && !workflow.HasRecoveryJournal,
+            "Retired unlaunched reset left partial output or capture state");
         Console.WriteLine("PASS MO2 unlaunched/retired interrupted attempts recover and fresh owner layer prepares");
         Check(!workflow.HasRecoveryJournal && Sha256(asi) == original && HostRestored() &&
             !File.Exists(marker) && !File.Exists(red) && Sha256(red4Path) == red4Hash, "MO2 unlaunched session retirement");

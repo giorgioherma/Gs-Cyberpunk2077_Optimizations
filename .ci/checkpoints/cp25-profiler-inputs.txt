@@ -1,2 +1,2 @@
 snapshot
-2026-12-09 verify capture session reset and full F11 preservation before restart, standard MO2 discovery
+2026-12-09 verify full closed capture state reset and frame observer settlement

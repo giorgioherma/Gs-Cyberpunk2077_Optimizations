@@ -127,7 +127,8 @@ internal static class Mo2NativeOutputReset
         // Retiring an attempted launch must also discard any temporary
         // projection left by a failed COLLECT. Its root must be the exact
         // sibling fixture owned by this deployment, never a mod directory.
-        if (journal["phase"]?.GetValue<string>() is "test-launched" or "retired-awaiting-verify" or "test-launch-pending")
+        if (journal["phase"]?.GetValue<string>() is "prepared" or "test-launched" or
+            "retired-test-capture" or "retired-unlaunched" or "retired-awaiting-verify" or "test-launch-pending")
         {
             var id = journal["sessionId"]?.GetValue<string>() ?? "";
             var stage = journal["stageRoot"]!.GetValue<string>();
@@ -155,7 +156,10 @@ internal static class Mo2NativeOutputReset
             if (Directory.Exists(directory))
                 Directory.Delete(directory, recursive: false);
         }
-
+        // Verify actual absence of owner-result files, not merely a
+        // missing F11-completion marker. Partial captures must be gone too.
+        if (InspectScope(roots, patterns).Files.Count != 0)
+            throw new IOException("MO2 native output remains after reset.");
     }
 
     // The existing owner-installed fixture is a projection, not an archive.

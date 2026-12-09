@@ -858,11 +858,12 @@ public sealed class UnifiedProfilerWorkflow
                 catch (Exception ex) { failures.Add(kind + ": " + ex.Message); }
             }
             var after = await InspectAsync(ownerGame, token);
-            if (!after.BothInstalled || after.CetCaptureReady || after.GrspCaptureReady)
+            if (failures.Count != 0 || !after.BothInstalled || after.CetCaptureReady || after.GrspCaptureReady)
                 return new(false, "Native capture reset incomplete: " +
                     string.Join("; ", failures) + ". START blocked until both owners are clean.");
-            // Final owner state wins over a command warning only if BOTH
-            // installed profilers and BOTH empty result scopes are verified.
+            // A not-ready flag is not an empty directory: a failed discard
+            // may leave partial output. Require both owner reset commands
+            // and the verified installed/not-ready post-state.
             if (mo2Selection is not null) Mo2NativeOutputReset.Discard(source.Journal);
             return new(true, "Uncollected CET and REDscript native output reset.");
         }
@@ -884,6 +885,9 @@ public sealed class UnifiedProfilerWorkflow
         var state = CollectedCaptureStore.Read(packageRoot, game, id, verifyHashes: true);
         if (state.CollectionAttempted || state.Restored)
             return false; // incomplete/partially copied evidence stays abandonable
+        // Pending controller dispatch is not safe to discard in Direct
+        // either. The caller has already stopped the owned frame session.
+        RequireSettledFrameDispatch(CollectedCaptureStore.SessionFolder(packageRoot, id));
         // Verify staging safety first; then remove the unsealed indexed
         // session and any GCO-private owner archives from the same attempt.
         DiscardPendingStaging(id);
