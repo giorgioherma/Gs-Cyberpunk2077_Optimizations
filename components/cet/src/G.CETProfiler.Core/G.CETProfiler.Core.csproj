@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Services/Reference/GgcGeneratedRuntimeV14.reference.lua">
+      <LogicalName>GCETRuntimeProfiler.GgcGeneratedRuntimeV14.reference.lua</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="Services/Reference/GgcGeneratedRuntimeV13.reference.lua">
       <LogicalName>GCETRuntimeProfiler.GgcGeneratedRuntimeV13.reference.lua</LogicalName>
     </EmbeddedResource>
