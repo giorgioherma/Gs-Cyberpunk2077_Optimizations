@@ -440,8 +440,13 @@ internal sealed class SemanticLibraryService
         // Composite source rules are complete only if EVERY independent
         // scoped stage still holds. Older/misplaced markers never hide a
         // missing stage; the injector will add only what is absent.
+        // The current CyberTrials layout composes independent source stages;
+        // use the existing authoritative injector for completion, rather than
+        // requiring the legacy five-job worker or accepting marker counts.
+        bool currentCyberTrials = rule.Id == "cybertrials" &&
+            graph.FileTexts.Any(SemanticInjectors.IsCyberTrialsCurrentLayout);
         var composed = rule.Proof.CompleteStages.Length > 0 ||
-            rule.Proof.ComposablePartialStages;
+            rule.Proof.ComposablePartialStages || currentCyberTrials;
         if (rule.Proof.CompletionVerifier == "IFP_ALL_SOURCE_STAGES")
         {
             // The reviewed IFP injector itself verifies every actual stage.
@@ -471,7 +476,7 @@ internal sealed class SemanticLibraryService
         // the marker alone: any missing/partial/drifted stage remains ready
         // for safe generation or explicit fail-closed diagnostics.
         if (!alreadySatisfied &&
-            (markerCount > 0 || rule.Proof.SourceCompletionAuthoritative) &&
+            (markerCount > 0 || rule.Proof.SourceCompletionAuthoritative || currentCyberTrials) &&
             missing.Count == 0 && rule.Generation.Enabled)
         {
             var cacheKey = graph.OwnerFolder + "|" + rule.Id;

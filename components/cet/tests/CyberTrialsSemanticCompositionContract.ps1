@@ -640,3 +640,121 @@ try { $null = $rewriteWorld.Invoke($null,[object[]]@($drift)) }
 catch { $refused = $true }
 if (!$refused) { throw 'CyberTrials unknown author world scan drift must fail closed' }
 Write-Host 'CyberTrials source-owned world scan original/native/partial/drift PASS'
+
+
+# Current rewritten author lifecycle: synthetic operation-level fixture,
+# not copied third-party files. Existing legacy contracts above remain intact.
+$currentMods=Join-Path $root 'current-layout-mods'
+$currentOwner=Join-Path $currentMods 'CyberTrials'
+$currentWorld=Join-Path $currentOwner 'modules/external'
+$currentHubs=Join-Path $currentOwner 'modules/utils'
+New-Item -ItemType Directory -Force $currentWorld,$currentHubs | Out-Null
+$currentInitSource=@'
+ObserveAfter("BaseMappinBaseController", "UpdateRootState", function()
+    hubs.setupMappins(tracks.list)
+end)
+registerForEvent("onUpdate", function(dt)
+    if not timeTrials.runtimeData.inGame then return end
+
+    spawner.update(dt)
+    raceLogic.update(dt)
+    te.update()
+
+    if not timeTrials.runtimeData.inMenu then
+        Cron.Update(dt)
+        interactionUI.update()
+        world.update()
+    end
+    timeTrials.raceActive = raceLogic.raceInProgress
+end)
+'@
+$currentWorldSource=@'
+local world = {interactions = {}}
+function world.init()
+    ObserveAfter("BaseMappinBaseController", "UpdateRootState", function(this)
+        if not Game.GetPlayer() then return end
+        if Game.GetPlayer().mountedVehicle then return end
+        local mappin = this:GetMappin()
+        if not mappin then return end
+        local pos = mappin:GetWorldPosition()
+        for _, interaction in pairs(world.interactions) do
+            if Vector4.Distance(pos, interaction.pos) < 0.05 then
+                local record = TweakDBInterface.GetUIIconRecord(interaction.icon)
+                if record and this.iconWidget then
+                    this.iconWidget:SetTintColor(interaction.iconColor)
+                end
+            end
+        end
+    end)
+end
+function world.togglePin(interaction, state)
+    if state then
+        local data = MappinData.new({
+            mappinType = 'Mappins.DefaultStaticMappin',
+            variant = gamedataMappinVariant.UseVariant,
+            visibleThroughWalls = false
+        })
+        interaction.pinID = Game.GetMappinSystem():RegisterMappin(data, interaction.pos)
+    end
+end
+return world
+'@
+$currentHubsSource=@'
+local mappinIDs = {}
+local hubs = {}
+function hubs.clearMappins()
+    local ms = mappinSystem()
+    for i = #mappinIDs, 1, -1 do
+        if ms and mappinIDs[i] then ms:UnregisterMappin(mappinIDs[i]) end
+        mappinIDs[i] = nil
+    end
+end
+function hubs.setupMappins(races)
+    if #mappinIDs > 0 then return end
+    BuildMapPins(races)
+end
+return hubs
+'@
+$utf8=New-Object System.Text.UTF8Encoding($false)
+[IO.File]::WriteAllText((Join-Path $currentOwner 'init.lua'),$currentInitSource,$utf8)
+[IO.File]::WriteAllText((Join-Path $currentWorld 'world.lua'),$currentWorldSource,$utf8)
+[IO.File]::WriteAllText((Join-Path $currentHubs 'interactionHubs.lua'),$currentHubsSource,$utf8)
+$currentStage=[Collections.Generic.Dictionary[string,byte[]]]::new([StringComparer]::OrdinalIgnoreCase)
+$currentCtx=$ctor.Invoke([object[]]@([string]$currentMods,'CyberTrials','cybertrials',$currentStage))
+$currentResult=$method.Invoke($null,[object[]]@($currentCtx))
+$currentChanges=@($ctxType.GetProperty('Changes',[Reflection.BindingFlags]'Instance,NonPublic').GetValue($currentCtx))
+if(!$currentResult.Applied -or $currentChanges.Count -ne 3){throw 'Current CyberTrials layout did not compose all three stages'}
+foreach($change in $currentChanges){$currentStage[$change.RelativeFile]=$change.Bytes}
+$currentInit=[Text.Encoding]::UTF8.GetString($currentStage['CyberTrials/init.lua'])
+$currentWorldOut=[Text.Encoding]::UTF8.GetString($currentStage['CyberTrials/modules/external/world.lua'])
+$currentHubsOut=[Text.Encoding]::UTF8.GetString($currentStage['CyberTrials/modules/utils/interactionHubs.lua'])
+foreach($required in @('spawner.update(dt)','raceLogic.update(dt)','te.update()','Cron.Update(dt)',
+    'interactionUI.update()','hubs.setupMappins(tracks.list)','timeTrials.raceActive = raceLogic.raceInProgress',
+    'raceLogic.raceInProgress or te.active or interactionUI.hubShown','__gcetCyberTrialsCurrentWorldElapsed >= 0.10')){
+    if(!$currentInit.Contains($required)){throw "Current author lifecycle lost $required"}
+}
+if(!$currentWorldOut.Contains('gamedataMappinVariant.UseVariant') -or
+   !$currentWorldOut.Contains('__gcetCyberTrialsVariant ~= gamedataMappinVariant.UseVariant') -or
+   !$currentWorldOut.Contains('Vector4.Distance(pos, interaction.pos) < 0.05') -or
+   !$currentWorldOut.Contains('this.iconWidget:SetTintColor(interaction.iconColor)') -or
+   !$currentHubsOut.Contains('if #mappinIDs == 0 then return end')){
+    throw 'Current CyberTrials pin or empty registry semantics were not preserved'
+}
+$repeatCtx=$ctor.Invoke([object[]]@([string]$currentMods,'CyberTrials','cybertrials',$currentStage))
+if($method.Invoke($null,[object[]]@($repeatCtx)).Applied){throw 'Current CyberTrials complete source is not idempotent'}
+# Recover only an independently missing stage.
+$currentStage.Remove('CyberTrials/modules/external/world.lua') | Out-Null
+$partialCtx=$ctor.Invoke([object[]]@([string]$currentMods,'CyberTrials','cybertrials',$currentStage))
+$null=$method.Invoke($null,[object[]]@($partialCtx))
+$partialChanges=@($ctxType.GetProperty('Changes',[Reflection.BindingFlags]'Instance,NonPublic').GetValue($partialCtx))
+if($partialChanges.Count -ne 1 -or $partialChanges[0].RelativeFile -notlike '*/world.lua'){
+    throw 'Current CyberTrials partial source did not complete only the missing observer'
+}
+# A different pin producer must not receive the old/current variant filter.
+$currentStage['CyberTrials/modules/external/world.lua']=[Text.Encoding]::UTF8.GetBytes(
+    $currentWorldSource.Replace('gamedataMappinVariant.UseVariant','gamedataMappinVariant.Invalid'))
+$unsafeCtx=$ctor.Invoke([object[]]@([string]$currentMods,'CyberTrials','cybertrials',$currentStage))
+$refused=$false
+try {$null=$method.Invoke($null,[object[]]@($unsafeCtx))} catch {$refused=$true}
+if(!$refused){throw 'Unproven current pin producer must fail closed'}
+Write-Host 'CyberTrials current layout cadence, prefilter, partial and changed-producer contracts PASS'

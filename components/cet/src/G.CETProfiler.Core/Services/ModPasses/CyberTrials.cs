@@ -14,6 +14,8 @@ internal static partial class SemanticInjectors
             "hubs.setupMappins",
             "world.update()",
             "raceLogic.raceInProgress");
+        if (IsCyberTrialsCurrentLayout(init.Text))
+            return ApplyCyberTrialsCurrentLayout(context, init.Text);
         const string completeMarker = "-- G-CET semantic:cybertrials-five-job-v1";
         if(init.Text.Contains(completeMarker,StringComparison.Ordinal))
         {
@@ -207,6 +209,193 @@ internal static partial class SemanticInjectors
             "Removed global mappin-driven hub refresh, made hub mappins state-driven and idempotent, gated world scans to 10 Hz outside realtime placement/race state, and added an owned-variant mappin prefilter.");
     }
 
+
+
+    // The current author owns separate spawn, race and editor state machines.
+    // Do not transplant the old five-job worker over that lifecycle. Adapt
+    // the same rule's independent world cadence and pin prefilter instead.
+    internal static bool IsCyberTrialsCurrentLayout(string text) =>
+        Regex.IsMatch(text, @"\bhubs\s*\.\s*setupMappins\s*\(\s*tracks\s*\.\s*list\s*\)") &&
+        Regex.IsMatch(text, @"\bspawner\s*\.\s*update\s*\(\s*dt\s*\)") &&
+        Regex.IsMatch(text, @"\braceLogic\s*\.\s*update\s*\(\s*dt\s*\)") &&
+        Regex.IsMatch(text, @"\bte\s*\.\s*update\s*\(\s*\)");
+
+    // Match the exact local operation, not a whole author file/version hash.
+    // Each stage may already be present. Ambiguous or drifted stages refuse.
+    private static string CyberTrialsCurrentStage(string source, string oldText,
+        string newText, string label)
+    {
+        oldText = PreserveGenericGetters(source, oldText);
+        newText = PreserveGenericGetters(source, newText);
+        var old = new Regex(BuildFlexibleLiteralPattern(oldText), RegexOptions.CultureInvariant);
+        var complete = new Regex(BuildFlexibleLiteralPattern(newText), RegexOptions.CultureInvariant);
+        int before = old.Matches(source).Count, after = complete.Matches(source).Count;
+        if (before == 0 && after == 1) return source;
+        if (before != 1 || after != 0)
+            throw new InvalidOperationException("CyberTrials current " + label +
+                " missing, ambiguous or changed.");
+        return old.Replace(source, _ => newText, 1);
+    }
+
+    private static string RewriteCyberTrialsCurrentFrame(string source)
+    {
+        // Retain original event registrar, callback order, author system and
+        // per-frame spawner/race/editor/Cron/UI work. Only idle world
+        // discovery is paced; active race/editor/hub remains frame driven.
+        const string stock = """
+    if not timeTrials.runtimeData.inGame then return end
+
+    spawner.update(dt)
+    raceLogic.update(dt)
+    te.update()
+
+    if not timeTrials.runtimeData.inMenu then
+        Cron.Update(dt)
+        interactionUI.update()
+        world.update()
+    end
+""";
+        const string paced = """
+    if not timeTrials.runtimeData.inGame then
+        __gcetCyberTrialsCurrentWorldElapsed = 0.10
+        return
+    end
+
+    spawner.update(dt)
+    raceLogic.update(dt)
+    te.update()
+
+    if not timeTrials.runtimeData.inMenu then
+        Cron.Update(dt)
+        interactionUI.update()
+        __gcetCyberTrialsCurrentWorldElapsed = __gcetCyberTrialsCurrentWorldElapsed + (dt or 0)
+        if raceLogic.raceInProgress or te.active or interactionUI.hubShown or __gcetCyberTrialsCurrentWorldElapsed >= 0.10 then
+            world.update()
+            __gcetCyberTrialsCurrentWorldElapsed = 0.0
+        end
+    else
+        __gcetCyberTrialsCurrentWorldElapsed = 0.10
+    end
+""";
+        var newline = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        // Keep replacements within the unique onUpdate callback, not a
+        // sibling function or a commented example.
+        var callback = new Regex(
+            @"(?m)^(?<opening>[ \t]*(?:registerForEvent|registerRuntimeEvent|__gcetRegisterEvent_\d+)\s*\(\s*['""]onUpdate['""]\s*,\s*function\s*\(\s*dt\s*\)[^\r\n]*\r?\n)(?<body>[\s\S]*?)^end[ \t]*\)[ \t]*(?:--[^\r\n]*)?(?=\r?\n|\z)",
+            RegexOptions.CultureInvariant);
+        var matches = callback.Matches(source);
+        if (matches.Count != 1)
+            throw new InvalidOperationException("CyberTrials current onUpdate boundary unproven.");
+        var m = matches[0]; var body = m.Groups["body"];
+        var rewritten = CyberTrialsCurrentStage(body.Value, stock,
+            paced.Replace("\n", newline, StringComparison.Ordinal), "world cadence");
+        const string clock = "local __gcetCyberTrialsCurrentWorldElapsed = 0.10";
+        var declarations = Regex.Matches(source, @"(?m)^[ \t]*local\s+__gcetCyberTrialsCurrentWorldElapsed\s*=\s*0\.10[ \t]*(?=\r?$)");
+        if (declarations.Count > 1 || (declarations.Count == 1 &&
+            declarations[0].Index >= m.Index))
+            throw new InvalidOperationException("CyberTrials current world cadence clock ownership changed.");
+        // Do not overwrite another author's/partial implementation's clock.
+        if (declarations.Count == 0 &&
+            Regex.IsMatch(source, @"\blocal\s+__gcetCyberTrialsCurrentWorldElapsed\b"))
+            throw new InvalidOperationException("CyberTrials current world cadence clock collision.");
+        source = source[..body.Index] + rewritten + source[(body.Index + body.Length)..];
+        if (declarations.Count == 0) source = source.Insert(m.Index, clock + newline);
+        return source;
+    }
+
+    private static string RewriteCyberTrialsCurrentObserver(string source)
+    {
+        // The current author registers world-interaction pins as UseVariant,
+        // not the Zzz18 race-map variant. Prove the local producer before
+        // filtering; retain the author's positional/color/widget checks.
+        const string producer = """
+        local data = MappinData.new({
+            mappinType = 'Mappins.DefaultStaticMappin',
+            variant = gamedataMappinVariant.UseVariant,
+            visibleThroughWalls = false
+        })
+        interaction.pinID = Game.GetMappinSystem():RegisterMappin(data, interaction.pos)
+""";
+        if (Regex.Matches(source, BuildFlexibleLiteralPattern(
+                PreserveGenericGetters(source, producer)), RegexOptions.CultureInvariant).Count != 1 ||
+            Regex.Matches(source, @"\bRegisterMappin\s*\(", RegexOptions.CultureInvariant).Count != 1)
+            throw new InvalidOperationException("CyberTrials current world pin variant/producer unproven.");
+        var observer = new Regex(
+            @"(?m)^(?<indent>[ \t]*)ObserveAfter\s*\(\s*['""]BaseMappinBaseController['""]\s*,\s*['""]UpdateRootState['""]\s*,\s*function\s*\(\s*this\s*\)[^\r\n]*\r?\n(?<body>[\s\S]*?)^\k<indent>end\s*\)[ \t]*(?:--[^\r\n]*)?(?=\r?\n|\z)",
+            RegexOptions.CultureInvariant);
+        var matches = observer.Matches(source);
+        if (matches.Count != 1)
+            throw new InvalidOperationException("CyberTrials current world observer ownership unproven.");
+        var body = matches[0].Groups["body"];
+        foreach (var witness in new[] {
+            "Vector4.Distance(pos, interaction.pos) < 0.05",
+            "TweakDBInterface.GetUIIconRecord(interaction.icon)",
+            "if record and this.iconWidget then",
+            "interaction.iconColor" })
+            if (!Regex.IsMatch(body.Value, BuildFlexibleLiteralPattern(witness),
+                    RegexOptions.CultureInvariant))
+                throw new InvalidOperationException("CyberTrials current world icon flow changed: " + witness);
+
+        const string stock = """
+        if not Game.GetPlayer() then return end
+        if Game.GetPlayer().mountedVehicle then return end
+        local mappin = this:GetMappin()
+        if not mappin then return end
+        local pos = mappin:GetWorldPosition()
+""";
+        const string prefiltered = """
+        if next(world.interactions) == nil then return end
+        local __gcetCyberTrialsPlayer = Game.GetPlayer()
+        if not __gcetCyberTrialsPlayer or __gcetCyberTrialsPlayer.mountedVehicle then return end
+        local mappin = this:GetMappin()
+        if not mappin then return end
+        local __gcetCyberTrialsVariant = mappin:GetVariant()
+        if __gcetCyberTrialsVariant ~= nil and __gcetCyberTrialsVariant ~= gamedataMappinVariant.UseVariant then return end
+        local pos = mappin:GetWorldPosition()
+""";
+        // Generic provider definitions are outside the observer body.
+        var original = PreserveGenericGetters(source, stock);
+        var changed = PreserveGenericGetters(source, prefiltered);
+        if (source.Contains("\r\n", StringComparison.Ordinal))
+            changed = changed.Replace("\n", "\r\n", StringComparison.Ordinal);
+        var rewritten = CyberTrialsCurrentStage(body.Value, original, changed, "world prefilter");
+        return source[..body.Index] + rewritten + source[(body.Index + body.Length)..];
+    }
+
+    private static SemanticInjectionResult ApplyCyberTrialsCurrentLayout(
+        SemanticPatchContext context, string currentInit)
+    {
+        if (context.TryReadOwnedCoordinator("cybertrials_engine_worker.lua") is not null)
+            throw new InvalidOperationException("CyberTrials current author layout still has a legacy scheduler worker.");
+        var init = context.FindFile("init.lua", "hubs.setupMappins", "world.update()");
+        var world = context.FindFile("modules/external/world.lua",
+            "BaseMappinBaseController", "UpdateRootState", "world.togglePin");
+        var hubs = context.FindFile("modules/utils/interactionHubs.lua",
+            "function hubs.clearMappins()", "function hubs.setupMappins", "mappinIDs");
+        var nextInit = RewriteCyberTrialsCurrentFrame(currentInit);
+        var nextWorld = RewriteCyberTrialsCurrentObserver(world.Text);
+        // Current author already avoids rebuilding a populated registry.
+        // Clearing an empty registry must not call the engine getter.
+        const string oldClear = """
+function hubs.clearMappins()
+    local ms = mappinSystem()
+""";
+        const string newClear = """
+function hubs.clearMappins()
+    if #mappinIDs == 0 then return end
+    local ms = mappinSystem()
+""";
+        var nextHubs = CyberTrialsCurrentStage(hubs.Text, oldClear,
+            hubs.Text.Contains("\r\n", StringComparison.Ordinal)
+                ? newClear.Replace("\n", "\r\n", StringComparison.Ordinal) : newClear,
+            "empty map registry");
+        if (nextInit != init.Text) context.Write(init, nextInit);
+        if (nextWorld != world.Text) context.Write(world, nextWorld);
+        if (nextHubs != hubs.Text) context.Write(hubs, nextHubs);
+        return context.Changes.Count == 0
+            ? SemanticInjectionResult.Skip("CyberTrials current world cadence, pin filter and empty registry already complete.")
+            : SemanticInjectionResult.Success("CyberTrials current layout: pace idle world discovery at 10 Hz, prefilter proven world-pin variant and skip empty registry clears; retain author realtime race/editor/spawn/timer lifecycle.");
+    }
 
     // This is part of the existing CyberTrials generator, NOT a repair-only
     // semantic rule. It runs after generic/native source composition.
