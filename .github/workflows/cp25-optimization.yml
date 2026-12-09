@@ -590,7 +590,11 @@ jobs:
         run: python -m pip install --disable-pip-version-check lupa==2.6
       - name: Verify existing allocation and idle contracts
         shell: pwsh
-        run: ./components/cet/tests/HotModGcFastpathsContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver"
+        run: |
+          ./components/cet/tests/HotModGcFastpathsContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver"
+          ./components/cet/tests/CyberTrialsSemanticCompositionContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver"
+          python components/cet/tests/test_cp25_cybertrials_emitted_lua.py "$env:RUNNER_TEMP/gcet-cybertrials-semantic-composition/current-layout-emitted"
+          if ($LASTEXITCODE -ne 0) { throw 'CYBERTRIALS_CURRENT_LUA_CONTRACT_FAILED' }
       - name: Test official author 2.5 release and historical owner through existing generator
         shell: pwsh
         run: ./components/cet/tests/Cp25BetterLootMarkersAuthorReleaseContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver" -LegacyOwner ".cp25-private/bin/x64/plugins/cyber_engine_tweaks/mods/BetterLootMarkers" -OutputRoot "$env:RUNNER_TEMP/cp25-blm"

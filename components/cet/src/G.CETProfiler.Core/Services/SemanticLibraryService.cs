@@ -460,6 +460,7 @@ internal sealed class SemanticLibraryService
                     SemanticScopedStages.IsComplete(graph.FileTexts, stage)) &&
                 (verifiedCompletion ?? true);
 
+        if (currentCyberTrials) satisfiedBySourcePostcondition = false;
         var alreadySatisfied = composed || rule.Proof.SourceCompletionAuthoritative
             ? satisfiedBySourcePostcondition
             : markerSatisfied || satisfiedBySourcePostcondition;

@@ -654,6 +654,7 @@ ObserveAfter("BaseMappinBaseController", "UpdateRootState", function()
     hubs.setupMappins(tracks.list)
 end)
 registerForEvent("onUpdate", function(dt)
+    -- Prior author comment must not swallow the replacement statement.
     if not timeTrials.runtimeData.inGame then return end
 
     spawner.update(dt)
@@ -758,3 +759,11 @@ $refused=$false
 try {$null=$method.Invoke($null,[object[]]@($unsafeCtx))} catch {$refused=$true}
 if(!$refused){throw 'Unproven current pin producer must fail closed'}
 Write-Host 'CyberTrials current layout cadence, prefilter, partial and changed-producer contracts PASS'
+
+# Execute the actual emitted fixture in the existing LuaJIT runtime when
+# available (the CP2.5 CET validation job installs Lupa).
+$emitted=Join-Path $root 'current-layout-emitted'
+New-Item -ItemType Directory -Force $emitted | Out-Null
+[IO.File]::WriteAllText((Join-Path $emitted 'init.lua'),$currentInit,$utf8)
+[IO.File]::WriteAllText((Join-Path $emitted 'world.lua'),$currentWorldOut,$utf8)
+[IO.File]::WriteAllText((Join-Path $emitted 'hubs.lua'),$currentHubsOut,$utf8)

@@ -227,8 +227,14 @@ internal static partial class SemanticInjectors
     {
         oldText = PreserveGenericGetters(source, oldText);
         newText = PreserveGenericGetters(source, newText);
-        var old = new Regex(BuildFlexibleLiteralPattern(oldText), RegexOptions.CultureInvariant);
-        var complete = new Regex(BuildFlexibleLiteralPattern(newText), RegexOptions.CultureInvariant);
+        // Anchor the replacement to statements' line boundaries. Flexible
+        // whitespace must not consume the preceding newline/comment or the
+        // following author statement when the selected block is rewritten.
+        string Pattern(string fragment) => @"(?m)^[ \t]*" +
+            BuildFlexibleLiteralPattern(fragment.TrimStart(' ', '\t')
+                .TrimEnd(' ', '\t', '\r', '\n')) + @"[ \t]*(?=\r?$)";
+        var old = new Regex(Pattern(oldText), RegexOptions.CultureInvariant);
+        var complete = new Regex(Pattern(newText), RegexOptions.CultureInvariant);
         int before = old.Matches(source).Count, after = complete.Matches(source).Count;
         if (before == 0 && after == 1) return source;
         if (before != 1 || after != 0)
@@ -292,7 +298,8 @@ internal static partial class SemanticInjectors
         const string clock = "local __gcetCyberTrialsCurrentWorldElapsed = 0.10";
         var declarations = Regex.Matches(source, @"(?m)^[ \t]*local\s+__gcetCyberTrialsCurrentWorldElapsed\s*=\s*0\.10[ \t]*(?=\r?$)");
         if (declarations.Count > 1 || (declarations.Count == 1 &&
-            declarations[0].Index >= m.Index))
+            (declarations[0].Index >= m.Index ||
+             !string.IsNullOrWhiteSpace(source[(declarations[0].Index + declarations[0].Length)..m.Index]))))
             throw new InvalidOperationException("CyberTrials current world cadence clock ownership changed.");
         // Do not overwrite another author's/partial implementation's clock.
         if (declarations.Count == 0 &&
