@@ -22,8 +22,8 @@ internal static partial class SemanticInjectors
             return ApplyBlackjackCurrentTimerLayout(context, init.Text);
 
         // Preserve the original rule's exact legacy proof and transform.
-        if (!init.Text.Contains("SpotManager.IsPlayerInSpot", StringComparison.Ordinal))
-            throw new InvalidOperationException("Blackjack legacy active-seat or current timer layout unproven.");
+        init = context.FindFile("init.lua", "SpotManager.update", "Cron.Update",
+            "BlackjackMainMenu.Update", "SpotManager.IsPlayerInSpot");
 
         var opening = FindOnUpdateOpening(init.Text, "dt");
         var initText = ReplaceOnce(
