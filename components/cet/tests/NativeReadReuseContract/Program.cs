@@ -940,6 +940,62 @@ return {setEnabled=setEnabled}
         "An overflowing inline provider discarded independently safe frame edits.");
     Console.WriteLine("PASS mixed saturated provider/frame composition retains safe operations");
 
+    // Nested registrations nominate one physical getter through overlapping
+    // ranges. A missing unrelated range must remain a genuine refusal.
+    var overlapSource =
+        "registerForEvent(\"onInit\", function()\n" +
+        "    Observe(\"NPCPuppet\", \"OnGameAttached\", function(self)\n" +
+        "        return Game.GetPlayer()\n" +
+        "    end)\n" +
+        "end)\n" +
+        "registerForEvent(\"onDraw\", function() return true end)\n";
+    var overlapCandidates = (System.Collections.IList)
+        Activator.CreateInstance(typeof(List<>).MakeGenericType(candidateType))!;
+    foreach (var (start,end,id) in new[]{(2,4,34301L),(1,5,34302L),(6,6,34303L)})
+    {
+        var row=NewCandidate("SharedProvider","NestedOwner","NestedOwner/init.lua",
+            "PLAYER","",overlapSource,id);
+        candidateType.GetProperty("LineStart")!.SetValue(row,start);
+        candidateType.GetProperty("LineEnd")!.SetValue(row,end);
+        overlapCandidates.Add(row);
+    }
+    var overlapManifest=new List<object>();
+    var overlapSkips=new List<object>();
+    var overlapResult=frameGenerator.Invoke(null,[
+        Encoding.UTF8.GetBytes(overlapSource),overlapCandidates,
+        mods,overlapManifest,overlapSkips])!;
+    var overlapOutput=Encoding.UTF8.GetString((byte[])overlapResult.GetType()
+        .GetProperty("Bytes")!.GetValue(overlapResult)!);
+    var overlapDiagnostics=overlapSkips.Select(x=>JsonSerializer.SerializeToElement(x)).ToArray();
+    Check((int)overlapResult.GetType().GetProperty("AppliedTransforms")!.GetValue(overlapResult)! == 1 &&
+          overlapManifest.Count==1 && overlapDiagnostics.Length==2 &&
+          overlapDiagnostics.Count(x=>x.GetProperty("reason").GetString()!
+              .StartsWith("Overlapping callback range:",StringComparison.Ordinal))==1 &&
+          overlapDiagnostics.Count(x=>x.GetProperty("reason").GetString()!
+              .Contains("no verified completed consumer",StringComparison.Ordinal))==1 &&
+          overlapOutput.Contains("return __gcetGetPlayer()",StringComparison.Ordinal) &&
+          overlapOutput.Contains("return Game.GetPlayer()",StringComparison.Ordinal),
+        "Nested callback coverage must not count twice or hide a missing unrelated range.");
+
+    // A worker needs one chunk-local import. Avoid filling that slot with
+    // a generated registrar when the source has 199 locals and raw getters.
+    var workerSlotLocals = "local " +
+        string.Join(",", Enumerable.Range(1,199).Select(i=>"author"+i))+"\n";
+    var workerSlotSource=workerSlotLocals +
+        "registerForEvent(\"onUpdate\", function(delta) return Game.GetPlayer() end)\n";
+    var workerSlotCandidate=NewCandidate("Frame","WorkerSlot","WorkerSlot/init.lua",
+        "","onUpdate",workerSlotSource,34401);
+    candidateType.GetProperty("LineStart")!.SetValue(workerSlotCandidate,2);
+    candidateType.GetProperty("LineEnd")!.SetValue(workerSlotCandidate,2);
+    var workerSlotPass=GenerateGeneric(workerSlotSource,workerSlotCandidate);
+    Check(workerSlotPass.Applied==1 &&
+          workerSlotPass.Result.StartsWith(workerSlotLocals,StringComparison.Ordinal) &&
+          workerSlotPass.Result.Contains("return Game.GetPlayer()",StringComparison.Ordinal) &&
+          (int)peakProperty.GetValue(budgetMethod.Invoke(null,[workerSlotPass.Result])!)! == 199,
+        "Frame registration consumed the last local slot needed by the generic read worker.");
+    Console.WriteLine("PASS exact overlapping provider coverage and reserved worker import capacity");
+
+
 
     var providerIndex=0L;
     foreach(var (provider, pair) in reviewedHeaders)
