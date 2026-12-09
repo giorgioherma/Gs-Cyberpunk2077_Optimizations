@@ -1662,6 +1662,7 @@ public partial class MainWindow : Window
             ContinueButton.IsEnabled = false;
         try
         {
+            string? resetGuidance = null;
             var saved = UserSettings.ReadMo2Setup();
             var binding = Workflow.ReadMo2CaptureIdentity();
             var folder = binding?.ApplicationDirectory ?? Mo2PathBox.Text;
@@ -1786,8 +1787,11 @@ public partial class MainWindow : Window
                                 CaptureAdmissionPolicy.ShouldResetClosedAttempt(liveState, savedCapture,
                                     staged.Cet, staged.Redscript))
                             {
+                                var previous = CaptureAdmissionPolicy.AvailableNativeCaptures(
+                                    liveState, savedCapture, staged.Cet, staged.Redscript);
                                 result = await ResetMo2ForNextCaptureAsync(result);
                                 stack = result.CandidateSource!;
+                                resetGuidance = UserFacingConsoleText.ResetCaptureGuidance(previous, mo2: true);
                             }
                         }
                         else if (CaptureAdmissionPolicy.CanContinue(savedCapture,
@@ -1811,7 +1815,7 @@ public partial class MainWindow : Window
                 }
                 else
                     SetStatus(result.Recognized
-                        ? (mo2Framework?.Ready == true ? $"Profile ready: {selected}."
+                        ? (mo2Framework?.Ready == true ? (resetGuidance ?? $"Profile ready: {selected}.")
                             : "Click VERIFY to check the selected profile.")
                         : result.Detail);
             }
@@ -2515,6 +2519,7 @@ public partial class MainWindow : Window
             // missing capture file; never cache that placeholder in WPF.
             var saved = session && Workflow.HasCaptureAttempt(current.GameRoot!)
                 ? Workflow.ReadCollected(current.GameRoot!, verifyHashes: true) : null;
+            string? resetGuidance = null;
             if (!running && DateTime.UtcNow >= launchProcessGuardUntilUtc &&
                 session && Workflow.HasCaptureAttempt(current.GameRoot!))
             {
@@ -2522,6 +2527,8 @@ public partial class MainWindow : Window
                 if (CaptureAdmissionPolicy.ShouldResetClosedAttempt(state, saved,
                     stagedReset.Cet, stagedReset.Redscript))
                 {
+                    var previous = CaptureAdmissionPolicy.AvailableNativeCaptures(
+                        state, saved, stagedReset.Cet, stagedReset.Redscript);
                     SetBusy(true);
                     try
                     {
@@ -2535,6 +2542,7 @@ public partial class MainWindow : Window
                         liveState = state;
                         saved = null; // no active attempt after verified abandonment
                         ClearStatusPin();
+                        resetGuidance = UserFacingConsoleText.ResetCaptureGuidance(previous);
                     }
                     finally { SetBusy(false); }
                 }
@@ -2626,7 +2634,7 @@ public partial class MainWindow : Window
                     : captureStarted && state.BothInstalled
                         ? CaptureAdmissionPolicy.PendingCaptureGuidance(available)
                         : state.BothInstalled
-                            ? "Profilers installed. Click START CYBERPUNK.\nIn-game: F11 start, F11 stop."
+                            ? (resetGuidance ?? "Profilers installed. Click START CYBERPUNK.\nIn-game: F11 start, F11 stop.")
                             : session
                                 ? "Profiler recovery needed. Close the game and click RESTORE PROFILERS."
                                 : $"G-CET Profiler: {cetProfiler} | G-REDscript Profiler: {redProfiler}");

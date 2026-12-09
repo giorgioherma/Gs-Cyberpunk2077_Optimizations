@@ -387,6 +387,24 @@ public partial class MainWindow
             Check(stopped.Stopped && stopped.Csv == csv, "Observer settlement not verified");
             await first.RefreshSourceAsync();
             State(first, "interrupted capture fully reset", true, true, true);
+            Check(first.StatusText.Text.Contains("NO CET capture", StringComparison.Ordinal) &&
+                first.StatusText.Text.Contains("NO REDscript capture", StringComparison.Ordinal) &&
+                first.StatusText.Text.Contains("START CYBERPUNK", StringComparison.Ordinal) &&
+                first.StatusText.Text.Contains("RESTORE PROFILERS", StringComparison.Ordinal) &&
+                first.StatusText.Text.Contains("without GCO", StringComparison.Ordinal),
+                "Closed empty capture omitted actionable guidance: " + Detail(first));
+            var mo2Guidance = UserFacingConsoleText.ResetCaptureGuidance((false, false), mo2: true);
+            Check(mo2Guidance.Contains("without GCO", StringComparison.Ordinal) &&
+                mo2Guidance.Contains("same MO2 instance/profile", StringComparison.Ordinal),
+                "MO2 empty-capture guidance omitted baseline context");
+            foreach (var partial in new[] { (true, false), (false, true) })
+            {
+                var guidance = UserFacingConsoleText.ResetCaptureGuidance(partial);
+                Check(guidance.Contains(partial.Item1 ? "CET captured" : "NO CET capture", StringComparison.Ordinal) &&
+                    guidance.Contains(partial.Item2 ? "REDscript captured" : "NO REDscript capture", StringComparison.Ordinal) &&
+                    !guidance.Contains("without GCO", StringComparison.Ordinal),
+                    "Partial capture guidance misreported previous evidence");
+            }
             void CheckReset(MainWindow w)
             {
                 Check(!w.Workflow.HasCaptureAttempt(game), "Capture journal still active after reset");

@@ -126,6 +126,19 @@ public static class UserFacingConsoleText
         return issue;
     }
 
+    // Describe the previous attempt only after the existing reset succeeds.
+    // Missing capture data is not a game crash or startup-failure diagnosis.
+    public static string ResetCaptureGuidance((bool Cet, bool Redscript) previous, bool mo2 = false)
+    {
+        var status = "Previous attempt: " + (previous.Cet ? "CET captured" : "NO CET capture") +
+            " | " + (previous.Redscript ? "REDscript captured" : "NO REDscript capture") + ".";
+        var guidance = status + "\nSTART CYBERPUNK and repeat F11 capture, or RESTORE PROFILERS.";
+        if (!previous.Cet && !previous.Redscript)
+            guidance += "\nMake sure the game runs normally with all mods without GCO" +
+                (mo2 ? " (same MO2 instance/profile)." : ".");
+        return Render(guidance);
+    }
+
     public static string CollectionGuidance(CollectedCaptureIndex capture)
     {
         var status = "CET " + (capture.Cet is null ? "MISSING" : "OK") +
