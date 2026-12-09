@@ -359,6 +359,7 @@ public partial class MainWindow
             // dispatch, lost pointer, and writer-exited/observer-live race
             // using a session-scoped Windows event, without launching a game.
             var interruptedId = first.Workflow.BeginCaptureAttempt(game);
+            var interruptedFolder = CollectedCaptureStore.SessionFolder(first.packageRoot, interruptedId);
             var csv = PresentMonLifecyclePolicy.NewSessionCsv(first.packageRoot, interruptedId);
             Directory.CreateDirectory(Path.GetDirectoryName(csv)!);
             var proofPath = Path.Combine(Path.GetDirectoryName(csv)!, "PresentMon-controller.json");
@@ -386,17 +387,32 @@ public partial class MainWindow
             Check(stopped.Stopped && stopped.Csv == csv, "Observer settlement not verified");
             await first.RefreshSourceAsync();
             State(first, "interrupted capture fully reset", true, true, true);
-            Check(!first.Workflow.HasCaptureAttempt(game) &&
-                !Directory.Exists(CollectedCaptureStore.SessionFolder(first.packageRoot, interruptedId)) &&
-                first.savedCapture is null && first.observedGamePid is null &&
-                first.launchProcessGuardUntilUtc == DateTime.MinValue &&
-                !File.Exists(tracking), "UI ready without actual capture reset");
+            void CheckReset(MainWindow w)
+            {
+                Check(!w.Workflow.HasCaptureAttempt(game), "Capture journal still active after reset");
+                // Resolve before deletion: SessionFolder otherwise falls back
+                // to the legacy ID path and cannot prove the dated folder gone.
+                Check(!Directory.Exists(interruptedFolder), "Original capture folder remains after reset");
+                Check(w.savedCapture is null, "WPF retained a capture index after retirement");
+                Check(w.observedGamePid is null && w.gcoLaunchedGamePid is null &&
+                    !w.gcoLaunchInProgress && !w.pendingExternalGameStart &&
+                    w.pendingExternalGamePid is null && !w.pendingGameExitRefresh &&
+                    w.launchProcessGuardUntilUtc == DateTime.MinValue,
+                    "WPF retained transient launch state after reset");
+                Check(!File.Exists(tracking), "PresentMon tracking pointer remains after reset");
+                Check(w.Workflow.HasRecoveryJournal && w.liveState?.BothInstalled == true,
+                    "Reset lost verified profiler installation");
+            }
+            CheckReset(first);
+            await first.RefreshSourceAsync();
+            CheckReset(first);
             Console.WriteLine("PASS WPF closed incomplete capture, pending controller and lost-pointer observer reset");
 
             first.Close();
             window = null;
             var reopened = await OpenAsync();
             State(reopened, "reopened owned session", true, true, true);
+            CheckReset(reopened);
             Frameworks(reopened);
             File.Move(compiler, compiler + ".withheld");
             try

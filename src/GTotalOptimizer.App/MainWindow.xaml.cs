@@ -2510,7 +2510,11 @@ public partial class MainWindow : Window
             var pinnedFramework = bundle.Target == FrameworkTarget.Cyberpunk25
                 ? state.BothInstalled && session && framework.Ready : legacyPinned;
             SetFrameworkStatuses(framework);
-            var saved = session ? Workflow.ReadCollected(current.GameRoot!, verifyHashes: true) : null;
+            // A retained Direct installation journal is not a capture.
+            // ReadCollected intentionally supplies an empty index for a
+            // missing capture file; never cache that placeholder in WPF.
+            var saved = session && Workflow.HasCaptureAttempt(current.GameRoot!)
+                ? Workflow.ReadCollected(current.GameRoot!, verifyHashes: true) : null;
             if (!running && DateTime.UtcNow >= launchProcessGuardUntilUtc &&
                 session && Workflow.HasCaptureAttempt(current.GameRoot!))
             {
@@ -2529,7 +2533,7 @@ public partial class MainWindow : Window
                         ResetClosedCaptureFlags();
                         state = await Workflow.InspectAsync(current.GameRoot!);
                         liveState = state;
-                        saved = Workflow.ReadCollected(current.GameRoot!, verifyHashes: true);
+                        saved = null; // no active attempt after verified abandonment
                         ClearStatusPin();
                     }
                     finally { SetBusy(false); }

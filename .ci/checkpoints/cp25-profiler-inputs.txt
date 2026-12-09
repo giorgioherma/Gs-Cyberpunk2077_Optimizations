@@ -1,2 +1,2 @@
 snapshot
-2026-12-09 verify full closed capture state reset and frame observer settlement
+2026-12-09 verify WPF reset cache does not rehydrate a retired capture from install journal
