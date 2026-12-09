@@ -127,7 +127,7 @@ public sealed class CombinedOptimizationPassService
     // Read-only, source-proven admission for the Page 2 Generate button.
     // Uses the SAME CET owner and REDscript one-pass source generator as
     // Generate, but stages only to an exclusive disposable directory. This
-    // does not publish a ZIP, touch installed source or recalibrate live G-GC.
+    // does not publish a ZIP or touch installed source or G-GC preferences.
     public async Task<CombinedPassAvailability> InspectAvailableAsync(
         string packageRoot, string gameRoot, string sessionId,
         CancellationToken token = default,
@@ -311,8 +311,7 @@ public sealed class CombinedOptimizationPassService
             token.ThrowIfCancellationRequested();
 
             progress?.Report(new(3, 6, "GENERATE / REDSCRIPT OPTIMIZATIONS READY"));
-            // A recalibrated threshold is support-only. A source-proven
-            // installed G-GC runtime upgrade counts as source-changing work.
+            // G-GC delivery and prior-runtime migration are support-only.
             // Do not publish a ZIP when neither owner has real new work.
             var applicable = new CombinedPassAvailability(
                 cetResult.OptimizationTransformCount, red.AppliedEdits, red.Skipped)
@@ -592,7 +591,7 @@ public sealed class CombinedOptimizationPassService
     }
 
     // Only the infrastructure explicitly owned and supplied by GCO/CET
-    // is eligible. Ordinary mods and G-GC's capture-driven learning payload
+    // is eligible. Ordinary mods and the fixed G-GC support payload
     // never participate in this omission policy.
     private static string? FrameworkGroup(string relative)
     {
@@ -683,9 +682,11 @@ public sealed class CombinedOptimizationPassService
             string rel = entry.FullName;
             if (ControllerPayload.IsPath(rel) || !SafeGamePath(rel) || !seen.Add(rel) || entry.Length == 0)
                 throw new InvalidDataException("GCO_CET_OWNER_ZIP_NOT_GAME_RELATIVE");
-            // Native-only pass: do not republish fixed Lua/REDscript or
-            // capture-calibrated G-GC files solely to deliver the DLL.
-            if (nativeOnly && !CombinedPassOutputInspector.IsNativeRuntimePath(rel)) continue;
+            // Native-only pass: keep the exact admitted native pair and
+            // required G-GC support, not unrelated fixed Lua/REDscript files.
+            if (nativeOnly && !CombinedPassOutputInspector.IsNativeRuntimePath(rel) &&
+                !rel.Equals("bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/init.lua",
+                    StringComparison.OrdinalIgnoreCase)) continue;
             string to = Path.Combine(overlay, rel.Replace('/', Path.DirectorySeparatorChar));
             if (!Inside(to, overlay) || File.Exists(to))
                 throw new InvalidDataException("GCO_CET_PASS_COLLISION");
