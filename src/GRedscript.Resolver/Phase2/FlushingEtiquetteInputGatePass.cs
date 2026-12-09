@@ -79,6 +79,49 @@ internal static class FlushingEtiquetteInputGatePass
         SourceAdmission.Token token) =>
         source[(token.Start + 1)..(token.End - 1)];
 
+    // Diagnostic only: a newer author listener owns the named FE input
+    // routes. Do not equate this evidence with GCO's historical hub ABI or
+    // measured speedup. It explains why we retain the author's layout.
+    internal static bool HasAuthorNamedListener(string source)
+    {
+        var t = SourceAdmission.ReadTokens(source);
+        if (!Enumerable.Range(0, t.Count).Any(i => Seq(t, i, "module", Module)))
+            return false;
+        int first = -1, last = -1;
+        for (int i = 0; i < t.Count; i++)
+        {
+            if (!Seq(t, i, "class", "FEInputListener", "{")) continue;
+            if (first >= 0) return false;
+            first = i + 2;
+            last = Close(t, first, "{", "}");
+            if (last < 0) return false;
+        }
+        if (first < 0) return false;
+        var register = Method(t, first + 1, last, "Register");
+        var unregister = Method(t, first + 1, last, "Unregister");
+        var action = Method(t, first + 1, last, "OnAction");
+        if (register is null || unregister is null || action is null) return false;
+        bool Has(Span body, params string[] pattern) =>
+            Enumerable.Range(body.Open + 1, body.Close - body.Open - 1)
+                .Any(i => i + pattern.Length <= body.Close && Seq(t, i, pattern));
+        bool Named(string name) =>
+            Enumerable.Range(register.Open + 1, register.Close - register.Open - 1)
+                .Any(i => i + 10 <= register.Close &&
+                    Seq(t, i, "player", ".", "RegisterInputListener", "(", "this", ",") &&
+                    IsNameLiteral(source, t, i + 6) &&
+                    Value(source, t[i + 7]) == name && Seq(t, i + 8, ")", ";"));
+        return new[] { "Flush_Relief", "Flush_VehicleRelief", "Flush_WashHands",
+                       "FEM_Flush_Relief", "FEM_Flush_VehicleRelief", "FEM_Flush_WashHands" }
+                   .All(Named) &&
+            Has(unregister, "player", ".", "UnregisterInputListener", "(", "this", ")", ";") &&
+            Has(action, "ListenerAction", ".", "GetName", "(", "action", ")") &&
+            Has(action, "ListenerAction", ".", "GetType", "(", "action", ")");
+    }
+
+    internal const string AuthorListenerReason =
+        "AUTHOR_IMPLEMENTATION_CHANGED: FE defines a dedicated named-action listener with " +
+        "registration and cleanup; retain that layout rather than grafting the historical broad-input rule.";
+
     private static string? NameEquals(string source,
         IReadOnlyList<SourceAdmission.Token> t, int i, string name)
     {
@@ -330,6 +373,7 @@ internal static class FlushingEtiquetteInputGatePass
         var owners = new List<(string Path, string Content)>();
         bool installed = false;
         bool fallback = false;
+        bool authorListener = false;
         foreach (string full in Directory.EnumerateFiles(scripts, "*.reds",
             SearchOption.AllDirectories))
         {
@@ -343,6 +387,7 @@ internal static class FlushingEtiquetteInputGatePass
                 if (Seq(t, i, "module", Module)) own = true;
             if (!own) continue;
             installed = true;
+            authorListener |= HasAuthorNamedListener(source);
             if (source.Contains("wrappedMethod", StringComparison.Ordinal) &&
                 source.Contains("FEInput", StringComparison.Ordinal) &&
                 source.Contains("OnAction", StringComparison.Ordinal))
@@ -363,8 +408,10 @@ internal static class FlushingEtiquetteInputGatePass
                 "FE_INPUT_OWNER_NOT_INSTALLED", true, false);
         else if (!fallback || owners.Count != 1)
             result = new(Rule, "REFUSED", 0, 0, null,
-                fallback ? "FE_INPUT_TARGET_AMBIGUOUS" :
-                    "FE_INPUT_WRAPPED_FALLBACK_UNPROVEN", true, false);
+                !fallback && owners.Count == 0 && authorListener
+                    ? AuthorListenerReason
+                    : fallback ? "FE_INPUT_TARGET_AMBIGUOUS" :
+                        "FE_INPUT_WRAPPED_FALLBACK_UNPROVEN", true, false);
         else
         {
             (rel, string effective) = owners[0];
