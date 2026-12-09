@@ -53,6 +53,64 @@ internal static class DarkFutureStatusIconCadencePass
     private static string Normalize(string source)
         => string.Join(" ",SourceAdmission.ReadTokens(source).Select(t=>t.Value));
 
+    // An imported namespace is a dependency, not an installed owner. The
+    // real Dark Future UI overrides are module-less, so also recognize the
+    // distinctive declared replacement and its own gameplay-tag operation.
+    private static bool DeclaresOwner(IReadOnlyList<SourceAdmission.Token> t)
+        => Enumerable.Range(0,t.Count).Any(i=>Sequence(t,i,"module","DarkFuture")
+            && (i==0 || t[i-1].Line<t[i].Line));
+
+    private static bool HasOwnTagHook(string source,
+        IReadOnlyList<SourceAdmission.Token> t,string owner,string method,string tag)
+    {
+        for(int i=0;i<t.Count-4;i++)
+        {
+            if(!Sequence(t,i,"@","replaceMethod","(",owner,")"))continue;
+            for(int j=i+5;j<t.Count && j<i+35;j++)
+            {
+                if(At(t,j,"@"))break;
+                if(!Sequence(t,j,"func",method,"("))continue;
+                int argsEnd=Close(t,j+2,"(",")");
+                if(argsEnd<0)break;
+                int open=argsEnd+1;
+                while(open<t.Count && open<argsEnd+16 && !At(t,open,"{")
+                    && !At(t,open,";"))open++;
+                if(!At(t,open,"{"))break;
+                int end=Close(t,open,"{","}");
+                if(end<0)break;
+                // Require a real CName membership expression inside the
+                // owner-specific executable hook, not a comment/string/import.
+                for(int k=open+1;k<end;k++)
+                {
+                    if(!Sequence(t,k,"ArrayContains","("))continue;
+                    int close=Close(t,k+1,"(",")");
+                    if(close<0 || close>=end)continue;
+                    for(int n=k+2;n+1<close;n++)
+                        if(Sequence(t,n,"n","<literal>") &&
+                            source[t[n+1].Start..t[n+1].End]=="\""+tag+"\"")
+                            return true;
+                }
+                break;
+            }
+        }
+        return false;
+    }
+
+    private static bool StandaloneUiOwner(string source,
+        IReadOnlyList<SourceAdmission.Token> t)
+    {
+        // A conditional consumer of DarkFuture cannot establish standalone
+        // ownership even if it includes a similarly named compatibility hook.
+        for(int i=0;i+2<t.Count;i++)
+            if(Sequence(t,i,"ModuleExists","(","<literal>") &&
+                source[t[i+2].Start..t[i+2].End].StartsWith("\"DarkFuture",StringComparison.Ordinal))
+                return false;
+        return HasOwnTagHook(source,t,"buffListGameController","UpdateBuffDebuffList",
+                   "DarkFutureCanHideOnBuffBar") ||
+               HasOwnTagHook(source,t,"SingleCooldownManager","Update",
+                   "DarkFutureInfiniteDurationEffect");
+    }
+
     private static Inspection Inspect(string text)
     {
         static Inspection Refuse(string reason)=>new("REFUSED",reason,[]);
@@ -302,24 +360,32 @@ internal static class DarkFutureStatusIconCadencePass
         _=admission.AuditAll();
         var hash=admission.SourceStackSha256 ??
             throw new InvalidDataException("DF_ICON_SOURCE_FINGERPRINT_MISSING");
-        bool ownerPresent=Directory.Exists(Path.Combine(scripts,"Dark Future"));
-        var found=new List<(string Path,string Source)>();
+        bool declaredOwner=false, standaloneOwner=false;
+        var candidates=new List<(string Path,string Source,bool Owns,bool OwnerFolder)>();
         foreach(string p in Directory.EnumerateFiles(scripts,"*.reds",
             SearchOption.AllDirectories))
         {
             if((File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)
                 throw new InvalidDataException("DF_ICON_LINKED_SOURCE");
             string s=File.ReadAllText(p,Encoding.UTF8);
-            bool owner=Path.GetRelativePath(scripts,p)
+            bool ownerFolder=Path.GetRelativePath(scripts,p)
                 .Split(Path.DirectorySeparatorChar)
-                .Any(x=>x.Equals("Dark Future",StringComparison.OrdinalIgnoreCase))
-                || s.Contains("import DarkFuture.",StringComparison.Ordinal);
-            if(!owner)continue;
-            ownerPresent=true;
+                .Any(x=>x.Equals("Dark Future",StringComparison.OrdinalIgnoreCase));
+            if(!ownerFolder && !s.Contains("DarkFuture",StringComparison.Ordinal))continue;
+            IReadOnlyList<SourceAdmission.Token> t;
+            try { t=SourceAdmission.ReadTokens(s); }
+            catch(InvalidDataException) { continue; } // no declaration proved
+            bool module=DeclaresOwner(t);
+            bool ownUi=StandaloneUiOwner(s,t);
+            declaredOwner |= module;
+            standaloneOwner |= ownUi;
             if(s.Contains("UpdateBuffDebuffList",StringComparison.Ordinal) &&
                 s.Contains("buffListGameController",StringComparison.Ordinal))
-                found.Add((p,s));
+                candidates.Add((p,s,module||ownUi,ownerFolder));
         }
+        bool ownerPresent=declaredOwner||standaloneOwner;
+        var found=candidates.Where(x=>x.Owns || (declaredOwner && x.OwnerFolder))
+            .Select(x=>(x.Path,x.Source)).ToList();
         Result outcome;string? relative=null;string? optimized=null;
         if(found.Count!=1)
             outcome=new(Rule,found.Count>1||ownerPresent?"REFUSED":"NOT_APPLICABLE",
