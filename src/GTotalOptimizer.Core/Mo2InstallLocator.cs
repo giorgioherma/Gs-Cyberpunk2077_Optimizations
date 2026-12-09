@@ -45,29 +45,28 @@ public static class Mo2InstallLocator
                 : [];
             if (portable && !candidates.Contains(folder, StringComparer.OrdinalIgnoreCase))
                 candidates = candidates.Prepend(folder).ToArray();
-            string? specified = null;
-            if (!string.IsNullOrWhiteSpace(chosenInstance))
-            {
-                specified = Path.GetFullPath(chosenInstance.Trim().Trim('"'));
-                if (File.Exists(Path.Combine(specified, "ModOrganizer.ini")) &&
-                    !candidates.Contains(specified, StringComparer.OrdinalIgnoreCase))
-                    candidates = candidates.Append(specified).ToArray();
-            }
+            // Only the chosen application and Windows' standard global
+            // instance store are launchable through MO2's instance selector.
+            // Never append a manually supplied INI location that VERIFY cannot launch.
+            string? specified = string.IsNullOrWhiteSpace(chosenInstance)
+                ? null : Path.GetFullPath(chosenInstance.Trim().Trim('"'));
             if (candidates.Length == 0)
                 return new(true, false, null, false, [],
-                    "No MO2 instance configuration found. Locate the instance folder manually.");
+                    "No MO2 instance found. Create a portable or global instance in MO2, then click REFRESH.");
 
             // A previously chosen instance is valid only if still present in the candidate set.
             var selected = candidates.FirstOrDefault(path => string.Equals(
                 path, specified, StringComparison.OrdinalIgnoreCase));
             if (selected is null && specified is null && portable)
                 selected = folder;
-            if (selected is null && candidates.Length == 1)
+            if (selected is null && specified is null && candidates.Length == 1)
                 selected = candidates[0];
 
             if (selected is null)
                 return new(true, false, null, false, candidates,
-                    "Multiple MO2 instances found. Select the instance used for Cyberpunk, then click VERIFY.");
+                    specified is not null
+                        ? "Saved MO2 instance unavailable. Select a listed instance, then click VERIFY."
+                        : "Multiple MO2 instances found. Select the instance used for Cyberpunk, then click VERIFY.");
             bool selectedPortable = portable && string.Equals(selected, folder, StringComparison.OrdinalIgnoreCase);
             return new(true, true, selected, selectedPortable, candidates,
                 selectedPortable ? "Portable MO2 configuration found." :

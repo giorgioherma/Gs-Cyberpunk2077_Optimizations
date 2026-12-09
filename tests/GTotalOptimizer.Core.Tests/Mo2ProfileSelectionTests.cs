@@ -56,6 +56,13 @@ internal static class Mo2ProfileSelectionTests
                 portable.CandidateSource?.Winner("r6/scripts/Legacy.reds") is not null &&
                 portable.CandidateSource?.Winner("r6/scripts/Smoke.reds") is null,
                 "switching back selected global data");
+            string outside = Path.Combine(home, "unsupported manual instance");
+            Put(Path.Combine(outside, "ModOrganizer.ini"), "[Settings]\nselected_profile=Smoke\n");
+            var unavailable = Mo2InstallLocator.Inspect(app, outside, local);
+            Check(!unavailable.HasConfiguration && unavailable.InstanceFolder is null &&
+                unavailable.InstanceChoices.Count == 2 && !unavailable.InstanceChoices.Contains(outside) &&
+                unavailable.Detail.Contains("Select a listed instance"),
+                "manual INI outside the standard instance store was advertised as launchable");
             // An explicit upstream portable lock is not permission to launch
             // a global instance. The startup controller compares exact paths.
             Put(Path.Combine(app, "portable.txt"), "");
@@ -67,6 +74,10 @@ internal static class Mo2ProfileSelectionTests
             var globalOnly = Mo2InstallLocator.Inspect(app, localAppData: local);
             Check(globalOnly.HasConfiguration && !globalOnly.IsPortable && globalOnly.InstanceFolder == global,
                 "ordinary single global instance regressed");
+            var stale = Mo2InstallLocator.Inspect(app, outside, local);
+            Check(!stale.HasConfiguration && stale.InstanceChoices.Count == 1 &&
+                stale.InstanceChoices[0] == global,
+                "stale instance selection silently fell back to a different global instance");
             Console.WriteLine("PASS MO2 portable/global coexistence, relocated common data base, exact profile isolation and portable lock");
         }
         finally { if (Directory.Exists(home)) Directory.Delete(home, recursive: true); }

@@ -2776,8 +2776,9 @@ try
         "[Settings]\nbase_directory=" + mo2Base.Replace('\\', '/') +
         "\nmod_directory=%BASE_DIR%/mods\nprofiles_directory=%BASE_DIR%/profiles\n");
     var manual = Mo2InstallLocator.Inspect(mo2ExecutableDir, manualInstance, exampleAppData);
-    Require(manual.HasConfiguration && manual.InstanceFolder == manualInstance,
-        "manual instance can be selected outside LocalAppData");
+    Require(!manual.HasConfiguration && manual.InstanceFolder is null &&
+        !manual.InstanceChoices.Contains(manualInstance) && manual.Detail.Contains("Select a listed instance"),
+        "nonstandard global INI must not advertise an instance VERIFY cannot launch");
 
     // A missing configured Mods directory requires an explicit replacement and
     // validated enabled package names; arbitrary unowned files never grant checks.
