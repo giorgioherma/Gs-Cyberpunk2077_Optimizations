@@ -232,7 +232,7 @@ class SevenZipReader:
         require(len(data)==item.file_size,"ZIP_SCRIPT_SIZE_MISMATCH")
         return data
 
-def archive_package(archive, work, index, archive_hash=None):
+def archive_package(archive, work, index, archive_hash=None, *, scripts_only=False):
     # Read only scripts into an isolated workspace; never extract executable
     # payloads or install anything. Preserve the package boundary, including
     # mixed r6/bin content and any single enclosing directory.
@@ -247,11 +247,25 @@ def archive_package(archive, work, index, archive_hash=None):
             roots=set()
             unanchored_payload=False
             items=z.infolist()
-            profile=payload_profile(items)
+            profile=payload_profile(items) if not scripts_only else None
+            ignored_scripts=0
             for item in items:
                 if item.is_dir(): continue
                 raw=item.filename.replace("\\","/")
                 parts=raw.split("/")
+                if scripts_only:
+                    # Only exact source-root sequences identify payloads, never
+                    # the first generic directory name (e.g. a wrapper "mods").
+                    suffix=PurePosixPath(raw).suffix.casefold()
+                    folded=tuple(p.casefold() for p in parts)
+                    matches=[i for prefix, extension in ((LUA,".lua"),(RED,".reds"),(EXT,".reds"))
+                             if suffix==extension
+                             for i in range(len(parts)-len(prefix.parts))
+                             if folded[i:i+len(prefix.parts)]==prefix.parts]
+                    if not matches:
+                        ignored_scripts+=int(suffix in SCRIPT_SUFFIXES)
+                        continue
+                    require(len(matches)==1,"ZIP_AMBIGUOUS_SCRIPT_ROOT")
                 require(len(parts)<=64 and all(
                     p and p not in (".","..") and not p.endswith((" ",".")) and
                     not any(c in p for c in ':<>|?*"') and
@@ -260,23 +274,27 @@ def archive_package(archive, work, index, archive_hash=None):
                     {"con","prn","aux","nul",*[f"com{i}" for i in range(1,10)],*[f"lpt{i}" for i in range(1,10)]}
                     for p in parts), "ZIP_UNSAFE_PATH")
                 require(not stat.S_ISLNK(item.external_attr>>16),"ZIP_SYMLINK")
-                anchors=[i for i,p in enumerate(parts[:-1]) if p.casefold() in GAME_ROOTS]
+                anchors=matches if scripts_only else [i for i,p in enumerate(parts[:-1]) if p.casefold() in GAME_ROOTS]
                 if anchors:
                     start=anchors[0]
-                    roots.add(tuple(p.casefold() for p in parts[:start]))
-                    entries.append((item,parts[start:]))
+                    wrapper=tuple(p.casefold() for p in parts[:start])
+                    roots.add(wrapper)
+                    entries.append((item,parts[start:],wrapper))
                 elif PurePosixPath(raw).suffix.casefold() in SCRIPT_SUFFIXES|{".dll",".asi"}:
                     raise RuntimeError("ZIP_UNRECOGNIZED_SCRIPT_OR_NATIVE_LAYOUT")
                 elif PurePosixPath(raw).suffix.casefold() not in {".txt",".md",".pdf"}:
                     unanchored_payload=True
-            require(len(roots)==1,"ZIP_NO_OR_MULTIPLE_GAME_ROOTS")
+            if not scripts_only:
+                require(len(roots)==1,"ZIP_NO_OR_MULTIPLE_GAME_ROOTS")
+            variants={wrapper:root/("variant-%04d" % (i+1))
+                      for i,wrapper in enumerate(sorted(roots))} if scripts_only else {}
             seen=set()
             total=0
             natives=0
             other=0
             asset_only=not unanchored_payload
-            for item,parts in entries:
-                key="/".join(parts).casefold()
+            for item,parts,wrapper in entries:
+                key=(wrapper,"/".join(parts).casefold()) if scripts_only else "/".join(parts).casefold()
                 require(key not in seen,"ZIP_CASE_COLLISION")
                 seen.add(key)
                 suffix=PurePosixPath(parts[-1]).suffix.casefold()
@@ -292,7 +310,7 @@ def archive_package(archive, work, index, archive_hash=None):
                         if tuple(p.casefold() for p in parts[:len(expected)])==expected:
                             parts=list(expected)+parts[len(expected):]
                             break
-                    dst=root.joinpath(*parts)
+                    dst=(variants[wrapper] if scripts_only else root).joinpath(*parts)
                     dst.parent.mkdir(parents=True,exist_ok=True)
                     with dst.open("xb") as stream:
                         stream.write(z.read(item))
@@ -302,6 +320,16 @@ def archive_package(archive, work, index, archive_hash=None):
                     # are not evidence of an asset-only package.
                     if not (parts[0].casefold()=="archive" and suffix==".archive"):
                         asset_only=False
+        if scripts_only:
+            # Distinct wrapper prefixes stay independent; the caller can
+            # cohort disjoint owners but must never merge alternative versions.
+            units=[]
+            for wrapper,variant in variants.items():
+                unit=package(variant)
+                unit.update(name=label,archiveSha256=archive_hash,
+                            wrapper="/".join(wrapper))
+                units.append(unit)
+            return {"variants":units,"ignoredScriptPaths":ignored_scripts}
         unit=package(root)
         unit.update(name=label, archiveSha256=archive_hash, nativeCount=natives,
                     unvalidatedPayloadFiles=other, payloadProfile=profile, assetOnly=asset_only and other>0 and not natives and not (unit["red"] or unit["lua"] or unit["external"] or unit["outside"]))
