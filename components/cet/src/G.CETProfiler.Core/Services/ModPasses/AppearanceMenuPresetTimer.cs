@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace GCETRuntimeProfiler.Core.Services;
 
 internal static partial class SemanticInjectors
