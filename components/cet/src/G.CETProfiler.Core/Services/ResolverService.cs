@@ -99,9 +99,8 @@ public static class ResolverService
                 : "Measured selected capture; post-generation savings apply only " +
                   "to actually new source-proven transforms."
         };
-        // G-GC evidence is always derived anew from THIS selected capture.
-        // Its result authorizes capture-calibrated experimental generation;
-        // production safety and gameplay acceptance still require runtime tests.
+        // GC/frame/workload evidence remains a diagnostic projection from
+        // THIS capture. It neither admits G-GC nor configures its runtime.
         using (var selectedHandoff = JsonDocument.Parse(File.ReadAllText(handoff)))
         {
             augmented["gGcCaptureCalibration"] = GgcCaptureCalibrationService.Build(
@@ -232,9 +231,7 @@ public static class ResolverService
             result.UnresolvedCount,
             coverage,
             blacklistedMods,
-            augmented["gGcCaptureCalibration"]?["generator"]?["installAuthorized"]?.GetValue<bool>() == true &&
-                !GgcControllerSource.IsCurrentCaptureInstalled(
-                    JsonSerializer.SerializeToElement(augmented), modsRoot),
+            false, // G-GC support never independently admits generation.
             sourceGenericReady);
     }
     public static PassBuildResult GeneratePass(
@@ -253,6 +250,21 @@ public static class ResolverService
 
         return PassGeneratorService.Generate(captureRoot, modsRoot, outputZipPath,
             hotscenesEnglishOnly);
+    }
+
+    // Only the combined owner's private intermediate path uses this API.
+    // The combined publication gate still requires actual optimization work.
+    public static PassBuildResult GenerateCombinedStage(
+        string captureRoot, string modsRoot, string outputZipPath,
+        bool hotscenesEnglishOnly, bool nativeReplacement)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(captureRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(modsRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputZipPath);
+        captureRoot = ResolveCaptureRoot(Path.GetFullPath(captureRoot));
+        return PassGeneratorService.GenerateCombinedStage(captureRoot,
+            Path.GetFullPath(modsRoot), outputZipPath, hotscenesEnglishOnly,
+            nativeReplacement);
     }
 
     internal static string ResolveCaptureRoot(string selectedPath)
