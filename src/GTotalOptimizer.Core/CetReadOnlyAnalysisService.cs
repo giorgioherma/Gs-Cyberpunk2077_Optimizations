@@ -67,9 +67,11 @@ public sealed class CetReadOnlyAnalysisService
     public async Task<CetPassOutcome> GenerateCetStagedAsync(
         string packageRoot, string gameRoot, string sessionId,
         string externalZip, CancellationToken cancellationToken = default,
-        bool hotscenesEnglishOnly = false, Mo2AnalysisSource? mo2Source = null)
+        bool hotscenesEnglishOnly = false, Mo2AnalysisSource? mo2Source = null,
+        bool includeSupportWhenNoCetWork = true)
         => (await ExecuteAsync(packageRoot, gameRoot, sessionId,
-            generatePass: true, cancellationToken, externalZip, hotscenesEnglishOnly, mo2Source)
+            generatePass: true, cancellationToken, externalZip, hotscenesEnglishOnly, mo2Source,
+            includeSupportWhenNoCetWork)
             .ConfigureAwait(false)).Pass
             ?? throw new InvalidOperationException("CET did not return a staged pass.");
 
@@ -77,7 +79,7 @@ public sealed class CetReadOnlyAnalysisService
         string packageRoot, string gameRoot, string sessionId,
         bool generatePass, CancellationToken cancellationToken,
         string? stagedOutput = null, bool hotscenesEnglishOnly = false,
-        Mo2AnalysisSource? mo2Source = null)
+        Mo2AnalysisSource? mo2Source = null, bool includeSupportWhenNoCetWork = true)
     {
         cancellationToken.ThrowIfCancellationRequested();
         packageRoot = Path.GetFullPath(packageRoot);
@@ -186,9 +188,16 @@ public sealed class CetReadOnlyAnalysisService
             // can authorize a replacement in the combined pass.
             var nativeReplacement = generatePass && stagedOutput is not null
                 ? NativeRuntimeReplacement.Inspect(packageRoot, effectiveGame) : null;
-            // The combined path can carry G-GC on a REDscript-only pass.
-            // Private CET staging does not authorize combined publication.
-            if (generatePass)
+            // A no-work preview needs no support archive. An actual combined
+            // pass may still carry G-GC on REDscript-only work; its publication
+            // remains conditional on the independent combined actual-work gate.
+            if (generatePass && stagedOutput is not null && !includeSupportWhenNoCetWork &&
+                nativeReplacement is null && !HasOwnerRemainingWork(cli) &&
+                (!hotscenesEnglishOnly || !File.Exists(Path.Combine(source, "hotscenes", "init.lua"))))
+            {
+                generatedPass = new CetPassOutcome("", 0, 0, 0);
+            }
+            else if (generatePass)
             {
                 var temporaryZip = Path.Combine(disposable, "G-CET_PASS.zip");
                 // CET owns the source rewrite; only opt-in forwarding is
