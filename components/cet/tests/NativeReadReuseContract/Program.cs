@@ -993,6 +993,17 @@ return {setEnabled=setEnabled}
           workerSlotPass.Result.Contains("return Game.GetPlayer()",StringComparison.Ordinal) &&
           (int)peakProperty.GetValue(budgetMethod.Invoke(null,[workerSlotPass.Result])!)! == 199,
         "Frame registration consumed the last local slot needed by the generic read worker.");
+
+    var workerSlotRewrite=workerType.GetMethod("TryRewrite",
+        BindingFlags.NonPublic|BindingFlags.Static)!;
+    object?[] workerSlotArgs=[mods,"WorkerSlot/init.lua",workerSlotPass.Result,
+        new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase),actualRecipes,
+        null,null,null,0,0,0,null];
+    Check((bool)workerSlotRewrite.Invoke(null,workerSlotArgs)! &&
+          ((string)workerSlotArgs[5]!).Contains("__gcetNativeReads.GetPlayer()") &&
+          ((string)workerSlotArgs[6]!).Contains("return Game.GetPlayer()") &&
+          (int)workerSlotArgs[8]! == 199 && (int)workerSlotArgs[9]! == 200,
+        "Existing external read coordinator could not adopt the reserved slot.");
     Console.WriteLine("PASS exact overlapping provider coverage and reserved worker import capacity");
 
 
