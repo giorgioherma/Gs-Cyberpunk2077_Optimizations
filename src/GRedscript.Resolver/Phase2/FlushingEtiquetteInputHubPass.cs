@@ -203,7 +203,9 @@ internal static class FlushingEtiquetteInputHubPass
         if (!Present(src,@"\bmodule\s+FlushingEtiquette\b") ||
             !Present(src,@"\bclass\s+FEInput\b") ||
             !Present(src,@"\bclass\s+FEModifierState\b"))
-            return new("REFUSED","FE_HUB_MODULE_OR_STATE_MISSING",null,0);
+            return new("REFUSED",FlushingEtiquetteInputGatePass.HasAuthorNamedListener(src)
+                ? FlushingEtiquetteInputGatePass.AuthorListenerReason
+                : "FE_HUB_MODULE_OR_STATE_MISSING",null,0);
         var attach=Find(src,"OnGameAttached","", "PlayerPuppet");
         var action=Find(src,"OnAction","action : ListenerAction", "PlayerPuppet");
         var handle=Find(src,"Handle","action : ListenerAction");
