@@ -924,7 +924,7 @@ return {setEnabled=setEnabled}
     var mixedRows=mixedManifest.Select(x=>JsonSerializer.SerializeToElement(x)).ToArray();
     var mixedDeferrals=mixedSkips.Select(x=>JsonSerializer.SerializeToElement(x))
         .Where(x=>x.TryGetProperty("recoveredTransforms",out _)).ToArray();
-    Check((int)mixedResult.GetType().GetProperty("AppliedTransforms")!.GetValue(mixedResult)!==2 &&
+    Check((int)mixedResult.GetType().GetProperty("AppliedTransforms")!.GetValue(mixedResult)! == 2 &&
           mixedRows.Length==2 &&
           mixedRows.All(x=>x.GetProperty("type").GetString()=="FRAME_DISPATCH_CONSOLIDATION") &&
           mixedDeferrals.Length==1 &&
