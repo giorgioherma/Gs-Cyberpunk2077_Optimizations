@@ -157,6 +157,34 @@ public class FEWashroomMappinService extends ScriptableSystem {
         return false;
     }
 
+    // Reporting only. This newer author layout owns pin registration and
+    // cleanup directly in its player lifecycle, not in the old global wrapper.
+    private static bool HasAuthorPinLifecycle(string source)
+    {
+        try
+        {
+            var t = SourceAdmission.ReadTokens(source);
+            var owner = Module(t) ? Type(t, "class", "FESystem") : null;
+            if (owner is null) return false;
+            var refresh = Method(t, owner, "RefreshPins");
+            var drop = Method(t, owner, "DropPins");
+            var attach = Method(t, owner, "OnPlayerAttach");
+            var detach = Method(t, owner, "DropPlayer");
+            if (refresh is null || drop is null || attach is null || detach is null)
+                return false;
+            return Has(t, refresh.Open + 1, refresh.Close, "if", "want", "&&",
+                       "ArraySize", "(", "this", ".", "m_pins", ")", "==", "0", "{") &&
+                Has(t, refresh.Open + 1, refresh.Close, "this", ".", "m_pins", "=",
+                       "FEPlaces", ".", "RegisterPins", "(") &&
+                Has(t, refresh.Open + 1, refresh.Close, "this", ".", "DropPins", "(", ")", ";") &&
+                Has(t, drop.Open + 1, drop.Close, "FEPlaces", ".", "UnregisterPins", "(") &&
+                Has(t, drop.Open + 1, drop.Close, "ArrayClear", "(", "this", ".", "m_pins", ")", ";") &&
+                Has(t, attach.Open + 1, attach.Close, "this", ".", "RefreshPins", "(", ")", ";") &&
+                Has(t, detach.Open + 1, detach.Close, "this", ".", "DropPins", "(", ")", ";");
+        }
+        catch (Unsafe) { return false; }
+    }
+
     private static int Find(IReadOnlyList<SourceAdmission.Token> t,
         int first, int last, params string[] pattern)
     {
@@ -636,7 +664,12 @@ public class FEWashroomMappinService extends ScriptableSystem {
         }
         catch (Unsafe ex)
         {
-            result = new(Rule, "REFUSED", 0, 0, [], ex.Message, true, false);
+            string reason = ex.Message == "FE_PIN_REGISTRATION_CUSTOM_FLOW_UNPROVEN" &&
+                systems.Count == 1 && HasAuthorPinLifecycle(systems[0].Text)
+                ? "AUTHOR_IMPLEMENTATION_CHANGED: FE defines guarded pin registration and " +
+                  "explicit player-lifecycle cleanup; retain that layout rather than replacing it with the historical pin service."
+                : ex.Message;
+            result = new(Rule, "REFUSED", 0, 0, [], reason, true, false);
         }
         if (!string.Equals(hash, admission.FingerprintCurrentSources(),
             StringComparison.OrdinalIgnoreCase))
