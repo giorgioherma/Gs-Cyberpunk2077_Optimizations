@@ -305,8 +305,11 @@ internal static class GgcCaptureCalibrationService
                 Array.Empty<RuleEstimate>());
 
         if (!resolverRoot.TryGetProperty("gGcCaptureCalibration", out var evidence) ||
+            evidence.ValueKind != JsonValueKind.Object ||
             !evidence.TryGetProperty("assistance", out var assistance) ||
-            !evidence.TryGetProperty("gameplay", out var gameplay))
+            assistance.ValueKind != JsonValueKind.Object ||
+            !evidence.TryGetProperty("gameplay", out var gameplay) ||
+            gameplay.ValueKind != JsonValueKind.Object)
             return Empty("MISSING_RESOLVER_CAPTURE_CALIBRATION", null);
         var original = Number(assistance, "measuredOriginalCetMsPerSecond");
         var measuredOptimizedCapture =
