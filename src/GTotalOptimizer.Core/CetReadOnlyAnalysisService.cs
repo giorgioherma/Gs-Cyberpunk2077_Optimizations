@@ -31,8 +31,8 @@ public sealed record CetSkipDetail(
 
 public sealed record CetPassOutcome(string ZipPath, int FileCount, int TransformCount, int SkippedCount)
 {
-    // The CET owner's transform count includes per-capture G-GC calibration.
-    // Only actual work (including a proven obsolete runtime upgrade) qualifies.
+    // The CET owner's transform count includes fixed G-GC support.
+    // Only actual optimization work qualifies.
     public int OptimizationTransformCount { get; init; }
     internal NativeRuntimeReplacement? NativeReplacement { get; init; }
     public CetSkipDetail[] SkipDetails { get; init; } = [];
@@ -186,24 +186,17 @@ public sealed class CetReadOnlyAnalysisService
             // can authorize a replacement in the combined pass.
             var nativeReplacement = generatePass && stagedOutput is not null
                 ? NativeRuntimeReplacement.Inspect(packageRoot, effectiveGame) : null;
-            // A completed CET installation may have zero remaining work.
-            // Combined GCO generation can still publish REDscript changes
-            // without asking CET to synthesize an empty optimization ZIP.
-            if (generatePass && stagedOutput is not null && nativeReplacement is null &&
-                !HasOwnerRemainingWork(cli) &&
-                (!hotscenesEnglishOnly || !File.Exists(Path.Combine(
-                    source, "hotscenes", "init.lua"))))
-            {
-                generatedPass = new CetPassOutcome("", 0, 0, 0);
-            }
-            else if (generatePass)
+            // The combined path can carry G-GC on a REDscript-only pass.
+            // Private CET staging does not authorize combined publication.
+            if (generatePass)
             {
                 var temporaryZip = Path.Combine(disposable, "G-CET_PASS.zip");
                 // CET owns the source rewrite; only opt-in forwarding is
                 // performed here. The flag is never sent during ANALYZE.
                 using var generation = await RunOwnerAsync("CET pass generator", executable,
                     BuildGenerateOwnerArguments(stagedCapture, effectiveGame,
-                        temporaryZip, hotscenesEnglishOnly),
+                        temporaryZip, hotscenesEnglishOnly,
+                        stagedOutput is not null, nativeReplacement is not null),
                     packageRoot, cancellationToken).ConfigureAwait(false);
                 var cliPass = generation.RootElement;
                 RequireOk(cliPass, "CET pass generator");
@@ -212,10 +205,22 @@ public sealed class CetReadOnlyAnalysisService
                     Text(pass, "ZipPath") != temporaryZip)
                     throw new InvalidDataException("CET owner returned an invalid pass location.");
                 var expectedFiles = Nonnegative(pass, "FileCount");
-                if (expectedFiles == 0 || !File.Exists(temporaryZip))
-                    throw new InvalidDataException("CET owner produced no optimization ZIP.");
-                VerifyCetOverlay(temporaryZip, expectedFiles);
-                nativeReplacement?.VerifyOwnerArchive(temporaryZip);
+                if (expectedFiles == 0)
+                {
+                    if (stagedOutput is null || nativeReplacement is not null ||
+                        File.Exists(temporaryZip) ||
+                        ReadOwnerOptimizationTransforms(pass, temporaryZip) != 0 ||
+                        ReadOwnerOptimizedMods(pass, temporaryZip).Length != 0 ||
+                        ReadOwnerEnglishOnlyEdits(pass, temporaryZip, hotscenesEnglishOnly) != 0)
+                        throw new InvalidDataException("CET owner reported invalid empty staging.");
+                }
+                else
+                {
+                    if (!File.Exists(temporaryZip))
+                        throw new InvalidDataException("CET owner produced no optimization ZIP.");
+                    VerifyCetOverlay(temporaryZip, expectedFiles);
+                    nativeReplacement?.VerifyOwnerArchive(temporaryZip);
+                }
                 nativeReplacement?.VerifyCurrent(effectiveGame);
                 if (!SameInventory(originalSources,
                         FingerprintLiveSource(source, cancellationToken)))
@@ -245,14 +250,17 @@ public sealed class CetReadOnlyAnalysisService
                 }
                 if (File.Exists(destination))
                     throw new IOException("A CET pass already exists for this capture; it was not overwritten.");
-                var publishing = destination + ".partial-" + Guid.NewGuid().ToString("N");
-                try
+                if (expectedFiles > 0)
                 {
-                    File.Copy(temporaryZip, publishing, overwrite: false);
-                    File.Move(publishing, destination, overwrite: false);
+                    var publishing = destination + ".partial-" + Guid.NewGuid().ToString("N");
+                    try
+                    {
+                        File.Copy(temporaryZip, publishing, overwrite: false);
+                        File.Move(publishing, destination, overwrite: false);
+                    }
+                    finally { if (File.Exists(publishing)) File.Delete(publishing); }
                 }
-                finally { if (File.Exists(publishing)) File.Delete(publishing); }
-                generatedPass = new CetPassOutcome(destination, expectedFiles,
+                generatedPass = new CetPassOutcome(expectedFiles == 0 ? "" : destination, expectedFiles,
                     Nonnegative(pass, "TransformCount"), Nonnegative(pass, "SkippedCount"))
                 {
                     OptimizationTransformCount =
@@ -308,6 +316,11 @@ public sealed class CetReadOnlyAnalysisService
     // contract to prove the localization cut is never enabled by default.
     internal static IReadOnlyList<string> BuildGenerateOwnerArguments(
         string capture, string game, string zip, bool hotscenesEnglishOnly)
+        => BuildGenerateOwnerArguments(capture, game, zip, hotscenesEnglishOnly, false, false);
+
+    private static IReadOnlyList<string> BuildGenerateOwnerArguments(
+        string capture, string game, string zip, bool hotscenesEnglishOnly,
+        bool combinedStage, bool nativeReplacement)
     {
         var args = new List<string>
         {
@@ -316,13 +329,14 @@ public sealed class CetReadOnlyAnalysisService
         };
         if (hotscenesEnglishOnly)
             args.Add("--hotscenes-english-only");
+        if (combinedStage) args.Add("--combined-stage");
+        if (nativeReplacement) args.Add("--combined-native-replacement");
         args.Add("--json");
         return args;
     }
 
     // Ground actual new work in the CET owner's authoritative transform list.
-    // Calibration-only G-GC support never authorizes another ZIP. A proven
-    // obsolete installed G-GC runtime upgrade is actual source-changing work.
+    // G-GC is support-only, including exact prior-runtime migration.
     internal static int CountOptimizationTransforms(JsonElement manifest)
     {
         if (!manifest.TryGetProperty("transforms", out var rows) ||
@@ -335,9 +349,7 @@ public sealed class CetReadOnlyAnalysisService
                 !item.TryGetProperty("type", out var type) ||
                 type.ValueKind != JsonValueKind.String)
                 throw new InvalidDataException("GCO_CET_TRANSFORM_MANIFEST_INVALID");
-            if (type.GetString() != "GC_CONTROLLER" ||
-                (item.TryGetProperty("runtimeUpgrade", out var runtimeUpgrade) &&
-                 runtimeUpgrade.ValueKind == JsonValueKind.True))
+            if (type.GetString() != "GC_CONTROLLER")
                 count++;
         }
         return count;
@@ -345,7 +357,7 @@ public sealed class CetReadOnlyAnalysisService
 
     // The CET owner reports transform operations (potentially many per mod).
     // Count a source mod once only if its actual composed file has positive
-    // appliedTransforms. Fixed 0-Engine delivery and G-GC calibration do not
+    // appliedTransforms. Fixed 0-Engine delivery and G-GC support do not
     // become extra modified mods; the optional ENG-only edit is counted when
     // the user enables it at Generate time.
     internal static string[] CountOptimizedSourceMods(JsonElement manifest)
