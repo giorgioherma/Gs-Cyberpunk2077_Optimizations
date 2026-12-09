@@ -488,7 +488,7 @@ public static partial class Mo2ProfilerOverlayBuilder
     // makes a used or changed overlay eligible for another dispatch.
     internal static Mo2OverlayPreparation? ReadLaunchedPreparation(
         Mo2CaptureIdentity identity, Mo2Stack selected, string? localAppData = null,
-        bool allowRetiredCollected = false)
+        bool allowRetiredCollected = false, bool allowReset = false)
     {
         if (!SessionIdPattern.IsMatch(identity.SessionId) ||
             !selected.Ready || !selected.ProfileVerified || selected.GameOnlyFallback ||
@@ -511,9 +511,10 @@ public static partial class Mo2ProfilerOverlayBuilder
             !string.Equals(j.GetProperty("fixtureRoot").GetString(), fixture, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("MO2 resumed deployment identity changed.");
         var phase = j.GetProperty("phase").GetString();
-        if (phase != "test-launched" && !(allowRetiredCollected && phase == "retired-test-capture"))
+        if (phase != "test-launched" && !(allowRetiredCollected && phase == "retired-test-capture") &&
+            !(allowReset && phase is ("prepared" or "retired-test-capture")))
             return null;
-        if (j.GetProperty("processId").GetInt32() <= 0 ||
+        if ((phase != "prepared" && j.GetProperty("processId").GetInt32() <= 0) ||
             string.IsNullOrWhiteSpace(selected.OverwriteDirectory) ||
             !string.Equals(j.GetProperty("overwriteRoot").GetString(),
                 selected.OverwriteDirectory, StringComparison.OrdinalIgnoreCase))
@@ -536,7 +537,8 @@ public static partial class Mo2ProfilerOverlayBuilder
         // Every subsequent START builds and verifies a fresh owner layer.
         return new(identity.Profile, identity.SessionId, stage, journal, files,
             j.GetProperty("originalSources").EnumerateObject().Count(),
-            phase == "retired-test-capture" ? "Resumed collected deployment retirement." : "Resumed acknowledged launch.");
+            phase == "retired-test-capture" ? "Resumed deployment retirement." :
+            phase == "prepared" ? "Resumed unlaunched deployment for reset." : "Resumed acknowledged launch.");
     }
 
     // CONTINUE is restricted to this collected session, not the global
@@ -607,7 +609,15 @@ public static partial class Mo2ProfilerOverlayBuilder
             ".sqlite3-wal" or ".sqlite3-shm";
     }
 
-    public static bool CanRestartCompletedTest(Mo2OverlayPreparation prepared)
+    public static bool CanRestartCompletedTest(Mo2OverlayPreparation prepared) =>
+        CanRestartTestPhase(prepared, "test-launched");
+
+    // A completed retirement is also restartable, but it does not authorize
+    // another collection from its already-discarded live output.
+    public static bool CanRestartRetiredTest(Mo2OverlayPreparation prepared) =>
+        CanRestartTestPhase(prepared, "retired-test-capture");
+
+    private static bool CanRestartTestPhase(Mo2OverlayPreparation prepared, string phase)
     {
         try
         {
@@ -617,7 +627,7 @@ public static partial class Mo2ProfilerOverlayBuilder
             using var doc = JsonDocument.Parse(File.ReadAllText(prepared.JournalFile));
             var j = doc.RootElement;
             if (j.GetProperty("sessionId").GetString() != prepared.SessionId ||
-                j.GetProperty("phase").GetString() != "test-launched" ||
+                j.GetProperty("phase").GetString() != phase ||
                 !string.Equals(j.GetProperty("stageRoot").GetString(), prepared.StagingDirectory,
                     StringComparison.OrdinalIgnoreCase) ||
                 !j.TryGetProperty("overwriteRoot", out _) ||
@@ -663,13 +673,42 @@ public static partial class Mo2ProfilerOverlayBuilder
         RecordTestLaunchPhase(prepared, "test-launched", "retired-test-capture", pid);
     }
 
+    // Used only after the package/profile-bound reset admission rehydrates
+    // this exact preparation and the owned frame writer has settled.
+    internal static void RetireForRestart(Mo2OverlayPreparation prepared, string? localAppData)
+    {
+        RequireNoProcess("Cyberpunk2077", "Close Cyberpunk before resetting the capture.");
+        EnsureNoReparseParents(prepared.JournalFile);
+        RequireRegularUnlinkedFile(prepared.JournalFile);
+        using var doc = JsonDocument.Parse(File.ReadAllText(prepared.JournalFile));
+        var journal = doc.RootElement;
+        if (journal.GetProperty("sessionId").GetString() != prepared.SessionId)
+            throw new InvalidDataException("MO2 reset identity changed.");
+        switch (journal.GetProperty("phase").GetString())
+        {
+            case "prepared":
+                RetireUnlaunched(prepared, localAppData);
+                break;
+            case "test-launched":
+                RetireCompletedTest(prepared);
+                break;
+            case "retired-test-capture" when CanRestartRetiredTest(prepared):
+                // Interruption after retirement but before package-journal
+                // release: verify the original ASI again, never replay output cleanup.
+                RestorePhysicalCet(journal);
+                break;
+            default:
+                throw new InvalidOperationException("MO2 launch is not safely settled. RESTORE remains available.");
+        }
+    }
+
     // Only an unlaunched prepared session may be retired here. Launched or
     // uncertain sessions must retain their evidence for capture recovery.
-    public static void RetireUnlaunched(Mo2OverlayPreparation prepared)
+    public static void RetireUnlaunched(Mo2OverlayPreparation prepared, string? localAppData = null)
     {
         if (System.Diagnostics.Process.GetProcessesByName("Cyberpunk2077").Length != 0)
             throw new InvalidOperationException("Close Cyberpunk before retiring the prepared overlay.");
-        var bridge = Path.Combine(Environment.GetFolderPath(
+        var bridge = Path.Combine(localAppData ?? Environment.GetFolderPath(
             Environment.SpecialFolder.LocalApplicationData), "GCO", "MO2Bridge");
         if (!SessionIdPattern.IsMatch(prepared.SessionId))
             throw new InvalidDataException("Invalid MO2 session identity.");

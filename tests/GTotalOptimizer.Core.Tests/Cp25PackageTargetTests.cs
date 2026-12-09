@@ -14,6 +14,22 @@ internal static class Cp25PackageTargetTests
     internal static void Run()
     {
         Mo2ProfileSelectionTests.RunMixedLayouts();
+        var idleOwners = new LiveProfilerState("PROFILER_ACTIVE", true, false,
+            "INSTALLED_CURRENT", true, false);
+        var attempt = new CollectedCaptureIndex(new string('e', 32), @"C:\fixture",
+            null, null, null);
+        Check(CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt) &&
+            CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners with { CetCaptureReady = true }, attempt) &&
+            CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt with { CollectInvoked = true }),
+            "Empty, partial and failed incomplete attempts must reset");
+        Check(!CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners with {
+                CetCaptureReady = true, GrspCaptureReady = true }, attempt) &&
+            !CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt, true, true) &&
+            !CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt with { CollectionAttempted = true }) &&
+            !CaptureAdmissionPolicy.ShouldResetClosedAttempt(null, attempt) &&
+            !CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, null),
+            "Complete, staged, sealed or unknown attempts must not be discarded");
+        Console.WriteLine("PASS closed capture reset distinguishes incomplete, full, sealed and unknown evidence");
         // Framework release admission is distinct from the immutable owner
         // build/SDK provenance in the package manifest.
         var evidence = new GameFrameworkEvidence(

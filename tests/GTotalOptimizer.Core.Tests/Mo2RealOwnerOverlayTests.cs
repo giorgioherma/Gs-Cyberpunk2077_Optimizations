@@ -523,6 +523,11 @@ internal static class Mo2RealOwnerOverlayTests
             Check(directId.Length == 32 && workflow.HasCaptureAttempt(game), "Direct session not bound");
             var incomplete = await workflow.CollectResultsAsync(game);
             Check(!incomplete.Ok, "Direct empty capture accepted");
+            Check((await workflow.ResetNativeOutputAsync(game)).Ok &&
+                workflow.AbandonCurrentUncollected(game) && !workflow.HasCaptureAttempt(game) &&
+                workflow.HasInstalledFrameworkBaseline(game, await workflow.InspectAsync(game)),
+                "Direct interrupted attempt did not return to installed state");
+            Check(workflow.BeginCaptureAttempt(game) != directId, "Direct reset reused capture identity");
             var restored = await workflow.RestoreOwnedAsync(game);
             Check(restored.RestoreVerified && !workflow.HasRecoveryJournal &&
                 Sha256(asi) == original && Sha256(red4Path) == red4Hash && !File.Exists(red) && !File.Exists(marker) && HostRestored(),
@@ -551,9 +556,35 @@ internal static class Mo2RealOwnerOverlayTests
         workflow.BeginMo2CaptureAttempt(selection, prepared);
         Check(workflow.HasMo2CaptureAttempt && workflow.HasRecoveryJournal,
             "MO2 public session not bound");
-        Check(Mo2ProfilerOverlayBuilder.RestoreOutstandingSessions(local, () => { }) == 1,
-            "MO2 prepared deployment retirement");
-        workflow.RetireMo2CaptureAttempt(game, session);
+        // No real game launch: prove the same restart entry point handles
+        // an interrupted unlaunched attempt, then a completed retirement
+        // with its package journal still present.
+        workflow.ResetMo2AttemptForRestart(selection);
+        Check(!workflow.HasRecoveryJournal, "Unlaunched capture reset kept its package journal");
+        var second = await Mo2ProfilerOverlayBuilder.PrepareFromBundleAsync(package, game, stack,
+            Guid.NewGuid().ToString("N"), localAppData: local);
+        workflow.BeginMo2CaptureAttempt(selection, second);
+        Mo2ProfilerOverlayBuilder.ActivatePhysicalCetForLaunch(second, stack);
+        Mo2ProfilerOverlayBuilder.RecordTestLaunchPhase(second, "prepared", "test-launch-pending");
+        using (var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", "/d /c exit 17")
+            { UseShellExecute = false, CreateNoWindow = true })!)
+        {
+            child.WaitForExit();
+            Mo2ProfilerOverlayBuilder.RecordTestLaunchPhase(second, "test-launch-pending", "test-launched", child.Id);
+        }
+        Mo2ProfilerOverlayBuilder.RetireCompletedTest(second);
+        Check(workflow.ResumeMo2CaptureAttempt(selection) is null &&
+            workflow.ResumeMo2CaptureForReset(selection) is not null,
+            "Retired incomplete deployment was admitted for collection or could not resume reset");
+        workflow.ResetMo2AttemptForRestart(selection);
+        Check(!workflow.HasRecoveryJournal, "Interrupted retirement did not release its package journal");
+        var third = await Mo2ProfilerOverlayBuilder.PrepareFromBundleAsync(package, game, stack,
+            Guid.NewGuid().ToString("N"), localAppData: local);
+        Mo2ProfilerOverlayBuilder.VerifyPrepared(third, stack);
+        workflow.BeginMo2CaptureAttempt(selection, third);
+        workflow.ResetMo2AttemptForRestart(selection);
+        Console.WriteLine("PASS MO2 unlaunched/retired interrupted attempts recover and fresh owner layer prepares");
         Check(!workflow.HasRecoveryJournal && Sha256(asi) == original && HostRestored() &&
             !File.Exists(marker) && !File.Exists(red) && Sha256(red4Path) == red4Hash, "MO2 unlaunched session retirement");
         Console.WriteLine("PASS CP2.5 actual framework identity, public MO2 preparation, session binding and unlaunched retirement");
