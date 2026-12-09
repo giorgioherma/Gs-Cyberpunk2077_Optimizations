@@ -1150,6 +1150,11 @@ public static class PassGeneratorService
         var generatedFrameCalls = new Dictionary<string,int>(
             StringComparer.Ordinal);
         var sharedProvidersApplied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Report same-pass coverage only after the composed file is accepted.
+        // Overlapping callback ranges (notably registrations nested in onInit)
+        // may nominate exactly the same getter. The first replacement owns it.
+        var coveredByCurrentPass = new List<object>();
+        var originalExecutableLines = NativeReadReuseSource.MaskNonCode(text).Split('\n');
 
         // Shared-provider substitutions are expression-only and preserve line
         // counts. Apply them first so later structural transforms can keep using
@@ -1247,11 +1252,35 @@ public static class PassGeneratorService
                 // independently reviewed helper (checked above) and a live
                 // consumer outside its fallback body. Do not label foreign or
                 // removed author calls as successfully optimized.
-                var completed = helperAlreadyPresent &&
-                    Regex.Matches(executable,
+                var currentConsumers = Regex.Matches(
+                        executable.Substring(rangeOffset, segment.Length),
                         @"\b" + Regex.Escape(providerRecipe.HelperName) + @"\s*\(",
-                        RegexOptions.CultureInvariant).Cast<Match>().Any(m =>
-                            m.Index < fallbackStart || m.Index >= fallbackEnd);
+                        RegexOptions.CultureInvariant).Cast<Match>()
+                    .Where(m => rangeOffset + m.Index < fallbackStart ||
+                                rangeOffset + m.Index >= fallbackEnd).ToArray();
+                var originalRange = string.Join("\n", originalExecutableLines
+                    .Skip(candidate.LineStart - 1)
+                    .Take(effectiveLineEnd - candidate.LineStart + 1));
+                // No other phase has run: substitutions preserve line count
+                // and only this provider can replace these raw getter tokens.
+                // Require a raw getter in the original range and its consumer
+                // in the SAME current range, not a helper elsewhere in the mod.
+                if (sharedProvidersApplied.Contains(providerRecipe.Provider) &&
+                    currentConsumers.Length > 0 &&
+                    providerRecipe.SourceRegex.IsMatch(originalRange))
+                {
+                    coveredByCurrentPass.Add(new
+                    {
+                        type = "SHAREDPROVIDER",
+                        category = PassSkipSummaryService.AlreadyImplemented,
+                        candidate.Owner, file = candidate.RelativeFile,
+                        registrationId = candidate.RegistrationId,
+                        provider = providerRecipe.Provider,
+                        reason = "Overlapping callback range: exact getter already covered by this generation pass."
+                    });
+                    continue;
+                }
+                var completed = helperAlreadyPresent && currentConsumers.Length > 0;
                 if (completed)
                 {
                     skipped.Add(new {
@@ -1969,8 +1998,16 @@ public static class PassGeneratorService
             outputText += newline;
 
         var generatedBudget = LuaLocalBudgetAnalyzer.Analyze(outputText);
-        if(generatedBudget.MaxActiveLocals > LuaLocalBudgetAnalyzer.Limit &&
-           insertedFrameHeaderCount>0)
+        // A legal but completely full chunk can still prevent the existing
+        // read coordinator from importing its one-local worker. Reuse the
+        // same exact scoped registrar form proactively when unadopted getters
+        // remain, rather than consuming the last available author-chunk slot.
+        var reserveReadWorkerSlot =
+            generatedBudget.MaxActiveLocals == LuaLocalBudgetAnalyzer.Limit &&
+            insertedFrameHeaderCount > 0 &&
+            NativeReadReuseSource.FindOperations(outputText).Length > 0;
+        if((generatedBudget.MaxActiveLocals > LuaLocalBudgetAnalyzer.Limit ||
+            reserveReadWorkerSlot) && insertedFrameHeaderCount>0)
         {
             // Move only generated frame registrar locals into one-time local
             // closures at every EXACTLY authored callsite. One installed owner
@@ -2003,7 +2040,9 @@ public static class PassGeneratorService
             {
                 var scopedText=scoped+(hadTerminalNewline?newline:"");
                 var scopedBudget=LuaLocalBudgetAnalyzer.Analyze(scopedText);
-                if(scopedBudget.MaxActiveLocals<=LuaLocalBudgetAnalyzer.Limit)
+                if(scopedBudget.MaxActiveLocals<=LuaLocalBudgetAnalyzer.Limit &&
+                   (!reserveReadWorkerSlot ||
+                    scopedBudget.MaxActiveLocals<generatedBudget.MaxActiveLocals))
                 {
                     outputText=scopedText;
                     generatedBudget=scopedBudget;
@@ -2089,6 +2128,7 @@ public static class PassGeneratorService
             return new TransformResult(originalBytes, 0);
         }
 
+        skipped.AddRange(coveredByCurrentPass);
         var body = Encoding.UTF8.GetBytes(outputText);
         if (!hasBom)
             return new TransformResult(body, applied);
