@@ -1,2 +1,2 @@
-cet
-2026-12-07 active-bucket source generation and actual emitted LuaJIT verification
+all
+2026-12-09 CyberTrials current-layout and Dark Future owner-recognition regression

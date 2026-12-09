@@ -644,6 +644,8 @@ Write-Host 'CyberTrials source-owned world scan original/native/partial/drift PA
 
 # Current rewritten author lifecycle: synthetic operation-level fixture,
 # not copied third-party files. Existing legacy contracts above remain intact.
+$method=$injectors.GetMethod('ApplyCyberTrials',[Reflection.BindingFlags]'Static,NonPublic')
+if(!$method -or !$ctor){throw 'CyberTrials current layout semantic source-stage adapter missing'}
 $currentMods=Join-Path $root 'current-layout-mods'
 $currentOwner=Join-Path $currentMods 'CyberTrials'
 $currentWorld=Join-Path $currentOwner 'modules/external'
