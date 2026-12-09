@@ -217,6 +217,73 @@ internal static class NewHotOwnerSemanticPass
             source[..listener.Open] + prelude + source[listener.Open..]);
     }
 
+    // A diagnostic for a missing legacy operation, not a new admission
+    // path. Confirm executable named registrations in the existing owner
+    // methods; do not infer a replacement merely from a filename or version.
+    private static string? NegotiableAuthorLayoutReason(string operation, string[] sources)
+    {
+        bool TokensContain(string body, params string[] expected)
+        {
+            var t = SourceAdmission.ReadTokens(body);
+            for (int i = 0; i + expected.Length <= t.Count; i++)
+            {
+                bool same = true;
+                for (int j = 0; j < expected.Length; j++)
+                {
+                    var item = t[i + j];
+                    string value = item.Value == "<literal>"
+                        ? body[item.Start..item.End] : item.Value;
+                    if (value != expected[j]) { same = false; break; }
+                }
+                if (same) return true;
+            }
+            return false;
+        }
+        if (operation == "na-main")
+        {
+            var traffic = sources.Where(s => Method(s, "OnAction", "NATraffic") is not null).ToArray();
+            if (traffic.Length == 1)
+            {
+                var body = Text(traffic[0], Method(traffic[0], "OnAction", "NATraffic")!);
+                if (TokensContain(body, "Equals", "(", "actionName", ",", "n", "\"na_walk_beat\"", ")") &&
+                    TokensContain(body, "Equals", "(", "actionName", ",", "n", "\"na_force_work\"", ")") &&
+                    sources.Any(s => TokensContain(s, "this", ".", "RegisterInputListener", "(", "traffic", ",", "n", "\"na_walk_beat\"", ")", ";") &&
+                        TokensContain(s, "this", ".", "RegisterInputListener", "(", "traffic", ",", "n", "\"na_force_work\"", ")", ";")))
+                    return "AUTHOR_IMPLEMENTATION_CHANGED: named traffic input routes and their dedicated callback replace the historical combined wrapper; author source retained.";
+            }
+            var legacy = sources.Select(s => (Source: s, Body: Method(s, "OnAction", wrappedPlayer: true)))
+                .Where(x => x.Body is not null).ToArray();
+            if (legacy.Length == 1)
+            {
+                string body = Text(legacy[0].Source, legacy[0].Body!);
+                var names = Names(body, "actionName");
+                if (names.Length == 2 && names.Contains("n\"na_walk_beat\"", StringComparer.Ordinal) &&
+                    names.Contains("n\"na_force_work\"", StringComparer.Ordinal) &&
+                    TokensContain(body, "let", "actionName", "=", "ListenerAction", ".", "GetName", "(", "action", ")", ";") &&
+                    TokensContain(body, "return", "result", ";"))
+                    return "AUTHOR_IMPLEMENTATION_CHANGED: the current wrapper handles only the two traffic actions, not the historical combined action set; author source retained.";
+            }
+        }
+        if (operation == "na-dialogue")
+        {
+            const string cls = "NA_DialogueChoiceSystem";
+            var candidates = sources.Where(s => Method(s, "OnAction", cls) is not null).ToArray();
+            if (candidates.Length == 1)
+            {
+                var src = candidates[0];
+                var register = Method(src, "RegisterModalInputListeners", cls);
+                var unregister = Method(src, "UnregisterModalInputListeners", cls);
+                if (register is not null && unregister is not null &&
+                    new[] { "ChoiceApply", "ChoiceScrollUp", "ChoiceScrollDown", "na_choice_1", "na_choice_2" }
+                        .All(name => TokensContain(Text(src, register), "player", ".", "RegisterInputListener",
+                            "(", "this", ",", "n", "\"" + name + "\"", ")", ";")) &&
+                    TokensContain(Text(src, unregister), "player", ".", "UnregisterInputListener", "(", "this", ")", ";"))
+                    return "AUTHOR_IMPLEMENTATION_CHANGED: dedicated modal dialogue callback with named registration and cleanup replaces the historical global wrapper; author source retained.";
+            }
+        }
+        return null;
+    }
+
     private static Decision NAMain(string source)
     {
         var method = Method(source, "OnAction", wrappedPlayer: true);
@@ -480,7 +547,12 @@ internal static class NewHotOwnerSemanticPass
                     op.Pick(File.ReadAllText(file, Encoding.UTF8))).ToArray();
                 if (candidates.Length != 1)
                 {
-                    refusals.Add(op.Id + ":HOT_OWNER_TARGET_MISSING_OR_AMBIGUOUS");
+                    string? authorReason = owner == Owner.Negotiable && candidates.Length == 0
+                        ? NegotiableAuthorLayoutReason(op.Id,
+                            files.Select(f => File.ReadAllText(f, Encoding.UTF8)).ToArray())
+                        : null;
+                    refusals.Add(op.Id + ":" +
+                        (authorReason ?? "HOT_OWNER_TARGET_MISSING_OR_AMBIGUOUS"));
                     continue;
                 }
                 string file = candidates[0];
