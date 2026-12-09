@@ -321,6 +321,16 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
             throw new InvalidDataException("CET owner arguments are null")).ToArray();
     var normal = Args(false);
     var english = Args(true);
+    var stagingBuilder = typeof(CetReadOnlyAnalysisService).GetMethod(
+        "BuildStagedOwnerArguments", System.Reflection.BindingFlags.Static |
+        System.Reflection.BindingFlags.NonPublic)!;
+    string[] StageArgs(bool native) => ((IReadOnlyList<string>)stagingBuilder.Invoke(null,
+        ["capture-root", "game-root", "owner-pass.zip", false, true, native])!).ToArray();
+    if (!StageArgs(false).Where(x => x != "--combined-stage").SequenceEqual(normal) ||
+        !StageArgs(true).Where(x => x != "--combined-native-replacement").SequenceEqual(StageArgs(false)) ||
+        StageArgs(false).Count(x => x == "--combined-stage") != 1 ||
+        StageArgs(true).Count(x => x == "--combined-native-replacement") != 1)
+        throw new InvalidDataException("GCO_PRIVATE_SUPPORT_STAGING_ARGUMENTS_INVALID");
     if (normal.Contains("--hotscenes-english-only", StringComparer.Ordinal) ||
         normal.Count(x => x == "--generate-pass") != 1 ||
         english.Count(x => x == "--hotscenes-english-only") != 1 ||
@@ -553,7 +563,8 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
             using var zip = System.IO.Compression.ZipFile.Open(ownerZip,
                 System.IO.Compression.ZipArchiveMode.Create);
             foreach (var entry in new[] { (dll, payload), (data, "owner-locations"),
-                ("bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/init.lua", "calibration"),
+                ("bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/init.lua", "fixed-support"),
+                ("bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/threshold.lua", "legacy-threshold"),
                 ("bin/x64/plugins/cyber_engine_tweaks/mods/0-Engine/init.lua", "support") })
             {
                 using var writer = new StreamWriter(zip.CreateEntry(entry.Item1).Open());
@@ -569,9 +580,13 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
         var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var copy = typeof(CombinedOptimizationPassService).GetMethod("CopyOwnerZip", flags)!;
         int copied = (int)copy.Invoke(null, [ownerZip, overlay, owners, true])!;
-        if (copied != 2 || owners.Count != 2 || !owners.ContainsKey(dll) || !owners.ContainsKey(data) ||
-            Directory.Exists(Path.Combine(overlay, "bin")))
-            throw new InvalidDataException("NATIVE_ONLY_PASS_CONTAINS_UNRELATED_FILES");
+        const string ggc = "bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/init.lua";
+        if (copied != 3 || owners.Count != 3 ||
+            !owners.ContainsKey(dll) || !owners.ContainsKey(data) || !owners.ContainsKey(ggc) ||
+            File.ReadAllText(Path.Combine(overlay, ggc.Replace('/', Path.DirectorySeparatorChar))) != "fixed-support" ||
+            File.Exists(Path.Combine(overlay, "bin", "x64", "plugins", "cyber_engine_tweaks", "mods", "G-GC", "threshold.lua")) ||
+            Directory.Exists(Path.Combine(overlay, "bin", "x64", "plugins", "cyber_engine_tweaks", "mods", "0-Engine")))
+            throw new InvalidDataException("NATIVE_ONLY_PASS_MUST_KEEP_FIXED_SUPPORT_AND_EXCLUDE_UNRELATED_FILES");
         File.WriteAllText(liveData, "changed-location-data");
         Reject(() => type.GetMethod("VerifyCurrent", flags)!.Invoke(update, [game]),
             "NATIVE_ONLY_CHANGED_INSTALLED_PAIR_ACCEPTED");
@@ -595,9 +610,8 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
 }
 
 // Only source-changing transforms count as new optimization work.
-// Source-owner G-GC calibration is valid capture data but cannot authorize
-// a second combined pass or regenerate a support-only optimization ZIP.
-// A source-proven obsolete installed G-GC runtime update is real work.
+// G-GC is support-only, including first delivery and recognized runtime
+// migration. No installed state can authorize a support-only ZIP.
 {
     var classify = typeof(CetReadOnlyAnalysisService).GetMethod(
         "CountOptimizationTransforms",
@@ -615,8 +629,9 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
     if (Count("""{"transforms":[{"type":"GC_CONTROLLER"}]}""") != 0 ||
         Count("""{"transforms":[{"type":"GC_CONTROLLER","runtimeUpgrade":false}]}""") != 0 ||
         Count("""{"transforms":[{"type":"GC_CONTROLLER","runtimeUpgrade":"true"}]}""") != 0 ||
-        Count("""{"transforms":[{"type":"GC_CONTROLLER","runtimeUpgrade":true}]}""") != 1 ||
-        Count("""{"transforms":[{"type":"GC_CONTROLLER"},{"type":"SEMANTIC_RULE"}]}""") != 1 ||
+        Count("""{"transforms":[{"type":"GC_CONTROLLER","runtimeUpgrade":true}]}""") != 0 ||
+        Count("""{"transforms":[{"type":"GC_CONTROLLER","runtimeUpgrade":true,"supportOnly":true},{"type":"SEMANTIC_RULE"}]}""") != 1 ||
+        Count("""{"transforms":[{"type":"GC_CONTROLLER","supportOnly":true}]}""") != 0 ||
         Count("""{"transforms":[{"type":"PERSONAL_HOTSCENES_ENGLISH_ONLY"}]}""") != 1 ||
         new CombinedPassAvailability(0, 0, []).HasNewOptimizations ||
         !new CombinedPassAvailability(1, 0, []).HasNewOptimizations ||
@@ -815,7 +830,7 @@ void Require(bool valid, string message)
 }
 
 // Framework omission happens after complete owner staging and excludes
-// only exact complete framework payloads, never G-GC calibration or mods.
+// only exact complete framework payloads, never fixed G-GC support or mods.
 {
     var find = typeof(CombinedOptimizationPassService).GetMethod(
         "FindIdenticalFrameworkFiles",
