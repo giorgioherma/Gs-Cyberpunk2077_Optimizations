@@ -156,7 +156,8 @@ public sealed class CombinedOptimizationPassService
             // opt-in. Never execute it during read-only Analyze.
             var cetResult = await cet.GenerateCetStagedAsync(
                 package, game, sessionId, Path.Combine(temp, "cet-owner.zip"),
-                token, hotscenesEnglishOnly: false, mo2Source: mo2Source).ConfigureAwait(false);
+                token, hotscenesEnglishOnly: false, mo2Source: mo2Source,
+                includeSupportWhenNoCetWork: false).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             progress?.Report(new(3, 5, "ANALYZE / CET CHANGES VERIFIED"));
             string analysis = Path.Combine(temp, "redscript-analysis.json");
