@@ -172,8 +172,8 @@ public class FEWashroomMappinService extends ScriptableSystem {
             var detach = Method(t, owner, "DropPlayer");
             if (refresh is null || drop is null || attach is null || detach is null)
                 return false;
-            return Has(t, refresh.Open + 1, refresh.Close, "if", "want", "&&",
-                       "ArraySize", "(", "this", ".", "m_pins", ")", "==", "0", "{") &&
+            return Has(t, refresh.Open + 1, refresh.Close, "if", "want", "&", "&",
+                       "ArraySize", "(", "this", ".", "m_pins", ")", "=", "=", "0", "{") &&
                 Has(t, refresh.Open + 1, refresh.Close, "this", ".", "m_pins", "=",
                        "FEPlaces", ".", "RegisterPins", "(") &&
                 Has(t, refresh.Open + 1, refresh.Close, "this", ".", "DropPins", "(", ")", ";") &&
