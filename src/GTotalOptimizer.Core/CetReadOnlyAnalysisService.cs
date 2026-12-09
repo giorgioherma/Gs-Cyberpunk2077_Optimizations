@@ -194,7 +194,7 @@ public sealed class CetReadOnlyAnalysisService
                 // CET owns the source rewrite; only opt-in forwarding is
                 // performed here. The flag is never sent during ANALYZE.
                 using var generation = await RunOwnerAsync("CET pass generator", executable,
-                    BuildGenerateOwnerArguments(stagedCapture, effectiveGame,
+                    BuildStagedOwnerArguments(stagedCapture, effectiveGame,
                         temporaryZip, hotscenesEnglishOnly,
                         stagedOutput is not null, nativeReplacement is not null),
                     packageRoot, cancellationToken).ConfigureAwait(false);
@@ -316,9 +316,9 @@ public sealed class CetReadOnlyAnalysisService
     // contract to prove the localization cut is never enabled by default.
     internal static IReadOnlyList<string> BuildGenerateOwnerArguments(
         string capture, string game, string zip, bool hotscenesEnglishOnly)
-        => BuildGenerateOwnerArguments(capture, game, zip, hotscenesEnglishOnly, false, false);
+        => BuildStagedOwnerArguments(capture, game, zip, hotscenesEnglishOnly, false, false);
 
-    private static IReadOnlyList<string> BuildGenerateOwnerArguments(
+    private static IReadOnlyList<string> BuildStagedOwnerArguments(
         string capture, string game, string zip, bool hotscenesEnglishOnly,
         bool combinedStage, bool nativeReplacement)
     {
