@@ -1303,6 +1303,9 @@ public static class PassGeneratorService
             sharedProvidersApplied.Add(providerRecipe.Provider);
         }
 
+        // Keep independently verified provider refusals if a saturated
+        // combined file later needs the existing non-provider fallback.
+        var providerSkipEnd = skipped.Count;
         foreach (var candidate in candidates.Where(x =>
                      x.Kind != CandidateKind.SharedProvider))
         {
@@ -2018,6 +2021,50 @@ public static class PassGeneratorService
             }
 
             var relativeFile = candidates.FirstOrDefault()?.RelativeFile ?? "";
+            // Inline provider declarations may exhaust the main-chunk local
+            // budget before the existing generic read coordinator gets a
+            // chance to move them into its worker. Recompose the independent
+            // non-provider operations from the same original source once.
+            // No author edits or changed local-limit policy. Later generic
+            // finalization independently admits the remaining raw getters.
+            if (sharedHeaders.Count > 0 &&
+                sourceBudget.MaxActiveLocals <= LuaLocalBudgetAnalyzer.Limit)
+            {
+                var independent = candidates.Where(x =>
+                    x.Kind != CandidateKind.SharedProvider).ToArray();
+                if (independent.Length > 0)
+                {
+                    var independentManifest = new List<object>();
+                    var independentSkips = new List<object>();
+                    // This call cannot enter the provider-overflow fallback:
+                    // it receives no shared-provider candidates.
+                    var recovered = TransformFile(originalBytes, independent,
+                        modsRoot, independentManifest, independentSkips);
+                    if (recovered.AppliedTransforms > 0)
+                    {
+                        skipped.RemoveRange(providerSkipEnd,
+                            skipped.Count - providerSkipEnd);
+                        skipped.AddRange(independentSkips);
+                        transformManifest.AddRange(independentManifest);
+                        skipped.Add(new
+                        {
+                            type = "LUA_LOCAL_LIMIT",
+                            file = relativeFile,
+                            category = PassSkipSummaryService.LuaLocalLimit,
+                            sourceMaxActiveLocals = sourceBudget.MaxActiveLocals,
+                            generatedMaxActiveLocals = generatedBudget.MaxActiveLocals,
+                            recoveredTransforms = recovered.AppliedTransforms,
+                            deferredProviders = sharedProvidersApplied
+                                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
+                            reason = "Inline shared-provider insertion exceeded the Lua local budget. " +
+                                "Independent source-proven generic transforms were retained; " +
+                                "raw getter sites remain eligible for the existing generic read finalization."
+                        });
+                        return recovered;
+                    }
+                }
+            }
+
             var owners = candidates
                 .Select(x => x.Owner)
                 .Where(x => !string.IsNullOrWhiteSpace(x))
