@@ -26,12 +26,13 @@ try {
         $script:copied++
     }
     if($copied -lt 1){throw 'REPEAT_PASS_INPUT_MISSING: empty overlay'}
-    $ggc=Join-Path $live 'G-GC/threshold.lua'
+    $ggc=Join-Path $live 'G-GC/init.lua'
     $beforeGgc=if(Test-Path -LiteralPath $ggc){
         (Get-FileHash -LiteralPath $ggc -Algorithm SHA256).Hash
     }else{$null}
     $secondZip=Join-Path $root 'repeated.zip'
-    $secondResult=(& $ResolverExe --capture $Capture --mods $live --generate-pass --pass-output $secondZip --json | ConvertFrom-Json)
+    # Private staging can expose fixed support, never actual new work.
+    $secondResult=(& $ResolverExe --capture $Capture --mods $live --generate-pass --combined-stage --pass-output $secondZip --json | ConvertFrom-Json)
     if($LASTEXITCODE -ne 0 -or !$secondResult.ok -or !$secondResult.pass){
         throw 'SECOND_PASS_GENERATION_FAILED'
     }
@@ -90,7 +91,8 @@ try {
             ' firstHotscenesTransforms=' + ($hFirst -join ',') +
             ' firstHotscenesSkipped=' + ($hSkipped -join '|'))
     }
-    $new=@($second.transforms)
+    $support=@($second.transforms | Where-Object {$_.type -eq 'GC_CONTROLLER' -and $_.supportOnly -eq $true})
+    $new=@($second.transforms | Where-Object {!($_.type -eq 'GC_CONTROLLER' -and $_.supportOnly -eq $true)})
     $fail=@($second.skipOutcomes.entries | Where-Object {$_.category -eq 'GENERATION_FAILURE'})
     if($fail.Count -gt 0){
         $types=@($fail | ForEach-Object {$_.type} | Select-Object -Unique)
@@ -129,9 +131,27 @@ try {
         throw ("SECOND_PASS_DUPLICATED_TRANSFORMS: count=$($new.Count) types=$($types -join ',')" +
             " stageIds=$($identities -join ',')" + $tunnelSummary)
     }
-    if(@($second.files | Where-Object {$_.path -like 'G-GC/*'}).Count -gt 0){
-        throw 'SECOND_PASS_REGENERATED_UNCHANGED_GGC'
+    $ggcFiles=@($second.files | Where-Object {$_.path -like 'G-GC/*'})
+    if($support.Count -ne 1 -or $ggcFiles.Count -ne 1 -or
+       $ggcFiles[0].path -ne 'G-GC/init.lua' -or
+       [int]$ggcFiles[0].appliedTransforms -ne 0){
+        throw 'SECOND_PASS_GGC_SUPPORT_ONLY_CONTRACT_FAILED'
     }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive=[IO.Compression.ZipFile]::OpenRead($secondZip)
+    try {
+        $entry=$archive.GetEntry('bin/x64/plugins/cyber_engine_tweaks/mods/G-GC/init.lua')
+        if($null -eq $entry){throw 'SECOND_PASS_GGC_PAYLOAD_MISSING'}
+        $stream=$entry.Open()
+        try {
+            $sha=[Security.Cryptography.SHA256]::Create()
+            try { $supportHash=[Convert]::ToHexString($sha.ComputeHash($stream)) }
+            finally {$sha.Dispose()}
+        } finally {$stream.Dispose()}
+        if($beforeGgc -ne $null -and $beforeGgc -ne $supportHash){
+            throw 'SECOND_PASS_GGC_PAYLOAD_NOT_BYTE_STABLE'
+        }
+    } finally {$archive.Dispose()}
     if($beforeGgc -ne $null -and $beforeGgc -ne
        (Get-FileHash -LiteralPath $ggc -Algorithm SHA256).Hash){
         throw 'SECOND_PASS_CHANGED_LIVE_GGC'
@@ -157,7 +177,12 @@ end)
         $_.file -eq "$owner/init.lua" -and $_.type -eq 'NATIVE_READ_REUSE'
     })
     if($adopted.Count -ne 1){throw 'UNMEASURED_NEW_OWNER_GENERIC_ADOPTION_FAILED'}
-    $other=@($newManifest.transforms | Where-Object {$_.file -ne "$owner/init.lua"})
+    $other=@($newManifest.transforms | Where-Object {
+        $_.file -ne "$owner/init.lua" -and !($_.type -eq 'GC_CONTROLLER' -and $_.supportOnly -eq $true)
+    })
+    if(@($newManifest.files | Where-Object {$_.path -eq 'G-GC/init.lua'}).Count -ne 1){
+        throw 'NEW_OWNER_PASS_MISSING_FIXED_GGC_SUPPORT'
+    }
     if($other.Count -gt 0){throw 'NEW_OWNER_PASS_REGENERATED_COMPLETED_OTHER_MODS'}
     # A new source-only observer group must be visible to ANALYZE even if
     # neither its owner nor callback family exists in the historical capture.
