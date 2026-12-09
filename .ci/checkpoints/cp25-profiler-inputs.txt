@@ -1,2 +1,2 @@
 snapshot
-2026-12-09 verify WPF reset cache does not rehydrate a retired capture from install journal
+2026-12-09 owner requests consolidated CP2.5 development artifact for local issue-regression replay; source checkpoint 0240101
