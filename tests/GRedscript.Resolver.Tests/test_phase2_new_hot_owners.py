@@ -334,6 +334,37 @@ class NewHotOwnerTests(unittest.TestCase):
                       (out / "effective-preview" / NA_MAIN).read_text("utf8"))
         self.assertFalse(list(out.rglob("*.zip")))
 
+    def test_author_modal_dialogue_layout_reports_without_rewriting(self):
+        source = """module NegotiableAffection
+public class NA_DialogueChoiceSystem extends ScriptableSystem {
+  private func RegisterModalInputListeners() -> Void {
+    let player = this.GetPlayer();
+    player.RegisterInputListener(this, n"ChoiceApply");
+    player.RegisterInputListener(this, n"ChoiceScrollUp");
+    player.RegisterInputListener(this, n"ChoiceScrollDown");
+    player.RegisterInputListener(this, n"na_choice_1");
+    player.RegisterInputListener(this, n"na_choice_2");
+  }
+  private func UnregisterModalInputListeners() -> Void {
+    let player = this.GetPlayer();
+    player.UnregisterInputListener(this);
+  }
+  protected cb func OnAction(action: ListenerAction, consumer: ListenerActionConsumer) -> Bool {
+    return false;
+  }
+}
+"""
+        report, staged = self.generate("negotiable", {NA_CHOICE: source})
+        self.assertEqual(report["status"], "REFUSED", report)
+        self.assertTrue(any(x.startswith("na-dialogue:AUTHOR_IMPLEMENTATION_CHANGED:")
+                            for x in report["refusals"]), report)
+        self.assertFalse(staged)
+        report, staged = self.generate("negotiable", {NA_CHOICE: source.replace(
+            'player.RegisterInputListener(this, n"na_choice_2");',
+            '// player.RegisterInputListener(this, n"na_choice_2");')})
+        self.assertIn("na-dialogue:HOT_OWNER_TARGET_MISSING_OR_AMBIGUOUS", report["refusals"])
+        self.assertFalse(staged)
+
     def test_missing_mod_is_not_applicable(self):
         for kind in ("apartment", "negotiable", "shattered"):
             report, staged = self.generate(
