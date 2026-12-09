@@ -54,6 +54,21 @@ public static class PassGeneratorService
         string modsRoot,
         string? outputZipPath = null,
         bool hotscenesEnglishOnly = false)
+        => GenerateCore(captureRoot, modsRoot, outputZipPath, hotscenesEnglishOnly,
+            combinedStage: false, nativeReplacement: false);
+
+    // Combined GCO stages support privately, then its actual-work gate
+    // decides whether a public pass exists. Native replacement is separately
+    // verified by GCO; the flag does not count as a source optimization.
+    internal static PassBuildResult GenerateCombinedStage(
+        string captureRoot, string modsRoot, string? outputZipPath,
+        bool hotscenesEnglishOnly, bool nativeReplacement)
+        => GenerateCore(captureRoot, modsRoot, outputZipPath, hotscenesEnglishOnly,
+            combinedStage: true, nativeReplacement);
+
+    private static PassBuildResult GenerateCore(
+        string captureRoot, string modsRoot, string? outputZipPath,
+        bool hotscenesEnglishOnly, bool combinedStage, bool nativeReplacement)
     {
         captureRoot = Path.GetFullPath(captureRoot);
         modsRoot = Path.GetFullPath(modsRoot);
@@ -344,21 +359,15 @@ public static class PassGeneratorService
                 skipped,
                 fixedRuntime.Files);
 
-        // One separately owned G-GC runtime, configured only from THIS capture.
-        // It is deliberately independent of mod-specific semantic admission.
-        // Incomplete profiler evidence leaves existing generic/semantic output
-        // available, with an explicit non-generation reason in the manifest.
-        var ggcGenerated = GgcControllerSource.TryStage(
-            resolver.RootElement, modsRoot, staged,
-            appliedTransformsByFile, transformManifest, skipped);
-
         // Fail closed if a future stage bypasses the central owner policy.
         var forbiddenOutput = staged.Keys.FirstOrDefault(ModOptimizationBlacklist.IsBlacklistedPath);
         if (forbiddenOutput is not null)
             throw new InvalidOperationException(
                 "Marmur Bank blacklist violation: generated output targets " + forbiddenOutput);
 
-        if (staged.Count == 0 && availableLocations.OwnerCounts.Count == 0 && centralDemandTransforms == 0)
+        bool hasCetWork = staged.Count != 0 ||
+            availableLocations.OwnerCounts.Count != 0 || centralDemandTransforms != 0;
+        if (!hasCetWork && !combinedStage)
         {
             // An already-admitted authored rule may still fail its injector's
             // independent source or lifecycle proof. Do not hide that failure
@@ -393,11 +402,19 @@ public static class PassGeneratorService
 
         var callbackFileCount = staged.Count;
 
+        // Support is assembled only after standalone admission. The combined
+        // caller may receive a private support-only intermediate, which must
+        // never independently authorize public pass publication.
+        var ggcGenerated = GgcControllerSource.TryStage(
+            resolver.RootElement, modsRoot, staged,
+            appliedTransformsByFile, transformManifest, skipped);
+
         // 0-Engine is the one deliberate fixed-runtime exception. The target
         // callbacks above are still selected strictly from capture/resolver
         // evidence; the shared runtime needed to execute those generic recipes
         // is shipped with every generated CET pass.
-        foreach (var pair in fixedRuntime.Files)
+        foreach (var pair in hasCetWork ? fixedRuntime.Files :
+                     fixedRuntime.Files.Where(_ => false))
         {
             if (staged.ContainsKey(pair.Key))
                 throw new InvalidOperationException(
@@ -420,7 +437,9 @@ public static class PassGeneratorService
                 "G-CET native location:", StringComparison.Ordinal) ||
              Encoding.UTF8.GetString(pair.Value).Contains(
                  NativePlayerVectorStage.Marker, StringComparison.Ordinal)));
-        var nativeRuntime = effectiveRuntime.NativeForGeneration(requiresNative);
+        var nativeRuntime = hasCetWork || nativeReplacement
+            ? effectiveRuntime.NativeForGeneration(requiresNative || nativeReplacement)
+            : null;
         nativeRuntime?.RequireNoConflictingInstalledRuntime(modsRoot);
         // Explicit empty GCAS prevents ghost anchors from a stale overlay.
         var nativeLocations = nativeRuntime is null ? null : availableLocations;
@@ -520,7 +539,8 @@ public static class PassGeneratorService
                 personalEnglishOnlyHotscenesStages = englishOnlyHotscenes,
                 sourceOwnedMalformedProviderFilesRepaired = repairedProviderFiles,
                 personalEnglishOnlyHotscenesRequested = hotscenesEnglishOnly,
-                ggcGeneratedFromCurrentCapture = ggcGenerated,
+                ggcGeneratedFromCurrentCapture = false,
+                ggcSupportIncluded = ggcGenerated,
                 ggcRuntimeOwner = ggcGenerated ? "G-GC" : null,
                 legacyMethodLookupRepairOccurrences = methodLookupRepairs,
                 nativeReadReuseBypassesCallbackCpuGate = true,
@@ -586,7 +606,7 @@ public static class PassGeneratorService
             effectiveRuntime = effectiveRuntime.Describe(),
             fixedRuntime = new
             {
-                included = true,
+                included = hasCetWork,
                 name = "0-Engine",
                 exception = true,
                 mode = fixedRuntime.LiveState.Contains("STRUCTURAL_COMPAT", StringComparison.OrdinalIgnoreCase)
@@ -596,9 +616,9 @@ public static class PassGeneratorService
                 baseVersion = FixedZeroEngineRuntime.BaseVersion,
                 fixedRuntime.FixedVersion,
                 fixedRuntime.LiveState,
-                files = fixedRuntime.Files.Keys
+                files = hasCetWork ? fixedRuntime.Files.Keys
                     .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
-                    .ToArray()
+                    .ToArray() : Array.Empty<string>()
             },
             nativeRuntime = new
             {
@@ -613,7 +633,7 @@ public static class PassGeneratorService
             {
                 files = staged.Count + (nativeRuntime is null ? 0 : 2),
                 callbackFiles = callbackFileCount,
-                fixedRuntimeFiles = fixedRuntime.Files.Count,
+                fixedRuntimeFiles = hasCetWork ? fixedRuntime.Files.Count : 0,
                 nativeRuntimeFiles = nativeRuntime is null ? 0 : 2,
                 genericTransforms = transformManifest.Count - semanticTransformCount,
                 semanticTransforms = semanticTransformCount,
@@ -664,6 +684,9 @@ public static class PassGeneratorService
         if (File.Exists(manifestPath))
             File.Delete(manifestPath);
 
+        // A refused foreign G-GC and no CET/native work can leave an empty
+        // combined intermediate. Return its diagnostics, not an empty ZIP.
+        if (staged.Count > 0 || nativeRuntime is not null)
         using (var archive = ZipFile.Open(outputZipPath, ZipArchiveMode.Create))
         {
             foreach (var pair in staged.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
