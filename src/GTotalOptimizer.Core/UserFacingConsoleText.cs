@@ -108,7 +108,15 @@ public static class UserFacingConsoleText
             if (issue.Contains(" requires ", StringComparison.OrdinalIgnoreCase))
                 return issue + ". Install the supported version.";
             if (issue.Contains("scc_lib.dll", StringComparison.OrdinalIgnoreCase))
-                return issue; // source admission already supplies the exact matching release and repair
+            {
+                // Presentation only: use the exact official release named by the
+                // authoritative compiler diagnostic, not another version table.
+                var release = Regex.Match(issue, @"\bofficial (?<version>\d+\.\d+\.\d+(?:\.\d+)?) release\b",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                if (release.Success)
+                    return $"redscript: scc_lib.dll mismatched. Reinstall official {release.Groups["version"].Value} files.";
+                return issue + " Reinstall the matching official redscript files.";
+            }
             if (issue.Contains("interfaces", StringComparison.OrdinalIgnoreCase))
                 return issue + ". Repair the framework installation.";
             if (issue.Contains("could not be verified", StringComparison.OrdinalIgnoreCase))

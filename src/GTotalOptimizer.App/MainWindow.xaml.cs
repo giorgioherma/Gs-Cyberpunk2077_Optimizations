@@ -2105,9 +2105,9 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Trace.TraceWarning("MO2 setup: " + ex);
-            PinStatus("MO2 verification failed: " + ex.Message + " See details; click VERIFY to retry.", ex.ToString());
+            PinStatus("MO2 verification failed: " + ex.Message +
+                "\nCheck the selected instance; click VERIFY to retry. If recovery is shown, use RESTORE.", ex.ToString());
             StatusText.ToolTip = ex.Message + "\nCheck the selected MO2 instance and retry VERIFY. If recovery is shown, use RESTORE.";
-
         }
         finally
         {
