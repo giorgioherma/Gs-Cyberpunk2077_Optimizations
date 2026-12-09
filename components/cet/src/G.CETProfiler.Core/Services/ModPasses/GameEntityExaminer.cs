@@ -133,8 +133,15 @@ elseif settings.highlightEnts then
     updateHighlight()
 end
 """;
+        // Use the existing authoritative provider verifier. Generic finalization
+        // may move the accessor into an owned worker instead of an inline
+        // helper; its exact fallback and export must still be proven.
+        var systemRequestsGetter = PassGeneratorService.ComposedSharedProviderCall(
+            context, file, "SYSTEM_REQUESTS_HANDLER");
+        var composedTail = stockTail.Trim().Replace("Game.GetSystemRequestsHandler()",
+            systemRequestsGetter, StringComparison.Ordinal);
         var tail = new Regex(@"(?m)^[ \t]*" +
-            BuildFlexibleLiteralPattern(PreserveGenericGetters(source, stockTail.Trim())) +
+            BuildFlexibleLiteralPattern(composedTail) +
             @"[ \t]*(?=\r?$)", RegexOptions.CultureInvariant);
         if (tail.Matches(body.Value).Count != 1)
             throw new InvalidOperationException("Examiner current crosshair scan/lifecycle tail changed.");
