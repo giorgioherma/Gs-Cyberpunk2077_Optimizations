@@ -269,7 +269,7 @@ public static class FrameworkPreflight
         if (evidence.Sha256 is null)
             return prefix + $"could not read executable SHA-256. Close Cyberpunk, check read permissions and REFRESH/VERIFY. File: {path}. {evidence.Diagnostic}";
         if (!string.Equals(evidence.Sha256, profile.GameSha256, StringComparison.OrdinalIgnoreCase))
-            return prefix + $"executable hash mismatch. Select the matching GCO/game build or verify game files, then REFRESH/VERIFY. File: {path}; found {evidence.Version ?? "unknown"} (PE {evidence.FileVersion ?? "unknown"}); required PE {profile.GameFileVersion}; SHA-256 found {evidence.Sha256}; expected {profile.GameSha256}.";
+            return prefix + $"executable identity: hash mismatch. Select the matching GCO/game build or verify game files, then REFRESH/VERIFY. File: {path}; found {evidence.Version ?? "unknown"} (PE {evidence.FileVersion ?? "unknown"}); required PE {profile.GameFileVersion}; SHA-256 found {evidence.Sha256}; expected {profile.GameSha256}.";
         if (Parts(evidence.FileVersion) is not { } actual ||
             Compare(actual, Parts(profile.GameFileVersion)!) != 0 || evidence.Diagnostic is not null)
             return prefix + $"executable metadata could not be verified. Check the game files and REFRESH/VERIFY. File: {path}; found PE {evidence.FileVersion ?? "unknown"}; required {profile.GameFileVersion}. {evidence.Diagnostic}";

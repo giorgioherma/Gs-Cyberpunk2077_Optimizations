@@ -1,2 +1,2 @@
 snapshot
-2026-12-09 scoped CP2.50 shared managed admission and actionable lifecycle recovery
+2026-12-09 verify final lifecycle guidance and preserve executable identity refusal contract after run 40
