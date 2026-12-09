@@ -243,8 +243,22 @@ foreach ($row in $patchPaths) {
             $text.Replace(([string][char]13+[string][char]10),[string][char]10),[Text.UTF8Encoding]::new($false))
     }
 }
-& git -C vendor-cet apply --check --whitespace=nowarn $maintenancePatch
-if ($LASTEXITCODE -ne 0) { throw 'Pinned CP2.31 maintenance source patch does not apply' }
-& git -C vendor-cet apply --whitespace=nowarn $maintenancePatch
-if ($LASTEXITCODE -ne 0) { throw 'Pinned CP2.31 maintenance source patch failed' }
+# The unified repository's patch file can itself be checked out as CRLF.
+# git apply compares hunk context bytes, including CR. The existing source
+# normalization above must be paired with LF patch input, independent of
+# either checkout's Git autocrlf setting. Do not relax context checks.
+$normalizedPatch=[IO.Path]::GetTempFileName()
+try {
+    $patchText=[IO.File]::ReadAllText($maintenancePatch)
+    [IO.File]::WriteAllText($normalizedPatch,
+        $patchText.Replace(([string][char]13+[string][char]10),[string][char]10),
+        [Text.UTF8Encoding]::new($false))
+    & git -C vendor-cet apply --check --whitespace=nowarn $normalizedPatch
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned CP2.31 maintenance source patch does not apply' }
+    & git -C vendor-cet apply --whitespace=nowarn $normalizedPatch
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned CP2.31 maintenance source patch failed' }
+}
+finally {
+    Remove-Item -LiteralPath $normalizedPatch -Force
+}
 Write-Host 'PASS exact-pinned CP2.31 managed CET maintenance source adaptation'
