@@ -171,10 +171,11 @@ def batch_manifest(folder):
     for path in sorted(folder.glob("*manifest*.csv")):
         with safe_root(path).open(encoding="utf-8-sig",newline="") as stream:
             for row in csv.DictReader(stream):
-                for digest in {row.get("BatchSHA256",""),row.get("OriginalSHA256","")}:
+                for field in ("BatchSHA256","OriginalSHA256"):
+                    digest=row.get(field,"")
                     if digest and len(digest)==64:
                         index.setdefault(digest.casefold(),[]).append({
-                            "manifest":path.name,"modId":row.get("ModId"),
+                            "manifest":path.name,"hashRole":field,"modId":row.get("ModId"),
                             "originalFileId":row.get("OriginalFileId"),
                             "selectedFileId":row.get("SelectedFileId"),
                             "status":row.get("RecoveryStatus") or row.get("Status")})
@@ -506,16 +507,14 @@ def run_case(args, run, batch, number, shared, harness, env, expected):
         side=read_json(Path(str(zpath)+".ownership.json"))
         emitted=Counter()
         new_files=0
-        with zipfile.ZipFile(zpath) as z:
-            for info in z.infolist():
-                if info.is_dir():
-                    continue
-                rel=rel_safe(info.filename)
-                group=ownership.get(rel.as_posix().casefold())
-                if group:
+        for item in side["files"]:
+            rel=rel_safe(item["path"])
+            group=ownership.get(rel.as_posix().casefold())
+            if group:
+                if (item.get("originalSha256") or "").casefold() != item["optimizedSha256"].casefold():
                     emitted[group]+=1
-                else:
-                    new_files+=1
+            else:
+                new_files+=1
         outcome.update(output={k:pass_data[k] for k in
                        ("CetTransforms","RedscriptEdits","GeneratedFiles")},
                        changedOriginalFilesByArchive=dict(emitted),
@@ -576,6 +575,7 @@ def main():
     tmp.mkdir()
     env.update(TEMP=str(tmp), TMP=str(tmp), TMPDIR=str(tmp))
     tempfile.tempdir=str(tmp)
+    os.environ.update(TEMP=str(tmp),TMP=str(tmp),TMPDIR=str(tmp))
     # Archive reader runs in this Python process, not the child env.
     if Path(env["GCO_STOCK_7ZIP"]).is_file():
         os.environ["GCO_STOCK_7ZIP"]=env["GCO_STOCK_7ZIP"]
@@ -614,8 +614,11 @@ def main():
                 result.update(status="REPLAY_FAILED", reason=str(exc).replace(str(run), "[WORKSPACE]"))
                 log=run/("cohort-%03d" % number)/"page2-stock.log"
                 if log.is_file():
-                    result["stageDiagnostics"]=[line for line in log.read_text(encoding="utf-8-sig",errors="replace").splitlines()
-                                                if line.startswith("REPLAY_STAGE_")]
+                    import re
+                    raw=log.read_text(encoding="utf-8-sig",errors="replace")
+                    result["stageDiagnostics"]=[line for line in raw.splitlines() if line.startswith("REPLAY_STAGE_")]
+                    result["failureCodes"]=sorted(set(re.findall(r"\b(?:GCO|GRSP|REPLAY|REDSCRIPT|CP25|SOURCE)_[A-Z0-9_]{5,100}\b",raw)))
+                    result["localDiagnosticLog"]=str(log.relative_to(run))
             report["cohorts"].append(result)
             for row, _ in batch["units"]:
                 row["cohortStatus"]=result["status"]
