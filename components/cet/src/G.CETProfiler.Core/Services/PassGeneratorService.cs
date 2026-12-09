@@ -413,8 +413,8 @@ public static class PassGeneratorService
         // callbacks above are still selected strictly from capture/resolver
         // evidence; the shared runtime needed to execute those generic recipes
         // is shipped with every generated CET pass.
-        foreach (var pair in hasCetWork ? fixedRuntime.Files :
-                     fixedRuntime.Files.Where(_ => false))
+        if (hasCetWork)
+        foreach (var pair in fixedRuntime.Files)
         {
             if (staged.ContainsKey(pair.Key))
                 throw new InvalidOperationException(
