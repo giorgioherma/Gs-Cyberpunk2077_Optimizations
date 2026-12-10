@@ -47,7 +47,7 @@ The generated optimization ZIP does not contain profiler binaries or reports. It
 
 ## Builds and validation
 
-**CP2.31 v1.2.8 maintenance release approved; publication pending.** [Release record](docs/distribution/RELEASE-v1.2.8.md) · [Changelog](CHANGELOG.md) · [verified build #1184](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48431158018). Separate [CP2.50 v1.2.8 candidate #47](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48459593602); choose the matching game package. CP2.31 main source remains frozen.
+**CP2.31 v1.2.8 maintenance release approved; publication pending.** [Release record](docs/distribution/RELEASE-v1.2.8.md) · [Changelog](CHANGELOG.md) · [verified build #1184](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48431158018). Separate [CP2.50 v1.2.8 build #47 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48459593602); choose the matching game package. CP2.31 main source remains frozen.
 
 - [Windows integration builds](.github/workflows/build-windows.yml)
 - [REDscript compilation checkpoints](.github/workflows/redscript-phase2-checkpoint.yml)

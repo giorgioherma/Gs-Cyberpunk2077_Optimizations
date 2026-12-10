@@ -1,9 +1,9 @@
-name: GCO | CP2.31 Verified release
-run-name: GCO v1.2.8 | Promote build 1182
+name: GCO | Verified parallel release
+run-name: GCO v1.2.8 | Promote CP2.31 1184 and CP2.50 47
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [dev/cp231-backport]
     paths: ['.ci/checkpoints/release.txt']
 permissions:
   contents: write
@@ -13,47 +13,59 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/dev/cp231-backport'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: v1.2.8
-      SOURCE_SHA: 06de536e0db694a2507cc37c91c7ada1cecc73c5
-      BUILD_RUN: '47934358196'
-      ARTIFACT_ID: '16111222299'
-      ARCHIVE_SHA: 4f73ba400a8db14936bfd8135bee1b5eb66d78934b1d4647854a8734e0e0db03
-      ZIP_NAME: Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1182-a1.zip
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify exact successful main artifact and archive
+      - name: Verify both exact successful builds and archives
         shell: bash
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" > "$RUNNER_TEMP/build.json"
-          jq -e --arg sha "$SOURCE_SHA" '.status == "completed" and .conclusion == "success" and .head_branch == "main" and .head_sha == $sha and .run_number == 1182 and .run_attempt == 1' "$RUNNER_TEMP/build.json"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$RUNNER_TEMP/artifact.json"
-          jq -e --arg sha "$ARCHIVE_SHA" --arg name "${ZIP_NAME%.zip}" --argjson run "$BUILD_RUN" '.expired == false and .name == $name and .digest == ("sha256:" + $sha) and .workflow_run.id == $run' "$RUNNER_TEMP/artifact.json"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/$ZIP_NAME"
-          printf '%s  %s\n' "$ARCHIVE_SHA" "$RUNNER_TEMP/$ZIP_NAME" | sha256sum --check
-          python3 scripts/ci/verify-distribution-archive.py --archive "$RUNNER_TEMP/$ZIP_NAME" --candidate docs/distribution/release-v1.2.8.json --out "$RUNNER_TEMP/release-audit"
-      - name: Publish without rebuilding or replacing any existing release
+          mkdir "$RUNNER_TEMP/approved"
+          for candidate in docs/distribution/release-v1.2.8.json docs/distribution/release-v1.2.8-cp25.json; do
+            source=$(jq -er '.package.sourceCommit' "$candidate")
+            branch=$(jq -er '.package.branch' "$candidate")
+            run=$(jq -er '.package.runId' "$candidate")
+            number=$(jq -er '.package.runNumber' "$candidate")
+            attempt=$(jq -er '.runAttempt' "$candidate")
+            workflow=$(jq -er '.package.workflow' "$candidate")
+            id=$(jq -er '.package.artifacts[0].id' "$candidate")
+            name=$(jq -er '.package.artifacts[0].name' "$candidate")
+            digest=$(jq -er '.package.artifacts[0].sha256' "$candidate")
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "$RUNNER_TEMP/build.json"
+            jq -e --arg sha "$source" --arg branch "$branch" --arg path "$workflow" --argjson number "$number" --argjson attempt "$attempt" '.status == "completed" and .conclusion == "success" and .head_branch == $branch and .head_sha == $sha and .path == $path and .run_number == $number and .run_attempt == $attempt' "$RUNNER_TEMP/build.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$RUNNER_TEMP/artifact.json"
+            jq -e --arg sha "$digest" --arg name "$name" --argjson run "$run" '.expired == false and .name == $name and .digest == ("sha256:" + $sha) and .workflow_run.id == $run' "$RUNNER_TEMP/artifact.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/approved/$name.zip"
+            printf '%s  %s\n' "$digest" "$RUNNER_TEMP/approved/$name.zip" | sha256sum --check
+            python3 scripts/ci/verify-distribution-archive.py --archive "$RUNNER_TEMP/approved/$name.zip" --candidate "$candidate" --out "$RUNNER_TEMP/release-audit/$id"
+          done
+      - name: Publish new v1.2.8 with both verified packages without rebuilding
         shell: bash
         run: |
           set -euo pipefail
+          source=$(jq -er '.package.sourceCommit' docs/distribution/release-v1.2.8.json)
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite." >&2
             exit 1
           fi
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" > "$RUNNER_TEMP/existing-tag.json" 2>/dev/null; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$SOURCE_SHA"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$source"
           fi
-          gh release create "$RELEASE_TAG" "$RUNNER_TEMP/$ZIP_NAME" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --title "G's Cyberpunk 2077 Optimization v1.2.8" --notes-file docs/distribution/RELEASE-v1.2.8.md
+          gh release create "$RELEASE_TAG" "$RUNNER_TEMP"/approved/*.zip --repo "$GITHUB_REPOSITORY" --target "$source" --draft --title "G's Cyberpunk 2077 Optimization v1.2.8" --notes-file docs/distribution/RELEASE-v1.2.8.md
           mkdir "$RUNNER_TEMP/released"
-          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ZIP_NAME" --dir "$RUNNER_TEMP/released"
-          printf '%s  %s\n' "$ARCHIVE_SHA" "$RUNNER_TEMP/released/$ZIP_NAME" | sha256sum --check
+          for candidate in docs/distribution/release-v1.2.8.json docs/distribution/release-v1.2.8-cp25.json; do
+            name=$(jq -er '.package.artifacts[0].name' "$candidate")
+            digest=$(jq -er '.package.artifacts[0].sha256' "$candidate")
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name.zip" --dir "$RUNNER_TEMP/released"
+            printf '%s  %s\n' "$digest" "$RUNNER_TEMP/released/$name.zip" | sha256sum --check
+          done
           gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$source"
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets --jq .

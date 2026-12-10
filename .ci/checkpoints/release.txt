@@ -1,4 +1,2 @@
 release=v1.2.8
-build-run=47934358196
-artifact-id=16111222299
-source=06de536e0db694a2507cc37c91c7ada1cecc73c5
+2026-12-10 owner-authorized parallel release; CP2.31 #1184 artifact 16349085345; CP2.50 #47 artifact 16361440566

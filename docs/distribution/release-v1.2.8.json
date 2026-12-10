@@ -15,7 +15,8 @@
         "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1184-a1",
         "sha256": "9e16cf4526f0a78592612fa680b7cd7b2284535bfc9512ef05fdecc8140a9ff0"
       }
-    ]
+    ],
+    "branch": "dev/cp231-backport"
   },
   "runAttempt": 1,
   "producers": [

@@ -87,19 +87,60 @@ def verify(archive, candidate, out):
         for row in manifest["payloads"]:
             check_hash(row["path"], row["sha256"])
         prov = read_json("components/COMPONENT-PROVENANCE.json")
-        cet, native_profiler, engine, grsp, framework = candidate["producers"]
-        for obj, key, expected_value in [
-            (prov["cet"], "sourceSha", cet["sourceCommit"]),
-            (prov["cet"], "runId", cet["runId"]),
-            (prov["cetResolver"], "sourceSha", cet["sourceCommit"]),
-            (prov["cetResolver"], "nativeSourceSha", engine["sourceCommit"]),
-            (prov["cetResolver"], "nativeOwnerRunId", engine["runId"]),
-            (prov["grsp"], "sourceSha", grsp["sourceCommit"]),
-            (prov["grsp"], "nativeOwnerRunId", grsp["runId"]),
-            (prov["presentMon"], "executableSha256", candidate["releaseInputs"]["presentMon"]["sha256"]),
-        ]:
-            if str(obj.get(key)) != str(expected_value):
-                errors.append(f"Component provenance mismatch: {key}")
+        if "centralCp25" in candidate:
+            cp = candidate["centralCp25"]
+            source = candidate["package"]["sourceCommit"]
+            def expect(obj, fields, label):
+                for key, wanted in fields.items():
+                    if obj.get(key) != wanted:
+                        errors.append(f"{label} mismatch: {key}")
+            expect(build, {"targetGame": "2.5", "developmentSnapshot": True,
+                           "readyForIntegratedPackage": False, "nativeRuntimeValidated": False,
+                           "privateDispatchAdmission": "refused",
+                           "correctedProfilerDispatchCandidate": True,
+                           "correctedProfilerSha256": cp["engine"]["correctedProfilerSha256"]}, "CP2.5 build")
+            expect(manifest, {"schemaVersion": 3, "targetGame": "2.5"}, "CP2.5 manifest")
+            expect(manifest["frameworks"], cp["frameworks"], "CP2.5 framework")
+            components = {row["id"]: row for row in manifest["components"]}
+            if set(components) != set(cp["components"]) or len(manifest["components"]) != len(components):
+                errors.append("Unexpected CP2.5 component inventory")
+            for key, fields in cp["components"].items():
+                expect(components[key], dict(fields, sourceCommit=source), key)
+            if len(manifest["analysisTools"]) != 1:
+                errors.append("Unexpected CP2.5 analysis-tool inventory")
+            expect(manifest["analysisTools"][0], dict(cp["engine"], sourceCommit=source), "CP2.5 engine")
+            controller = manifest["controllerPayload"]
+            expect(controller, cp["controller"], "CP2.5 controller")
+            check_hash(controller["dllPath"], controller["dllSha256"])
+            check_hash(controller["iniPath"], controller["iniSha256"])
+            if z.read(root + controller["iniPath"]).decode("ascii").splitlines() != ["[Controller]", "KeepEnabled=0"]:
+                errors.append("CP2.5 controller default INI mismatch")
+            expect(prov, {"targetGame": "2.5", "sourceCommit": source, "engineAdmission": "admitted",
+                          "engineRuntimeValidated": False, "privateDispatchAdmission": "refused",
+                          "controllerPayload": controller}, "CP2.5 provenance")
+            forbidden = {"cyberpunk2077.exe", "red4ext.dll", "cyberpunk2077_addresses.json",
+                         "scc.exe", "scc_lib.dll", "scc.dll", "final.redscripts",
+                         "cp25-runtime-fixture.zip", "cp25-private-scc-fixture.zip", "verified-inputs.json"}
+            for name in rows:
+                p = PurePosixPath(name)
+                if p.name.casefold() in forbidden or {".git", ".cp25-runtime"}.intersection(p.parts):
+                    errors.append(f"Private or external fixture: {name}")
+                if name.startswith(root + "RESULTS/"):
+                    errors.append(f"Capture data in distribution: {name}")
+        else:
+            cet, native_profiler, engine, grsp, framework = candidate["producers"]
+            for obj, key, expected_value in [
+                (prov["cet"], "sourceSha", cet["sourceCommit"]),
+                (prov["cet"], "runId", cet["runId"]),
+                (prov["cetResolver"], "sourceSha", cet["sourceCommit"]),
+                (prov["cetResolver"], "nativeSourceSha", engine["sourceCommit"]),
+                (prov["cetResolver"], "nativeOwnerRunId", engine["runId"]),
+                (prov["grsp"], "sourceSha", grsp["sourceCommit"]),
+                (prov["grsp"], "nativeOwnerRunId", grsp["runId"]),
+                (prov["presentMon"], "executableSha256", candidate["releaseInputs"]["presentMon"]["sha256"]),
+            ]:
+                if str(obj.get(key)) != str(expected_value):
+                    errors.append(f"Component provenance mismatch: {key}")
         if sum(PurePosixPath(p).name.lower() == "coreclr.dll" for p in rows) != 1:
             errors.append("Expected exactly one bundled coreclr.dll")
         # Historical reviewed artifacts retain their exact pinned names.
