@@ -1,6 +1,6 @@
 # G's Cyberpunk 2077 Optimizer (GCO)
 
-GCO is a portable Windows profiling and optimization tool for Cyberpunk 2077 v2.31. It analyzes actual gameplay captures and installed mod sources to generate reversible CET and REDscript optimizations tailored to the user's mod collection.
+GCO is a portable Windows profiling and optimization tool for Cyberpunk 2077 v2.50. It analyzes actual gameplay captures and installed mod sources to generate reversible CET and REDscript optimizations tailored to the user's mod collection.
 
 ## Features
 
@@ -12,10 +12,10 @@ GCO is a portable Windows profiling and optimization tool for Cyberpunk 2077 v2.
 
 ## Requirements
 
-- Cyberpunk 2077 v2.31
-- Cyber Engine Tweaks v1.37.1
-- RED4ext v1.30.0
-- redscript v0.5.31
+- Cyberpunk 2077 v2.50 (not v2.51)
+- Cyber Engine Tweaks v1.38.1
+- RED4ext v1.31.0 or v1.31.1
+- redscript v0.5.32
 - 0-Engine (compatible installed CET version)
 
 ## Usage
@@ -47,7 +47,7 @@ The generated optimization ZIP does not contain profiler binaries or reports. It
 
 ## Builds and validation
 
-The [v1.2.7 #1165 build](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/46494345632) passed 388 integration contracts. The [build record](docs/distribution/BUILD-PROVENANCE.md) identifies its exact source revisions, component artifacts and archive checksums. This is a historical verified checkpoint, not a claim about every later build.
+**CP2.50 v1.2.8 release candidate:** [#47](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48459593602). [Changelog](CHANGELOG.md) · [Release description](docs/distribution/RELEASE-v1.2.8.md). Publication pending successful CI and exact archive verification. The CP2.31 v1.2.8 package is separate and must not be mixed with this target. Existing conservative native-runtime evidence status is retained; no CP2.51 claim.
 
 - [Windows integration builds](.github/workflows/build-windows.yml)
 - [REDscript compilation checkpoints](.github/workflows/redscript-phase2-checkpoint.yml)
