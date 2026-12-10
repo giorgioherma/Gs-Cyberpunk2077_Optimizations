@@ -1,2 +1,2 @@
 snapshot
-2026-12-09 owner requests consolidated CP2.5 development artifact for local issue-regression replay; source checkpoint 0240101
+2026-12-10 owner-authorized CP2.5 v1.2.8 parallel release candidate; exact current source; full existing integration validation

@@ -2,6 +2,8 @@
 
 **Updated 2026-12-09 | Collection migration and CP2.51 PAUSED; scoped CP2.50 local updated-mod regression active | CP2.31 frozen; backport report only | Collection resume checkpoint: D10 prepared, not executed.**
 
+**Owner release decision — 2026-12-10:** Publish CP2.5 in parallel with CP2.31 at GCO v1.2.8. Request one existing full integration snapshot build with the version increment; preserve target-specific native pins, source admission and package validation. No new workflow or game installation change. Public promotion requires the exact successful artifact; the original private issue-set replay and universal runtime compatibility are not claimed. CP2.31 uses its already green #1184 artifact independently.
+
 ## Owner-directed hold — CP2.51 release
 
 Owner decision, 2026-12-08: suspend all collection compatibility and GCO development work pending clarity on CP2.51 and subsequent framework/mod releases. Wait for the owner's explicit instruction to resume; no scheduled checks, compilation, acquisition, implementation, CI or automatic retargeting. Preserve both existing installations, local workspace, acquired candidates and branch state. CP2.31 and CP2.5 remain the established research baselines; no decision to adopt CP2.51 or a later version has been made.
