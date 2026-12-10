@@ -1,3 +1,7 @@
+# 2026-12-10 — CP2.31 v1.2.8 maintenance release acceptance
+
+Owner accepts exact #1184 GREEN 1/1 from `3e6b68b71a2acb387e48f0da104c269703735d90`; artifact 16349085345, SHA-256 `9e16cf4526f0a78592612fa680b7cd7b2284535bfc9512ef05fdecc8140a9ff0`. 394 contracts, focused managed owner and runtime/packaging verification passed. Controlled idle improvement reported; startup access violation unresolved, separate watchdog timeout under concurrent CPU saturation. Owner authorizes release and parallel CP2.50 v1.2.8; prior publication #3 failed HTTP 403. See CURRENT-TASK for actual pending publication state; no rebuild.
+
 # 2026-12-09 — CP2.31 authorized maintenance backport
 
 Owner requested applicable CP2.5 findings on v1.2.8. Isolated maintenance branch from frozen `6384556`; public main/releases untouched. Source commits `8a1f715`, `6651dcf`, `31f409a` implement A–K applicable changes using shared source and exact-pinned CET managed adaptation. Existing full-gco checkpoint extended to the maintenance branch with focused source contracts and patch identity verification. No CP2.5-specific game/framework identities imported. CP2.5 #46 GREEN 2/2; CP2.31 compilation, CI and live proof pending. See CURRENT-TASK for outstanding validation.
