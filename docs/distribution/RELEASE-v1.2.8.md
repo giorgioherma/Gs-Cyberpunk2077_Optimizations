@@ -32,6 +32,8 @@ Profiles CET and REDscript during actual gameplay, optionally records PresentMon
 
 ## CP2.31 verified build identity
 
+[Expected artifact and producer provenance](release-v1.2.8.json). Independent download/archive audit and release publication remain pending.
+
 - Source: [3e6b68b71a2acb387e48f0da104c269703735d90](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/tree/3e6b68b71a2acb387e48f0da104c269703735d90)
 - CI: [#1184 GREEN 1/1](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48431158018); 394 installation/CLI/package contracts, focused CET G-GC/native-read/CyberTrials and REDscript source contracts, MO2 ownership/lifecycle, packaged WPF and report checks; packaged G-REDruntime compiled against the vanilla cache. Full private collection CI replay was not requested.
 - Exact ZIP: [Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1184-a1.zip](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48431158018/artifacts/16349085345)
@@ -40,7 +42,7 @@ Profiles CET and REDscript during actual gameplay, optionally records PresentMon
 
 ## Compatibility and evidence
 
-The owner reported a controlled same-save idle comparison on CP2.31 with both profilers synchronized and approximately 38% higher average FPS, and accepted the build for release. This is installation-specific evidence, not a general performance guarantee. Two startup failures occurred during concurrent CPU-intensive compilation: an access violation of unconfirmed cause and a 120-second watchdog timeout. A subsequent launch and capture succeeded. The owner accepted the remaining uncertainty; no independent root-cause or broad gameplay stability certification is claimed.
+The owner reported a controlled same-save idle comparison on CP2.31 with both profilers synchronized and approximately 38% higher average FPS, and accepted the build for release. This is installation-specific evidence, not a general performance guarantee. Two startup failures were reported: an access violation of unconfirmed cause and a 120-second watchdog timeout during concurrent CPU-intensive compilation. A subsequent launch and capture succeeded. The owner accepted the remaining uncertainty; no independent root-cause or broad gameplay stability certification is claimed.
 
 CP2.50 release candidate is built through the existing full integration snapshot lane, retaining conservative development/native-runtime evidence flags. Successful CI is required before promotion; exact native identities and fallback safeguards are unchanged. CP2.51, universal mod compatibility and the full local issue-set replay are not claimed. Keep original mods and disable an overlay if compilation or gameplay fails. Publication is owner-authorized distribution, not independent malware, licensing or runtime certification.
 
