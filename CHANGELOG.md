@@ -1,6 +1,18 @@
 # Changelog
 
-## v1.2.8 — Cyberpunk 2077 v2.31 (2026-12-08)
+## v1.2.8 — Cyberpunk 2077 v2.31 and v2.50 (2026-12-10)
+
+[Published v1.2.8](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.8) includes the approved CP2.31 #1184 and CP2.50 #47 green artifacts. Select the package matching the exact supported game version.
+
+### December 10 maintenance refresh — both targets
+- Improved Direct and MO2 capture recovery: preserve complete F11 captures before starting another run; reset settled incomplete captures and stale frame/native dispatch state without losing original files or completed RESULTS. Clear stale UI capture state and provide actionable no-capture guidance.
+- Corrected MO2 bridge upgrade ownership, including the original public v1.2.7 bridge and CP2.31/CP2.5 switching. Discover standard portable and global instances and relocated common data bases while retaining effective-source and profile isolation.
+- Decoupled independent collect/report/restore operations from new-run eligibility where applicable; retain actionable recovery and narrow source refusal rather than blocking unrelated optimization work.
+- Extended source-aware CET rule recognition for CyberTrials, Appearance Menu Mod, Blackjack and Game Entity Examiner Tool. Keep applicable legacy layouts and author behavior.
+- Improved Lua local-budget recovery and shared native-read provider composition. Keep independently safe transforms when the 200-local limit prevents a helper, reserve space for the existing external read worker where possible, and recognize exact overlapping callback coverage without duplicate work.
+- G-GC is fixed support: remove capture-dependent threshold/calibration admission, retain default 0 KiB / 10 s and saved user settings; deliver with genuine optimization work, not as a standalone reason to generate.
+- Improved Dark Future REDscript owner recognition and explanatory skip diagnostics for author-implemented Flushing Etiquette and Negotiable Affection layouts; preserve existing author behavior.
+- Retained separate game-specific native/compiler/framework identities, single bundled .NET 10 runtime, verified owner payloads and reversible Direct/MO2 output.
 
 ### Runtime and optimization
 - Added G-Controller, an automatic native controller-input gate. Suppresses redundant neutral-stick events after eight seconds of inactivity and resumes normal input on meaningful input. Supports keyboard/mouse-only use and later controller connection; no extra polling or manual toggle. The bundled INI provides an emergency bypass.
@@ -19,7 +31,7 @@
 
 ### Compatibility
 - This release targets Cyberpunk 2077 **2.31**, CET **1.37.1**, RED4ext **1.30.0**, redscript **0.5.31** and a compatible installed 0-Engine.
-- CP2.5 development is separate and is not included in this release.
+- The separate CP2.50 package targets CET **1.38.1**, RED4ext **1.31.0 or 1.31.1**, redscript **0.5.32** and a compatible installed 0-Engine. CP2.51 is not included. Do not mix the two packages.
 - Performance and compatible transformations depend on the installed collection and gameplay. Source refusals remain scoped; preserve original mods and disable an overlay if compilation or gameplay fails.
 
 ## v1.2.7 — First public release

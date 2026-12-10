@@ -1,21 +1,22 @@
 {
   "schemaVersion": 1,
   "version": "1.2.8",
-  "status": "owner-authorized-release-artifact-not-independent-security-approval",
+  "status": "published-owner-authorized-release-artifact-not-independent-security-approval",
   "packageRoot": "G's Cyberpunk 2077 Optimization for v2.31/",
   "package": {
     "repository": "giorgioherma/Gs-Cyberpunk2077_Optimizations",
-    "runId": 47934358196,
-    "runNumber": 1182,
-    "sourceCommit": "06de536e0db694a2507cc37c91c7ada1cecc73c5",
+    "runId": 48431158018,
+    "runNumber": 1184,
+    "sourceCommit": "3e6b68b71a2acb387e48f0da104c269703735d90",
     "workflow": ".github/workflows/build-windows.yml",
     "artifacts": [
       {
-        "id": 16111222299,
-        "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1182-a1",
-        "sha256": "4f73ba400a8db14936bfd8135bee1b5eb66d78934b1d4647854a8734e0e0db03"
+        "id": 16349085345,
+        "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1184-a1",
+        "sha256": "9e16cf4526f0a78592612fa680b7cd7b2284535bfc9512ef05fdecc8140a9ff0"
       }
-    ]
+    ],
+    "branch": "dev/cp231-backport"
   },
   "runAttempt": 1,
   "producers": [
@@ -115,7 +116,7 @@
     "components/grsp/payload/G-REDscript-Profiler.dll": "a2049ec5de3c5a4b06e02c0c2f58782a38a229aceac755b8fb3df3df5277a913",
     "components/cet-resolver/app/runtime/native/G-Engine.dll": "ad6b90e0a7114cb90ae7375acfb23f2ab96a40955176c0522aa791206f38277b",
     "components/presentmon/PresentMon.exe": "b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af",
-    "components/cet-resolver/app/runtime/native/G-Controller.dll": "e518f135c311718269172ecf7607181035ae5510ec056f41aeb57fea72e36a60",
+    "components/cet-resolver/app/runtime/native/G-Controller.dll": "31ad92da4ee00aad4eca491d52176db42b1844042e03046315bb9dfc2b3ef5a9",
     "components/cet-resolver/app/runtime/native/G-Controller.ini": "e1b7228e854ec4a2dfc12f3402e3bbf524327b526d51fdc324adb15aefb3040e"
   },
   "guide": {
@@ -123,9 +124,21 @@
     "sha256": "63775ef117ff58a251a208844caf94374c2da01906ca7c7fe73ddfd2c65409f7"
   },
   "controllerPayload": {
-    "sourceCommit": "06de536e0db694a2507cc37c91c7ada1cecc73c5",
-    "ciRun": 47934358196,
+    "sourceCommit": "3e6b68b71a2acb387e48f0da104c269703735d90",
+    "ciRun": 48431158018,
     "sdkCommit": "f9ad5334362a8a0815baf58f47615697485feb52",
     "runtimeValidated": false
+  },
+  "verificationScope": "Exact artifact digest, independent ZIP inventory and owner manifest audit, released asset re-download SHA-256 checked in successful release promotion #4. No universal runtime or independent security certification.",
+  "publication": {
+    "runId": 48465875105,
+    "releaseId": 476138201,
+    "tag": "v1.2.8",
+    "tagSourceCommit": "3e6b68b71a2acb387e48f0da104c269703735d90",
+    "assetId": 858508484,
+    "assetSha256": "9e16cf4526f0a78592612fa680b7cd7b2284535bfc9512ef05fdecc8140a9ff0",
+    "assetBytes": 92926553,
+    "archiveFiles": 699,
+    "assetUrl": "https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/download/v1.2.8/Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1184-a1.zip"
   }
 }

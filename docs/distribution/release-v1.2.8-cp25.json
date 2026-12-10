@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "version": "1.2.8",
+  "status": "published-owner-authorized-release-artifact-not-independent-security-approval",
+  "packageRoot": "G's Cyberpunk 2077 Optimization for v2.5/",
+  "package": {
+    "repository": "giorgioherma/Gs-Cyberpunk2077_Optimizations",
+    "branch": "dev/cp25-compatibility",
+    "runId": 48459593602,
+    "runNumber": 47,
+    "sourceCommit": "f7b15c05e952ad77b405bb87b9ab3536d9908a04",
+    "workflow": ".github/workflows/cp25-integration.yml",
+    "artifacts": [
+      {
+        "id": 16361440566,
+        "name": "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run47-a1",
+        "sha256": "0d97c6e9f2e0913f5399e38ead36cc604009157669c059250542ad015a013ddd"
+      }
+    ]
+  },
+  "runAttempt": 1,
+  "guide": {
+    "path": "GCO-INSTRUCTIONS.pdf",
+    "sha256": "63775ef117ff58a251a208844caf94374c2da01906ca7c7fe73ddfd2c65409f7"
+  },
+  "payloadSha256": {
+    "components/cet/payload/cyber_engine_tweaks.PROFILER.dll": "ed5a33c84d7747c37b926d669c1cdce7eb30abcb8293c7609e7aa3999a950e7d",
+    "components/grsp/payload/G-REDscript-Profiler.dll": "cb4f15a82bedb63500797401ee5a3c5fac03960bb1169bc8f5d92a5dac911b55",
+    "components/cet-resolver/app/runtime/native/G-Engine.dll": "228b2046c60a08c774f7faf7b49bd874a661103e65284b05b881429862a25a5a",
+    "components/cet-resolver/app/runtime/native/G-Controller.dll": "608abe63fc207021c49c9d727cf6e21145fa192d570982c11943e47d8bd58396",
+    "components/presentmon/PresentMon.exe": "b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af"
+  },
+  "centralCp25": {
+    "frameworks": {
+      "gameFileVersion": "3.0.88.46235",
+      "gameExecutableSha256": "d36e74c47592e9c656ae250078cb40b2be63c782af5bfbeff2280d43e653fab4",
+      "cetVersion": "1.38.1",
+      "cetOfficialSha256": "f0acdad154bd0033583e0f6e675ea18b4bdb60cda28133d792a4674e6d7f228a",
+      "red4extVersion": "1.31.0",
+      "redscriptVersion": "0.5.32",
+      "sccExeSha256": "f7bf0a5a0986aec61d360ae79a3e957b8e21c0781309193a2a056c7bde0e90bc",
+      "sccLibrarySha256": "114851d192ec815119bbfa2272da572bf026fea8e5c0a910a4c8ad84b877dc09",
+      "addressMapSha256": "eab304f38074145ab5ef53e2aa741576ba00674138761fafff23252005948fd4"
+    },
+    "components": {
+      "cet": {
+        "nativeSourceCommit": "03cb4e71c5c2ff0d6683bfd6fbccf13f806a9e2f",
+        "ciRun": 47342589062,
+        "artifactId": 15846272929,
+        "nativeSha256": "ed5a33c84d7747c37b926d669c1cdce7eb30abcb8293c7609e7aa3999a950e7d"
+      },
+      "grsp": {
+        "nativeSourceCommit": "b426611088b49ce00364c2a429d82f2e3fcc7f05",
+        "ciRun": 47273132382,
+        "artifactId": 15812547756,
+        "nativeSha256": "cb4f15a82bedb63500797401ee5a3c5fac03960bb1169bc8f5d92a5dac911b55"
+      }
+    },
+    "engine": {
+      "id": "cet-resolver",
+      "nativeTargetGame": "2.5",
+      "nativeAdmission": "admitted",
+      "nativeSourceCommit": "ff5cd2a37f551b52381bddf4a7d4c145aeccdf2a",
+      "nativeOwnerCiRun": 47678831980,
+      "nativeOwnerArtifactId": 15999364579,
+      "nativeSha256": "228b2046c60a08c774f7faf7b49bd874a661103e65284b05b881429862a25a5a",
+      "nativeRuntimeValidated": false,
+      "privateDispatchAdmission": "refused",
+      "correctedProfilerDispatchCandidate": true,
+      "correctedProfilerSha256": "ed5a33c84d7747c37b926d669c1cdce7eb30abcb8293c7609e7aa3999a950e7d"
+    },
+    "controller": {
+      "sourceCommit": "d56579af332b0c39cc2c872598720880b0f62741",
+      "ciRun": 47473764459,
+      "sdkCommit": "0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e",
+      "runtimeValidated": false,
+      "dllPath": "components/cet-resolver/app/runtime/native/G-Controller.dll",
+      "iniPath": "components/cet-resolver/app/runtime/native/G-Controller.ini",
+      "dllSha256": "608abe63fc207021c49c9d727cf6e21145fa192d570982c11943e47d8bd58396"
+    }
+  },
+  "verificationScope": "Exact artifact digest, independent ZIP inventory and owner manifest audit, released asset re-download SHA-256 checked in successful release promotion #4. No universal runtime or independent security certification.",
+  "publication": {
+    "runId": 48465875105,
+    "releaseId": 476138201,
+    "tag": "v1.2.8",
+    "tagSourceCommit": "3e6b68b71a2acb387e48f0da104c269703735d90",
+    "assetId": 858508488,
+    "assetSha256": "0d97c6e9f2e0913f5399e38ead36cc604009157669c059250542ad015a013ddd",
+    "assetBytes": 93004870,
+    "archiveFiles": 681,
+    "assetUrl": "https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/download/v1.2.8/Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run47-a1.zip"
+  }
+}

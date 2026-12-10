@@ -1,40 +1,61 @@
-# G's Cyberpunk 2077 Optimizer v1.2.8 — Cyberpunk 2077 v2.31
+# G's Cyberpunk 2077 Optimization v1.2.8
 
-Final CP2.31 feature release. The portable ZIP is the exact successful [full integration build #1182](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/47934358196), without rebuilding or repackaging. CP2.31 development is frozen on main; CP2.5 optimization research continues independently.
+[Download v1.2.8](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.8) · [Source changes since v1.2.7](CHANGES-v1.2.8.md) · [Build provenance](BUILD-PROVENANCE.md)
 
-## v1.2.8 — Cyberpunk 2077 v2.31 (2026-12-08)
+Two independent packages, one GCO version. Choose the exact game target; never interchange native payloads.
 
-### Runtime and optimization
-- Added G-Controller, an automatic native controller-input gate. Suppresses redundant neutral-stick events after eight seconds of inactivity and resumes normal input on meaningful input. Supports keyboard/mouse-only use and later controller connection; no extra polling or manual toggle. The bundled INI provides an emergency bypass.
-- Updated G-Engine native runtime with corrected CET profiler compatibility, native observer-demand routing and safer trampoline identity admission.
-- Improved 0-Engine OnAction routing: source-proven raw wildcard delivery, phase-local name/type demand, active-bucket fast returns and native Before/After demand integration. Unmatched or sleeping subscribers no longer require unnecessary fan-out.
-- Removed the G-GC small-heap admission threshold and strengthened shared-provider structural and lifecycle checks.
-- Corrected nested CET profiler timing accounting; retained the existing REDscript optimization library and generic-first generation.
+| Game | Framework requirements | Build |
+| --- | --- | --- |
+| Cyberpunk 2077 2.31 | CET 1.37.1; RED4ext 1.30.0; redscript 0.5.31; compatible 0-Engine | [#1184 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48431158018) — exact published artifact |
+| Cyberpunk 2077 2.50 | CET 1.38.1; RED4ext 1.31.0 or 1.31.1; redscript 0.5.32; compatible 0-Engine | [#47](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48459593602) — GREEN 2/2 |
 
-### Application and output
-- Fixed duplicate Analyze admission: first click locks immediately; initial capture verification runs off the UI thread.
-- Fixed V portrait flashing so the background remains static.
-- Fixed no-op generation: an already optimized stack reports no new work; missing/outdated G-Controller or framework support alone cannot create a pass. Real passes still include the verified controller DLL/INI; proven G-Engine replacements and explicitly admitted user opt-ins remain supported.
-- Removed duplicated CET/GRSP report folders. Combined reports link to original owner reports and retain one shared frame chronology.
-- Added readable per-archive optimization summaries beside the ZIP and explicit Cyberpunk v2.31 package/folder/launcher naming.
-- Preserved reversible Direct/MO2 output, original-source protection, and one shared bundled .NET 10 runtime.
+## What GCO does
 
-### Compatibility
-- This release targets Cyberpunk 2077 **2.31**, CET **1.37.1**, RED4ext **1.30.0**, redscript **0.5.31** and a compatible installed 0-Engine.
-- CP2.5 development is separate and is not included in this release.
-- Performance and compatible transformations depend on the installed collection and gameplay. Source refusals remain scoped; preserve original mods and disable an overlay if compilation or gameplay fails.
+Profiles CET and REDscript during actual gameplay, optionally records PresentMon frame times, analyzes the effective installed mod sources, and generates reversible, collection-specific optimization overlays. Includes G-CET Runtime Profiler and Resolver, G-REDscript Runtime Profiler and Resolver, G-Engine native runtime, G-Controller, G-GC and G-REDruntime support, PresentMon 2.6.0 and one bundled .NET 10 runtime. Supports Direct/Vortex and MO2. Follow the included PDF guide; keep original mods separate and restore profilers through GCO.
 
-## Verification and download identity
+## Changes in v1.2.8
 
-- Source: [06de536e0db694a2507cc37c91c7ada1cecc73c5](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/tree/06de536e0db694a2507cc37c91c7ada1cecc73c5)
-- CI: #1182 GREEN 1/1; 394 installation/CLI/package contracts, actual packaged functional WPF checks, controller support-only admission/refusal, Direct/MO2 restore and real combined report checks passed.
-- CET owner #2740 GREEN 6/6; G-Engine #133 GREEN 2/2; corrected CET native profiler #114.
-- ZIP: `Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1182-a1.zip` ([exact CI artifact](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/47934358196/artifacts/16111222299))
-- SHA-256: `4f73ba400a8db14936bfd8135bee1b5eb66d78934b1d4647854a8734e0e0db03` — 92,901,719 bytes; independently checked 699 unique archive files, CRC and 26 distinct manifest path hashes.
-- [Exact release provenance](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/main/docs/distribution/release-v1.2.8.json) · [Changelog](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/main/CHANGELOG.md)
+- Automatic controller dormancy and wake on meaningful input; improved 0-Engine OnAction demand routing and native observer integration.
+- Corrected nested CET timing, stronger structural shared-provider/lifecycle protection, and fixed G-GC support delivery.
+- Expanded current-layout semantic recognition and Lua local-budget recovery; author-optimized implementations are left intact when no applicable rewrite is proven.
+- More reliable capture preservation, reset and restoration; actionable incomplete/no-capture guidance, improved MO2 bridge ownership and standard instance/profile discovery.
+- First-click Analyze locking, no-op generation refusal, streamlined reports and per-archive output summaries. Support-only payloads do not independently authorize generation.
 
-## Observed performance (development capture)
+## December 10 maintenance refresh
+- Improved Direct and MO2 capture recovery: preserve complete F11 captures before starting another run; reset settled incomplete captures and stale frame/native dispatch state without losing original files or completed RESULTS. Clear stale UI capture state and provide actionable no-capture guidance.
+- Corrected MO2 bridge upgrade ownership, including the original public v1.2.7 bridge and CP2.31/CP2.5 switching. Discover standard portable and global instances and relocated common data bases while retaining effective-source and profile isolation.
+- Decoupled independent collect/report/restore operations from new-run eligibility where applicable; retain actionable recovery and narrow source refusal rather than blocking unrelated optimization work.
+- Extended source-aware CET rule recognition for CyberTrials, Appearance Menu Mod, Blackjack and Game Entity Examiner Tool. Keep applicable legacy layouts and author behavior.
+- Improved Lua local-budget recovery and shared native-read provider composition. Keep independently safe transforms when the 200-local limit prevents a helper, reserve space for the existing external read worker where possible, and recognize exact overlapping callback coverage without duplicate work.
+- G-GC is fixed support: remove capture-dependent threshold/calibration admission, retain default 0 KiB / 10 s and saved user settings; deliver with genuine optimization work, not as a standalone reason to generate.
+- Improved Dark Future REDscript owner recognition and explanatory skip diagnostics for author-implemented Flushing Etiquette and Negotiable Affection layouts; preserve existing author behavior.
+- Retained separate game-specific native/compiler/framework identities, single bundled .NET 10 runtime, verified owner payloads and reversible Direct/MO2 output.
 
-In the owner's preceding integrated #1177 two-capture gameplay comparison, the optimized capture measured 47.9% less CET exclusive work per second, 33.1% less REDscript exclusive work per second and 62.1% lower positive Lua allocation rate. OnAction combined callback CPU cost per incoming event fell 69.8%; 47 of 78 sampled calls took the new no-fanout path. The workloads and controller usage differed, so these are observed differences, not guaranteed improvements, isolated patch effects or total CPU savings. The final #1182 fixes are CI-verified; a complete live repeat of this exact rebuilt controller binary and final no-op UI has not been supplied. Controller source behavior was exercised in prior live captures; the final manifest retains runtimeValidated=false.
 
-Follow the included guide and keep original mods separate. This is owner-authorized distribution, not independent malware, licensing or universal gameplay certification.
+## CP2.31 verified build identity
+
+[Exact CP2.31 artifact and producer provenance](release-v1.2.8.json).
+
+- Source: [3e6b68b71a2acb387e48f0da104c269703735d90](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/tree/3e6b68b71a2acb387e48f0da104c269703735d90)
+- CI: [#1184 GREEN 1/1](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48431158018); 394 installation/CLI/package contracts, focused CET G-GC/native-read/CyberTrials and REDscript source contracts, MO2 ownership/lifecycle, packaged WPF and report checks; packaged G-REDruntime compiled against the vanilla cache. Full private collection CI replay was not requested.
+- Exact ZIP: [Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1184-a1.zip](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48431158018/artifacts/16349085345)
+- Artifact ID 16349085345; archive SHA-256 `9e16cf4526f0a78592612fa680b7cd7b2284535bfc9512ef05fdecc8140a9ff0`; 92,926,553 bytes (Actions metadata and upload log).
+- Published the exact already-built artifact on December 10; no rebuild or repack.
+
+## CP2.50 verified CI build identity
+
+- Source: [f7b15c05e952ad77b405bb87b9ab3536d9908a04](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/tree/f7b15c05e952ad77b405bb87b9ab3536d9908a04)
+- CI: [#47 GREEN 2/2](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48459593602); owner lifecycle, Direct/MO2 admission on both supported RED4ext versions, WPF functional checks, final package layout and launchers passed.
+- Exact ZIP: [Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run47-a1.zip](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48459593602/artifacts/16361440566)
+- Artifact ID 16361440566; SHA-256 `0d97c6e9f2e0913f5399e38ead36cc604009157669c059250542ad015a013ddd`; 93,004,870 bytes.
+- [Exact CP2.50 artifact and producer provenance](release-v1.2.8-cp25.json); [verified input evidence](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48459593602/artifacts/16360582726).
+
+## Compatibility and evidence
+
+The owner reported a controlled same-save idle comparison on CP2.31 with both profilers synchronized and approximately 38% higher average FPS, and accepted the build for release. This is installation-specific evidence, not a general performance guarantee. Two startup failures were reported: an access violation of unconfirmed cause and a 120-second watchdog timeout during concurrent CPU-intensive compilation. A subsequent launch and capture succeeded. The owner accepted the remaining uncertainty; no independent root-cause or broad gameplay stability certification is claimed.
+
+CP2.50 #47 passed the existing full integration snapshot lane, retaining conservative development/native-runtime evidence flags. Exact native identities and fallback safeguards are unchanged. CP2.51, universal mod compatibility and the full local issue-set replay are not claimed. Keep original mods and disable an overlay if compilation or gameplay fails. Publication is owner-authorized distribution, not independent malware, licensing or runtime certification.
+
+## Publication verification
+
+Published [v1.2.8](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.8) via [promotion #4 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48465875105). Both exact archives passed independent manifest/path/hash review (CP2.31 699 files, CP2.50 681 files) and re-downloaded public asset SHA-256 matched the approved CI artifacts. Release assets 858508484 (CP2.31) and 858508488 (CP2.50); tag points to exact #1184 source, CP2.50 source separately identified in provenance. The v1.2.7 release remains available. No rebuild or game/native changes during promotion.

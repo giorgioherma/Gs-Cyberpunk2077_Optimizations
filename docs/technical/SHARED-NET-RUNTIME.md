@@ -1,5 +1,7 @@
 # Shared Windows .NET runtime and CapFrameX compatibility
 
+**Current release:** [v1.2.8 — CP2.31 and CP2.50](../distribution/RELEASE-v1.2.8.md). [Current architecture](../ARCHITECTURE.md) and [source changes](../distribution/CHANGES-v1.2.8.md) govern current target ownership and behavior. Dated implementation details below are retained in their original technical context.
+
 **Decision 2026-11-04:** target **.NET 10 Windows Desktop / win-x64** for the new unified app and aim for **one private Desktop Runtime** in the final integrated package. This is a **packaging goal**, not a claim that the existing independently published managers/CapFrameX have already been retargeted or can launch from one shared runtime.
 
 ## Verified source-level requirements

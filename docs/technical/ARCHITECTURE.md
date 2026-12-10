@@ -1,5 +1,7 @@
 # Architecture, ownership and internal state machine
 
+**Current release:** [v1.2.8 — CP2.31 and CP2.50](../distribution/RELEASE-v1.2.8.md). [Current architecture](../ARCHITECTURE.md) and [source changes](../distribution/CHANGES-v1.2.8.md) govern current target ownership and behavior. Dated implementation details below are retained in their original technical context.
+
 Technical detail of [approved GCO architecture](../ARCHITECTURE.md). Scope and branch routing are defined only by [CURRENT-TASK](../../CURRENT-TASK.md).
 
 ## Product topology
