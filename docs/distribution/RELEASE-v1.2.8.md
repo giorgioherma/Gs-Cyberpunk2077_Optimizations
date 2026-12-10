@@ -54,3 +54,6 @@ The owner reported a controlled same-save idle comparison on CP2.31 with both pr
 
 CP2.50 #47 passed the existing full integration snapshot lane, retaining conservative development/native-runtime evidence flags. Exact native identities and fallback safeguards are unchanged. CP2.51, universal mod compatibility and the full local issue-set replay are not claimed. Keep original mods and disable an overlay if compilation or gameplay fails. Publication is owner-authorized distribution, not independent malware, licensing or runtime certification.
 
+## Publication verification
+
+Published [v1.2.8](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.8) via [promotion #4 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48465875105). Both exact archives passed independent manifest/path/hash review (CP2.31 699 files, CP2.50 681 files) and re-downloaded public asset SHA-256 matched approved CI artifacts. Release assets 858508484 (CP2.31) and 858508488 (CP2.50); tag points to exact #1184 source, CP2.50 source separately identified in provenance. Prior v1.2.7 preserved. No rebuild or game/native changes. Release task complete.

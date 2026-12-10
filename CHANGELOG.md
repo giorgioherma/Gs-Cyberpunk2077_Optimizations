@@ -2,7 +2,7 @@
 
 ## v1.2.8 — Cyberpunk 2077 v2.31 and v2.50 (2026-12-10)
 
-The CP2.31 maintenance build is owner-approved; the independent CP2.50 v1.2.8 build #47 passed CI. Select the package matching the exact supported game version.
+[Published v1.2.8](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.8) includes the approved CP2.31 #1184 and CP2.50 #47 green artifacts. Select the package matching the exact supported game version.
 
 ### December 10 maintenance refresh — both targets
 - Improved Direct and MO2 capture recovery: preserve complete F11 captures before starting another run; reset settled incomplete captures and stale frame/native dispatch state without losing original files or completed RESULTS. Clear stale UI capture state and provide actionable no-capture guidance.
