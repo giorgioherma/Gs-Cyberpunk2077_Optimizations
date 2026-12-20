@@ -69,14 +69,14 @@ public static class ComponentBundleVerifier
                 bool compatibleBuildsValid;
                 if (profile.AlternateCet is null)
                     compatibleBuildsValid =
-                        !metadata.TryGetProperty("compatibleOfficialBuilds", out var builds) ||
-                        (builds.ValueKind == JsonValueKind.Array && builds.GetArrayLength() == 0);
+                        !metadata.TryGetProperty("compatibleOfficialBuilds", out var emptyBuilds) ||
+                        (emptyBuilds.ValueKind == JsonValueKind.Array && emptyBuilds.GetArrayLength() == 0);
                 else
                     compatibleBuildsValid =
-                        metadata.TryGetProperty("compatibleOfficialBuilds", out var builds) &&
-                        builds.ValueKind == JsonValueKind.Array && builds.GetArrayLength() == 1 &&
-                        builds[0].GetProperty("version").GetString() == profile.AlternateCet &&
-                        EqualHash(builds[0].GetProperty("officialSha256").GetString(), profile.AlternateCetSha256);
+                        metadata.TryGetProperty("compatibleOfficialBuilds", out var declaredBuilds) &&
+                        declaredBuilds.ValueKind == JsonValueKind.Array && declaredBuilds.GetArrayLength() == 1 &&
+                        declaredBuilds[0].GetProperty("version").GetString() == profile.AlternateCet &&
+                        EqualHash(declaredBuilds[0].GetProperty("officialSha256").GetString(), profile.AlternateCetSha256);
                 if (metadata.GetProperty("version").GetString() != profile.Cet ||
                     !EqualHash(metadata.GetProperty("officialSha256").GetString(), profile.CetSha256) ||
                     !compatibleBuildsValid ||
