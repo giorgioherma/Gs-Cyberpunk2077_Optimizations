@@ -47,6 +47,7 @@ public sealed class ProfilerService : IProfilerService
             manifest.LiveResultFiles.Count == 0 ||
             manifest.TargetCet.CompatibleOfficialBuilds.Any(build =>
                 string.IsNullOrWhiteSpace(build.Version) ||
+                string.IsNullOrWhiteSpace(build.OfficialSha256) ||
                 build.OfficialSha256.Length != 64 ||
                 !build.OfficialSha256.All(Uri.IsHexDigit) ||
                 HashEquals(build.OfficialSha256, manifest.TargetCet.OfficialSha256)) ||
