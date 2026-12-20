@@ -185,21 +185,25 @@ public static class FrameworkPreflight
         var count = problems.Count;
         var cetRequired = versions.Cet;
         var cetSha256 = versions.CetSha256;
-        if (versions.AlternateCet is { } alternateCet &&
-            Parts(installed.Cet.Version) is { } foundCet &&
-            Compare(foundCet, Parts(alternateCet)!) == 0)
+        var foundCet = Parts(installed.Cet.Version);
+        var matchesPrimaryCet = foundCet is not null &&
+            Compare(foundCet, Parts(versions.Cet)!) == 0;
+        var matchesAlternateCet = versions.AlternateCet is { } alternateCet &&
+            foundCet is not null && Compare(foundCet, Parts(alternateCet)!) == 0;
+        if (matchesAlternateCet)
         {
-            cetRequired = alternateCet;
+            cetRequired = versions.AlternateCet!;
             cetSha256 = versions.AlternateCetSha256;
         }
-        Check(installed.Cet, "CET", cetRequired, problems);
+        var cetCheckRequirement = versions.AlternateCet is { } supportedCet &&
+            !matchesPrimaryCet && !matchesAlternateCet
+                ? versions.Cet + " or " + supportedCet
+                : cetRequired;
+        Check(installed.Cet, "CET", cetCheckRequirement, problems);
         if (cetSha256 is not null && installed.Cet.Present &&
             !string.Equals(installed.Cet.Sha256, cetSha256, StringComparison.OrdinalIgnoreCase))
             problems.Add($"CET {cetRequired} original binary identity could not be verified against the official release.");
-        var cetDisplayRequired = versions.AlternateCet is { } supportedCet
-            ? versions.Cet + " or " + supportedCet
-            : versions.Cet;
-        var cet = new FrameworkGateStatus("CET", cetDisplayRequired,
+        var cet = new FrameworkGateStatus("CET", cetCheckRequirement,
             installed.Cet.Present, installed.Cet.Version, problems.Count == count);
 
         // 0-Engine is presence-only: folder + init.lua, with no version lock.
