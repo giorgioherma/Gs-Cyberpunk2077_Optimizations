@@ -92,11 +92,12 @@ internal static class Mo2StartupController
                 UseShellExecute = false,
                 WorkingDirectory = folder
             };
-            // MO2 2.5.2: an empty -i selects portable; omitting it
-            // can reopen the last-used global instance.
-            start.ArgumentList.Add("-i");
-            if (!location.IsPortable)
-                start.ArgumentList.Add(Path.GetFileName(location.InstanceFolder));
+            // MO2 2.5.2 treats "-i" with no value as a query and exits
+            // before showing the window. Portable instances use MO2's normal
+            // current-instance/portable-lock behavior; only global instances
+            // take -i <name>.
+            foreach (var argument in Mo2LaunchArguments.For(location))
+                start.ArgumentList.Add(argument);
             // The already-approved VERIFY token authorizes only this exact
             // GCO package's existing frame controller. The MO2 bridge never
             // accepts an executable path or command line from a request.
