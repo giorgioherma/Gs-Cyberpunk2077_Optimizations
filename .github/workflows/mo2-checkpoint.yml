@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - MO2_integration
+      - dev/cp25-compatibility
     paths:
       - '.ci/checkpoints/mo2.txt'
 
@@ -42,6 +43,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'GCO_MO2_PYTHON_BRIDGE_CONTRACT_FAILED' }
           dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --mo2-profile-contract
           if ($LASTEXITCODE -ne 0) { throw 'GCO_MO2_CSHARP_PROFILE_CONTRACT_FAILED' }
+          dotnet build src/GTotalOptimizer.App/GTotalOptimizer.App.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'GCO_MO2_WPF_STARTUP_BUILD_FAILED' }
 
       - name: Download official MO2 Windows release (no installer execution)
         id: official
