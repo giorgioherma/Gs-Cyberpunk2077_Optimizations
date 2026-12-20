@@ -111,6 +111,31 @@ jobs:
             dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$env:RUNNER_TEMP/cp25-owner/package-$case" "$env:RUNNER_TEMP/cp25-owner/official.asi" "$env:RUNNER_TEMP/cp25-owner/game-$case" mo2
             if ($LASTEXITCODE -ne 0) { throw "RED4ext MO2 admission failed: $case" }
           }
+      - name: Verify official CET 1.38.0 binary in Direct and MO2 admission
+        if: '!cancelled() && steps.admission_roots.outcome == ''success'''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $work="$env:RUNNER_TEMP/cp25-owner"
+          $archive="$work/cet_1_38_0.zip"
+          Invoke-WebRequest -Uri 'https://github.com/maximegmd/CyberEngineTweaks/releases/download/v1.38.0/cet_1_38_0.zip' -OutFile $archive
+          $archiveHash=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          if ($archiveHash -ne '6DA2E91B07D5EA9DD4AA32145B2C2920A976ABEE481854976E2AE82169B612E1') {
+            throw "Official CET 1.38.0 archive identity mismatch: $archiveHash"
+          }
+          $extract="$work/cet-1.38.0"
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract
+          $cet1380=Join-Path $extract 'bin/x64/plugins/cyber_engine_tweaks.asi'
+          if (!(Test-Path -LiteralPath $cet1380 -PathType Leaf)) { throw 'Official CET 1.38.0 ASI missing from release archive' }
+          $cases=@('direct-1380','mo2-1380')
+          foreach ($case in $cases) {
+            Copy-Item -LiteralPath "$work/package" -Destination "$work/package-$case" -Recurse
+            Copy-Item -LiteralPath "$work/real-target-game" -Destination "$work/game-$case" -Recurse
+          }
+          dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$work/package-direct-1380" $cet1380 "$work/game-direct-1380" direct
+          if ($LASTEXITCODE -ne 0) { throw 'CET 1.38.0 Direct admission failed' }
+          dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$work/package-mo2-1380" $cet1380 "$work/game-mo2-1380" mo2
+          if ($LASTEXITCODE -ne 0) { throw 'CET 1.38.0 MO2 admission failed' }
       - name: Verify frozen v1.2.7 installer behavior through actual CP2.5 WPF controls
         if: '!cancelled() && needs.route.outputs.snapshot == ''true'' && steps.admission_roots.outcome == ''success'''
         shell: pwsh
