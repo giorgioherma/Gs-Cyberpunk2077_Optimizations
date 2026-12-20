@@ -1,2 +1,2 @@
 snapshot
-2026-12-20 owner-requested CP2.5 CET 1.38.0 compatibility and testable artifact; full existing integration validation
+2026-12-20 owner-requested CP2.5 CET 1.38.0 framework and CET owner compatibility fix; build testable artifact
