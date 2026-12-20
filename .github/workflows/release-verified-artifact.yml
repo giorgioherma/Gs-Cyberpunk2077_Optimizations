@@ -72,7 +72,8 @@ jobs:
           done
           for candidate in docs/distribution/release-v1.2.8.json docs/distribution/release-v1.2.8-cp25.json; do
             old_name=$(jq -er '.publication.assetUrl | split("/")[-1]' "$candidate")
-            old_ids=$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" --jq --arg name "$old_name" '[.[] | select(.name == $name) | .id] | .[]')
+            gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" > "$RUNNER_TEMP/release-assets-before-delete.json"
+            old_ids=$(jq -r --arg name "$old_name" '.[] | select(.name == $name) | .id' "$RUNNER_TEMP/release-assets-before-delete.json")
             if [[ -n "$old_ids" ]]; then
               while IFS= read -r asset_id; do
                 gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
