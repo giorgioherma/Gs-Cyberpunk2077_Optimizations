@@ -19,7 +19,8 @@ public enum FrameworkTarget { Cyberpunk231, Cyberpunk25 }
 internal sealed record FrameworkProfile(string Game, string Cet, string Red4, string Scc,
     string? AlternateRed4 = null, string? GameFileVersion = null, string? GameSha256 = null,
     string? CetSha256 = null, string? AddressMapSha256 = null,
-    string? SccExeSha256 = null, string? SccLibrarySha256 = null);
+    string? SccExeSha256 = null, string? SccLibrarySha256 = null,
+    string? AlternateCet = null, string? AlternateCetSha256 = null);
 
 public sealed record GameFrameworkEvidence(
     FrameworkEvidence Game, FrameworkEvidence Cet, FrameworkEvidence ZeroEngine,
@@ -83,12 +84,14 @@ public static class FrameworkPreflight
     public const string Cp25AddressMapSha256 = "EAB304F38074145AB5EF53E2AA741576BA00674138761FAFFF23252005948FD4";
     public const string Cp25GameSha256 = "D36E74C47592E9C656AE250078CB40B2BE63C782AF5BFBEFF2280D43E653FAB4";
     public const string Cp25CetSha256 = "F0ACDAD154BD0033583E0F6E675EA18B4BDB60CDA28133D792A4674E6D7F228A";
+    public const string Cp25Cet1380Sha256 = "ACB12B25CFCF77C3F5A84DF7CD4F4AE5074B8269E7C7389F349E12B237F88D6E";
     private static readonly FrameworkProfile LegacyProfile = new("2.31", "1.37.1", "1.30.0", "0.5.31",
         SccExeSha256: RedscriptCompilerFingerprints.Official031Exe,
         SccLibrarySha256: RedscriptCompilerFingerprints.Official031Library);
     private static readonly FrameworkProfile Cp25Profile = new("2.5", "1.38.1", "1.31.0", "0.5.32",
         "1.31.1", Cp25GameFileVersion, Cp25GameSha256, Cp25CetSha256, Cp25AddressMapSha256,
-        RedscriptCompilerFingerprints.Official032Exe, RedscriptCompilerFingerprints.Official032Library);
+        RedscriptCompilerFingerprints.Official032Exe, RedscriptCompilerFingerprints.Official032Library,
+        AlternateCet: "1.38.0", AlternateCetSha256: Cp25Cet1380Sha256);
 
     internal static FrameworkProfile ProfileFor(FrameworkTarget target) => target switch
     {
@@ -180,11 +183,23 @@ public static class FrameworkPreflight
         // Measure whether the SAME check added an issue; do not parse error
         // strings or invent a separate UI compatibility decision.
         var count = problems.Count;
-        Check(installed.Cet, "CET", versions.Cet, problems);
-        if (versions.CetSha256 is not null && installed.Cet.Present &&
-            !string.Equals(installed.Cet.Sha256, versions.CetSha256, StringComparison.OrdinalIgnoreCase))
-            problems.Add($"CET {versions.Cet} original binary identity could not be verified against the official release.");
-        var cet = new FrameworkGateStatus("CET", versions.Cet,
+        var cetRequired = versions.Cet;
+        var cetSha256 = versions.CetSha256;
+        if (versions.AlternateCet is { } alternateCet &&
+            Parts(installed.Cet.Version) is { } foundCet &&
+            Compare(foundCet, Parts(alternateCet)!) == 0)
+        {
+            cetRequired = alternateCet;
+            cetSha256 = versions.AlternateCetSha256;
+        }
+        Check(installed.Cet, "CET", cetRequired, problems);
+        if (cetSha256 is not null && installed.Cet.Present &&
+            !string.Equals(installed.Cet.Sha256, cetSha256, StringComparison.OrdinalIgnoreCase))
+            problems.Add($"CET {cetRequired} original binary identity could not be verified against the official release.");
+        var cetDisplayRequired = versions.AlternateCet is { } supportedCet
+            ? versions.Cet + " or " + supportedCet
+            : versions.Cet;
+        var cet = new FrameworkGateStatus("CET", cetDisplayRequired,
             installed.Cet.Present, installed.Cet.Version, problems.Count == count);
 
         // 0-Engine is presence-only: folder + init.lua, with no version lock.
