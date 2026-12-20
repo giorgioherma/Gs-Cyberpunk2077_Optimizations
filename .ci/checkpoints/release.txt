@@ -1,2 +1,2 @@
 release=v1.2.8
-2026-12-10 owner-authorized parallel release; CP2.31 #1184 artifact 16349085345; CP2.50 #47 artifact 16361440566
+2026-12-20 owner-authorized asset refresh; CP2.31 #1185 attempt 2 artifact 17373320757; CP2.5 #51 artifact 17368937460. Keep existing tag/title/notes.
