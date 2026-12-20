@@ -53,15 +53,17 @@ internal static class Cp25PackageTargetTests
             wrongHash.Detail.Contains("expected " + FrameworkPreflight.Cp25GameSha256) &&
             UserFacingConsoleText.FrameworkGuidance(wrongHash).Contains("verify game files"),
             "Changed image must be refused with an actionable diagnostic");
-        Check(FrameworkPreflight.Evaluate(evidence, FrameworkTarget.Cyberpunk25).Ready,
-            "Exact supported build must remain admitted");
+        var acceptedCet1381 = FrameworkPreflight.Evaluate(evidence, FrameworkTarget.Cyberpunk25);
+        Check(acceptedCet1381.Ready &&
+            acceptedCet1381.Gates.Single(g => g.Name == "CET").Required == "1.38.1",
+            "Exact canonical CET 1.38.1 build must remain admitted and identify its installed version");
         var cet1380 = evidence with
         {
             Cet = new(true, "1.38.0") { Sha256 = FrameworkPreflight.Cp25Cet1380Sha256 }
         };
         var acceptedCet1380 = FrameworkPreflight.Evaluate(cet1380, FrameworkTarget.Cyberpunk25);
         Check(acceptedCet1380.Ready &&
-            acceptedCet1380.Gates.Single(g => g.Name == "CET").Required.Contains("1.38.0"),
+            acceptedCet1380.Gates.Single(g => g.Name == "CET").Required == "1.38.0",
             "Official CET 1.38.0 exact version/hash pair refused: " + acceptedCet1380.Detail);
         var cet1380WrongHash = FrameworkPreflight.Evaluate(cet1380 with
         {
@@ -77,7 +79,8 @@ internal static class Cp25PackageTargetTests
         }, FrameworkTarget.Cyberpunk25);
         Check(!cet1380WrongHash.Ready && !cet1380WrongHash.Gates.Single(g => g.Name == "CET").Ready &&
             !cetCrossedHash.Ready && !cetCrossedHash.Gates.Single(g => g.Name == "CET").Ready &&
-            !cetUnknown.Ready && !cetUnknown.Gates.Single(g => g.Name == "CET").Ready,
+            !cetUnknown.Ready && !cetUnknown.Gates.Single(g => g.Name == "CET").Ready &&
+            cetUnknown.Gates.Single(g => g.Name == "CET").Required == "1.38.1 or 1.38.0",
             "Wrong hash/version pairing or unreviewed CET version accepted");
         foreach (string version in new[] { "1.31.0", "1.31.1" })
         {
