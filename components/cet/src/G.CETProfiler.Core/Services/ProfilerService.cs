@@ -39,11 +39,21 @@ public sealed class ProfilerService : IProfilerService
         manifest = JsonSerializer.Deserialize<PackageManifest>(File.ReadAllText(manifestPath), JsonOptions)
             ?? throw new InvalidOperationException("MANIFEST.json could not be parsed.");
 
+        manifest.TargetCet.CompatibleOfficialBuilds ??= [];
         if (string.IsNullOrWhiteSpace(manifest.PackageVersion) ||
+            string.IsNullOrWhiteSpace(manifest.TargetCet.OfficialSha256) ||
             string.IsNullOrWhiteSpace(manifest.TargetCet.ProfilerSha256) ||
             string.IsNullOrWhiteSpace(manifest.TargetCet.ProfilerPackageFile) ||
-            manifest.LiveResultFiles.Count == 0)
-            throw new InvalidOperationException("MANIFEST.json is incomplete.");
+            manifest.LiveResultFiles.Count == 0 ||
+            manifest.TargetCet.CompatibleOfficialBuilds.Any(build =>
+                string.IsNullOrWhiteSpace(build.Version) ||
+                build.OfficialSha256.Length != 64 ||
+                !build.OfficialSha256.All(Uri.IsHexDigit) ||
+                HashEquals(build.OfficialSha256, manifest.TargetCet.OfficialSha256)) ||
+            manifest.TargetCet.CompatibleOfficialBuilds
+                .GroupBy(build => build.OfficialSha256, StringComparer.OrdinalIgnoreCase)
+                .Any(group => group.Count() > 1))
+            throw new InvalidOperationException("MANIFEST.json is incomplete or contains invalid CET official build identities.");
 
         bindings = new BindingService();
         zeroEngine = new ZeroEngineService(manifest);
@@ -58,7 +68,7 @@ public sealed class ProfilerService : IProfilerService
 
         var cet = liveHash is null
             ? "MISSING"
-            : HashEquals(liveHash, officialHash)
+            : IsOfficialCetHash(liveHash)
                 ? "OFFICIAL"
                 : HashEquals(liveHash, profilerHash)
                     ? "PROFILER_ACTIVE"
@@ -149,9 +159,9 @@ public sealed class ProfilerService : IProfilerService
         var profilerHash = manifest.TargetCet.ProfilerSha256.ToLowerInvariant();
         var liveHash = FileSystemService.Sha256(paths.LiveAsi)!;
 
-        if (!HashEquals(liveHash, officialHash))
+        if (!IsOfficialCetHash(liveHash))
             throw new InvalidOperationException(
-                $"Installed CET ASI is not the exact supported official CET {manifest.TargetCet.Version} binary. Preexisting unmanaged profiler or unknown CET refused. No files were changed.");
+                $"Installed CET ASI is not an exact supported official CET binary. Preexisting unmanaged profiler or unknown CET refused. No files were changed.");
 
         var profilerSource = Path.Combine(payloadRoot, manifest.TargetCet.ProfilerPackageFile);
         // One canonical packaged source. Legacy integrated/adaptive modes may
@@ -1447,6 +1457,11 @@ public sealed class ProfilerService : IProfilerService
             return "UNREADABLE";
         }
     }
+
+    private bool IsOfficialCetHash(string? hash) =>
+        HashEquals(hash, manifest.TargetCet.OfficialSha256) ||
+        manifest.TargetCet.CompatibleOfficialBuilds.Any(build =>
+            HashEquals(hash, build.OfficialSha256));
 
     private static bool HashEquals(string? left, string? right) =>
         !string.IsNullOrWhiteSpace(left) &&
