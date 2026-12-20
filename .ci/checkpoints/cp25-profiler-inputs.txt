@@ -1,2 +1,2 @@
 snapshot
-2026-12-20 owner-requested CP2.5 CET 1.38.0 framework and CET owner compatibility fix; build testable artifact
+2026-12-20 owner-requested CP2.5 CET 1.38.0 owner gate plus verified-version WPF display; build testable artifact
