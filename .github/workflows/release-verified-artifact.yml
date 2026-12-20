@@ -55,7 +55,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/release-before.json"
           jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .immutable == false' "$RUNNER_TEMP/release-before.json"
           before_title=$(jq -er '.name' "$RUNNER_TEMP/release-before.json")
-          before_body=$(jq -r '.body // ""' "$RUNNER_TEMP/release-before.json")
+          before_target=$(jq -er '.target_commitish' "$RUNNER_TEMP/release-before.json")
+          before_body_sha=$(jq -r --join-output '.body // ""' "$RUNNER_TEMP/release-before.json" | sha256sum | cut -d' ' -f1)
           mkdir "$RUNNER_TEMP/released"
           for candidate in docs/distribution/release-v1.2.8.json docs/distribution/release-v1.2.8-cp25.json; do
             old_name=$(jq -er '.publication.assetUrl | split("/")[-1]' "$candidate")
@@ -89,5 +90,7 @@ jobs:
             jq -e --arg name "$old_name" '[.[] | select(.name == $name)] | length == 0' "$RUNNER_TEMP/release-assets-after.json"
           done
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/release-after.json"
-          jq -e --arg tag "$RELEASE_TAG" --arg title "$before_title" --arg body "$before_body" '.tag_name == $tag and .name == $title and (.body // "") == $body and .draft == false and .immutable == false' "$RUNNER_TEMP/release-after.json"
+          after_body_sha=$(jq -r --join-output '.body // ""' "$RUNNER_TEMP/release-after.json" | sha256sum | cut -d' ' -f1)
+          jq -e --arg tag "$RELEASE_TAG" --arg title "$before_title" --arg target "$before_target" '.tag_name == $tag and .name == $title and .target_commitish == $target and .draft == false and .immutable == false' "$RUNNER_TEMP/release-after.json"
+          test "$before_body_sha" = "$after_body_sha"
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets --jq .
