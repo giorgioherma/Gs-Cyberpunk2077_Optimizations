@@ -55,6 +55,30 @@ internal static class Cp25PackageTargetTests
             "Changed image must be refused with an actionable diagnostic");
         Check(FrameworkPreflight.Evaluate(evidence, FrameworkTarget.Cyberpunk25).Ready,
             "Exact supported build must remain admitted");
+        var cet1380 = evidence with
+        {
+            Cet = new(true, "1.38.0") { Sha256 = FrameworkPreflight.Cp25Cet1380Sha256 }
+        };
+        var acceptedCet1380 = FrameworkPreflight.Evaluate(cet1380, FrameworkTarget.Cyberpunk25);
+        Check(acceptedCet1380.Ready &&
+            acceptedCet1380.Gates.Single(g => g.Name == "CET").Required.Contains("1.38.0"),
+            "Official CET 1.38.0 exact version/hash pair refused: " + acceptedCet1380.Detail);
+        var cet1380WrongHash = FrameworkPreflight.Evaluate(cet1380 with
+        {
+            Cet = cet1380.Cet with { Sha256 = new string('0', 64) }
+        }, FrameworkTarget.Cyberpunk25);
+        var cetCrossedHash = FrameworkPreflight.Evaluate(evidence with
+        {
+            Cet = new(true, "1.38.1") { Sha256 = FrameworkPreflight.Cp25Cet1380Sha256 }
+        }, FrameworkTarget.Cyberpunk25);
+        var cetUnknown = FrameworkPreflight.Evaluate(evidence with
+        {
+            Cet = new(true, "1.38.2") { Sha256 = FrameworkPreflight.Cp25CetSha256 }
+        }, FrameworkTarget.Cyberpunk25);
+        Check(!cet1380WrongHash.Ready && !cet1380WrongHash.Gates.Single(g => g.Name == "CET").Ready &&
+            !cetCrossedHash.Ready && !cetCrossedHash.Gates.Single(g => g.Name == "CET").Ready &&
+            !cetUnknown.Ready && !cetUnknown.Gates.Single(g => g.Name == "CET").Ready,
+            "Wrong hash/version pairing or unreviewed CET version accepted");
         foreach (string version in new[] { "1.31.0", "1.31.1" })
         {
             var accepted = FrameworkPreflight.Evaluate(evidence with { Red4ext = new(true, version) }, FrameworkTarget.Cyberpunk25);
