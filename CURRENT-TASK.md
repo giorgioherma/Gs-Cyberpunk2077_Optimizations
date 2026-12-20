@@ -1,8 +1,12 @@
 # Current CP2.31 maintenance release assignment
 
-Owner decision 2026-12-10: accept the exact last green CP2.31 v1.2.8 maintenance build #1184 and publish in parallel with a separate CP2.50 v1.2.8 build. No rebuild or additional optimization work. Preserve target-specific pins, standalone owner repos, both installations/staging folders and frozen main source; no CP2.5 merge into CP2.31.
+## Owner-directed MO2 portable launch follow-up — 2026-12-20
 
-## Verified implementation and build
+Owner explicitly reopened this narrow maintenance scope after the 2.5 fix: backport only the portable MO2 startup argument correction to CP2.31. Do not edit frozen main, change package versions/pins, install into either game, or modify staging/Vortex data.
+
+Source-level cause matches CP2.5: passing `-i` with no value makes official MO2 2.5.2 execute its instance-query path and return before opening the window. Added the shared launch-argument selector: portable returns no CLI arguments; global keeps `-i <instance name>`. Added both shapes to `Mo2ProfileSelectionTests.RunMixedLayouts`. Commits: `b76b7d8` (selector), `a468aa4` (startup call), `f2401ff` (regression), `0caee06` (existing MO2 workflow branch filter), `1ae0537` (checkpoint trigger). The existing MO2 workflow had been manually disabled; it was re-enabled and run #34 on `dev/cp231-backport`, currently in progress: [CI #34](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/50635963515). Await its result before claiming validation. No live MO2/game launch or installation was performed.
+
+## Verified CP2.31 v1.2.8 implementation and build
 
 A–K applicable findings from the [CP2.5 checklist](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/30b5b4c27985979163a2f47fa4ee9d4b7bf7ea79/CURRENT-TASK.md) implemented in 8a1f715, 6651dcf, 31f409a. The exact owner adaptation initially failed patch application in #1183; 3e6b68b normalized patch bytes before strict Git check/apply. [#1184](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48431158018) GREEN 1/1 confirms actual managed adaptation and compilation, 394 installation/CLI/package contracts, fixed G-GC, native-read overlap and local-budget recovery, CyberTrials, five affected REDscript synthetic-source contracts, MO2 ownership/restore, packaged runtime SCC against vanilla, WPF and combined report/identity checks. Full private collection source replay not run. No standalone source or native pin changes.
 
