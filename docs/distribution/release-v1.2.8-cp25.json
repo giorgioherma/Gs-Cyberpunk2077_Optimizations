@@ -6,15 +6,15 @@
   "package": {
     "repository": "giorgioherma/Gs-Cyberpunk2077_Optimizations",
     "branch": "dev/cp25-compatibility",
-    "runId": 48459593602,
-    "runNumber": 47,
-    "sourceCommit": "f7b15c05e952ad77b405bb87b9ab3536d9908a04",
+    "runId": 50632691397,
+    "runNumber": 51,
+    "sourceCommit": "fe7fa27faa6bb18a2ab8833deddabdf8f4a81fb5",
     "workflow": ".github/workflows/cp25-integration.yml",
     "artifacts": [
       {
-        "id": 16361440566,
-        "name": "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run47-a1",
-        "sha256": "0d97c6e9f2e0913f5399e38ead36cc604009157669c059250542ad015a013ddd"
+        "id": 17368937460,
+        "name": "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run51-a1",
+        "sha256": "716b2f628549817bc9a41d3f88d086a6e240c71ce0dac4eb868529f593e5438c"
       }
     ]
   },
