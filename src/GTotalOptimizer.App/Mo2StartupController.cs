@@ -109,12 +109,12 @@ internal static class Mo2StartupController
                 UseShellExecute = false,
                 WorkingDirectory = folder
             };
-            // MO2 v2.5.2 commandline.cpp defines -i with implicit_value("");
-            // InstanceManager::currentInstance uses empty override for portable.
-            // No argument means last-used instance, which may be global.
-            start.ArgumentList.Add("-i");
-            if (!location.IsPortable)
-                start.ArgumentList.Add(Path.GetFileName(location.InstanceFolder));
+            // MO2 2.5.2 treats "-i" with no value as a query: runPostApplication
+            // prints the current instance and exits before showing the window.
+            // Portable instances are selected by MO2's normal current-instance
+            // state (or portable.txt lock); only global instances take -i <name>.
+            foreach (var argument in Mo2LaunchArguments.For(location))
+                start.ArgumentList.Add(argument);
             // The already-approved VERIFY token authorizes only this exact
             // GCO package's existing frame controller. The MO2 bridge never
             // accepts an executable path or command line from a request.

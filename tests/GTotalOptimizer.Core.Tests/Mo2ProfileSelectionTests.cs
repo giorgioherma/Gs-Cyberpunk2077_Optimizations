@@ -37,9 +37,15 @@ internal static class Mo2ProfileSelectionTests
             Check(both.IsPortable && both.InstanceFolder == app &&
                 both.InstanceChoices.Count == 2 && both.InstanceChoices.Contains(global),
                 "existing portable default hid the global instance");
+            var portableLaunch = Mo2LaunchArguments.For(both);
+            Check(portableLaunch.Count == 0,
+                "portable launch passed empty -i, which makes MO2 query and exit instead of opening");
             var chosen = Mo2InstallLocator.Inspect(app, global, local);
             Check(chosen.HasConfiguration && !chosen.IsPortable && chosen.InstanceFolder == global,
                 "explicit global selection fell back to portable");
+            var globalLaunch = Mo2LaunchArguments.For(chosen);
+            Check(globalLaunch.SequenceEqual(new[] { "-i", Path.GetFileName(global) }),
+                "global launch did not explicitly select its instance name");
             var selected = Mo2SourceInspector.Discover(chosen.InstanceFolder);
             Check(selected.Recognized && selected.ModsDirectory == Path.Combine(data, "mods") &&
                 selected.ProfilesDirectory == Path.Combine(data, "profiles") &&
