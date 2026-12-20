@@ -1,5 +1,5 @@
 name: GCO | Verified parallel release
-run-name: GCO v1.2.8 | Promote CP2.31 1184 and CP2.50 47
+run-name: GCO v1.2.8 | Replace CP2.31 1185-a2 and CP2.5 51-a1
 on:
   workflow_dispatch:
   push:
@@ -46,26 +46,47 @@ jobs:
             printf '%s  %s\n' "$digest" "$RUNNER_TEMP/approved/$name.zip" | sha256sum --check
             python3 scripts/ci/verify-distribution-archive.py --archive "$RUNNER_TEMP/approved/$name.zip" --candidate "$candidate" --out "$RUNNER_TEMP/release-audit/$id"
           done
-      - name: Publish new v1.2.8 with both verified packages without rebuilding
+      - name: Replace the two v1.2.8 assets without changing the release
         shell: bash
         run: |
           set -euo pipefail
-          source=$(jq -er '.package.sourceCommit' docs/distribution/release-v1.2.8.json)
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release already exists; refusing to overwrite." >&2
-            exit 1
-          fi
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" > "$RUNNER_TEMP/existing-tag.json" 2>/dev/null; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$source"
-          fi
-          gh release create "$RELEASE_TAG" "$RUNNER_TEMP"/approved/*.zip --repo "$GITHUB_REPOSITORY" --target "$source" --draft --title "G's Cyberpunk 2077 Optimization v1.2.8" --notes-file docs/distribution/RELEASE-v1.2.8.md
+          release_id=$(jq -er '.publication.releaseId' docs/distribution/release-v1.2.8.json)
+          test "$(jq -er '.publication.releaseId' docs/distribution/release-v1.2.8-cp25.json)" = "$release_id"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/release-before.json"
+          jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .immutable == false' "$RUNNER_TEMP/release-before.json"
+          before_title=$(jq -er '.name' "$RUNNER_TEMP/release-before.json")
+          before_body=$(jq -r '.body // ""' "$RUNNER_TEMP/release-before.json")
           mkdir "$RUNNER_TEMP/released"
           for candidate in docs/distribution/release-v1.2.8.json docs/distribution/release-v1.2.8-cp25.json; do
-            name=$(jq -er '.package.artifacts[0].name' "$candidate")
+            old_name=$(jq -er '.publication.assetUrl | split("/")[-1]' "$candidate")
+            artifact_name=$(jq -er '.package.artifacts[0].name' "$candidate")
+            new_name="$artifact_name.zip"
+            if [[ "$old_name" == "$new_name" ]]; then
+              echo "Expected a new package filename for $candidate" >&2
+              exit 1
+            fi
+            gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/approved/$new_name" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$new_name" --dir "$RUNNER_TEMP/released"
             digest=$(jq -er '.package.artifacts[0].sha256' "$candidate")
-            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name.zip" --dir "$RUNNER_TEMP/released"
-            printf '%s  %s\n' "$digest" "$RUNNER_TEMP/released/$name.zip" | sha256sum --check
+            printf '%s  %s\n' "$digest" "$RUNNER_TEMP/released/$new_name" | sha256sum --check
           done
-          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$source"
+          for candidate in docs/distribution/release-v1.2.8.json docs/distribution/release-v1.2.8-cp25.json; do
+            old_name=$(jq -er '.publication.assetUrl | split("/")[-1]' "$candidate")
+            old_ids=$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" --jq --arg name "$old_name" '[.[] | select(.name == $name) | .id] | .[]')
+            if [[ -n "$old_ids" ]]; then
+              while IFS= read -r asset_id; do
+                gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+              done <<< "$old_ids"
+            fi
+          done
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" > "$RUNNER_TEMP/release-assets-after.json"
+          for candidate in docs/distribution/release-v1.2.8.json docs/distribution/release-v1.2.8-cp25.json; do
+            old_name=$(jq -er '.publication.assetUrl | split("/")[-1]' "$candidate")
+            artifact_name=$(jq -er '.package.artifacts[0].name' "$candidate")
+            new_name="$artifact_name.zip"
+            jq -e --arg name "$new_name" '[.[] | select(.name == $name)] | length == 1' "$RUNNER_TEMP/release-assets-after.json"
+            jq -e --arg name "$old_name" '[.[] | select(.name == $name)] | length == 0' "$RUNNER_TEMP/release-assets-after.json"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/release-after.json"
+          jq -e --arg tag "$RELEASE_TAG" --arg title "$before_title" --arg body "$before_body" '.tag_name == $tag and .name == $title and (.body // "") == $body and .draft == false and .immutable == false' "$RUNNER_TEMP/release-after.json"
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets --jq .
