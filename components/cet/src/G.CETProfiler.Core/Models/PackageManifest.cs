@@ -37,6 +37,18 @@ public sealed class TargetCetManifest
 
     [JsonPropertyName("profilerInstallFile")]
     public string ProfilerInstallFile { get; set; } = "cyber_engine_tweaks.asi";
+
+    [JsonPropertyName("compatibleOfficialBuilds")]
+    public List<CompatibleOfficialCetBuildManifest> CompatibleOfficialBuilds { get; set; } = [];
+}
+
+public sealed class CompatibleOfficialCetBuildManifest
+{
+    [JsonPropertyName("version")]
+    public string Version { get; set; } = "";
+
+    [JsonPropertyName("officialSha256")]
+    public string OfficialSha256 { get; set; } = "";
 }
 
 public sealed class ZeroEngineManifest
