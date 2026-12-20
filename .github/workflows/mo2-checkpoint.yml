@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - MO2_integration
+      - dev/cp231-backport
     paths:
       - '.ci/checkpoints/mo2.txt'
 
