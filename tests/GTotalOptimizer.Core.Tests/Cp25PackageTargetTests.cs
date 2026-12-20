@@ -136,7 +136,13 @@ internal static class Cp25PackageTargetTests
             };
             var cetOwner = JsonSerializer.Serialize(new {
                 targetGame = "2.5", nativeStagingRequired = false,
-                targetCET = new { version = "1.38.1", officialSha256 = FrameworkPreflight.Cp25CetSha256, profilerSha256 = cetHash }
+                targetCET = new {
+                    version = "1.38.1", officialSha256 = FrameworkPreflight.Cp25CetSha256,
+                    compatibleOfficialBuilds = new[] { new {
+                        version = "1.38.0", officialSha256 = FrameworkPreflight.Cp25Cet1380Sha256
+                    } },
+                    profilerSha256 = cetHash
+                }
             });
             var grOwner = JsonSerializer.Serialize(new {
                 experimental_runtime_target = new { game = "2.5", game_file_version = frameworks.gameFileVersion,
