@@ -1,1 +1,1 @@
-checkpoint=mo2-portable-launch-arguments-cp231-20261220
+checkpoint=mo2-accept-cet-runtime-sqlite-log-residue-20261125
