@@ -4,6 +4,12 @@
   "targetCET": {
     "version": "1.38.1",
     "officialSha256": "f0acdad154bd0033583e0f6e675ea18b4bdb60cda28133d792a4674e6d7f228a",
+    "compatibleOfficialBuilds": [
+      {
+        "version": "1.38.0",
+        "officialSha256": "acb12b25cfcf77c3f5a84df7cd4f4ae5074b8269e7c7389f349e12b237f88d6e"
+      }
+    ],
     "profilerSha256": "",
     "profilerPackageFile": "cyber_engine_tweaks.PROFILER.dll",
     "profilerInstallFile": "cyber_engine_tweaks.asi"
