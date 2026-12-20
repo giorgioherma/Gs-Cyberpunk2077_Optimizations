@@ -20,7 +20,9 @@ CP2.51 remains paused. The owner directed adding official Cyber Engine Tweaks 1.
 
 Run #49 exposed a second exact-build gate after CP2.5 framework admission passed: the CET owner manager classified official 1.38.0 as UNKNOWN because its package manifest accepted only 1.38.1. Direct admission therefore failed before mutation; the WPF snapshot and package upload correctly skipped. This was an owner-manifest gap, not evidence that the official CET binary is incompatible. The same owner gate governs MO2.
 
-Implemented follow-up: the CET owner manifest now names 1.38.0 and its official ASI SHA-256 as one compatible pair; owner status and install accept it only by exact pinned hash, while preserving/restoring original bytes. The outer CP2.5 bundle verifier requires exactly this reviewed alternate pair and keeps the bundled profiler build pin at 1.38.1. Tests cover exact framework pairs and bundle acceptance. Next: rerun the existing full CP2.5 snapshot workflow, inspect Direct and MO2 through owner install/restore with 1.38.0, then record the artifact and live-runtime boundary.
+Run #50 proved the exact 1.38.0 ASI passes both Direct and MO2 framework admission and owner install/restore, with exact bytes restored. Its WPF test then failed because the UI reported the full allowlist even when the exact installed 1.38.1 fixture was present; the existing contract requires the verified installed version in that indicator. This did not weaken or invalidate the 1.38.0 hash check, but snapshot upload correctly skipped.
+
+Follow-up: the CET status indicator now shows the matched installed version for either exact official build; for unknown versions, its requirement diagnostic lists both reviewed versions. Regression checks cover 1.38.1, 1.38.0 and an unreviewed 1.38.2. Next: rerun the existing full CP2.5 snapshot workflow, verify Direct/MO2 and WPF, then record the fresh artifact and live-runtime boundary.
 
 ## Owner-authorized exception — CP2.50 MO2 smoke test (2026-12-09)
 
