@@ -66,8 +66,20 @@ public static class ComponentBundleVerifier
             if (cet)
             {
                 var metadata = owner.GetProperty("targetCET");
+                bool compatibleBuildsValid;
+                if (profile.AlternateCet is null)
+                    compatibleBuildsValid =
+                        !metadata.TryGetProperty("compatibleOfficialBuilds", out var builds) ||
+                        (builds.ValueKind == JsonValueKind.Array && builds.GetArrayLength() == 0);
+                else
+                    compatibleBuildsValid =
+                        metadata.TryGetProperty("compatibleOfficialBuilds", out var builds) &&
+                        builds.ValueKind == JsonValueKind.Array && builds.GetArrayLength() == 1 &&
+                        builds[0].GetProperty("version").GetString() == profile.AlternateCet &&
+                        EqualHash(builds[0].GetProperty("officialSha256").GetString(), profile.AlternateCetSha256);
                 if (metadata.GetProperty("version").GetString() != profile.Cet ||
                     !EqualHash(metadata.GetProperty("officialSha256").GetString(), profile.CetSha256) ||
+                    !compatibleBuildsValid ||
                     !EqualHash(metadata.GetProperty("profilerSha256").GetString(), payloadHashes[CetPayload]) ||
                     owner.GetProperty("nativeStagingRequired").GetBoolean())
                     throw new InvalidDataException("CP2.5 CET owner manifest identity invalid.");
