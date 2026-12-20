@@ -1,2 +1,2 @@
 release=v1.2.8
-2026-12-20 owner-authorized asset refresh; CP2.31 #1185 attempt 2 artifact 17373320757; CP2.5 #51 artifact 17368937460. Keep existing tag/title/notes.
+2026-12-20 retry asset refresh after exact release metadata verification update; source artifacts CP2.31 #1185 attempt 2 and CP2.5 #51.
