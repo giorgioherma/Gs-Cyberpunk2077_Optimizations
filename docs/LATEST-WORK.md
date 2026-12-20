@@ -1,3 +1,7 @@
+# 2026-12-20 — CP2.31 portable MO2 launch fix
+
+Owner explicitly requested the same portable launch correction applied for CP2.5. Official MO2 2.5.2 treats `-i` without a value as an instance query and exits before showing the window. CP2.31 now routes launch arguments through `Mo2LaunchArguments.For`: portable uses no switches; global uses `-i <instance name>`. A focused regression checks both cases. Commits: `b76b7d8`, `a468aa4`, `f2401ff`; existing MO2 checkpoint branch/trigger updates `0caee06`, `1ae0537`. The MO2 checkpoint was previously manually disabled in GitHub; re-enabled for this authorized run. #34 is running on `dev/cp231-backport` at source `1ae0537f992dbefe03a11ac4ac957caf3a598b04`; result pending: [CI #34](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/50635963515). No live MO2/game launch or installation was performed. Main, stable releases and user installations remain untouched.
+
 # 2026-12-10 — CP2.31 v1.2.8 maintenance release acceptance
 
 Owner accepts exact #1184 GREEN 1/1 from `3e6b68b71a2acb387e48f0da104c269703735d90`; artifact 16349085345, SHA-256 `9e16cf4526f0a78592612fa680b7cd7b2284535bfc9512ef05fdecc8140a9ff0`. 394 contracts, focused managed owner and runtime/packaging verification passed. Controlled idle improvement reported; startup access violation unresolved, separate watchdog timeout under concurrent CPU saturation. Owner authorizes release and parallel CP2.50 v1.2.8; prior publication #3 failed HTTP 403. See CURRENT-TASK for actual pending publication state; no rebuild.
