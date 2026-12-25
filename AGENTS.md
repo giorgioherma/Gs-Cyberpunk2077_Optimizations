@@ -15,18 +15,19 @@
 
 Four authoritative documents, one responsibility each:
 
-| Document | Authority |
+| Document | Authority and reading policy |
 |---|---|
-| [AGENTS.md](AGENTS.md) | Durable methodology, governance and project constraints |
-| [Architecture](docs/ARCHITECTURE.md) | Approved design, ownership, dependencies and invariants |
-| [CURRENT-TASK.md](CURRENT-TASK.md) | Sole living assignment: current objective, plan, verified state, open obligations, next action and acceptance criteria |
-| [Milestone recap](docs/MILESTONE-RECAP.md) | Completed milestones, their bounded acceptance and evidence references |
+| [AGENTS.md](AGENTS.md) | Durable methodology, governance and project constraints; read at startup |
+| [CURRENT-TASK.md](CURRENT-TASK.md) | Rolling operational checkpoint with at most 10 opened/completed task records; read at startup |
+| [Architecture](docs/ARCHITECTURE.md) | Approved design, ownership, dependencies and invariants; read only relevant sections |
+| [Milestone recap](docs/MILESTONE-RECAP.md) | Completed milestones, bounded acceptance and evidence references; read on demand |
+| Research documentation | Technical findings and evidence; retrieve only relevant sections, usually about 50 lines |
 
 The latest explicit user decision controls scope. Historical proposals, old branch instructions, CI results and assistant recommendations cannot establish policy, reopen tasks, change ownership or impose stopping gates. Scoped subsystem contracts retain authority for their technical invariants. Resolve material conflicts against current source and the latest explicit owner decision; report unresolved conflicts rather than invent policy. Reference information instead of duplicating its authority.
 
 ### Startup and handoff
 
-Read AGENTS, architecture, CURRENT-TASK and milestone recap. Inspect actual branch HEAD, source, applicable contracts, CI and relevant live evidence before acting. Recent conversation excerpts supplied by the owner carry immediate reasoning and discussion; validate their claims against source and evidence. Historical reports are reference only and are not routine startup reading. Identify the active lane, requested deliverable and concrete next action. Do not restart completed work or inherit an investigation merely because it appears in a prior handoff.
+At initialization read AGENTS.md and CURRENT-TASK.md. Confirm the active branch and HEAD through the connected GitHub integration. Read architecture, milestone, research and subsystem documentation only when the current task needs it; retrieve targeted sections of about 50 lines. Inspect current source, applicable contracts, CI and live evidence as required by the task, not as routine context. Validate recent conversation claims against source and evidence. Identify the active lane, requested deliverable and concrete next action. Do not restart completed work or inherit an investigation merely because it appears in an earlier record.
 
 ### State checkpoints and milestone lifecycle
 
@@ -34,7 +35,7 @@ Read AGENTS, architecture, CURRENT-TASK and milestone recap. Inspect actual bran
 - Rewrite affected status in CURRENT-TASK in place: what is verified (source/run/artifact/log identity and scope), what remains open, confirmed blockers versus assumptions, and the next executable action. Remove superseded requirements, stale pending claims and resolved dependencies from active status. Distinguish source implementation, compilation, integration, live behavior and measured benefit. Preserve actual acceptance criteria; a narrow live test or green CI does not prove unrelated coverage.
 - Keep one current state per obligation. Replace stale text rather than append corrections below it. If an observation contradicts an earlier statement, reconcile both before continuing. Record concise pointers to exact evidence, not a chronological transcript. Recheck that remaining work still serves the objective, and isolate an unresolved dependency to the smallest affected operation.
 - Update ARCHITECTURE only when the approved design changes. When a milestone actually closes, add a concise bounded result and evidence links to MILESTONE-RECAP; remove its closed obligations from CURRENT-TASK and carry forward only relevant unresolved work. If a lane is paused, retain its incomplete status and exact resume evidence in CURRENT-TASK. Do not mark it complete to reset context.
-- Git commits preserve prior document versions and investigation history; keep relevant detailed technical evidence in existing scoped references or immutable historical archives. Do not create or recreate an active LATEST-WORK journal, a replacement rolling report, a fifth mandatory handoff document or a competing plan. Earlier component/donor journals and archives are historical reference, not additional active assignments.
+- Keep CURRENT-TASK to at most 10 task records, newest first, including opened and completed work. Update a task in place as it progresses. When adding an eleventh record, remove the oldest after moving any unresolved obligation or durable finding to the relevant existing scoped reference; Git history preserves prior checkpoint versions. Do not create a competing plan or another mandatory handoff document. Earlier component/donor journals and archives are historical reference, not additional active assignments.
 - Commit related state changes together where practical. Docs-only reconciliation does not request CI. Do not suspend independent approved implementation merely to produce a report.
 
 ## Engineering methodology
