@@ -6,8 +6,8 @@ Two independent packages, one GCO version. Choose the exact game target; never i
 
 | Game | Framework requirements | Build |
 | --- | --- | --- |
-| Cyberpunk 2077 2.31 | CET 1.37.1; RED4ext 1.30.0; redscript 0.5.31; compatible 0-Engine | [#1184 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48431158018) — exact published artifact |
-| Cyberpunk 2077 2.50 | CET 1.38.1; RED4ext 1.31.0 or 1.31.1; redscript 0.5.32; compatible 0-Engine | [#47](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48459593602) — GREEN 2/2 |
+| Cyberpunk 2077 2.31 | CET 1.37.1; RED4ext 1.30.0; redscript 0.5.31; compatible 0-Engine | [#1192 attempt 2 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51884134473) — published artifact |
+| Cyberpunk 2077 2.5 | CET 1.38.1; RED4ext 1.31.0 or 1.31.1; redscript 0.5.32; compatible 0-Engine | [#59 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51885436433) — published artifact |
 
 ## What GCO does
 
@@ -36,26 +36,26 @@ Profiles CET and REDscript during actual gameplay, optionally records PresentMon
 
 [Exact CP2.31 artifact and producer provenance](release-v1.2.8.json).
 
-- Source: [3e6b68b71a2acb387e48f0da104c269703735d90](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/tree/3e6b68b71a2acb387e48f0da104c269703735d90)
-- CI: [#1184 GREEN 1/1](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48431158018); 394 installation/CLI/package contracts, focused CET G-GC/native-read/CyberTrials and REDscript source contracts, MO2 ownership/lifecycle, packaged WPF and report checks; packaged G-REDruntime compiled against the vanilla cache. Full private collection CI replay was not requested.
-- Exact ZIP: [Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1184-a1.zip](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48431158018/artifacts/16349085345)
-- Artifact ID 16349085345; archive SHA-256 `9e16cf4526f0a78592612fa680b7cd7b2284535bfc9512ef05fdecc8140a9ff0`; 92,926,553 bytes (Actions metadata and upload log).
+- Source: [1ce3b9fddc2e9ca3f60b84e9d9fcf28db4a28019](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/tree/1ce3b9fddc2e9ca3f60b84e9d9fcf28db4a28019)
+- CI: [#1192 attempt 2 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51884134473); the full CP2.31 workflow completed with exact package and capture-verifier changes.
+- Exact ZIP: [Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1192-a2.zip](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/download/v1.2.8/Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1192-a2.zip)
+- Artifact ID 17887990987; archive SHA-256 `ccff7207cf87d984c4df5fbee8d9c2437807feff719743d3e7ea4b5745423825`; 92,932,967 bytes; 699 files.
 - Published the exact already-built artifact on December 10; no rebuild or repack.
 
 ## CP2.50 verified CI build identity
 
-- Source: [f7b15c05e952ad77b405bb87b9ab3536d9908a04](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/tree/f7b15c05e952ad77b405bb87b9ab3536d9908a04)
-- CI: [#47 GREEN 2/2](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48459593602); owner lifecycle, Direct/MO2 admission on both supported RED4ext versions, WPF functional checks, final package layout and launchers passed.
-- Exact ZIP: [Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run47-a1.zip](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48459593602/artifacts/16361440566)
-- Artifact ID 16361440566; SHA-256 `0d97c6e9f2e0913f5399e38ead36cc604009157669c059250542ad015a013ddd`; 93,004,870 bytes.
-- [Exact CP2.50 artifact and producer provenance](release-v1.2.8-cp25.json); [verified input evidence](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48459593602/artifacts/16360582726).
+- Source: [1140d289363e92f1290c64753c6783e167939925](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/tree/1140d289363e92f1290c64753c6783e167939925)
+- CI: [#59 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51885436433); the existing CP2.5 integration workflow completed its package and integration checks.
+- Exact ZIP: [Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run59-a1.zip](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/download/v1.2.8/Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run59-a1.zip)
+- Artifact ID 17887409148; SHA-256 `617651f70de1598a58c6fa485a5ef3c2a89eb0d9a74f58bbd714482f9c58e969`; 93,014,619 bytes; 681 files.
+- [Exact CP2.5 artifact and producer provenance](release-v1.2.8-cp25.json).
 
 ## Compatibility and evidence
 
 The owner reported a controlled same-save idle comparison on CP2.31 with both profilers synchronized and approximately 38% higher average FPS, and accepted the build for release. This is installation-specific evidence, not a general performance guarantee. Two startup failures were reported: an access violation of unconfirmed cause and a 120-second watchdog timeout during concurrent CPU-intensive compilation. A subsequent launch and capture succeeded. The owner accepted the remaining uncertainty; no independent root-cause or broad gameplay stability certification is claimed.
 
-CP2.50 #47 passed the existing full integration snapshot lane, retaining conservative development/native-runtime evidence flags. Exact native identities and fallback safeguards are unchanged. CP2.51, universal mod compatibility and the full local issue-set replay are not claimed. Keep original mods and disable an overlay if compilation or gameplay fails. Publication is owner-authorized distribution, not independent malware, licensing or runtime certification.
+CP2.5 #59 passed its existing integration snapshot lane, retaining conservative development/native-runtime evidence flags. Exact native identities and fallback safeguards are unchanged. CP2.51, universal mod compatibility and the full local issue-set replay are not claimed. Keep original mods and disable an overlay if compilation or gameplay fails. Publication is owner-authorized distribution, not independent malware, licensing or runtime certification.
 
 ## Publication verification
 
-Published [v1.2.8](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.8) via [promotion #4 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/48465875105). Both exact archives passed independent manifest/path/hash review (CP2.31 699 files, CP2.50 681 files) and re-downloaded public asset SHA-256 matched the approved CI artifacts. Release assets 858508484 (CP2.31) and 858508488 (CP2.50); tag points to exact #1184 source, CP2.50 source separately identified in provenance. The v1.2.7 release remains available. No rebuild or game/native changes during promotion.
+Refreshed the two [v1.2.8](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.8) assets through [release refresh #7 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51890616315). Both exact archives passed independent manifest/path/hash review (CP2.31 699 files, CP2.5 681 files), and re-downloaded public asset SHA-256 values matched the approved CI artifacts. Current release assets: 944226990 (CP2.31), 944227492 (CP2.5). The v1.2.8 tag and title remain unchanged; its tag target remains `3e6b68b71a2acb387e48f0da104c269703735d90`, while each asset's build source is recorded separately above. The v1.2.7 release remains available. No runtime certification is inferred from this package refresh.
