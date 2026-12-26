@@ -1,3 +1,7 @@
+## 2026-12-26: v1.2.8 artifact refresh
+
+The existing v1.2.8 release now contains CP2.31 [#1192 attempt 2](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51884134473) and CP2.5 [#59](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51885436433). [Release refresh #7](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51890616315) passed independent archive/manifest inspection and public asset re-download SHA-256 verification. The tag and version are unchanged. The capture-verifier updates account for malformed PresentMon rows while retaining the sealed CSV hash and source-row count. Package verification does not establish broad live-runtime certification.
+
 # Latest checkpoint — GCO v1.2.8
 
 ## 2026-12-10: parallel public release
