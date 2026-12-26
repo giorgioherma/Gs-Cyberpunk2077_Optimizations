@@ -2,7 +2,7 @@
 
 **Updated 2026-12-26.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
 **Active branch:** `dev/cp25-compatibility`  
-**Current source checkpoint:** `b8d41db044411a6124a220cde5294430bdcb5317` (owner-authorized combined profiler report update; see report status below)
+**Current source checkpoint:** `fddc31496d1afbe00fa2a71f9173fae14fbd2168` (owner-authorized combined profiler report update; see report status below)
 
 ## Standing state
 
@@ -13,7 +13,7 @@
 
 ## Owner-authorized combined profiler report — SOURCE IMPLEMENTED; BUILD VALIDATION PENDING
 
-The existing GCO report path now emits the branded GCO-only header and full-height subdued background, capture sync/health/trust cards, 10 most frequent mod owners per profiler, 10 highest measured callback/function rows, extended LuaJIT totals/rates/heap/allocator details, and per-bucket CET/REDscript owners in the shared graph hover. Missing optional owner/art fields degrade to empty or `NOT_CAPTURED`; optional REDscript timeline read failures do not stop report generation. Work remains CP2.5-only in this branch. The existing section text and graph controls remain present for the established report contract. No tests or CI were run for this source update; build verification remains pending.
+The existing GCO report path now emits the branded GCO-only header and full-height subdued background, capture sync/health/trust cards, 10 most frequent mod owners per profiler, 10 highest measured callback/function rows, extended LuaJIT totals/rates/heap/allocator details, and per-bucket CET/REDscript owners in the shared graph hover. Missing optional owner/art fields degrade to empty or `NOT_CAPTURED`; optional REDscript timeline read failures do not stop report generation. Work remains CP2.5-only in this branch. The existing section text and graph controls remain present for the established report contract. CP2.5 integration run [#51996174123](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51996174123) stopped during Core compilation on two source syntax defects before report generation; the report and owner-manager checks were skipped. Corrected the duplicated timeline fields and misplaced image replacements in `fddc31496d1afbe00fa2a71f9173fae14fbd2168`. Optional enrichment remains non-gating; post-fix compilation and report-generation validation are pending.
 
 ## Rolling task records (maximum 10; newest first)
 
