@@ -2,7 +2,7 @@
 
 **Updated 2026-12-26.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
 **Active branch:** `dev/cp25-compatibility`  
-**Current source checkpoint:** `a15d707c4e3ee73ab52701093faa4d74f3d5241d` (CP2.5 v2 readiness, Resolver-independent report check; full validation queued)
+**Verified source checkpoint:** `a15d707c4e3ee73ab52701093faa4d74f3d5241d` (CP2.5 v2 readiness and full report lifecycle, CI #81 GREEN)
 
 ## Standing state
 
@@ -11,13 +11,18 @@
 - Local collection migration is a separate read-only research lane. Its detailed checkpoint is preserved at [pinned D10 research state](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/6dde751b1381eeabf48f9abf3ca4852e66ca1815/CURRENT-TASK.md); D10 has not run and the remaining assessment is parked. Do not modify game installs, staging or Vortex data.
 - The PresentMon fix itself did not authorize a release. The owner later explicitly authorized replacement of both v1.2.8 assets. Release refresh #9 published the minimized CP2.5 and CP2.31 packages without changing the version/tag or component pins. No game installation, staging or Vortex data was modified.
 
-## Owner-authorized combined profiler report — V2 READINESS IMPLEMENTED; FULL VALIDATION IN PROGRESS
+## Owner-authorized combined profiler report — CP2.5 FULL LIFECYCLE CI VERIFIED
 
-The CP2.5 report path now uses a shared v2 structural readiness gate in the report service and UI. Old or incomplete same-session reports no longer unlock CONTINUE; generation rebuilds from sealed CET/GRSP and raw PresentMon inputs, without a Resolver handoff. The stale derived Reports directory is replaced only after the new output is written, with rollback if publish fails. The report still consumes the profiler-owned data directly.
+The CP2.5 report path uses one v2 structural readiness gate in the report service and WPF UI. Missing, stale, wrong-session, corrupt or incomplete reports cannot enable CONTINUE. The generator rebuilds from the sealed CET/GRSP and raw PresentMon profiler results, without a Resolver handoff. It publishes the replacement report with rollback protection and does not require the old report schema.
 
-The existing CP2.5 integration check seeds an obsolete v1 report for the same synthetic session and runs the exact packaged Core assembly, verifying regenerated v2 output and authentic CET, GRSP and PresentMon evidence. The packaged WPF smoke covers missing, empty, wrong-session, valid v2, stale v1 and corrupt report states. The report test no longer expects a Resolver link that the report intentionally omits. Changes remain CP2.5-only.
+Run [#81](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52017469949) completed GREEN on `dev/cp25-compatibility`, source `a15d707c4e3ee73ab52701093faa4d74f3d5241d`. The report lifecycle used the exact packaged Core assembly and a real capture fixture: 13,369 PresentMon frames, 491,140 CET windows and 13,368 REDscript frames. It recorded the two isolated PresentMon timing anomalies, retained hash-accounted source evidence and confirmed stale v1 report regeneration. The actual CP2.5 WPF smoke passed, including report admission/readiness and first-click single-flight behavior. Direct and MO2 owner composition, framework admission, snapshot checks and package verification also passed. No game was launched; this is CI/package validation, not live gameplay validation.
 
-Run [#77](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52004490083) compiled the app but failed report validation. Run [#79](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52016298151) confirmed the failing assertion was a stale test expectation for the omitted Resolver input. The first current-source route [#80](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52017079775) is queued; route [#81](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52017469949) includes removal of that stale expectation and is queued behind it. Neither validates the current final changes yet. No release publication is authorized by this task.
+Artifacts from #81:
+- Main CP2.5 package: [artifact 17938868084](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52017469949/artifacts/17938868084), `Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run81-a1`, 86,724,625 bytes; SHA-256 `0786977bb0f038e396f688873ae2726cb85a1047000518acef79dc6cf777a649`.
+- Debug symbols: [artifact 17939097495](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52017469949/artifacts/17939097495), `CP25-debug-symbols-run81-a1`, 706,169 bytes; SHA-256 `2b2d22b1fd1b8477ac9b32a46d5747007794d849efa98415656e809786a1ae62`.
+- Verified input identity: artifact 17939411490, SHA-256 `d4a071dbed7e945053a54ec922930862d37bf6814304eb8cbcce4fc23aec6ee3`.
+
+Report and Resolver continue to read profiler results independently; the report contains no Resolver handoff. No 2.31 files or branch were changed by this CP2.5 work. No release was published by this task.
 
 ## Rolling task records (maximum 10; newest first)
 
