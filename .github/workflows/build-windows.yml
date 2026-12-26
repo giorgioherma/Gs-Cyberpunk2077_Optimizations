@@ -1259,6 +1259,48 @@ jobs:
           Write-Host 'PASS delivery: sibling GCO-INSTRUCTIONS.pdf + Gs-Cyberpunk2077_Optimizer_v2.31.exe'
           Write-Host "PASS finished GCO v$version package and complete owner payload manifest verification"
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - name: Set a non-English Windows user locale for packaged WPF validation
+        shell: pwsh
+        run: |
+          Set-Culture -CultureInfo 'de-DE'
+          Write-Host 'Set Windows user culture to de-DE for the next process'
+      - name: Verify packaged WPF startup under non-English Windows culture
+        shell: pwsh
+        working-directory: unified
+        run: |
+          $ErrorActionPreference='Stop'
+          $actualCulture=(Get-Culture).Name
+          if ($actualCulture -ne 'de-DE') {
+            throw "New WPF test process did not inherit de-DE user culture; observed $actualCulture"
+          }
+          Write-Host "PASS Windows user culture inherited by new WPF test process: $actualCulture"
+          $root=(Resolve-Path "publish/release/G's Cyberpunk 2077 Optimization for v2.31").Path
+          $env:DOTNET_ROOT_X64=Join-Path $root 'runtime'
+          $env:DOTNET_ROOT=$env:DOTNET_ROOT_X64
+          $env:DOTNET_MULTILEVEL_LOOKUP='0'
+          $info=[System.Diagnostics.ProcessStartInfo]::new()
+          $info.FileName=Join-Path $root 'app/G-Total-Optimizer.App.exe'
+          $info.ArgumentList.Add('--verify-wpf-function')
+          $info.WorkingDirectory=$env:RUNNER_TEMP
+          $info.UseShellExecute=$false
+          $info.CreateNoWindow=$true
+          $info.RedirectStandardOutput=$true
+          $info.RedirectStandardError=$true
+          $proc=[System.Diagnostics.Process]::Start($info)
+          try {
+            $stdout=$proc.StandardOutput.ReadToEndAsync()
+            $stderr=$proc.StandardError.ReadToEndAsync()
+            if (!$proc.WaitForExit(60000)) {
+              $proc.Kill($true)
+              throw 'Packaged de-DE WPF functional contract timed out'
+            }
+            $output=$stdout.GetAwaiter().GetResult()
+            Write-Host $output
+            if ($proc.ExitCode -ne 0 -or $output -notmatch 'PASS packaged WPF functional contracts') {
+              throw "Packaged de-DE WPF functional contract failed ($($proc.ExitCode)): $($stderr.GetAwaiter().GetResult())"
+            }
+          } finally { $proc.Dispose() }
+          Write-Host 'PASS CP2.31 packaged WPF startup with de-DE user culture and bundled runtime'
       - name: Replay real CET capture against updated private live-source snapshot
         # Full 5,459-file / 14,573-frame fixture, untouched/partial/complete
         # CET pass and 2nd-pass idempotence stay intact; run at milestones.
