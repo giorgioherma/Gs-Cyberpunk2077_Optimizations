@@ -149,6 +149,10 @@ try {
        throw 'GCO side-by-side native profiler digest or spike evidence missing.'
     }
     $htmlReport=Get-Content -LiteralPath (Join-Path $reportFolder 'GCO_Profiler_Report.html') -Raw
+    if($json.PSObject.Properties.Name -contains 'cetResolverInput' -or
+       $htmlReport.Contains('CET Resolver input')) {
+       throw 'Combined report must not depend on or expose resolver handoff data.'
+    }
     foreach($phrase in @(
         'Which mods are doing the work?',
         'What is keeping them busy?',
@@ -192,9 +196,9 @@ try {
        }).Count -lt 2) {
        throw 'GCO REDscript timeline confused unobserved frames with measured work.'
     }
-    # The identical GCO-owned verified per-present QPC chronology must be
-    # available to the GRSP Resolver, not only the staged CET reporter.
-    # This is derived report evidence, never a modified capture or release ZIP.
+    # Keep the verified GCO-owned per-present QPC chronology beside the
+    # report so the graph remains independently inspectable. This derived
+    # evidence never changes the sealed capture or release ZIP.
     $framePath=Join-Path $reportFolder 'GCO-PresentMon-Frames.v1.json'
     if (!(Test-Path -LiteralPath $framePath -PathType Leaf) -or
         (Get-FileHash -LiteralPath $framePath -Algorithm SHA256).Hash -ne $json.frameEvidence.chronologySha256) {
@@ -223,9 +227,9 @@ try {
     if (@(Get-ChildItem -LiteralPath $reportFolder -Directory).Count -ne 0) {
         throw 'Duplicate profiler report directories remain.'
     }
-    foreach ($relative in @($json.cetReport,$json.cetResolverInput,$json.grspReport,$json.grspNativeSummary)) {
+    foreach ($relative in @($json.cetReport,$json.grspReport,$json.grspNativeSummary)) {
         if (!(Test-Path -LiteralPath (Join-Path $reportFolder $relative) -PathType Leaf)) {
-            throw 'Combined report omitted an original owner report or machine handoff.'
+            throw 'Combined report omitted an original profiler report.'
         }
     }
     foreach($domain in @('G-CET','G-REDscript','G-RED')){
