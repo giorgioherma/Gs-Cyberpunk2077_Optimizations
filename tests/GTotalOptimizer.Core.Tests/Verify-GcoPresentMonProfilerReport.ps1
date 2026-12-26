@@ -98,6 +98,10 @@ try {
        throw 'GCO side-by-side native profiler digest or spike evidence missing.'
     }
     $htmlReport=Get-Content -LiteralPath (Join-Path $reportFolder 'GCO_Profiler_Report.html') -Raw
+    if($json.PSObject.Properties.Name -contains 'cetResolverInput' -or
+       $htmlReport.Contains('CET Resolver input')) {
+       throw 'Combined report must not depend on or expose resolver handoff data.'
+    }
     foreach($phrase in @(
         'Which mods are doing the work?',
         'What is keeping them busy?',
@@ -141,9 +145,9 @@ try {
        }).Count -lt 2) {
        throw 'GCO REDscript timeline confused unobserved frames with measured work.'
     }
-    # The identical GCO-owned verified per-present QPC chronology must be
-    # available to the GRSP Resolver, not only the staged CET reporter.
-    # This is derived report evidence, never a modified capture or release ZIP.
+    # Keep the verified GCO-owned per-present QPC chronology beside the
+    # report so the graph remains independently inspectable. This derived
+    # evidence never changes the sealed capture or release ZIP.
     $framePath=Join-Path $reportFolder 'GCO-PresentMon-Frames.v1.json'
     if (!(Test-Path -LiteralPath $framePath -PathType Leaf) -or
         (Get-FileHash -LiteralPath $framePath -Algorithm SHA256).Hash -ne $json.frameEvidence.chronologySha256) {
@@ -176,7 +180,6 @@ try {
     $expectedFiles=@('GCO_Profiler_Report.html','GCO_Profiler_Report.json','GCO-PresentMon-Frames.v1.json')
     $ownerLinks=@(
         @{Domain='G-CET'; Name='CET_Report.html'; Link=$json.cetReport},
-        @{Domain='G-CET'; Name='CET_Resolver_Input.json'; Link=$json.cetResolverInput},
         @{Domain=$redDomain; Name='GRSP_Report.html'; Link=$json.grspReport},
         @{Domain=$redDomain; Name='GRSP_Summary.json'; Link=$json.grspNativeSummary}
     )
