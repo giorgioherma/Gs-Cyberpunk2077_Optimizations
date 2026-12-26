@@ -430,6 +430,21 @@ Copy-Item -LiteralPath $dotnetExe -Destination (Join-Path $runtime 'dotnet.exe')
 Copy-Item -LiteralPath $fxrVersions[0].FullName -Destination (Join-Path $runtime 'host/fxr') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $coreSource $runtimeVersion) -Destination (Join-Path $runtime 'shared/Microsoft.NETCore.App') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $desktopSource $runtimeVersion) -Destination (Join-Path $runtime 'shared/Microsoft.WindowsDesktop.App') -Recurse -Force
+if ($cp25) {
+  $desktopRuntimePath=Join-Path $runtime 'shared/Microsoft.WindowsDesktop.App'
+  $runtimeSatellites=@(Get-ChildItem -LiteralPath $desktopRuntimePath -Filter '*.resources.dll' -File -Recurse)
+  if ($runtimeSatellites.Count -ne 221) {
+    throw "CP2.5 expected 221 bundled Windows Desktop satellite resources, found $($runtimeSatellites.Count)"
+  }
+  $nonEnglish=@($runtimeSatellites | Where-Object { $_.Directory.Name -notmatch '^en($|-)' })
+  foreach ($resource in $nonEnglish) { Remove-Item -LiteralPath $resource.FullName -Force }
+  $remaining=@(Get-ChildItem -LiteralPath $desktopRuntimePath -Filter '*.resources.dll' -File -Recurse |
+    Where-Object { $_.Directory.Name -notmatch '^en($|-)' })
+  if ($nonEnglish.Count -ne 221 -or $remaining.Count -ne 0) {
+    throw "CP2.5 English-only runtime filtering mismatch: removed=$($nonEnglish.Count), remaining=$($remaining.Count)"
+  }
+  Write-Host "PASS CP2.5 private runtime retained English satellite resources only; removed $($nonEnglish.Count) non-English Windows Desktop DLLs"
+}
 foreach ($notice in @('LICENSE.txt','ThirdPartyNotices.txt')) {
   $source=Join-Path $homeDotnet $notice
   if (Test-Path -LiteralPath $source -PathType Leaf) {
