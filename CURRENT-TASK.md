@@ -13,9 +13,10 @@
 
 ## Rolling task records (maximum 10; newest first)
 
-1. **2026-12-26 — PresentMon isolated timing anomalies, including reversed QPC order — IMPLEMENTED; CP2.5 retry #59 QUEUED**
-   The recovery preserves the sealed CSV/hash and source count, records up to two rejected frames and their recomputed reasons, and validates accepted/rejected accounting. The GCO-side resolver enforces the two-rejection limit. CP2.5 run #58 failed in the report fixture: it copied historical derived reports into a synthetic session, and the production report generator correctly refused a prior report with a different session ID. The fixture now removes only that copied `Reports` directory; indexed profiler inputs and the archived capture remain untouched. Fix commit `3a88ba6169bd2fe038501274d8604c9472e305d1`; retry checkpoint commit `1140d289363e92f1290c64753c6783e167939925`, run [#59](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51885436433).
-   **Next:** inspect #59 report verification and artifact results; update this record with the exact outcome. No admission guard was weakened, and no live-game runtime claim is made from CI.
+1. **2026-12-26 — PresentMon isolated timing anomalies, including reversed QPC order — IMPLEMENTED; CP2.5 #59 GREEN**
+   The recovery preserves the sealed CSV/hash and source count, records up to two rejected frames and their recomputed reasons, and validates accepted/rejected accounting. The GCO-side resolver enforces the two-rejection limit. CP2.5 #58 failed only in the report fixture: historical derived reports were copied into a synthetic session, and production correctly rejected the stale session ID. The fixture now removes that copied `Reports` directory; archived capture and indexed profiler inputs remain untouched.
+   Run [#59](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51885436433), source `1140d289363e92f1290c64753c6783e167939925`: report passed with 13,369 source frames and exactly two rejected anomalies; Direct/MO2 lifecycle and admission checks passed; full CP2.5 package uploaded. Artifact ID `17887409148`, `Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run59-a1.zip`, SHA-256 `617651f70de1598a58c6fa485a5ef3c2a89eb0d9a74f58bbd714482f9c58e969`.
+   CI verifies the implementation and package path, not gameplay or live-runtime performance.
 
 2. **2026-12-26 — Documentation context consolidation — COMPLETE**
    Replaced startup rules with targeted retrieval and a 10-task rolling checkpoint. Docs-only; no CI required.
