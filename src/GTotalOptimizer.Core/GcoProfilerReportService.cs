@@ -827,7 +827,7 @@ button:hover{background:#1f3f49}.toolbar{display:flex;align-items:center;gap:12p
 .digest-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
 .digest-metric{background:#101b21;border:1px solid var(--border);padding:14px;border-radius:8px}
 .digest-metric span{display:block;font-size:12px;color:var(--muted);letter-spacing:.04em}
-.digest-metric strong{display:block;font-size:22px;margin:7px 0}
+.digest-metric strong{display:block;font-size:22px;font-weight:800;color:#ffe500;margin:7px 0}
 .digest-metric small{display:block;font-size:12px;line-height:1.4;color:var(--muted)}
 .side-by-side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
 .digest-panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px;min-width:0}
@@ -897,7 +897,8 @@ __DIGEST__
 <span style="color:var(--magenta)"><i class="sw"></i>GRSP measured exclusive instrumented work / 50ms bucket</span>
 </div><div id="scaleNote"></div></div>
 <p class="muted">Combined view scales each source to its own visible peak to compare <strong>timing patterns</strong>, not CPU cost. Three-track mode shows each source in measured milliseconds with independent axes and verified native spike timestamps. Short dashed colored connectors across missing 50 ms samples are <strong>unobserved time, not interpolated measurements</strong>; solid segments contain actual observations. GRSP uses absolute Unix F11 anchors; no frame-index lag fitting or CapFrameX substitution.</p>
-__RUNTIME__\n__NATIVE_RANKINGS__
+__RUNTIME__
+__NATIVE_RANKINGS__
 <h2>Full source-owned profiler reports</h2>
 <nav><a href="__CET_REPORT_LINK__">Archived CET report (native/GC/allocations/callbacks)</a>
 <a href="__RED_REPORT_LINK__">Archived REDscript report (functions/frames/spikes)</a>
