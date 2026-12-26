@@ -3281,8 +3281,11 @@ public partial class MainWindow : Window
             // Never discard sealed native captures on a derived report failure.
             // REFRESH can retry reporting; emergency RESTORE remains available.
             Trace.TraceWarning("GCO combined profiler reporting: " + ex);
-            PinStatus("Combined report failed. Click REFRESH to retry. " +
-                "Captures are saved; CONTINUE is unavailable.", ex.ToString());
+            var cause = ex.GetBaseException().Message;
+            PinStatus("Combined report failed: " + cause +
+                " Click REFRESH to retry. Captures are saved; CONTINUE is unavailable.",
+                ex.ToString());
+            StatusText.ToolTip = ex.ToString();
             return false;
         }
         finally

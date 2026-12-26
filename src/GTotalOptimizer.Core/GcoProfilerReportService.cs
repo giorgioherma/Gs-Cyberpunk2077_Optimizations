@@ -478,7 +478,11 @@ public static class GcoProfilerReportService
                     intervalSemantics = mon?.IntervalSemantics,
                     correlation = mon?.Correlation,
                     latencyStatus = "NOT_CAPTURED",
-                    frameTypeStatus = "NOT_CAPTURED"
+                    frameTypeStatus = "NOT_CAPTURED",
+                    sourceFrameCount = mon?.SourceFrameCount ?? 0,
+                    retainedFrameCount = mon?.Frames.Count ?? 0,
+                    rejectedFrameCount = mon?.RejectedFrames.Count ?? 0,
+                    rejectedFrames = mon?.RejectedFrames ?? Array.Empty<GcoPresentMonRejectedFrame>()
                 },
                 presentMonFrameCount = mon?.Frames.Count ?? 0,
                 bucketWidthMs = BucketMs,
