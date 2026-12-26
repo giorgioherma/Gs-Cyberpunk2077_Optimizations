@@ -292,7 +292,7 @@ if ($iconBytes.Length -lt 6 -or [BitConverter]::ToUInt16($iconBytes,0) -ne 0 -or
 PublishManager 'src/GTotalOptimizer.App/GTotalOptimizer.App.csproj' (Join-Path $root 'app')
 
 # Preserve symbols for CI debugging outside the production package.
-$symbolRoot=Join-Path (Split-Path -Parent (Split-Path -Parent $root)) 'debug-symbols'
+$symbolRoot=Join-Path (Split-Path -Parent $root) 'debug-symbols'
 if (Test-Path -LiteralPath $symbolRoot) { throw 'Debug symbol staging directory already exists' }
 New-Item -ItemType Directory -Path $symbolRoot | Out-Null
 $pdbs=@(Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object { $_.Extension -ieq '.pdb' })
