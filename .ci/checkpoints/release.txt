@@ -1,2 +1,2 @@
 release=v1.2.8
-2026-12-20 retry asset refresh after exact release metadata verification update; source artifacts CP2.31 #1185 attempt 2 and CP2.5 #51.
+2026-12-26 replace assets from CP2.31 #1192 attempt 2 and CP2.5 #59
