@@ -1,5 +1,10 @@
 # Current CP2.31 maintenance release assignment
 
+## Owner-directed PresentMon reversed-QPC validation — IMPLEMENTED; CP2.31 workflow #1187 RUNNING
+
+The owner directed the PresentMon verifier rejection fix to be carried out independently on `dev/cp231-backport`, using only the CP2.31 package and workflow. Source commit [0e5fbf7](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/commit/0e5fbf72f953fba4a4f744a2bcc1c08e78b3f0d8) records `PRESENT_BEFORE_CPU_START` as a rejected timing reason in the GCO chronology builder and GRSP verifier. The original source row/hash accounting remains enforced; the synthetic and disposable report fixtures exercise `TimeInQPC < CPUStartQPC`. The 2.5-only local CET source file is not present on this branch and was not added or substituted.
+
+The existing CP2.31 full checkpoint [#1187](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51877290433) is building from this branch. **Next:** verify the source-contract/test steps and CP2.31 artifact after completion. No release or installation change is authorized.
 ## Owner-directed MO2 portable launch follow-up — 2026-12-20
 
 Owner explicitly reopened this narrow maintenance scope after the 2.5 fix: backport only the portable MO2 startup argument correction to CP2.31. Do not edit frozen main, change package versions/pins, install into either game, or modify staging/Vortex data.
