@@ -36,6 +36,10 @@ public static class GcoProfilerReportService
         public double? CpuBusyMaxMs { get; set; }
         public double? GpuBusyMaxMs { get; set; }
         public double CetExclusiveMs { get; set; }
+        public double CetTopOwnerMs { get; set; }
+        public string CetTopOwner { get; set; } = "";
+        public double RedscriptTopOwnerMs { get; set; }
+        public string RedscriptTopOwner { get; set; } = "";
         public int CetWindows { get; set; }
         public double RedscriptExclusiveMs { get; set; }
         public long RedscriptCalls { get; set; }
@@ -350,6 +354,12 @@ public static class GcoProfilerReportService
                     if (start is null || exclusive is null || exclusive < 0) return;
                     var bucket = At(start.Value);
                     bucket.CetExclusiveMs += exclusive.Value;
+                    var owner = row.TryGetValue("Mod", out var modName) ? modName : "";
+                    if (owner.Length > 0 && exclusive.Value > bucket.CetTopOwnerMs)
+                    {
+                        bucket.CetTopOwnerMs = exclusive.Value;
+                        bucket.CetTopOwner = owner;
+                    }
                     bucket.CetWindows++;
                     cetWindows++;
                 }, cancellationToken);
@@ -380,6 +390,27 @@ public static class GcoProfilerReportService
             // The REDscript spike CSV has absolute native Unix clocks.
             // Use the same CET F11 origin as the verified PresentMon chronology;
             // do not align spikes by frame index, inferred lag or guessed timezone.
+            // Optional owner attribution for the same common-clock graph.
+            var redOwnerTimeline = FindNamed(red, "GRSP_Timeline.csv");
+            if (mon is not null && redOwnerTimeline is not null)
+                ReadCsv(redOwnerTimeline, row =>
+                {
+                    var unix = Number(row, "bucket_start_unix_ms");
+                    var exclusive = Number(row, "exclusive_instrumented_ms");
+                    var owner = row.TryGetValue("owner", out var name) ? name : "";
+                    if (unix is null || unix < 1_000_000_000_000 || exclusive is null ||
+                        exclusive < 0 || owner.Length == 0) return;
+                    var relative = unix.Value - mon.CetStartUnixMs;
+                    if (relative < mon.OverlapStartUnixMs - mon.CetStartUnixMs ||
+                        relative >= mon.OverlapEndUnixMs - mon.CetStartUnixMs) return;
+                    var bucket = At(relative);
+                    if (exclusive.Value > bucket.RedscriptTopOwnerMs)
+                    {
+                        bucket.RedscriptTopOwnerMs = exclusive.Value;
+                        bucket.RedscriptTopOwner = owner;
+                    }
+                }, cancellationToken);
+ 
             var redSpikeMarkers = new List<GcoProfilerSpike>();
             var redSpikeCsv = FindNamed(red, "GRSP_Spikes.csv");
             if (mon is not null && redSpikeCsv is not null)
@@ -417,6 +448,8 @@ public static class GcoProfilerReportService
                 redscriptCalls = mon is null || pair.Value.RedscriptFrames == 0
                     ? (long?)null : pair.Value.RedscriptCalls,
                 redscriptNativeFrames = mon is null ? (int?)null : pair.Value.RedscriptFrames
+                cetTopOwner = pair.Value.CetTopOwner.Length == 0 ? null : pair.Value.CetTopOwner,
+                redscriptTopOwner = pair.Value.RedscriptTopOwner.Length == 0 ? null : pair.Value.RedscriptTopOwner,
             }).ToArray();
 
             // Only source-owned owner summaries and verified coarse chronology
@@ -426,7 +459,7 @@ public static class GcoProfilerReportService
                 cetJson.RootElement, grspJson.RootElement,
                 mon is null ? Array.Empty<double>() :
                     mon.Frames.Select(frame => frame.IntervalMs).ToArray(),
-                timelineJson, redSpikeMarkers);
+                timelineJson, redSpikeMarkers, mon is not null, mon?.Frames.Count ?? 0, cetWindows, grspFrames);
 
             // Preserve main's independently ordered cost/frequency rankings
             // when the original source-owned CSVs are present. The newer
