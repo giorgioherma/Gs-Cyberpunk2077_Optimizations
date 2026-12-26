@@ -1,2 +1,2 @@
-owner
-2026-12-26-profiler-report-stack-diagnostic
+snapshot
+2026-12-26-profiler-report-full-lifecycle
