@@ -1,12 +1,12 @@
 # Current CP2.31 maintenance release assignment
 
-## Owner-directed PresentMon malformed-frame recovery — IMPLEMENTED; full CP2.31 validation RUNNING
+## Owner-directed PresentMon malformed-frame recovery — IMPLEMENTED; CP2.31 #1192 GREEN; publication complete
 
 Work remains isolated to `dev/cp231-backport`. The branch-local resolver now enforces the two-rejection maximum. The standalone CET owner correction is on its authorized development branch: [6f87fdd](https://github.com/giorgioherma/G-CET_Runtime_Profiler/commit/6f87fdd2a5288db3e4c3b646480c9906d6957058), validated by CET owner workflow [#2741](https://github.com/giorgioherma/G-CET_Runtime_Profiler/actions/runs/51882031838). GCO pins that exact source and its matching profiler/Resolver owner artifacts in `integrations/three-profiler-test/Cet-PackagePins.psd1`.
 
-CP2.31 workflow #1188 found the source-owned CET verifier still demanded the original source row count after recovery. #1189 exposed that the disposable package patch guard still hard-coded the old CET donor. The guard now loads the exact verified pin. #1190/#1191 exposed a malformed duplicate tail in the adaptation script; the duplicate tail has been removed. Latest full integration [#1192](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51884134473) is running from checkpoint commit `1ce3b9fddc2e9ca3f60b84e9d9fcf28db4a28019`; exact CET pin selection, GRSP native import and preceding contract checks have passed. Final package/report verification and artifact upload are not yet established.
+CP2.31 workflow [#1192 attempt 2](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51884134473) completed GREEN from source `1ce3b9fddc2e9ca3f60b84e9d9fcf28db4a28019`. Its report path accounts for the malformed timing records while preserving the sealed capture; the exact package was archived and independently verified. Artifact 17887990987: `Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1192-a2.zip`, SHA-256 `ccff7207cf87d984c4df5fbee8d9c2437807feff719743d3e7ea4b5745423825`, 92,932,967 bytes, 699 files.
 
-**Next:** monitor #1192 through completion, inspect its report and downloadable artifact, then update this record with exact artifact metadata. No release or installation change is authorized.
+Publication was subsequently owner-authorized and completed through release refresh #7. No installation or Nexus upload was performed.
 
 ## Owner-directed MO2 portable launch follow-up — 2026-12-20
 
