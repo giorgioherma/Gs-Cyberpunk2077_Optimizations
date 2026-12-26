@@ -5,3 +5,4 @@ CP2.31-package-minimization-phase2-20261226
 English-only-runtime-filter-PDB-split-independent
 CP2.31-debug-symbol-path-fix-20261226
 CP2.31-de-DE-WPF-acceptance-20261226
+CP2.31-profiler-report-full-lifecycle-20261226
