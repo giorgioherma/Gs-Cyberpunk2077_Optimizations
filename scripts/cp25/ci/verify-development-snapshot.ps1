@@ -126,10 +126,10 @@ $versionMarkers=@(
     (Join-Path $root 'runtime/shared/Microsoft.NETCore.App/10.0.16/.version'),
     (Join-Path $root 'runtime/shared/Microsoft.WindowsDesktop.App/10.0.16/.version')
 )
-$markerBytes=@()
+$markerBytes=@{}
 foreach ($marker in $versionMarkers) {
     if (!(Test-Path -LiteralPath $marker -PathType Leaf)) { throw "Official runtime marker missing before package projection probe: $marker" }
-    $markerBytes+=,[IO.File]::ReadAllBytes($marker)
+    $markerBytes[$marker]=[IO.File]::ReadAllBytes($marker)
 }
 try {
     foreach ($marker in $versionMarkers) { Remove-Item -LiteralPath $marker -Force }
@@ -152,7 +152,7 @@ try {
     Write-Host 'PASS actual package runtime discovery, GCO apphost, WPF and owner launchers with both hidden .version markers absent'
 } finally {
     for ($i=0; $i -lt $versionMarkers.Count; $i++) {
-        [IO.File]::WriteAllBytes($versionMarkers[$i],$markerBytes[$i])
+        [IO.File]::WriteAllBytes($versionMarkers[$i],$markerBytes[$versionMarkers[$i]])
     }
 }
 Write-Host "PASS final snapshot actual GCO apphost and owner launchers from unrelated CWD; one CLR; exact MO2 bridge; no private fixture"
