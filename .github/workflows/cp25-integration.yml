@@ -218,12 +218,12 @@ jobs:
           path: publish/release/
           if-no-files-found: error
       - name: Retain CP2.5 debug symbols separately
-        if: needs.route.outputs.snapshot == 'true'
+        if: !cancelled() && needs.route.outputs.snapshot == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: CP25-debug-symbols-v${{ steps.snapshot_identity.outputs.version }}-run${{ github.run_number }}-a${{ github.run_attempt }}
+          name: CP25-debug-symbols-run${{ github.run_number }}-a${{ github.run_attempt }}
           path: ${{ runner.temp }}/cp25-owner/debug-symbols/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
       - name: Retain verified input identity only
         if: always()
