@@ -20,7 +20,7 @@ $satellites=@($files | Where-Object {
 if ($satellites.Count -ne 0) { throw "Non-English satellite resource assemblies remain: $($satellites.Count)" }
 $inventory=@($files | ForEach-Object {
     [ordered]@{
-        path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\\','/')
+        path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/')
         bytes=$_.Length
         sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     }
