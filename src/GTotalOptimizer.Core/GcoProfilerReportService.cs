@@ -454,8 +454,6 @@ public static class GcoProfilerReportService
                 redscriptNativeFrames = mon is null ? (int?)null : pair.Value.RedscriptFrames,
                 cetTopOwner = pair.Value.CetTopOwner.Length == 0 ? null : pair.Value.CetTopOwner,
                 redscriptTopOwner = pair.Value.RedscriptTopOwner.Length == 0 ? null : pair.Value.RedscriptTopOwner
-                cetTopOwner = pair.Value.CetTopOwner.Length == 0 ? null : pair.Value.CetTopOwner,
-                redscriptTopOwner = pair.Value.RedscriptTopOwner.Length == 0 ? null : pair.Value.RedscriptTopOwner,
             }).ToArray();
 
             // Only source-owned owner summaries and verified coarse chronology
@@ -1080,9 +1078,9 @@ requestAnimationFrame(resize);
 })();
 </script></body></html>
 """;
+        return template.Replace("__PROVIDER__", WebUtility.HtmlEncode(provider), StringComparison.Ordinal)
             .Replace("__LOGO__", logoDataUri, StringComparison.Ordinal)
             .Replace("__ART__", artDataUri, StringComparison.Ordinal)
-        return template.Replace("__PROVIDER__", WebUtility.HtmlEncode(provider), StringComparison.Ordinal)
             .Replace("__MONFRAMES__", monFrames.ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("__CETWINDOWS__", cetWindows.ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("__REDFRAMES__", grspFrames.ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal)
