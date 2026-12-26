@@ -141,6 +141,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CET 1.38.0 Direct admission failed' }
           dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$work/package-mo2-1380" $cet1380 "$work/game-mo2-1380" mo2
           if ($LASTEXITCODE -ne 0) { throw 'CET 1.38.0 MO2 admission failed' }
+      - name: Set a non-English Windows user locale for packaged WPF fallback validation
+        if: needs.route.outputs.snapshot == 'true'
+        shell: pwsh
+        run: |
+          Set-Culture -CultureInfo 'de-DE'
+          if ((Get-Culture).Name -ne 'de-DE') { throw 'Windows user culture did not switch to de-DE' }
       - name: Verify frozen v1.2.7 installer behavior through actual CP2.5 WPF controls
         if: '!cancelled() && needs.route.outputs.snapshot == ''true'' && steps.admission_roots.outcome == ''success'''
         shell: pwsh
