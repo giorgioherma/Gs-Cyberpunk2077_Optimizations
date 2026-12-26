@@ -9,7 +9,7 @@ CP2.31 workflow [#1192 attempt 2](https://github.com/giorgioherma/Gs-Cyberpunk20
 Publication was subsequently owner-authorized and completed through release refresh #7. No installation or Nexus upload was performed.
 # Current CP2.31 maintenance release assignment
 
-## CP2.31 package minimization — PHASES 1–4 COMPLETE; CORE CI VERIFIED; NON-ENGLISH HOST CHECK OPEN
+## CP2.31 package minimization — PHASES 1–4 COMPLETE; #1194 GREEN; DE-DE ACCEPTANCE CHECK PENDING
 
 Target is exclusively `dev/cp231-backport`. The exact #1192 baseline archive contains 699 entries, 92,932,967 compressed bytes, 216,126,768 uncompressed bytes, SHA-256 `ccff7207cf87d984c4df5fbee8d9c2437807feff719743d3e7ea4b5745423825`. It includes 221 non-English .NET satellite DLLs (17,843,792 bytes) and 7 production PDBs (1,704,940 bytes). The 112-file root third-party-notices tree, .NET runtime license/notice files, component notices, user instructions and bundled runtime are retained.
 
@@ -24,9 +24,9 @@ The separate [run1194 debug-symbol artifact](https://github.com/giorgioherma/Gs-
 Phase 3: the remaining 248 framework/runtime files have no demonstrated safe exclusion. GCO explicitly uses WPF and Windows Forms, SharpVectors, System.Management, JSON reporting and XML-backed WPF/SVG paths. The framework manifest includes Windows Desktop design assemblies and WPF native assets. Keep the official runtime intact; no trimming or framework edits.
 Phase 4: a byte-hash scan found only the two identical `G.CETProfiler.Core.dll` copies (SHA-256 `9c58ad2888ff041b779d366a3dfa725202ecf4d82f8f94cf8bd78e4bf0a021ca`). CET profiler and CET resolver each load it from their own executable/dependency directory; the resolver `.deps.json` resolves its local copy. Keep both. PresentMon remains in the payload manifest as a profiling dependency.
 
-Bounded validation: #1194 exercises the bundled runtime with multilevel lookup disabled and passes Direct/MO2 integration and package/component contracts. It ran under the hosted Windows English locale; an independent CP2.31 de-DE host startup check remains open. The workflow does not claim live game, live Vortex or user-installed MO2 validation.
+Bounded validation: #1194 exercises the bundled runtime with multilevel lookup disabled and passes Direct/MO2 integration and package/component contracts. It ran under the hosted Windows English locale. Added the de-DE packaged WPF startup check to the same existing workflow; checkpoint run #1195 is pending. The workflow does not claim live game, live Vortex or user-installed MO2 validation.
 
-**Next:** add the de-DE startup check to the existing CP2.31 validation lane if independent CP2.31 non-English Windows acceptance is required. Do not remove any further runtime/component files without dependency evidence.
+**Next:** verify #1195’s de-DE WPF result and final artifacts, then close CP2.31 acceptance. Do not remove further runtime/component files without dependency evidence.
 ## Owner-directed MO2 portable launch follow-up — 2026-12-20
 
 Owner explicitly reopened this narrow maintenance scope after the 2.5 fix: backport only the portable MO2 startup argument correction to CP2.31. Do not edit frozen main, change package versions/pins, install into either game, or modify staging/Vortex data.
