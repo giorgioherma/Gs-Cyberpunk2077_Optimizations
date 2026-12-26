@@ -47,6 +47,19 @@ try {
         throw 'Synthetic report fixture refuses to overwrite an existing session.'
     }
     Copy-Item -LiteralPath $original -Destination $sessionCopy -Recurse -ErrorAction Stop
+    # Fresh synthetic IDs use the legacy flat owner-folder names resolved by
+    # CollectedCaptureStore. Convert only the disposable copy from the
+    # historical dated layout; profiler payload bytes remain untouched.
+    foreach($mapping in @(@('G-CET','CET'),@('G-RED','REDscript'),@('G-REDscript','REDscript'))) {
+        $from=Join-Path $sessionCopy $mapping[0]
+        $to=Join-Path $sessionCopy $mapping[1]
+        if(Test-Path -LiteralPath $from -PathType Container) {
+            if(Test-Path -LiteralPath $to) {
+                throw 'Synthetic report fixture found conflicting owner folder layouts.'
+            }
+            Move-Item -LiteralPath $from -Destination $to -ErrorAction Stop
+        }
+    }
     $index=Get-Content -LiteralPath (Join-Path $sessionCopy 'collection.json') -Raw | ConvertFrom-Json -Depth 70
     $historicalTarget=$null
     if($null -ne $historical.PSObject.Properties['TargetGame']) {$historicalTarget=[string]$historical.TargetGame}
