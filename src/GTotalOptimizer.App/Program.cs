@@ -239,10 +239,50 @@ internal static class Program
                 System.IO.File.WriteAllText(json, "{\"sessionId\":\"another-session\"}");
                 if (MainWindow.HasCompletedProfilerReport(reportFixtureRoot, reportFixtureSession))
                     throw new InvalidOperationException("Wrong-session report unlocked CONTINUE.");
-                System.IO.File.WriteAllText(json, JsonSerializer.Serialize(new { sessionId = reportFixtureSession }));
+                var reportFixture = new
+                {
+                    schemaVersion = GcoProfilerReportService.CurrentSchemaVersion,
+                    sessionId = reportFixtureSession,
+                    frameEvidence = new { provider = "NOT_CAPTURED" },
+                    presentMonFrameCount = 0,
+                    cetReport = "../G-CET/CET_Report.html",
+                    grspReport = "../G-REDscript/GRSP_Report.html",
+                    grspNativeSummary = "../G-REDscript/GRSP_Summary.json",
+                    digest = new { },
+                    spikeMarkers = Array.Empty<object>(),
+                    timeline = Array.Empty<object>()
+                };
+                File.WriteAllText(json, JsonSerializer.Serialize(new
+                {
+                    reportFixture.schemaVersion,
+                    reportFixture.sessionId,
+                    reportFixture.frameEvidence,
+                    reportFixture.presentMonFrameCount,
+                    reportFixture.cetReport,
+                    reportFixture.grspReport,
+                    reportFixture.grspNativeSummary,
+                    reportFixture.digest,
+                    reportFixture.spikeMarkers,
+                    reportFixture.timeline
+                }));
                 if (!MainWindow.HasCompletedProfilerReport(reportFixtureRoot, reportFixtureSession))
-                    throw new InvalidOperationException("Complete report did not unlock CONTINUE.");
-                System.IO.File.WriteAllText(json, "{broken");
+                    throw new InvalidOperationException("Current v2 report did not unlock CONTINUE.");
+                File.WriteAllText(json, JsonSerializer.Serialize(new
+                {
+                    schemaVersion = "gco.profiler.report.v1",
+                    reportFixture.sessionId,
+                    reportFixture.frameEvidence,
+                    reportFixture.presentMonFrameCount,
+                    reportFixture.cetReport,
+                    reportFixture.grspReport,
+                    reportFixture.grspNativeSummary,
+                    reportFixture.digest,
+                    reportFixture.spikeMarkers,
+                    reportFixture.timeline
+                }));
+                if (MainWindow.HasCompletedProfilerReport(reportFixtureRoot, reportFixtureSession))
+                    throw new InvalidOperationException("Legacy v1 report unlocked CONTINUE.");
+                File.WriteAllText(json, "{broken");
                 if (MainWindow.HasCompletedProfilerReport(reportFixtureRoot, reportFixtureSession))
                     throw new InvalidOperationException("Corrupt report unlocked CONTINUE.");
             }
