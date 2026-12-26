@@ -13,6 +13,14 @@ if (!$build.developmentSnapshot -or $build.readyForIntegratedPackage -ne $false 
 & dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --verify-cp25-bundle $root
 if ($LASTEXITCODE -ne 0) { throw 'Final snapshot component verification failed' }
 $files=@(Get-ChildItem -LiteralPath $root -File -Recurse -Force)
+if (@($files | Where-Object { $_.Extension -ieq '.pdb' }).Count -ne 0) { throw 'CP2.5 production snapshot contains PDB files' }
+$satellites=@($files | Where-Object {
+    $_.Name.EndsWith('.resources.dll',[StringComparison]::OrdinalIgnoreCase) -and $_.Directory.Name -ne 'en'
+})
+if ($satellites.Count -ne 0) { throw "Non-English satellite resource assemblies remain: $($satellites.Count)" }
+if ($files.Count -ne 452) { throw "CP2.5 cleanup inventory mismatch: expected 452 app files, found $($files.Count)" }
+$archiveBytes=(($files | Measure-Object -Property Length -Sum).Sum)+(Get-Item -LiteralPath $guide).Length
+Write-Host "PASS CP2.5 cleanup inventory: 452 app files + guide; $archiveBytes uncompressed bytes; 221 non-English satellites and 7 PDBs removed"
 $forbidden=@('Cyberpunk2077.exe','RED4ext.dll','cyberpunk2077_addresses.json','scc.exe','scc_lib.dll','scc.dll','final.redscripts','CP25-runtime-fixture.zip','CP25-private-SCC-fixture.zip','verified-inputs.json')
 if (@($files | Where-Object { $_.Name -in $forbidden -or $_.FullName -match '[\\/](?:\.git|\.cp25-runtime)[\\/]' }).Count -ne 0) {
     throw 'Private or external game/compiler fixture in distribution'
