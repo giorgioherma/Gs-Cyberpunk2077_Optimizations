@@ -1294,3 +1294,11 @@ jobs:
           name: Gs-Cyberpunk2077_v2.31_Optimizer-v${{ steps.verify_package.outputs.version }}-run${{ github.run_number }}-a${{ github.run_attempt }}
           path: unified/publish/release/
           if-no-files-found: error
+      - name: Retain CP2.31 debug symbols separately
+        uses: actions/upload-artifact@v4
+        with:
+          name: CP231-debug-symbols-run${{ github.run_number }}-a${{ github.run_attempt }}
+          path: unified/publish/debug-symbols/
+          if-no-files-found: error
+          retention-days: 30
+
