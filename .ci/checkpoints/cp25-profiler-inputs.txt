@@ -1,2 +1,2 @@
 snapshot
-2026-12-26-presentmon-reversed-qpc-2.5-report-verified-artifact
+2026-12-26-presentmon-reversed-qpc-2.5-correct-fixture-artifact
