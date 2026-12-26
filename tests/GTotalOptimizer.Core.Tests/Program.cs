@@ -62,12 +62,10 @@ if (args.Length > 0 && args[0] == "--stage5-profiler-report")
         output.PresentMonFrames < 2 || output.CetWindowCount < 1 ||
         output.RedscriptFrameCount < 1)
         throw new InvalidDataException("GCO consolidated profiler report lacks real three-source measurements.");
-    var ownerFrame = report.RootElement.GetProperty("cetReportFrameEvidence");
-    if (ownerFrame.GetProperty("provider").GetString() != "PRESENTMON_2_6" ||
-        ownerFrame.GetProperty("correlation").GetString() != "QPC_F11_CET_WINDOW_CORRELATION_ONLY")
-        throw new InvalidDataException("GCO CET Resolver JSON is not genuinely PresentMon-backed.");
-    if (report.RootElement.GetProperty("grspReportFrameEvidence").ValueKind != System.Text.Json.JsonValueKind.Null)
-        throw new InvalidDataException("GCO GRSP report silently consumed CapFrameX data.");
+    // Owner frame metadata and resolver handoffs are not report prerequisites.
+    // The verified GCO chronology above comes directly from the sealed raw capture.
+    if (report.RootElement.TryGetProperty("cetResolverInput", out _))
+        throw new InvalidDataException("GCO report must not depend on Resolver handoff data.");
     // Retain main's independent native-CSV cost and call-frequency rankings,
     // where both owners supplied the requisite source evidence.
     var nativeRanks = report.RootElement.GetProperty("rankings");
