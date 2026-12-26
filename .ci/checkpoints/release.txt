@@ -1,2 +1,2 @@
 release=v1.2.8
-2026-12-26 replace assets from CP2.31 #1195 and CP2.5 #71
+2026-12-26 replace assets from CP2.31 #1195 and CP2.5 #71; refreshed payload hashes from exact archives
