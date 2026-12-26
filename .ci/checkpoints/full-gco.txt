@@ -8,3 +8,5 @@ CP2.31-de-DE-WPF-acceptance-20261226
 CP2.31-profiler-report-full-lifecycle-20261226
 CP2.31-profiler-report-direct-profiler-inputs-20261226
 CP2.31-profiler-report-direct-summary-contract-20261226
+
+CP2.31-profiler-report-v2-legacy-cache-full-lifecycle-20261226
