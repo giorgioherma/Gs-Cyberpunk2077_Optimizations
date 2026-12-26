@@ -1,8 +1,17 @@
 # Current CP2.31 maintenance release assignment
 
-## Owner-authorized combined profiler report — SOURCE IMPLEMENTED; BUILD VALIDATION PENDING
+## Owner-authorized combined profiler report — legacy-cache lifecycle fix implemented; full validation pending
 
-Implemented independently on `dev/cp231-backport` in commit `335a38ca008f91b7816486f3ff4e7ce6841027f1`. The report includes the branded GCO-only layout, sync/health/trust cards, frequent owner and highest callback/function rows, expanded LuaJIT data, and per-bucket CET/REDscript owner hover. CP2.31 run [#1198](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51999428218) stopped at Core compilation with the same report-model mismatch as CP2.5: `GcoProfilerDigestOutput` was constructed with four arguments and `RuntimeHtml` was read, but its record exposed three fields. This is caused by our report changes; report generation did not start. Corrected the output record in `870b9d6d92d09600feb2bfd4b4b9baebec130be0`. Run #1199 started from the pre-correction commit and is still in progress; it cannot validate this correction. Optional inputs remain non-gating; corrected-build validation is pending.
+Target is exclusively `dev/cp231-backport`. The expanded GCO report uses direct CET and GRSP reporter outputs plus sealed PresentMon chronology; it does not consume CET Resolver input. CP2.31 run [#1200](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52004496903), source `4d62ccdbed7f72f16aca48a4ed5e3749788c1785`, compiled and passed component integration, source-owner contracts, runtime compilation and profiler install/restore smoke. Its real-capture report contract failed at the final package verification with `KeyNotFoundException`.
+
+Root cause: the generator treated any same-session legacy HTML/JSON pair as a completed report, even when it had the old v1 shape and lacked the new digest/spike fields. The UI readiness check used the same weak session-ID test, so stale report shape could both short-circuit generation and appear ready for CONTINUE. That allowed the new report contract to fail after compilation; this was a report-cache lifecycle defect, independent of Resolver and unrelated to missing raw profiler inputs.
+
+Implemented on this branch:
+- Commit `3ef1e88f3fb7c740d1f9753a34f4f3ace176098c`: version the current output as `gco.profiler.report.v2`; share a structural completeness check between report generation and the UI gate; regenerate older same-session derived reports from sealed CET/GRSP and PresentMon inputs. Replacement is staged and rolled back to the old report directory if publication fails. Raw sealed capture and canonical owner reports remain outside the replaced `Reports` folder.
+- Commit `22e9d6fc7641f7af235c05e07d644ee01a986f4d`: CONTINUE recognizes only the current report shape.
+- Commit `428b14e908605a5eaaefd313fd4956e6c7b6ef40`: the existing real-capture contract seeds a legacy v1 report with the former Resolver field, then requires regenerated v2 output and verifies that the new report contains no Resolver handoff.
+
+A fresh CP2.31 full-integration run is pending the existing checkpoint trigger. It must pass the stale-cache regeneration, raw PresentMon accounting, direct CET/GRSP evidence, no-Resolver-dependency check, CONTINUE/WPF functional checks, integrated profiler/resolver build, packaging and artifact verification before this work is complete.
 
 ## Owner-directed PresentMon malformed-frame recovery — IMPLEMENTED; CP2.31 #1192 GREEN; publication complete
 
