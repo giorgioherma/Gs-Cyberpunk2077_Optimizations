@@ -1,10 +1,12 @@
 # Current CP2.31 maintenance release assignment
 
-## Owner-directed PresentMon reversed-QPC validation — IMPLEMENTED; CP2.31 workflow #1188 RUNNING
+## Owner-directed PresentMon malformed-frame recovery — IMPLEMENTED; full CP2.31 validation RUNNING
 
-The owner directed this fix to remain on `dev/cp231-backport`, using only the CP2.31 package and workflow. Source commit [0e5fbf7](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/commit/0e5fbf72f953fba4a4f744a2bcc1c08e78b3f0d8) records `PRESENT_BEFORE_CPU_START` in the GCO chronology builder and GRSP verifier. Follow-up [c78092c](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/commit/c78092c384d7f219106ca4eb160bd2e5bf147565) adds rejected-row counts to the report output and restores the diagnostics message. The source hash and row accounting remain enforced; both test fixtures exercise `TimeInQPC < CPUStartQPC`. The first run [#1187](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51877290433) passed package assembly and smoke checks but failed the report test because the count fields were missing; #1188 now reruns the CP2.31 workflow after that fix. The 2.5-only local CET source file is absent from this branch and was not added or substituted.
+Work remains isolated to `dev/cp231-backport`. The branch-local resolver now enforces the two-rejection maximum. The standalone CET owner correction is on its authorized development branch: [6f87fdd](https://github.com/giorgioherma/G-CET_Runtime_Profiler/commit/6f87fdd2e4a5b422b2e807559db31f21732f67d7), validated by CET owner workflow [#2741](https://github.com/giorgioherma/G-CET_Runtime_Profiler/actions/runs/51882031838). GCO pins that exact source and its matching profiler/Resolver owner artifacts in `integrations/three-profiler-test/Cet-PackagePins.psd1`.
 
-**Next:** verify #1188's report test and CP2.31 artifact after completion. No release or installation change is authorized.
+CP2.31 workflow #1188 found the source-owned CET verifier still demanded the original source row count after recovery. #1189 exposed that the disposable package patch guard still hard-coded the old CET donor. The guard now loads the exact verified pin. #1190/#1191 exposed a malformed duplicate tail in the adaptation script; the duplicate tail has been removed. Latest full integration [#1192](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51884134473) is running from checkpoint commit `1ce3b9fddc2e9ca3f60b84e9d9fcf28db4a28019`; exact CET pin selection, GRSP native import and preceding contract checks have passed. Final package/report verification and artifact upload are not yet established.
+
+**Next:** monitor #1192 through completion, inspect its report and downloadable artifact, then update this record with exact artifact metadata. No release or installation change is authorized.
 
 ## Owner-directed MO2 portable launch follow-up — 2026-12-20
 
