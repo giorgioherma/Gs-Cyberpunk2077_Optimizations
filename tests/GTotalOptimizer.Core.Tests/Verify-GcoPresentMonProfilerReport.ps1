@@ -101,10 +101,33 @@ try {
         ([string]$index.FrameTimeEvidence.Path).Replace('/',[System.IO.Path]::DirectorySeparatorChar))
     $index | ConvertTo-Json -Depth 70 | Set-Content -LiteralPath (
         Join-Path $sessionCopy 'collection.json') -Encoding utf8
-    # No live mod tree and no private source repository. The two original
-    # reporter CLIs consume only the collected capture + real PresentMon.
+    # Seed obsolete derived output for this same session. Production must
+    # regenerate it from the sealed raw profiler inputs and omit Resolver data.
+    $legacyReports=Join-Path $sessionCopy 'Reports'
+    New-Item -ItemType Directory -Force -Path $legacyReports | Out-Null
+    @{
+        schemaVersion='gco.profiler.report.v1'
+        sessionId=$id
+        presentMonFrameCount=1
+        cetResolverInput='CET/CET_Resolver_Input.json'
+    } | ConvertTo-Json | Set-Content -LiteralPath (
+        Join-Path $legacyReports 'GCO_Profiler_Report.json') -Encoding utf8
+    '<html><body>legacy report</body></html>' | Set-Content -LiteralPath (
+        Join-Path $legacyReports 'GCO_Profiler_Report.html') -Encoding utf8
+
+    # Execute the shipped report implementation, not a second compilation of Core.
     $project='tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj'
-    $output=@(& dotnet run --configuration Release --project $project -- --stage5-profiler-report $PackageRoot $game $id 2>&1)
+    $harness=Join-Path $work 'harness'
+    & dotnet build $project --configuration Release --output $harness
+    if($LASTEXITCODE -ne 0){throw 'Report harness build failed.'}
+    $packagedCore=Join-Path $PackageRoot 'app/GTotalOptimizer.Core.dll'
+    $harnessCore=Join-Path $harness 'GTotalOptimizer.Core.dll'
+    Copy-Item -LiteralPath $packagedCore -Destination $harnessCore -Force -ErrorAction Stop
+    if((Get-FileHash -LiteralPath $packagedCore -Algorithm SHA256).Hash -ne
+       (Get-FileHash -LiteralPath $harnessCore -Algorithm SHA256).Hash){
+        throw 'Report harness is not executing exact packaged Core bytes.'
+    }
+    $output=@(& dotnet (Join-Path $harness 'GTotalOptimizer.Core.Tests.dll') --stage5-profiler-report $PackageRoot $game $id 2>&1)
     if($LASTEXITCODE -ne 0) {
         # Keep the exception type and managed stack frames so a producer-side
         # report failure can be traced to CET, GRSP, or GCO without exposing
