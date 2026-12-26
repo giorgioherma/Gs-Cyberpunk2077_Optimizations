@@ -224,8 +224,48 @@ Write-Host 'PASS pinned GCO-only managed adaptations and source-owned GRSP stric
 # retargeted to the package's existing .NET 10 runtime; never alter a donor
 # repository or the prebuilt native owner binaries.
 $maintenancePatch=Join-Path $PSScriptRoot 'Cet-CP231-Maintenance.patch'
-if ((git -C vendor-cet rev-parse HEAD).Trim() -ne '007e07109af416a43f5aa88a8ad8bb1be6734eb9' -or
-    $LASTEXITCODE -ne 0) { throw 'CP2.31 maintenance patch donor identity mismatch' }
+$selectedPins=Import-PowerShellDataFile (Join-Path $PSScriptRoot 'Cet-PackagePins.psd1')
+$expectedCetSource=[string]$selectedPins.Current.SourceCommit
+if ($expectedCetSource -notmatch '^[0-9a-f]{40}
+$patchPaths=@(git -C vendor-cet apply --numstat $maintenancePatch)
+if ($LASTEXITCODE -ne 0 -or $patchPaths.Count -ne 20) {
+    throw 'Unexpected CP2.31 maintenance patch inventory'
+}
+# GitHub Windows checkout may use CRLF. Normalize ONLY the patch's existing
+# files in the disposable owner checkout, preserving all other owner bytes.
+foreach ($row in $patchPaths) {
+    $relative=($row -split "\t",3)[2]
+    if ($relative -notmatch '^(src/|resolver-knowledge/|tests/)' -or
+        $relative -match '(^|/)\.\.(/|$)') { throw 'Unsafe maintenance source path' }
+    $file=Join-Path 'vendor-cet' $relative
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
+        $text=[IO.File]::ReadAllText((Resolve-Path -LiteralPath $file).Path)
+        [IO.File]::WriteAllText((Resolve-Path -LiteralPath $file).Path,
+            $text.Replace(([string][char]13+[string][char]10),[string][char]10),[Text.UTF8Encoding]::new($false))
+    }
+}
+# The unified repository's patch file can itself be checked out as CRLF.
+# git apply compares hunk context bytes, including CR. The existing source
+# normalization above must be paired with LF patch input, independent of
+# either checkout's Git autocrlf setting. Do not relax context checks.
+$normalizedPatch=[IO.Path]::GetTempFileName()
+try {
+    $patchText=[IO.File]::ReadAllText($maintenancePatch)
+    [IO.File]::WriteAllText($normalizedPatch,
+        $patchText.Replace(([string][char]13+[string][char]10),[string][char]10),
+        [Text.UTF8Encoding]::new($false))
+    & git -C vendor-cet apply --check --whitespace=nowarn $normalizedPatch
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned CP2.31 maintenance source patch does not apply' }
+    & git -C vendor-cet apply --whitespace=nowarn $normalizedPatch
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned CP2.31 maintenance source patch failed' }
+}
+finally {
+    Remove-Item -LiteralPath $normalizedPatch -Force
+}
+Write-Host 'PASS exact-pinned CP2.31 managed CET maintenance source adaptation'
+ -or
+    (git -C vendor-cet rev-parse HEAD).Trim() -ne $expectedCetSource -or
+    $LASTEXITCODE -ne 0) { throw 'CP2.31 maintenance patch source does not match the verified CET package pin' }
 $patchPaths=@(git -C vendor-cet apply --numstat $maintenancePatch)
 if ($LASTEXITCODE -ne 0 -or $patchPaths.Count -ne 20) {
     throw 'Unexpected CP2.31 maintenance patch inventory'
