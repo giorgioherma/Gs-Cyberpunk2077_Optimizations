@@ -13,6 +13,11 @@
 
 ## Rolling task records (maximum 10; newest first)
 
+1. **2026-12-26 — CP2.5 distribution minimization — PHASE 1 BASELINE RECORDED; PHASE 2 IMPLEMENTED, CI PENDING**
+   Baseline is the exact current CP2.5 #59 archive: 681 files, 93,014,619 compressed bytes, 216,452,151 uncompressed bytes. It contains 221 non-English satellite resource DLLs (17 assemblies in each of 13 culture folders; 17,843,792 uncompressed bytes) and 7 PDBs (1,719,868 bytes). Removing those 228 entries saves 19,563,660 uncompressed bytes. Package ownership is grouped under GCO app, CET, CET Resolver, GRSP, PresentMon, shared bundled .NET, package assets/metadata and third-party notices. Individual .NET framework DLL necessity and detailed per-file classification remain open for Phase 3.
+   CP2.5-only publish now requests English satellite resources; the existing managed publish path stages all seven PDBs under a separate debug-symbol artifact and removes them from the portable package. The existing snapshot verifier checks no non-English satellites/PDBs and the expected 452 app files. No trimming, framework deletion, runtime change, or native instrumentation change. Changes: Build-Test commit `1111ab0e789a0a31e06bebafadfceb1b579737c5`; snapshot verifier `603da283bfb6f17b688e86a1809951bf8dc23486`; symbol upload `a1b2a5a404080fbb183b0445f99d8c88dedaf6f9`.
+   **Next:** trigger and inspect the existing CP2.5 snapshot lane, verify package startup/admission, exact file count/size delta and separate PDB artifact. Then complete managed/native dependency classification and investigate duplicate CET managed libraries without changing component loading boundaries.
+
 1. **2026-12-26 — PresentMon isolated timing anomalies, including reversed QPC order — IMPLEMENTED; CP2.5 #59 GREEN**
    The recovery preserves the sealed CSV/hash and source count, records up to two rejected frames and their recomputed reasons, and validates accepted/rejected accounting. The GCO-side resolver enforces the two-rejection limit. CP2.5 #58 failed only in the report fixture: historical derived reports were copied into a synthetic session, and production correctly rejected the stale session ID. The fixture now removes that copied `Reports` directory; archived capture and indexed profiler inputs remain untouched.
    Run [#59](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51885436433), now published through release refresh [#7](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51890616315), source `1140d289363e92f1290c64753c6783e167939925`: report passed with 13,369 source frames and exactly two rejected anomalies; Direct/MO2 lifecycle and admission checks passed; full CP2.5 package uploaded. Artifact ID `17887409148`, `Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run59-a1.zip`, SHA-256 `617651f70de1598a58c6fa485a5ef3c2a89eb0d9a74f58bbd714482f9c58e969`.
@@ -49,9 +54,6 @@
 9. **2026-12-10 — CP2.50 v1.2.8 integrated package and publication — COMPLETE**
    #47 GREEN 2/2; artifact 16361440566, SHA-256 `0d97c6e9f2e0913f5399e38ead36cc604009157669c059250542ad015a013ddd`; promoted through release workflow.
    Exact package provenance and bounded verification remain in [distribution docs](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/b24ad4f503cd9e62ea43b988bad28bb69ead677a/docs/distribution/BUILD-PROVENANCE.md).
-
-10. **2026-12-07 — CP2.31 v1.2.8 release and production freeze — COMPLETE**
-    Owner-approved release completed; main remains frozen. Exact dual-target provenance is in the distribution documentation linked above.
 
 ## Update rule
 
