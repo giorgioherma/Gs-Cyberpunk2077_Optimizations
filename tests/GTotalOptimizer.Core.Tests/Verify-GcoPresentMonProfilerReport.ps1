@@ -18,24 +18,62 @@ try {
         throw 'Public GCO fixture must contain exactly one indexed collection.'
     }
     $original=$indexes[0].Directory.FullName
-    $index=Get-Content -LiteralPath $indexes[0].FullName -Raw | ConvertFrom-Json -Depth 70
-    $id=[string]$index.SessionId
-    if($id -notmatch '^[a-fA-F0-9]{32}$' -or $null -eq $index.Cet -or
-        $null -eq $index.Redscript -or $null -eq $index.FrameTimeEvidence) {
-        throw 'The real three-profiler capture is incomplete.'
+    $historicalIndexPath=$indexes[0].FullName
+    $historicalIndexBytes=[System.IO.File]::ReadAllBytes($historicalIndexPath)
+    $historicalIndexHash=[Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($historicalIndexBytes)).ToLowerInvariant()
+    $historical=Get-Content -LiteralPath $historicalIndexPath -Raw | ConvertFrom-Json -Depth 70
+    if([string]$historical.SessionId -notmatch '^[a-fA-F0-9]{32}$' -or
+       $null -eq $historical.Cet -or $null -eq $historical.Redscript -or
+       $null -eq $historical.FrameTimeEvidence) {
+        throw 'The preserved source capture lacks complete indexed profiler payloads.'
     }
+    $manifestPath=Join-Path $PackageRoot 'components/manifest.json'
+    if(!(Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+        throw 'The prepared CP2.5 package manifest is missing.'
+    }
+    $packageManifestHash=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if($packageManifestHash -notmatch '^[0-9a-f]{64}$') {
+        throw 'The prepared CP2.5 package manifest hash is invalid.'
+    }
+
+    # Build a new disposable CP2.5 test capture. The archived capture and its
+    # historical collection.json remain untouched; only its independently
+    # indexed profiler payloads are copied into a fresh test-owned session.
+    $id=[Guid]::NewGuid().ToString('N')
     $results=Join-Path $PackageRoot 'RESULTS'
     New-Item -ItemType Directory -Force -Path $results | Out-Null
-    $sessionCopy=Join-Path $results (Split-Path $original -Leaf)
+    $sessionCopy=Join-Path $results ('GCO-Capture-'+$id)
     if(Test-Path -LiteralPath $sessionCopy) {
-        throw 'Real report test refuses to overwrite an existing captured session.'
+        throw 'Synthetic report fixture refuses to overwrite an existing session.'
     }
     Copy-Item -LiteralPath $original -Destination $sessionCopy -Recurse -ErrorAction Stop
+    $index=Get-Content -LiteralPath (Join-Path $sessionCopy 'collection.json') -Raw | ConvertFrom-Json -Depth 70
+    $historicalTarget=if($null -eq $historical.TargetGame){$null}else{[string]$historical.TargetGame}
+    $historicalManifest=if($null -eq $historical.PackageManifestSha256){$null}else{[string]$historical.PackageManifestSha256}
+    $provenance=[ordered]@{
+        fixtureKind='synthetic-cp25-profiler-report'
+        sourceCaptureArchive=[System.IO.Path]::GetFileName($FixtureZip)
+        sourceCollectionIndexSha256=$historicalIndexHash
+        sourceSessionId=[string]$historical.SessionId
+        sourceTargetGame=$historicalTarget
+        sourcePackageManifestSha256=$historicalManifest
+        sourceProfilerPayloadsPreserved=$true
+        sourceFrameTimeEvidenceSha256=[string]$historical.FrameTimeEvidence.Sha256
+        syntheticSessionId=$id
+        syntheticTargetGame='2.5'
+        targetPackageManifestSha256=$packageManifestHash
+    }
+    $provenancePath=Join-Path $work 'synthetic-fixture-provenance.json'
+    $provenance | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $provenancePath -Encoding utf8
+
+    $index.SessionId=$id
     $index.GameRoot=$game
+    $index.TargetGame='2.5'
+    $index.PackageManifestSha256=$packageManifestHash
     $index.CollectionAttempted=$true
     $index.Restored=$false
     $index.FrameTimeCsv=Join-Path $sessionCopy (
-        ([string]$index.FrameTimeEvidence.Path).Replace('/','\'))
+        ([string]$index.FrameTimeEvidence.Path).Replace('/','\\'))
     $index | ConvertTo-Json -Depth 70 | Set-Content -LiteralPath (
         Join-Path $sessionCopy 'collection.json') -Encoding utf8
     # No live mod tree and no private source repository. The two original
