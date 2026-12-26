@@ -14,7 +14,7 @@ internal sealed record GcoProfilerSpike(
     double TimeMs, string Domain, string Owner, double ExclusiveMs);
 
 internal sealed record GcoProfilerDigestOutput(
-    string Html, object Data, GcoProfilerSpike[] SpikeMarkers);
+    string Html, string RuntimeHtml, object Data, GcoProfilerSpike[] SpikeMarkers);
 
 internal static class GcoProfilerDigest
 {
