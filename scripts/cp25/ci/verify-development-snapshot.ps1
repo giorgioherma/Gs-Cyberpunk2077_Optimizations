@@ -18,6 +18,16 @@ $satellites=@($files | Where-Object {
     $_.Name.EndsWith('.resources.dll',[StringComparison]::OrdinalIgnoreCase) -and $_.Directory.Name -ne 'en'
 })
 if ($satellites.Count -ne 0) { throw "Non-English satellite resource assemblies remain: $($satellites.Count)" }
+$inventory=@($files | ForEach-Object {
+    [ordered]@{
+        path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\\','/')
+        bytes=$_.Length
+        sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+})
+$inventoryPath=Join-Path $env:RUNNER_TEMP 'cp25-owner/debug-symbols/production-package-inventory.json'
+$inventory | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $inventoryPath -Encoding UTF8
+Write-Host "CP2.5 package inventory recorded: $($files.Count) files; $inventoryPath"
 if ($files.Count -ne 452) { throw "CP2.5 cleanup inventory mismatch: expected 452 app files, found $($files.Count)" }
 $archiveBytes=(($files | Measure-Object -Property Length -Sum).Sum)+(Get-Item -LiteralPath $guide).Length
 Write-Host "PASS CP2.5 cleanup inventory: 452 app files + guide; $archiveBytes uncompressed bytes; 221 non-English satellites and 7 PDBs removed"
