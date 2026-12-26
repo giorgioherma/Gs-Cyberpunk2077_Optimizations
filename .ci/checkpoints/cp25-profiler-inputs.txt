@@ -1,2 +1,2 @@
 snapshot
-2026-12-26-profiler-report-v2-lifecycle
+2026-12-26-profiler-report-resolver-independent
