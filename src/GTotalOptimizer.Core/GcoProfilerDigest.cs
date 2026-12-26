@@ -138,7 +138,7 @@ internal static class GcoProfilerDigest
         html.AppendLine("</div>");
 
         html.AppendLine("<h2>Which mods are doing the work?</h2>");
-        html.AppendLine("<p class=\\"muted small\\">The lists below rank the most frequent mod owners, by calls per second.</p>");
+        html.AppendLine("<p class=\"muted small\">The lists below rank the most frequent mod owners, by calls per second.</p>");
         html.AppendLine("<div class=\"side-by-side\">");
         RankedTable(html, "CET / most frequent Lua owners", "Measured exclusive ms/s",
             cetOwners, "CET", "owner");
@@ -148,7 +148,7 @@ internal static class GcoProfilerDigest
         html.AppendLine("<p class=\"muted small\">Ranked by calls per second within each profiler's scope. Work and call rates remain separate measurements, not a combined CPU total.</p>");
 
         html.AppendLine("<h2>What is keeping them busy?</h2>");
-        html.AppendLine("<p class=\\"muted small\\">Top callback and function rows are ranked by measured exclusive work.</p>");
+        html.AppendLine("<p class=\"muted small\">Top callback and function rows are ranked by measured exclusive work.</p>");
         html.AppendLine("<div class=\"side-by-side\">");
         RankedTable(html, "CET / callback families", "Measured exclusive ms/s",
             cetCallbacks, "CET", "callback");
