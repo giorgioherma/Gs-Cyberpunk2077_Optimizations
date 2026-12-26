@@ -1,8 +1,12 @@
 # Changelog
 
-## v1.2.8 — Cyberpunk 2077 v2.31 and v2.50 (2026-12-10)
+## v1.2.8 — Cyberpunk 2077 v2.31 and v2.50 (2026-12-10; artifacts refreshed 2026-12-26)
 
-[Published v1.2.8](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.8) includes the approved CP2.31 #1184 and CP2.50 #47 green artifacts. Select the package matching the exact supported game version.
+[Published v1.2.8](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.8) includes the refreshed CP2.31 #1192 attempt 2 and CP2.5 #59 attempt 1 green artifacts. Select the package matching the exact supported game version. The v1.2.8 tag and version remain unchanged.
+
+### December 26 capture and artifact refresh — both targets
+- Corrected capture handling for malformed PresentMon rows: preserve the sealed CSV hash and source-row count while recording rejected rows and reasons in derived chronology. CP2.31 full workflow #1192 attempt 2 and CP2.5 integration workflow #59 attempt 1 passed their existing checks.
+- Replaced both v1.2.8 release ZIP assets after independent archive inventory and owner-manifest checks. Release refresh workflow #7 re-downloaded both public assets and verified their SHA-256 digests. This is build/package evidence, not a new broad runtime certification.
 
 ### December 10 maintenance refresh — both targets
 - Improved Direct and MO2 capture recovery: preserve complete F11 captures before starting another run; reset settled incomplete captures and stale frame/native dispatch state without losing original files or completed RESULTS. Clear stale UI capture state and provide actionable no-capture guidance.
