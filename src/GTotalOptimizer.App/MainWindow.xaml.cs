@@ -3229,26 +3229,8 @@ public partial class MainWindow : Window
         await ArchiveCurrentCaptureAsync(game, selection);
     }
 
-    internal static bool HasCompletedProfilerReport(string packageRoot, string sessionId)
-    {
-        var html = GcoProfilerReportService.ReportFile(packageRoot, sessionId);
-        var json = Path.Combine(Path.GetDirectoryName(html)!,
-            GcoProfilerReportService.JsonFile);
-        if (!File.Exists(html) || !File.Exists(json)) return false;
-        try
-        {
-            using var document = JsonDocument.Parse(File.ReadAllText(json));
-            return document.RootElement.TryGetProperty("sessionId", out var id) &&
-                id.GetString() == sessionId &&
-                new FileInfo(html).Length > 0;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-            or JsonException or InvalidOperationException)
-        {
-            Trace.TraceWarning("Combined report readiness: " + ex.Message);
-            return false;
-        }
-    }
+    internal static bool HasCompletedProfilerReport(string packageRoot, string sessionId) =>
+        GcoProfilerReportService.HasCurrentReport(packageRoot, sessionId);
 
     private async Task<bool> GenerateCollectedProfilerReportAsync(string game, string sessionId)
     {
