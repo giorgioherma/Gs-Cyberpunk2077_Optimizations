@@ -60,7 +60,8 @@ internal static class PresentMonEvidence
             ? rejected.EnumerateArray().ToArray() : Array.Empty<JsonElement>();
         int total = root.GetProperty("sourceFrameCount").GetInt32();
         if (frames.ValueKind != JsonValueKind.Array || total < 2 ||
-            frames.GetArrayLength() < 2 || frames.GetArrayLength() + rejectedRows.Length != total)
+            frames.GetArrayLength() < 2 || rejectedRows.Length > 2 ||
+            frames.GetArrayLength() + rejectedRows.Length != total)
             throw new InvalidDataException("PresentMon frames missing, truncated or unaccounted for");
         var frameByRow = frames.EnumerateArray().ToDictionary(
             frame => frame.GetProperty("sourceRow").GetInt64());
