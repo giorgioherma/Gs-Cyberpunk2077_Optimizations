@@ -1065,7 +1065,6 @@ requestAnimationFrame(resize);
             .Replace("__NATIVE_RANKINGS__", rankingHtml, StringComparison.Ordinal)
             .Replace("__SPIKES__", markersJson, StringComparison.Ordinal)
             .Replace("__CET_REPORT_LINK__", WebUtility.HtmlEncode(cetReportLink), StringComparison.Ordinal)
-            .Replace("__RED_REPORT_LINK__", WebUtility.HtmlEncode(redReportLink), StringComparison.Ordinal)
             .Replace("__RED_REPORT_LINK__", WebUtility.HtmlEncode(redReportLink), StringComparison.Ordinal);
     }
 }
