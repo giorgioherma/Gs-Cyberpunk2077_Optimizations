@@ -205,7 +205,10 @@ if ($Integrated) {
 }
 }
 function PublishManager([string]$Csproj, [string]$Dest) {
-  & dotnet publish $Csproj -c Release -r win-x64 --self-contained false -p:SelfContained=false -p:PublishSingleFile=false -p:PublishTrimmed=false -o $Dest
+  $publishArgs=@('publish',$Csproj,'-c','Release','-r','win-x64','--self-contained','false',
+    '-p:SelfContained=false','-p:PublishSingleFile=false','-p:PublishTrimmed=false','-o',$Dest)
+  if ($cp25) { $publishArgs += '-p:SatelliteResourceLanguages=en' }
+  & dotnet @publishArgs
   if ($LASTEXITCODE -ne 0) { throw "Manager net10 retarget failed: $Csproj" }
   if (Test-Path (Join-Path $Dest 'coreclr.dll')) { throw 'Duplicate managed runtime' }
 }
@@ -334,6 +337,314 @@ if ($iconBytes.Length -lt 6 -or [BitConverter]::ToUInt16($iconBytes,0) -ne 0 -or
   throw 'Canonical GOT LAG ICO file is structurally invalid'
 }
 PublishManager 'src/GTotalOptimizer.App/GTotalOptimizer.App.csproj' (Join-Path $root 'app')
+
+if ($cp25) {
+  $baselineFiles=681
+  $baselineBytes=216452151
+  $before=@(Get-ChildItem -LiteralPath $root -File -Recurse)
+  $pdbs=@($before | Where-Object { $_.Extension -ieq '.pdb' })
+  if ($pdbs.Count -ne 7) { throw "Expected seven CP2.5 published debug symbol files, found $($pdbs.Count)" }
+  $symbolRoot=Join-Path $temp 'debug-symbols'
+  if (Test-Path -LiteralPath $symbolRoot) { throw 'CP2.5 debug symbol staging directory already exists' }
+  New-Item -ItemType Directory -Path $symbolRoot | Out-Null
+  foreach ($pdb in $pdbs) {
+    $relative=[IO.Path]::GetRelativePath($root,$pdb.FullName)
+    $symbolPath=Join-Path $symbolRoot $relative
+    New-Item -ItemType Directory -Force (Split-Path -Parent $symbolPath) | Out-Null
+    Copy-Item -LiteralPath $pdb.FullName -Destination $symbolPath
+    Remove-Item -LiteralPath $pdb.FullName -Force
+  }
+  $remaining=@(Get-ChildItem -LiteralPath $root -File -Recurse)
+  if (@($remaining | Where-Object { $_.Extension -ieq '.pdb' }).Count -ne 0) { throw 'Production package still contains PDB files' }
+  if (@($remaining | Where-Object { $_.Name -imatch '\.resources\.dll
+# Never flatten paths: the WPF runtime resolves images/ and elements/.
+$uiSource=Join-Path (Get-Location) 'assets/ui'
+$uiNames=@(
+  'images/V_background_1_color.png',
+  'images/V_background_1_black.png',
+  'images/The overflow.png',
+  'images/TrueHeader_GCO_page1.png',
+  'elements/GCO_Border_Regular_1280x760_FINAL.png',
+  'elements/Logo_GCO_Official.png'
+)
+$uiTarget=Join-Path $root 'assets/ui'
+foreach ($name in $uiNames) {
+  $source=Join-Path $uiSource $name
+  $dest=Join-Path $uiTarget $name
+  if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+    throw "Required user-owned WPF asset missing: $name"
+  }
+  New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+  Copy-Item -LiteralPath $source -Destination $dest -Force
+  if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne
+      (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash) {
+    throw "Packaged artwork hash mismatch: $name"
+  }
+}
+Write-Host 'PASS V pair, transparent puddle, skyline, Regular border and official GCO logo copied byte-identically'
+
+# Fonts are embedded as WPF assembly resources; ship OFL license notices.
+foreach ($family in @('Rajdhani','Oxanium')) {
+  $license=Join-Path $uiSource "fonts/$family/OFL.txt"
+  if (-not (Test-Path -LiteralPath $license -PathType Leaf)) { throw "Missing OFL license for $family" }
+  $licenseTarget=Join-Path $uiTarget "licenses"
+  New-Item -ItemType Directory -Force $licenseTarget | Out-Null
+  Copy-Item -LiteralPath $license -Destination (Join-Path $licenseTarget "$family-OFL.txt")
+}
+Write-Host 'PASS WPF Rajdhani + Oxanium font licenses bundled'
+# Never package 02_cityline_header.png or GCO_approved_blue_skyline_crop.png.
+
+# The official .NET 10 Windows SDK was installed by actions/setup-dotnet.
+# Copy matching native runtime files from that SDK instead of downloading the
+# intermittently failing dotnet-install.ps1 script. No SDK shipped in package.
+$runtime=Join-Path $root 'runtime'
+$dotnetExe=(Get-Command dotnet -CommandType Application -ErrorAction Stop).Source
+$homeDotnet=Split-Path -Parent $dotnetExe
+$coreSource=Join-Path $homeDotnet 'shared/Microsoft.NETCore.App'
+$desktopSource=Join-Path $homeDotnet 'shared/Microsoft.WindowsDesktop.App'
+$fxrSource=Join-Path $homeDotnet 'host/fxr'
+foreach ($required in @($coreSource,$desktopSource,$fxrSource)) {
+  if (!(Test-Path -LiteralPath $required -PathType Container)) {
+    throw "Missing official .NET Desktop runtime source: $required"
+  }
+}
+$coreVersions=@(Get-ChildItem -LiteralPath $coreSource -Directory |
+  Where-Object { $_.Name -match '^10[.][0-9]+[.][0-9]+$' } | ForEach-Object Name)
+$desktopVersions=@(Get-ChildItem -LiteralPath $desktopSource -Directory |
+  Where-Object { $_.Name -match '^10[.][0-9]+[.][0-9]+$' } | ForEach-Object Name)
+$matchingVersions=@($coreVersions | Where-Object { $_ -in $desktopVersions } |
+  Sort-Object -Property { [version]$_ } -Descending)
+if ($matchingVersions.Count -lt 1) {
+  throw "No matching .NET 10 Core/Desktop runtime: core=$($coreVersions -join ',') desktop=$($desktopVersions -join ',')"
+}
+$runtimeVersion=$matchingVersions[0]
+$fxrVersions=@(Get-ChildItem -LiteralPath $fxrSource -Directory |
+  Where-Object { $_.Name -match '^10[.][0-9]+[.][0-9]+$' } |
+  Sort-Object -Property { [version]$_.Name } -Descending)
+if ($fxrVersions.Count -eq 0) { throw "No official .NET 10 host/fxr: $fxrSource" }
+New-Item -ItemType Directory -Force $runtime,
+  (Join-Path $runtime 'host/fxr'),
+  (Join-Path $runtime 'shared/Microsoft.NETCore.App'),
+  (Join-Path $runtime 'shared/Microsoft.WindowsDesktop.App') | Out-Null
+Copy-Item -LiteralPath $dotnetExe -Destination (Join-Path $runtime 'dotnet.exe') -Force
+Copy-Item -LiteralPath $fxrVersions[0].FullName -Destination (Join-Path $runtime 'host/fxr') -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $coreSource $runtimeVersion) -Destination (Join-Path $runtime 'shared/Microsoft.NETCore.App') -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $desktopSource $runtimeVersion) -Destination (Join-Path $runtime 'shared/Microsoft.WindowsDesktop.App') -Recurse -Force
+foreach ($notice in @('LICENSE.txt','ThirdPartyNotices.txt')) {
+  $source=Join-Path $homeDotnet $notice
+  if (Test-Path -LiteralPath $source -PathType Leaf) {
+    Copy-Item -LiteralPath $source -Destination (Join-Path $runtime $notice) -Force
+  }
+}
+$runtimes=@(& (Join-Path $runtime 'dotnet.exe') --list-runtimes)
+if ($LASTEXITCODE -ne 0 -or
+    -not ($runtimes | Where-Object { $_ -like "Microsoft.NETCore.App $runtimeVersion *" }) -or
+    -not ($runtimes | Where-Object { $_ -like "Microsoft.WindowsDesktop.App $runtimeVersion *" })) {
+  throw "Private .NET 10 Desktop layout incomplete: $($runtimes -join '; ')"
+}
+Write-Host "PASS one official private .NET 10 Core/Desktop runtime $runtimeVersion"
+
+# Build the existing source-owned native root launcher.
+$vswhere=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
+$vs=(& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath).Trim()
+if (-not $vs) { throw 'Required x64 compiler missing on runner' }
+$vcvars=Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+$rcPath=Join-Path $temp 'launcher.rc'
+$rcTxt=(Get-Content 'src/GTotalOptimizer.Launcher/launcher.rc.in' -Raw).Replace('@VERSION_COMMAS@',$version.Replace('.',',')).Replace('@VERSION_DOTS@',$version).Replace('@LAUNCHER_FILENAME@',$launcherFile).Replace('@ICON_PATH@',$iconSource.Replace('\','\\'))
+Set-Content $rcPath $rcTxt -Encoding ascii
+$nativeSource=(Resolve-Path 'src/GTotalOptimizer.Launcher/launcher.c').Path
+$nativeRes=Join-Path $temp 'launcher.res'
+$nativeObj=Join-Path $temp 'launcher.obj'
+$nativeExe=Join-Path $root $launcherFile
+$cmdPath=Join-Path $temp 'build.cmd'
+$buildLines=@(
+  '@echo off'
+  ('call "{0}" >nul' -f $vcvars)
+  'if errorlevel 1 exit /b %errorlevel%'
+  ('rc.exe /nologo /fo"{0}" "{1}"' -f $nativeRes,$rcPath)
+  'if errorlevel 1 exit /b %errorlevel%'
+  ('cl.exe /nologo /O2 /MT /DUNICODE /D_UNICODE /Fo:"{0}" "{1}" "{2}" /link /SUBSYSTEM:WINDOWS user32.lib shell32.lib advapi32.lib /OUT:"{3}"' -f $nativeObj,$nativeSource,$nativeRes,$nativeExe)
+  'exit /b %errorlevel%'
+)
+Set-Content $cmdPath $buildLines -Encoding ascii
+& $cmdPath
+if ($LASTEXITCODE -ne 0 -or !(Test-Path $nativeExe)) { throw 'Native launcher build failed' }
+
+# Exercise the real compiled native observer control: strict session-ID
+# parsing, medium-integrity security descriptor, named-event signal/ack,
+# and clean process exit. No ETW or UAC is needed for this source contract.
+$observerCheck=Start-Process -FilePath $nativeExe -ArgumentList '--verify-presentmon-observer' -PassThru -Wait
+try {
+  if ($observerCheck.ExitCode -ne 0) {
+    throw "GCO native PresentMon observer control failed ($($observerCheck.ExitCode))"
+  }
+  Write-Host 'PASS native PresentMon observer control and event permissions'
+} finally { $observerCheck.Dispose() }
+
+# Assert version identity in the built native launcher and managed application.
+foreach ($exe in @($nativeExe,(Join-Path $root 'app/G-Total-Optimizer.App.exe'))) {
+  if ((Get-Item $exe).VersionInfo.FileVersion -ne "$version.0") { throw "Unified executable version mismatch: $exe" }
+}
+
+StagePresentMon
+
+# The same verified notice inputs are used by full builds and distribution repacks.
+& python (Join-Path $PSScriptRoot '../../scripts/ci/distribution_notices.py') --stage (Join-Path $root 'THIRD-PARTY-NOTICES')
+if ($LASTEXITCODE -ne 0) { throw 'Distribution license notice staging failed' }
+Write-Host 'PASS collected upstream notices bundled and hash verified'
+
+# One coreclr in entire bundle. CET native payload remains source-owned and pinned.
+# Integrated GRSP native payload comes unmodified from verified GRSP owner CI.
+$core=@(Get-ChildItem $root -Filter 'coreclr.dll' -File -Recurse)
+if ($core.Count -ne 1 -or !$core[0].FullName.StartsWith($runtime, [StringComparison]::OrdinalIgnoreCase)) {
+  throw "Expected one shared .NET runtime; found $($core.Count)"
+}
+foreach ($exe in @((Join-Path $root 'app/G-Total-Optimizer.App.exe'),(Join-Path $cet 'app/G-CET-Runtime-Profiler.App.exe'),(Join-Path $gr 'app/G-REDscript-Profiler.App.exe'),(Join-Path $cetResolverApp 'G-CET-Resolver.exe'))) {
+  if (!(Test-Path $exe)) { throw "Manager executable absent $exe" }
+  $json=Get-Content ([IO.Path]::ChangeExtension($exe,'.runtimeconfig.json')) -Raw
+  if ($json -notmatch '10\.0') { throw "Framework-dependent manager did not retarget to net10: $exe" }
+}
+New-Item -ItemType Directory -Force (Join-Path $root 'RESULTS') | Out-Null
+Set-Content (Join-Path $root 'VERSION.txt') $version -NoNewline
+if ($cp25) {
+  $controller=Stage-Cp25ControllerPayload $root $temp $cp25Proof
+  Write-Cp25ComponentManifest $root $cp25Pin $cp25Proof $nativeAdmission $nativeResolverHash $controller
+} else {
+$grSourceCommit=(git -C vendor-grsp rev-parse HEAD).Trim()
+if ($grSourceCommit.Length -ne 40) { throw 'GRSP source commit not pinned' }
+$nativeOwnerRun=if ($env:GCO_GRSP_NATIVE_ARTIFACT_ROOT) {
+  [string]$env:GCO_GRSP_NATIVE_OWNER_RUN_ID
+} else { '' }
+if ($env:GCO_GRSP_NATIVE_ARTIFACT_ROOT -and
+    $nativeOwnerRun -notmatch '^[1-9][0-9]{5,18}$') {
+  throw 'Owner-native provenance run ID missing for GCO instrumentation'
+}
+$nativeMode='GRSP_CI_AUTOMATIC_GCO_STRICT_F11'
+$provenance=@{
+  cet=@{ sourceSha=$cetPin.SourceCommit; referenceSourceSha=$cetPin.SourceCommit; runId=$cetPin.RunId; artifactId=$cetPin.ProfilerArtifactId; nativeSha256=$cm.targetCET.profilerSha256 }
+  grsp=@{ releaseTag='v1.0.0'; releaseZipSha256='15b62ff6df95fa54f6a4fb6eb992e7aa07afe69c752922db34fdbe11b615e606'; sourceSha=$grSourceCommit; gcoNativeVariant=$Integrated; nativeBuildMode=$nativeMode; nativeOwnerRunId=$nativeOwnerRun; nativeSha256=(Get-FileHash (Join-Path $gr 'payload/G-REDscript-Profiler.dll') -Algorithm SHA256).Hash.ToLowerInvariant() }
+  presentMon=@{ releaseTag='v2.6.0'; executableSha256='b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af' }
+  cetResolver=@{ sourceSha=$cetPin.SourceCommit; ownerReferenceSourceSha=$cetPin.SourceCommit; ownerCiRun=$cetPin.RunId; ownerArtifactId=$cetPin.ResolverArtifactId; targetFramework='net10.0-windows'; nativeSha256=$nativeResolverHash; assemblySha256=(Get-FileHash (Join-Path $cetResolverApp 'G.CETProfiler.Core.dll') -Algorithm SHA256).Hash.ToLowerInvariant() }
+}
+$provenance.cetResolver.nativeSourceSha=$cetPin.NativeSourceCommit
+$provenance.cetResolver.nativeOwnerRunId=$cetPin.NativeRunId
+$provenance.cetResolver.nativeOwnerArtifactId=$cetPin.NativeArtifactId
+$provenance.cetResolver.ownerNativeSha256=$cetPin.OwnerNativeSha256
+$provenance.cetResolver.nativeDeploymentPath=$cetPin.NativeGamePath
+$provenance.cetResolver.nativeManifestPath=$cetPin.NativeManifestPath
+$provenance | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $components $(if ($Integrated) {'COMPONENT-PROVENANCE.json'} else {'TEST-PROVENANCE.json'})) -Encoding UTF8
+  $entries=@(
+    @{ id='cet'; executable='components/cet/G-CET-Runtime-Profiler.exe'; sourceCommit=$cetPin.SourceCommit; referenceSourceCommit=$cetPin.SourceCommit; ciRun=$cetPin.RunId; artifactId=$cetPin.ProfilerArtifactId },
+    @{ id='grsp'; executable='components/grsp/G-REDscript-Profiler.exe'; sourceCommit='c6871e21d3d3ece8e36d3ea47d45e18d0d7acead'; releaseSha256='15b62ff6df95fa54f6a4fb6eb992e7aa07afe69c752922db34fdbe11b615e606' }
+  )
+  foreach ($entry in $entries) {
+    $entry.sha256=(Get-FileHash (Join-Path $root $entry.executable) -Algorithm SHA256).Hash.ToLowerInvariant()
+  }
+  $payloadPaths=@(
+    'components/cet/payload/cyber_engine_tweaks.PROFILER.dll',
+    'components/cet/payload/0-Engine/modules/G-CET/Scheduler.lua',
+    'components/cet/payload/CETProfilerControls/init.lua',
+    'components/grsp/payload/G-REDscript-Profiler.dll',
+    'components/presentmon/PresentMon.exe'
+  )
+  # Independent analysis component; keep CET/GRSP installer admission and
+  # original five-payload manifest semantics unchanged. All published source
+  # assets are hash indexed for later Stage 3 read-only invocation.
+  $resolverAssetEntries=@(Get-ChildItem -LiteralPath $cetResolverApp -File -Recurse |
+    Sort-Object FullName | ForEach-Object {
+      $relative=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/')
+      @{ path=$relative; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+    })
+  $resolverEntry=@{
+    id='cet-resolver'
+    executable='components/cet-resolver/app/G-CET-Resolver.exe'
+    sourceCommit=$cetPin.SourceCommit
+    ownerReferenceSourceCommit=$cetPin.SourceCommit
+    ownerCiRun=$cetPin.RunId
+    ownerArtifactId=$cetPin.ResolverArtifactId
+    framework='net10.0-windows'
+    nativeSha256=$nativeResolverHash
+    files=$resolverAssetEntries
+  }
+  $resolverEntry.nativeSourceCommit=$cetPin.NativeSourceCommit
+  $resolverEntry.nativeOwnerCiRun=$cetPin.NativeRunId
+  $resolverEntry.nativeOwnerArtifactId=$cetPin.NativeArtifactId
+  $resolverEntry.ownerNativeSha256=$cetPin.OwnerNativeSha256
+  $resolverEntry.nativeDeploymentPath=$cetPin.NativeGamePath
+  $resolverEntry.nativeManifestPath=$cetPin.NativeManifestPath
+  $resolverEntry.sha256=(Get-FileHash (Join-Path $cetResolverApp 'G-CET-Resolver.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+  $payloads=@($payloadPaths | ForEach-Object {
+    @{ path=$_; sha256=(Get-FileHash (Join-Path $root $_) -Algorithm SHA256).Hash.ToLowerInvariant() }
+  })
+  VerifyFile (Join-Path $root $payloadPaths[0]) $cm.targetCET.profilerSha256
+  VerifyFile (Join-Path $root $payloadPaths[1]) $cm.zeroEngine.profilerSchedulerSha256
+  VerifyFile (Join-Path $root $payloadPaths[4]) 'b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af'
+  @{ schemaVersion=2; components=$entries; payloads=$payloads; analysisTools=@($resolverEntry) } |
+    ConvertTo-Json -Depth 8 | Set-Content (Join-Path $components 'manifest.json') -Encoding UTF8
+}
+if ($Integrated) {
+  # The GitHub artifact contains ONE portable app directory plus an illustrated
+  # adjacent user guide. Never copy the guide into the game optimization ZIP.
+  $releaseRoot=Join-Path (Get-Location) 'publish/release'
+  New-Item -ItemType Directory -Force $releaseRoot | Out-Null
+  $finalApp=Join-Path $releaseRoot $packageFolder
+  if (Test-Path $finalApp) { throw 'Existing final app folder would be overwritten' }
+  Move-Item -LiteralPath $root -Destination $finalApp
+  $root=$finalApp
+  # Ship the author's original illustrated PDF beside the application folder.
+  $guideSource=Join-Path $PSScriptRoot '../../docs/GCO-INSTRUCTIONS.pdf'
+  $guideTarget=Join-Path $releaseRoot 'GCO-INSTRUCTIONS.pdf'
+  if (!(Test-Path -LiteralPath $guideSource -PathType Leaf)) { throw 'Missing GCO instructions PDF' }
+  Copy-Item -LiteralPath $guideSource -Destination $guideTarget
+  VerifyFile $guideTarget (Get-FileHash -LiteralPath $guideSource -Algorithm SHA256).Hash
+  if (Test-Path (Join-Path $releaseRoot 'START-HERE.txt')) { throw 'Legacy text guide must not be packaged' }
+  # Per-build provenance: same version can have multiple CI attempts with
+  # different ZIP SHA-256 hashes. Do not infer a unique hash from a version.
+  $buildInfo=[ordered]@{
+    product='Gs-Cyberpunk2077_Optimizer'
+    version=$version
+    sourceCommit=[string]$env:GITHUB_SHA
+    githubRunId=[string]$env:GITHUB_RUN_ID
+    githubRunAttempt=[string]$env:GITHUB_RUN_ATTEMPT
+    cetPackageMode=if($cp25){'cp25'}else{'current'}
+    targetGame=$gameLabel
+    launcherFile=$launcherFile
+    packageFolder=$packageFolder
+  }
+  if ($DevelopmentSnapshot) {
+    $buildInfo['developmentSnapshot']=$true
+    $buildInfo['readyForIntegratedPackage']=$cp25Pin.ReadyForIntegratedPackage
+    $buildInfo['nativeRuntimeValidated']=$false
+    $buildInfo['privateDispatchAdmission']=$cp25Pin.EngineDispatchAdmission
+    $buildInfo['correctedProfilerDispatchCandidate']=$cp25Proof.engine.correctedProfilerDispatchCandidate
+    $buildInfo['correctedProfilerSha256']=$cp25Proof.engine.correctedProfilerSha256
+    $buildInfo['pendingValidation']=@('live runtime certification and matched measurement (deferred)', 'owner collection compatibility and combined SCC (separate milestone)')
+    Write-Host 'CP2.5 developer handoff snapshot; integrated-gameplay acceptance remains pending'
+  }
+  $buildInfo | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding UTF8
+  Write-Host 'PASS portable release layout: Gs launcher folder + sibling GCO-INSTRUCTIONS.pdf'
+  Write-Host 'PASS integrated GCO: .NET10 CET+GRSP managers, pinned complete CET Resolver, source-owned native DLLs, PresentMon and verified payload manifest'
+}
+ -and $_.Directory.Name -notin @('en') }).Count -ne 0) {
+    throw 'Non-English satellite resource assembly escaped CP2.5 publish filtering'
+  }
+  $metrics=[ordered]@{
+    targetGame='2.5'
+    baselineArchiveFiles=$baselineFiles
+    baselineUncompressedBytes=$baselineBytes
+    baselineSatelliteResourceDlls=221
+    baselinePdbFiles=7
+    baselineCleanupFiles=228
+    baselineCleanupUncompressedBytes=19563660
+    postCleanupFileCount=$remaining.Count
+    postCleanupUncompressedBytes=($remaining | Measure-Object -Property Length -Sum).Sum
+    retainedDebugSymbolFiles=$pdbs.Count
+    retainedDebugSymbolBytes=($pdbs | Measure-Object -Property Length -Sum).Sum
+  }
+  $metricsPath=Join-Path $symbolRoot 'cleanup-metrics.json'
+  $metrics | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $metricsPath -Encoding utf8
+  Write-Host "CP2.5 package cleanup: baseline=$baselineFiles files/$baselineBytes bytes; removed 221 non-English satellites and $($pdbs.Count) PDBs; retained=$($remaining.Count) files/$($metrics.postCleanupUncompressedBytes) bytes"
+}
 
 # Copy the original user-owned PNGs from their current source folders.
 # Never flatten paths: the WPF runtime resolves images/ and elements/.
