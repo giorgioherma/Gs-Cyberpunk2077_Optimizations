@@ -2,7 +2,7 @@
 
 **Updated 2026-12-26.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
 **Active branch:** `dev/cp25-compatibility`  
-**Current source checkpoint:** `1140d289363e92f1290c64753c6783e167939925` (CP2.5 PresentMon report isolation retry; see record 1)
+**Current source checkpoint:** `10ab7862df497e8850014ee157e1b31d76387b72` (owner-authorized combined profiler report update; see report status below)
 
 ## Standing state
 
@@ -10,6 +10,10 @@
 - CP2.5 CET 1.38.0 exact admission is verified in CI #51, but live game/runtime validation remains open. CI/package admission is not proof of native runtime compatibility.
 - Local collection migration is a separate read-only research lane. Its detailed checkpoint is preserved at [pinned D10 research state](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/6dde751b1381eeabf48f9abf3ca4852e66ca1815/CURRENT-TASK.md); D10 has not run and the remaining assessment is parked. Do not modify game installs, staging or Vortex data.
 - The PresentMon fix itself did not authorize a release. The owner later explicitly authorized replacement of both v1.2.8 assets. Release refresh #9 published the minimized CP2.5 and CP2.31 packages without changing the version/tag or component pins. No game installation, staging or Vortex data was modified.
+
+## Owner-authorized combined profiler report — SOURCE IMPLEMENTED; BUILD VALIDATION PENDING
+
+The existing GCO report path now emits the branded GCO-only header and full-height subdued background, capture sync/health/trust cards, 10 most frequent mod owners per profiler, 10 highest measured callback/function rows, extended LuaJIT totals/rates/heap/allocator details, and per-bucket CET/REDscript owners in the shared graph hover. Missing optional owner/art fields degrade to empty or `NOT_CAPTURED`; optional REDscript timeline read failures do not stop report generation. Work remains CP2.5-only in this branch. No tests or CI were run for this source update; build verification remains pending.
 
 ## Rolling task records (maximum 10; newest first)
 
