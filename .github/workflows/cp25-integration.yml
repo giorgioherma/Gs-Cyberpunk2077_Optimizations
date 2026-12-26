@@ -218,7 +218,7 @@ jobs:
           path: publish/release/
           if-no-files-found: error
       - name: Retain CP2.5 debug symbols separately
-        if: !cancelled() && needs.route.outputs.snapshot == 'true'
+        if: ${{ !cancelled() && needs.route.outputs.snapshot == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: CP25-debug-symbols-run${{ github.run_number }}-a${{ github.run_attempt }}
