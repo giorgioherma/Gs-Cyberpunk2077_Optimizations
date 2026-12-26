@@ -1,1 +1,3 @@
 checkpoint=generic-bb-statement-boundary-hotscenes-ui-20261201
+PresentMon recovery fixture layout correction, CP2.5 only.
+CP25-PresentMon-recovery-synthetic-layout-20261226
