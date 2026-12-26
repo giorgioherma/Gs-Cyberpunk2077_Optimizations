@@ -24,19 +24,27 @@ internal static class GcoProfilerDigest
 
     internal static GcoProfilerDigestOutput Build(
         JsonElement cet, JsonElement red, IReadOnlyList<double> presentIntervals,
-        string timelineJson, IReadOnlyList<GcoProfilerSpike> redSpikes)
+        string timelineJson, IReadOnlyList<GcoProfilerSpike> redSpikes,
+        bool synchronized, int presentFrames, int cetWindows, int grspFrames)
     {
         var cetCapture = Item(cet, "capture");
         var redCapture = Item(red, "capture");
         var cetOwners = Rank(Item(cet, "topOwners"), "owner",
-            "exclusiveMsPerSecond", "callsPerSecond", 8);
+            "exclusiveMsPerSecond", "callsPerSecond", 10, byFrequency: true);
         var redOwners = Rank(Item(red, "topOwners"), "owner",
-            "exclusiveMsPerSecond", "callsPerSecond", 8);
-        var cetCallbacks = RankCallbacks(Item(cet, "callbackHotspots"), 7);
-        var redFunctions = RankFunctions(Item(red, "topFunctions"), 7);
+            "exclusiveMsPerSecond", "callsPerSecond", 10, byFrequency: true);
+        var cetCallbacks = RankCallbacks(Item(cet, "callbackHotspots"), 10);
+        var redFunctions = RankFunctions(Item(red, "topFunctions"), 10);
         var gc = Item(cet, "collectorGc");
         var heap = Item(cet, "luaHeap");
-        var allocation = Item(Item(cet, "phase3PressureScorecard"), "allocation");
+        var pressure = Item(cet, "phase3PressureScorecard");
+        var allocation = Item(pressure, "allocation");
+        var heapPressure = Item(pressure, "heap");
+        var allocatorCallbacks = Item(Item(cet, "callbackAllocatorPressure"), "callbacks");
+        var largestAllocator = allocatorCallbacks.ValueKind == JsonValueKind.Array
+            ? allocatorCallbacks.EnumerateArray()
+                .OrderByDescending(x => Number(x, "TotalPositiveBytes") ?? -1).FirstOrDefault()
+            : default;
         var cetFindings = Item(cet, "findings");
         var redFindings = Item(red, "findings");
         var redHealth = Item(red, "health");
@@ -109,22 +117,36 @@ internal static class GcoProfilerDigest
             "REDscript " + F(Number(redCapture, "durationSeconds"), 1) + " s · same F11 session");
         html.AppendLine("</section>");
 
+        html.AppendLine("<h2>Capture sync · health · trust</h2>");
+        html.AppendLine("<section class=\\"digest-kpis\\">");
+        Metric(html, "Shared capture clock", synchronized ? "SYNCED" : "PARTIAL",
+            synchronized ? "F11 anchors accepted · shared 50 ms timeline" : "No verified common clock; source reports remain usable");
+        Metric(html, "Timeline coverage",
+            presentFrames.ToString("N0", CultureInfo.InvariantCulture) + " PresentMon frames",
+            cetWindows.ToString("N0", CultureInfo.InvariantCulture) + " CET windows · " + grspFrames.ToString("N0", CultureInfo.InvariantCulture) + " REDscript frames");
+        Metric(html, "REDscript capture health",
+            Text(redHealth, "frameQuality").Length == 0 ? "NOT_CAPTURED" : Text(redHealth, "frameQuality"),
+            True(redHealth, "shardMergeOk") ? "Shard merge completed" : "Shard merge status unavailable or incomplete");
+        Metric(html, "Measurement trust", synchronized ? "SOURCE OWNED" : "SEPARATE SOURCES",
+            "CET and REDscript scopes stay independent; their costs are not added.");
+        html.AppendLine("</section>");
+
         html.AppendLine("<h2>What stands out in the original profiler reports?</h2>");
         html.AppendLine("<div class=\"side-by-side\">");
         Findings(html, "CET / measured events", cetFindings);
         Findings(html, "REDscript / instrumented events", redFindings);
         html.AppendLine("</div>");
 
-        html.AppendLine("<h2>Which mods are doing the work?</h2>");
+        html.AppendLine("<h2>Most frequent mod owners</h2>");
         html.AppendLine("<div class=\"side-by-side\">");
         RankedTable(html, "CET / busiest Lua owners", "Measured exclusive ms/s",
             cetOwners, "CET", "owner");
         RankedTable(html, "REDscript / busiest VM owners", "Instrumented exclusive ms/s",
             redOwners, "RED", "owner");
         html.AppendLine("</div>");
-        html.AppendLine("<p class=\"muted small\">These rankings are within each profiler's measured scope. The numbers are useful for prioritizing within a column, not calculating a combined CPU total.</p>");
+        html.AppendLine("<p class=\\"muted small\\">Ranked by calls per second within each profiler's scope. Work and call rates remain separate measurements, not a combined CPU total.</p>");
 
-        html.AppendLine("<h2>What is keeping them busy?</h2>");
+        html.AppendLine("<h2>Highest measured callbacks and functions</h2>");
         html.AppendLine("<div class=\"side-by-side\">");
         RankedTable(html, "CET / callback families", "Measured exclusive ms/s",
             cetCallbacks, "CET", "callback");
@@ -135,14 +157,28 @@ internal static class GcoProfilerDigest
 
         html.AppendLine("<h2>Runtime pressure and health</h2>");
         html.AppendLine("<div class=\"side-by-side\">");
-        html.AppendLine("<section class=\"digest-panel\"><h3>CET / Lua memory and collection</h3><dl class=\"facts\">");
         Fact(html, "Positive LuaJIT allocation",
+            F(Number(allocation, "positiveAllocatedMiB"), 1) + " MiB · " +
             F(Number(allocation, "positiveAllocatedMiBPerSecond"), 1) + " MiB/s");
-        Fact(html, "Allocation operations",
+        Fact(html, "Allocation requests",
+            F(Number(allocation, "allocationRequests"), 0) + " · " +
             F(Number(allocation, "allocationRequestsPerSecond"), 0) + " /s");
         Fact(html, "Observed LuaJIT GC", F(Number(gc, "collectorMsPerSecond"), 1) + " ms/s");
+        Fact(html, "Largest recorded GC step", F(Number(gc, "maxIncrementalStepMs"), 1) + " ms");
         Fact(html, "Completed collection cycles", F(Number(gc, "completedCycles"), 0));
-        Fact(html, "Heap observations", F(Number(heap, "minHeapMiB"), 1) + "–" +
+        Fact(html, "Heap first / last / peak",
+            F(Number(heapPressure, "firstMiB") ?? Number(heap, "firstHeapMiB"), 1) + " / " +
+            F(Number(heapPressure, "lastMiB") ?? Number(heap, "lastHeapMiB"), 1) + " / " +
+            F(Number(heapPressure, "peakMiB") ?? Number(heap, "maxHeapMiB"), 1) + " MiB");
+        Fact(html, "Largest allocator callback",
+            largestAllocator.ValueKind == JsonValueKind.Object
+                ? Text(largestAllocator, "Mod") + " · " + Text(largestAllocator, "Kind") + " · " + Text(largestAllocator, "Target")
+                : "NOT_CAPTURED");
+        Fact(html, "Callback allocation",
+            largestAllocator.ValueKind == JsonValueKind.Object
+                ? F(Number(largestAllocator, "TotalPositiveBytes") / 1048576d, 2) + " MiB · " +
+                  F(Number(largestAllocator, "TotalOperations"), 0) + " requests"
+                : "NOT_CAPTURED");
             F(Number(heap, "maxHeapMiB"), 1) + " MiB");
         html.AppendLine("</dl><p class=\"muted small\">Heap range is observed usage, not evidence of leaked memory. Collector timing can overlap CET callback timing.</p></section>");
         html.AppendLine("<section class=\"digest-panel\"><h3>REDscript / script-frame distribution</h3><dl class=\"facts\">");
@@ -196,6 +232,12 @@ internal static class GcoProfilerDigest
             cetCollectorMsPerSecond = Number(gc, "collectorMsPerSecond"),
             cetPositiveAllocatedMiBPerSecond = Number(allocation, "positiveAllocatedMiBPerSecond"),
             cetAllocationRequestsPerSecond = Number(allocation, "allocationRequestsPerSecond"),
+            cetPositiveAllocatedMiB = Number(allocation, "positiveAllocatedMiB"),
+            cetAllocationRequests = Number(allocation, "allocationRequests"),
+            cetLargestAllocatorCallback = largestAllocator.ValueKind == JsonValueKind.Object
+                ? new { owner = Text(largestAllocator, "Mod"), kind = Text(largestAllocator, "Kind"), target = Text(largestAllocator, "Target"), positiveMiB = Number(largestAllocator, "TotalPositiveBytes") / 1048576d, requests = Number(largestAllocator, "TotalOperations") }
+                : null,
+            synchronizationVerified = synchronized,
             redscriptFrameP99InstrumentedMs = Number(redCapture, "p99ScriptMsPerFrame"),
             relativeWorkloadDomainsNotAdditive = true,
             timeCoincidenceDoesNotProveCausation = true
@@ -269,16 +311,17 @@ internal static class GcoProfilerDigest
     }
 
     private static Row[] Rank(JsonElement items, string name, string work,
-        string calls, int limit)
+        string calls, int limit, bool byFrequency = false)
     {
         if (items.ValueKind != JsonValueKind.Array) return [];
-        return items.EnumerateArray()
+        var rows = items.EnumerateArray()
             .Select(x => new Row(Text(x, name), Number(x, work) ?? 0,
-                Number(x, calls) ?? 0))
-            .Where(x => x.Name.Length > 0).OrderByDescending(x => x.WorkPerSecond)
-            .Take(limit).ToArray();
+                Number(x, calls) ?? 0)).Where(x => x.Name.Length > 0);
+        return (byFrequency ? rows.OrderByDescending(x => x.CallsPerSecond)
+            : rows.OrderByDescending(x => x.WorkPerSecond)).Take(limit).ToArray();
     }
 
+    
     private static Row[] RankCallbacks(JsonElement items, int limit)
     {
         if (items.ValueKind != JsonValueKind.Array) return [];
