@@ -47,6 +47,12 @@ try {
         throw 'Synthetic report fixture refuses to overwrite an existing session.'
     }
     Copy-Item -LiteralPath $original -Destination $sessionCopy -Recurse -ErrorAction Stop
+    # Historical Reports are derived from the source session and cannot be reused
+    # for the synthetic session ID. Keep only the indexed owner and frame inputs.
+    $historicalReports=Join-Path $sessionCopy 'Reports'
+    if(Test-Path -LiteralPath $historicalReports -PathType Container) {
+        Remove-Item -LiteralPath $historicalReports -Recurse -Force -ErrorAction Stop
+    }
     # Fresh synthetic IDs use the legacy flat owner-folder names resolved by
     # CollectedCaptureStore. Convert only the disposable copy from the
     # historical dated layout; profiler payload bytes remain untouched.
