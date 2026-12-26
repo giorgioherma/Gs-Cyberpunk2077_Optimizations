@@ -28,7 +28,8 @@
     "components/grsp/payload/G-REDscript-Profiler.dll": "cb4f15a82bedb63500797401ee5a3c5fac03960bb1169bc8f5d92a5dac911b55",
     "components/cet-resolver/app/runtime/native/G-Engine.dll": "228b2046c60a08c774f7faf7b49bd874a661103e65284b05b881429862a25a5a",
     "components/cet-resolver/app/runtime/native/G-Controller.dll": "608abe63fc207021c49c9d727cf6e21145fa192d570982c11943e47d8bd58396",
-    "components/presentmon/PresentMon.exe": "b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af"
+    "components/presentmon/PresentMon.exe": "b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af",
+    "components/cet-resolver/app/runtime/native/G-Controller.ini": "4af6d535cf7549f2c03b5bfaf41a746d6c2d8eeb8c07d635e2d2f1f5dc1ad6bb"
   },
   "centralCp25": {
     "frameworks": {
