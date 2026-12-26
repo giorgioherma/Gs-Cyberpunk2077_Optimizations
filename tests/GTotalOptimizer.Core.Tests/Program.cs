@@ -170,7 +170,7 @@ if (args.Length > 0 && args[0] == "--stage5-profiler-report")
     if (Directory.EnumerateDirectories(reportDirectory).Any())
         throw new InvalidDataException("REPORT_DUPLICATE_OWNER_DIRECTORIES");
     foreach (var (domain, property, name) in new[] {
-        ("CET", "cetReport", "CET_Report.html"), ("CET", "cetResolverInput", "CET_Resolver_Input.json"),
+        ("CET", "cetReport", "CET_Report.html"),
         ("REDscript", "grspReport", "GRSP_Report.html"), ("REDscript", "grspNativeSummary", "GRSP_Summary.json") })
     {
         string original = Path.Combine(CollectedCaptureStore.DomainFolder(args[1], args[3], domain), name);
