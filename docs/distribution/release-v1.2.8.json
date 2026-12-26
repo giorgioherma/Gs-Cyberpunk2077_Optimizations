@@ -129,16 +129,16 @@
     "sdkCommit": "f9ad5334362a8a0815baf58f47615697485feb52",
     "runtimeValidated": false
   },
-  "verificationScope": "Exact artifact digest, independent ZIP inventory and owner manifest audit. Release asset re-download verification is performed by the existing release refresh workflow.",
+  "verificationScope": "Exact artifact digest, independent ZIP inventory and owner manifest audit, released asset re-download SHA-256 checked in successful release refresh #9. No universal runtime or independent security certification.",
   "publication": {
-    "runId": 51890616315,
+    "runId": 51932041360,
     "releaseId": 476138201,
     "tag": "v1.2.8",
     "tagSourceCommit": "3e6b68b71a2acb387e48f0da104c269703735d90",
-    "assetId": 944226990,
-    "assetSha256": "ccff7207cf87d984c4df5fbee8d9c2437807feff719743d3e7ea4b5745423825",
-    "assetBytes": 92932967,
-    "archiveFiles": 699,
-    "assetUrl": "https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/download/v1.2.8/Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1192-a2.zip"
+    "assetId": 945722274,
+    "assetSha256": "6295bb28884aa4d584bb4ec7f7b66325b0d76c47d4c31d638c80cbd59987e1cb",
+    "assetBytes": 86092036,
+    "archiveFiles": 471,
+    "assetUrl": "https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/download/v1.2.8/Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1195-a1.zip"
   }
 }
