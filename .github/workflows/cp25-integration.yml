@@ -64,7 +64,7 @@ jobs:
       - name: Verify PresentMon anomalous-row report against CP2.5 snapshot
         shell: pwsh
         run: |
-          & ./tests/GTotalOptimizer.Core.Tests/Verify-GcoPresentMonProfilerReport.ps1 -FixtureZip 'tests/fixtures/real-captures/GCO-Capture-15112026_021913.zip' -PackageRoot "$env:RUNNER_TEMP/cp25-owner/package"
+          & ./tests/GTotalOptimizer.Core.Tests/Verify-GcoPresentMonProfilerReport.ps1 -FixtureZip 'tests/fixtures/real-captures/GCO-Capture-15112026_155121.zip' -PackageRoot "$env:RUNNER_TEMP/cp25-owner/package"
           if ($LASTEXITCODE -ne 0) { throw 'CP2.5 PresentMon reversed-QPC report validation failed' }
       - name: Execute actual owner-manager lifecycle on disposable inert fixture
         shell: pwsh
