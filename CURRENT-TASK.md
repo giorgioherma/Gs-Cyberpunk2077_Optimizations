@@ -2,7 +2,7 @@
 
 **Updated 2026-12-26.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
 **Active branch:** `dev/cp25-compatibility`  
-**Current source checkpoint:** `6ab42f1ef265bdf07f1158d6dca822782309d3d0` (CP2.5 profiler report v2 readiness and lifecycle validation in progress)
+**Current source checkpoint:** `a15d707c4e3ee73ab52701093faa4d74f3d5241d` (CP2.5 v2 readiness, Resolver-independent report check; full validation queued)
 
 ## Standing state
 
@@ -15,9 +15,9 @@
 
 The CP2.5 report path now uses a shared v2 structural readiness gate in the report service and UI. Old or incomplete same-session reports no longer unlock CONTINUE; generation rebuilds from sealed CET/GRSP and raw PresentMon inputs, without a Resolver handoff. The stale derived Reports directory is replaced only after the new output is written, with rollback if publish fails. The report still consumes the profiler-owned data directly.
 
-The existing CP2.5 integration check now seeds an obsolete v1 report for the same synthetic session and runs the exact packaged Core assembly, verifying regenerated v2 output and authentic CET, GRSP and PresentMon evidence. The packaged WPF smoke covers missing, empty, wrong-session, valid v2, stale v1 and corrupt report states. Changes remain CP2.5-only.
+The existing CP2.5 integration check seeds an obsolete v1 report for the same synthetic session and runs the exact packaged Core assembly, verifying regenerated v2 output and authentic CET, GRSP and PresentMon evidence. The packaged WPF smoke covers missing, empty, wrong-session, valid v2, stale v1 and corrupt report states. The report test no longer expects a Resolver link that the report intentionally omits. Changes remain CP2.5-only.
 
-Run [#77](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52004490083) compiled the app and then failed the real-source report check with a KeyNotFoundException. Runs #78 and #79 reached the same report check and failed; #79 includes a sanitized stack-frame diagnostic. The earlier attempts do not validate the current v2 fix. Full snapshot route [#80](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52017079775) is queued to validate report regeneration, UI readiness, owner lifecycle, package and artifacts on the current CP2.5 source. No release publication is authorized by this task.
+Run [#77](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52004490083) compiled the app but failed report validation. Run [#79](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52016298151) confirmed the failing assertion was a stale test expectation for the omitted Resolver input. The first current-source route [#80](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52017079775) is queued; route [#81](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52017469949) includes removal of that stale expectation and is queued behind it. Neither validates the current final changes yet. No release publication is authorized by this task.
 
 ## Rolling task records (maximum 10; newest first)
 
