@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.8 — Cyberpunk 2077 v2.31 and v2.50 (2026-12-10; artifacts refreshed 2026-12-26)
+## v1.2.8 — Cyberpunk 2077 v2.31 and v2.5 (2026-12-10; artifacts refreshed 2026-12-26)
 
 [Published v1.2.8](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.8) includes the refreshed CP2.31 #1192 attempt 2 and CP2.5 #59 attempt 1 green artifacts. Select the package matching the exact supported game version. The v1.2.8 tag and version remain unchanged.
 
