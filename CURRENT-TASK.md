@@ -28,6 +28,8 @@ Phase 4: a byte-hash scan found only the two identical `G.CETProfiler.Core.dll` 
 
 Bounded validation: hosted Windows English and de-DE WPF startup passed using the bundled runtime; multilevel runtime lookup is disabled during the packaged runtime checks. Direct/MO2 integration and package/component contracts passed. The workflow does not claim live game, live Vortex or user-installed MO2 validation. CP2.31 phases 1–5 are complete. No further runtime/component files are removed without dependency evidence.
 
+The minimized package was published by release refresh [#9](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51932041360): release asset `945722274`, `Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1195-a1.zip`, 86,092,036 bytes, SHA-256 `6295bb28884aa4d584bb4ec7f7b66325b0d76c47d4c31d638c80cbd59987e1cb`. The prior #1192 asset was removed after the exact CI artifact was re-downloaded and hash-checked. The tag and version remain v1.2.8.
+
 ## Owner-directed MO2 portable launch follow-up — 2026-12-20
 
 Owner explicitly reopened this narrow maintenance scope after the 2.5 fix: backport only the portable MO2 startup argument correction to CP2.31. Do not edit frozen main, change package versions/pins, install into either game, or modify staging/Vortex data.
