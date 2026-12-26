@@ -27,10 +27,36 @@ $inventory=@($files | ForEach-Object {
 })
 $inventoryPath=Join-Path $env:RUNNER_TEMP 'cp25-owner/debug-symbols/production-package-inventory.json'
 $inventory | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $inventoryPath -Encoding UTF8
-Write-Host "CP2.5 package inventory recorded: $($files.Count) files; $inventoryPath"
-if ($files.Count -ne 452) { throw "CP2.5 cleanup inventory mismatch: expected 452 app files, found $($files.Count)" }
-$archiveBytes=(($files | Measure-Object -Property Length -Sum).Sum)+(Get-Item -LiteralPath $guide).Length
-Write-Host "PASS CP2.5 cleanup inventory: 452 app files + guide; $archiveBytes uncompressed bytes; 221 non-English satellites and 7 PDBs removed"
+function Test-ArtifactVisible([IO.FileInfo]$File,[string]$Base) {
+    $relative=[IO.Path]::GetRelativePath($Base,$File.FullName).Replace('\','/')
+    foreach ($segment in $relative.Split('/')) { if ($segment.StartsWith('.')) { return $false } }
+    return $true
+}
+$hiddenFiles=@($files | Where-Object { !(Test-ArtifactVisible $_ $root) })
+$hiddenPaths=@($hiddenFiles | ForEach-Object {
+    [IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/')
+} | Sort-Object)
+$expectedHiddenPaths=@(
+    'runtime/shared/Microsoft.NETCore.App/10.0.16/.version',
+    'runtime/shared/Microsoft.WindowsDesktop.App/10.0.16/.version'
+) | Sort-Object
+if (($hiddenPaths -join ',') -cne ($expectedHiddenPaths -join ',')) {
+    throw "CP2.5 hidden-file projection changed: $($hiddenPaths -join ', ')"
+}
+$artifactFiles=@($files | Where-Object { Test-ArtifactVisible $_ $root })
+if ($artifactFiles.Count -ne 452) { throw "CP2.5 artifact inventory mismatch: expected 452 visible app files, found $($artifactFiles.Count)" }
+$artifactInventory=@($artifactFiles | ForEach-Object {
+    [ordered]@{
+        path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/')
+        bytes=$_.Length
+        sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+})
+$artifactInventoryPath=Join-Path $env:RUNNER_TEMP 'cp25-owner/debug-symbols/artifact-package-inventory.json'
+$artifactInventory | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $artifactInventoryPath -Encoding UTF8
+Write-Host "CP2.5 package staging inventory recorded: $($files.Count) files; exact artifact projection excludes $($hiddenFiles.Count) known .version markers"
+$archiveBytes=(($artifactFiles | Measure-Object -Property Length -Sum).Sum)+(Get-Item -LiteralPath $guide).Length
+Write-Host "PASS CP2.5 artifact inventory: 452 app files + guide; $archiveBytes uncompressed bytes; 221 non-English satellites and 7 PDBs removed"
 $forbidden=@('Cyberpunk2077.exe','RED4ext.dll','cyberpunk2077_addresses.json','scc.exe','scc_lib.dll','scc.dll','final.redscripts','CP25-runtime-fixture.zip','CP25-private-SCC-fixture.zip','verified-inputs.json')
 if (@($files | Where-Object { $_.Name -in $forbidden -or $_.FullName -match '[\\/](?:\.git|\.cp25-runtime)[\\/]' }).Count -ne 0) {
     throw 'Private or external game/compiler fixture in distribution'
@@ -96,6 +122,39 @@ foreach ($owner in @('components/cet/G-CET-Runtime-Profiler.exe','components/grs
 }
 $bridge=Join-Path $root 'app/mo2/gco_mo2_bridge.py'
 if ((Get-FileHash -LiteralPath $bridge).Hash -ne (Get-FileHash -LiteralPath 'integrations/mo2/gco_mo2_bridge.py').Hash) { throw 'Packaged MO2 bridge differs from source' }
+$versionMarkers=@(
+    (Join-Path $root 'runtime/shared/Microsoft.NETCore.App/10.0.16/.version'),
+    (Join-Path $root 'runtime/shared/Microsoft.WindowsDesktop.App/10.0.16/.version')
+)
+$markerBytes=@()
+foreach ($marker in $versionMarkers) {
+    if (!(Test-Path -LiteralPath $marker -PathType Leaf)) { throw "Official runtime marker missing before package projection probe: $marker" }
+    $markerBytes+=,[IO.File]::ReadAllBytes($marker)
+}
+try {
+    foreach ($marker in $versionMarkers) { Remove-Item -LiteralPath $marker -Force }
+    $runtimeList=& (Join-Path $root 'runtime/dotnet.exe') --list-runtimes
+    if ($LASTEXITCODE -ne 0 -or
+        -not ($runtimeList | Where-Object { $_ -like 'Microsoft.NETCore.App 10.0.16 *' }) -or
+        -not ($runtimeList | Where-Object { $_ -like 'Microsoft.WindowsDesktop.App 10.0.16 *' })) {
+        throw "CP2.5 artifact-projected private runtime failed host discovery without dot-prefixed markers: $($runtimeList -join '; ')"
+    }
+    $markerlessCheck=(Invoke-Verified 'app/G-Total-Optimizer.App.exe' '--verify-package') | ConvertFrom-Json
+    if (!$markerlessCheck.ok -or $markerlessCheck.root -ne $root -or $markerlessCheck.manifest -ne $manifest) {
+        throw 'Packaged GCO apphost failed without dot-prefixed runtime markers'
+    }
+    if ((Invoke-Verified 'app/G-Total-Optimizer.App.exe' '--verify-wpf-function') -notmatch 'PASS packaged WPF functional contracts') {
+        throw 'Packaged WPF functional contract failed without dot-prefixed runtime markers'
+    }
+    foreach ($owner in @('components/cet/G-CET-Runtime-Profiler.exe','components/grsp/G-REDscript-Profiler.exe')) {
+        if ((Invoke-Verified $owner '--help') -notmatch '--install') { throw "Owner launcher failed without dot-prefixed runtime markers: $owner" }
+    }
+    Write-Host 'PASS actual package runtime discovery, GCO apphost, WPF and owner launchers with both hidden .version markers absent'
+} finally {
+    for ($i=0; $i -lt $versionMarkers.Count; $i++) {
+        [IO.File]::WriteAllBytes($versionMarkers[$i],$markerBytes[$i])
+    }
+}
 Write-Host "PASS final snapshot actual GCO apphost and owner launchers from unrelated CWD; one CLR; exact MO2 bridge; no private fixture"
-Write-Host "Snapshot manifest SHA256=$((Get-FileHash -LiteralPath $manifest).Hash.ToLowerInvariant())"
-Write-Host "Snapshot inventory files=$($files.Count)"
+Write-Host "Snapshot manifest SHA256=$((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash.ToLowerInvariant())"
+Write-Host "Snapshot inventory: $($artifactFiles.Count) artifact-visible app files, $($files.Count) staging files"
