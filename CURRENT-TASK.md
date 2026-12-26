@@ -13,10 +13,9 @@
 
 ## Rolling task records (maximum 10; newest first)
 
-1. **2026-12-26 — PresentMon derived-frame resilience and report diagnostics — IMPLEMENTED; Windows verification BLOCKED**
-   Commit [`39816e07645d6b1e215eb3b32258e08682d14076`](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/commit/39816e07645d6b1e215eb3b32258e08682d14076) on `dev/cp25-compatibility`. Preserves source CSV/hash, rejects at most two explicitly classified zero-interval/QPC-regression rows in derived chronology, validates accounting and reasons in both owner reporters, includes rejection details in JSON, and surfaces the underlying report exception in the UI. Added synthetic and disposable-fixture regression coverage; documentation is in [GCO PresentMon profiler reporting](docs/integration/GCO-PRESENTMON-PROFILER-REPORTING.md).
-   Full integration workflow #1186 was manually dispatched against this commit, but failed in 9 seconds at the pre-build guard: `CP25_PACKAGE_NOT_ADMITTED: central source package integration pending; Current/CP2.31 fallback forbidden`. The report test did not run. No branch guard was bypassed; no local .NET SDK is available in this environment.
-   **Next:** run the focused report fixture on an already-approved Windows validation route after the branch’s central source package integration is admitted. Do not backport to frozen CP2.31/main or alter the guard as part of this task.
+1. **2026-12-26 — PresentMon isolated timing anomalies, including reversed QPC order — IMPLEMENTED; CP2.5 snapshot workflow #52 RUNNING**
+   Source commit [b69d8f1](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/commit/b69d8f142085c65b2d8df2084c09bc6a074c5fed) on `dev/cp25-compatibility`. The sealed CSV/hash remain unchanged; derived chronology records up to two rejected rows, including `PRESENT_BEFORE_CPU_START`, with the CET and GRSP verifier paths recomputing each reason. Synthetic and disposable end-to-end fixtures now contain the exact `TimeInQPC < CPUStartQPC` case. CP2.5 snapshot workflow [#52](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51877291989) is building its CP2.5 package. Full integration #1186 remains blocked by its CP2.5 package-admission guard and was not bypassed.
+   **Next:** finish #52, verify the artifact and report-test coverage; reconcile any failure before claiming validation.
 
 2. **2026-12-26 — Documentation context consolidation — COMPLETE**
    Replaced startup rules with targeted retrieval and a 10-task rolling checkpoint. Docs-only; no CI required.
