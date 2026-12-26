@@ -21,6 +21,7 @@ public static class GcoProfilerReportService
 {
     public const string HtmlFile = "GCO_Profiler_Report.html";
     public const string JsonFile = "GCO_Profiler_Report.json";
+    public const string CurrentSchemaVersion = "gco.profiler.report.v2";
     private const double BucketMs = 50;
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -212,6 +213,45 @@ public static class GcoProfilerReportService
         Path.Combine(CollectedCaptureStore.SessionFolder(packageRoot, sessionId),
             "Reports", HtmlFile);
 
+    // One structural gate is shared by the UI and generator. A session-matched
+    // older report is stale derived output, not proof the current report shape
+    // was generated; raw profilers remain authoritative and are rerun directly.
+    public static bool HasCurrentReport(string packageRoot, string sessionId)
+    {
+        try
+        {
+            var html = ReportFile(packageRoot, sessionId);
+            var json = Path.Combine(Path.GetDirectoryName(html)!, JsonFile);
+            if (!File.Exists(html) || !File.Exists(json) ||
+                new FileInfo(html).Length == 0) return false;
+            using var document = JsonDocument.Parse(File.ReadAllText(json));
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                Text(root, "schemaVersion") != CurrentSchemaVersion ||
+                Text(root, "sessionId") != sessionId ||
+                root.TryGetProperty("cetResolverInput", out _) ||
+                !root.TryGetProperty("frameEvidence", out var frame) ||
+                frame.ValueKind != JsonValueKind.Object ||
+                Text(frame, "provider") is not ("PRESENTMON_2_6" or "NOT_CAPTURED") ||
+                !root.TryGetProperty("digest", out var digest) ||
+                digest.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("spikeMarkers", out var spikes) ||
+                spikes.ValueKind != JsonValueKind.Array ||
+                !root.TryGetProperty("timeline", out var timeline) ||
+                timeline.ValueKind != JsonValueKind.Array)
+                return false;
+            foreach (var name in new[] { "cetReport", "grspReport", "grspNativeSummary" })
+                if (Text(root, name).Length == 0) return false;
+            return root.TryGetProperty("presentMonFrameCount", out var frames) &&
+                frames.TryGetInt32(out var count) && count >= 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            JsonException or InvalidOperationException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
     public static async Task<GcoProfilerReportOutcome> GenerateAsync(
         string packageRoot, string gameRoot, string sessionId,
         CancellationToken cancellationToken = default,
@@ -227,13 +267,12 @@ public static class GcoProfilerReportService
         var outputFolder = Path.Combine(sealedFolder, "Reports");
         var html = Path.Combine(outputFolder, HtmlFile);
         var machine = Path.Combine(outputFolder, JsonFile);
-        // Results are derived, never part of the sealed native owner inventory.
-        // A completed report is immutable; do not replace it on reopening GCO.
-        if (File.Exists(html) && File.Exists(machine))
+        // Reuse only a report with today's schema and direct-profiler shape.
+        // Older same-session reports are regenerated from sealed CET/GRSP and
+        // raw PresentMon inputs; Resolver handoff data is not a dependency.
+        if (HasCurrentReport(packageRoot, sessionId))
         {
             using var existing = JsonDocument.Parse(File.ReadAllText(machine));
-            if (existing.RootElement.GetProperty("sessionId").GetString() != sessionId)
-                throw new InvalidDataException("Previous GCO report belongs to a different session.");
             var frameCount = existing.RootElement.GetProperty("presentMonFrameCount").GetInt32();
             progress?.Report(new(10, 10, "COLLECT / EXISTING REPORT VERIFIED"));
             return new(html, machine, frameCount, 0, 0);
@@ -480,7 +519,7 @@ public static class GcoProfilerReportService
             }
             var report = new
             {
-                schemaVersion = "gco.profiler.report.v1",
+                schemaVersion = CurrentSchemaVersion,
                 sessionId,
                 generatedUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                 frameEvidence = new
@@ -532,8 +571,32 @@ public static class GcoProfilerReportService
                 new UTF8Encoding(false));
             progress?.Report(new(9, 10, "COLLECT / COMBINED REPORT WRITTEN"));
             if (Directory.Exists(outputFolder))
-                throw new IOException("Another report already exists for this capture; no overwrite.");
-            Directory.Move(publishing, outputFolder);
+            {
+                if ((File.GetAttributes(outputFolder) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Existing report output is linked; refusing to replace it.");
+                var previous = Path.Combine(sealedFolder,
+                    "Reports-" + Guid.NewGuid().ToString("N") + ".stale");
+                Directory.Move(outputFolder, previous);
+                try
+                {
+                    Directory.Move(publishing, outputFolder);
+                }
+                catch
+                {
+                    if (!Directory.Exists(outputFolder) && Directory.Exists(previous))
+                        Directory.Move(previous, outputFolder);
+                    throw;
+                }
+                // Only obsolete derived report files are retired. Sealed owner
+                // captures and canonical owner reports are outside this folder.
+                TryDelete(previous);
+            }
+            else
+            {
+                if (File.Exists(outputFolder))
+                    throw new IOException("A non-directory occupies the report output path.");
+                Directory.Move(publishing, outputFolder);
+            }
             progress?.Report(new(10, 10, "COLLECT / REPORTS AND GRAPHS READY"));
             return new(html, machine, mon?.Frames.Count ?? 0, cetWindows, grspFrames);
         }
