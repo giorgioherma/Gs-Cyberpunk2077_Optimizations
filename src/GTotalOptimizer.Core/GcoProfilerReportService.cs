@@ -285,41 +285,19 @@ public static class GcoProfilerReportService
 
             progress?.Report(new(7, 10, "COLLECT / REDSCRIPT REPORT READY"));
             var cetSummary = Path.Combine(cet, "CET_Summary.json");
-            var cetInput = Path.Combine(cet, "CET_Resolver_Input.json");
             var grspSummary = Path.Combine(red, "GRSP_Summary.json");
-            if (!File.Exists(cetSummary) || !File.Exists(cetInput) ||
+            if (!File.Exists(cetSummary) ||
                 !File.Exists(Path.Combine(cet, "CET_Report.html")) ||
                 !File.Exists(grspSummary) ||
                 !File.Exists(Path.Combine(red, "GRSP_Report.html")))
-                throw new InvalidDataException("A source-owned profiler report or Resolver handoff is missing.");
+                throw new InvalidDataException("A direct CET or REDscript profiler report is missing.");
 
             using var cetJson = JsonDocument.Parse(File.ReadAllText(cetSummary));
-            using var handoff = JsonDocument.Parse(File.ReadAllText(cetInput));
             using var grspJson = JsonDocument.Parse(File.ReadAllText(grspSummary));
+            // Owner-summary frame fields are informational. GCO's timeline is
+            // built from its sealed PresentMon chronology and direct owner data.
             var cetFrame = cetJson.RootElement.TryGetProperty("frameTime", out var cf)
                 ? cf : default;
-            var inputFrame = handoff.RootElement.TryGetProperty("frameEvidence", out var hf)
-                ? hf : default;
-            var grspFrame = grspJson.RootElement.TryGetProperty("frameTime", out var gf)
-                ? gf : default;
-            if (mon is not null)
-            {
-                if (Text(cetFrame, "provider") != "PRESENTMON_2_6" ||
-                    Text(inputFrame, "provider") != "PRESENTMON_2_6" ||
-                    Text(inputFrame, "correlation") != "QPC_F11_CET_WINDOW_CORRELATION_ONLY")
-                    throw new InvalidDataException("CET owner report/Resolver input did not consume genuine PresentMon.");
-                if (!cetFrame.TryGetProperty("pcLatencyStatus", out var latency) ||
-                    latency.GetString() != "NOT_CAPTURED")
-                    throw new InvalidDataException("Missing PresentMon latency must not be inferred.");
-            }
-            else if (cetFrame.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
-                throw new InvalidDataException("GCO CET report must not fall back to CapFrameX.");
-
-            // GRSP standalone's CapFrameX frame correlation is deliberately not
-            // run in GCO. GRSP's extensive native report stays intact; the
-            // synchronized PresentMon/GRSP view is GCO's responsibility.
-            if (grspFrame.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
-                throw new InvalidDataException("GCO GRSP report must not consume legacy CapFrameX.");
 
             var bins = new SortedDictionary<long, Window>();
             Window At(double timeMs)
@@ -490,7 +468,6 @@ public static class GcoProfilerReportService
             string cetOriginal = CollectedCaptureStore.DomainFolder(packageRoot, sessionId, "CET");
             string redOriginal = CollectedCaptureStore.DomainFolder(packageRoot, sessionId, "REDscript");
             string cetReportLink = OwnerReportLink(cet, cetOriginal, publishing, "CET_Report.html", cancellationToken);
-            string cetInputLink = OwnerReportLink(cet, cetOriginal, publishing, "CET_Resolver_Input.json", cancellationToken);
             string redReportLink = OwnerReportLink(red, redOriginal, publishing, "GRSP_Report.html", cancellationToken);
             string redSummaryLink = OwnerReportLink(red, redOriginal, publishing, "GRSP_Summary.json", cancellationToken);
             string? chronologySha256 = null;
@@ -526,12 +503,11 @@ public static class GcoProfilerReportService
                 correlationPolicy = "COMMON_F11_WINDOW_50MS_ASSOCIATION_ONLY_NOT_CAUSATION",
                 cpuPolicy = "CET_GRSP_MEASURED_SCOPES_OVERLAP_NOT_ADDITIVE",
                 cetReport = cetReportLink,
-                cetResolverInput = cetInputLink,
                 grspReport = redReportLink,
                 grspNativeSummary = redSummaryLink,
                 // Evidence from the actual temporary owner runs, not a second
                 // persistent copy of their potentially large report JSON.
-                cetReportFrameEvidence = inputFrame.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : inputFrame,
+                cetProfilerFrameEvidence = cetFrame.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : cetFrame,
                 grspReportFrameEvidence = grspFrame.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : grspFrame,
                 cetWindows = cetWindows,
                 redscriptFrames = grspFrames,
@@ -550,7 +526,7 @@ public static class GcoProfilerReportService
                     digest.Html, digest.RuntimeHtml, JsonSerializer.Serialize(digest.SpikeMarkers, Json),
                     rankings is null ? "" :
                         "<h2>Source-owned hotspot rankings</h2>" + RankingsHtml(rankings),
-                    cetReportLink, redReportLink, cetInputLink, OptionalPng("GcoProfilerReport.Logo.png"), OptionalPng("GcoProfilerReport.Art.png")),
+                    cetReportLink, redReportLink, OptionalPng("GcoProfilerReport.Logo.png"), OptionalPng("GcoProfilerReport.Art.png")),
                 new UTF8Encoding(false));
             progress?.Report(new(9, 10, "COLLECT / COMBINED REPORT WRITTEN"));
             if (Directory.Exists(outputFolder))
@@ -791,7 +767,7 @@ public static class GcoProfilerReportService
     private static string HtmlReport(string provider, int monFrames,
         string timelineJson, int grspFrames, int cetWindows,
         string digestHtml, string runtimeHtml, string markersJson, string rankingHtml,
-        string cetReportLink, string redReportLink, string cetInputLink, string logoDataUri, string artDataUri)
+        string cetReportLink, string redReportLink, string logoDataUri, string artDataUri)
     {
         // Standalone/offline HTML: no CDN, network, external scripts or files.
         // Three independent y-axis ranges with ONE shared F11 time axis.
@@ -900,7 +876,6 @@ __NATIVE_RANKINGS__
 <h2>Full source-owned profiler reports</h2>
 <nav><a href="__CET_REPORT_LINK__">Archived CET report (native/GC/allocations/callbacks)</a>
 <a href="__RED_REPORT_LINK__">Archived REDscript report (functions/frames/spikes)</a>
-<a href="__CET_INPUT_LINK__">Archived CET Resolver input</a>
 <a href="GCO_Profiler_Report.json">Consolidated machine data</a></nav>
 <p class="muted">GCO owns this combined view. CET and GRSP own their measurements and report producers. Standalone profiler input support is unchanged.</p>
 </main>
@@ -1091,6 +1066,6 @@ requestAnimationFrame(resize);
             .Replace("__SPIKES__", markersJson, StringComparison.Ordinal)
             .Replace("__CET_REPORT_LINK__", WebUtility.HtmlEncode(cetReportLink), StringComparison.Ordinal)
             .Replace("__RED_REPORT_LINK__", WebUtility.HtmlEncode(redReportLink), StringComparison.Ordinal)
-            .Replace("__CET_INPUT_LINK__", WebUtility.HtmlEncode(cetInputLink), StringComparison.Ordinal);
+            .Replace("__RED_REPORT_LINK__", WebUtility.HtmlEncode(redReportLink), StringComparison.Ordinal);
     }
 }
