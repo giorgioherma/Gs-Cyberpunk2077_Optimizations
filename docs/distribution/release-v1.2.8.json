@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "version": "1.2.8",
-  "status": "published-owner-authorized-release-artifact-not-independent-security-approval",
+  "status": "candidate-for-owner-authorized-v1.2.8-asset-refresh",
   "packageRoot": "G's Cyberpunk 2077 Optimization for v2.31/",
   "package": {
     "repository": "giorgioherma/Gs-Cyberpunk2077_Optimizations",
-    "runId": 50636260277,
-    "runNumber": 1185,
-    "sourceCommit": "3bd436daeeea04bbb15675ebc1c1d8c299c13545",
+    "runId": 51884134473,
+    "runNumber": 1192,
+    "sourceCommit": "1ce3b9fddc2e9ca3f60b84e9d9fcf28db4a28019",
     "workflow": ".github/workflows/build-windows.yml",
     "artifacts": [
       {
-        "id": 17373320757,
-        "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1185-a2",
-        "sha256": "c9eecc899f871d1406112c111d82db91a161548a61b1911267b252bed3514fa3"
+        "id": 17887990987,
+        "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1192-a2",
+        "sha256": "ccff7207cf87d984c4df5fbee8d9c2437807feff719743d3e7ea4b5745423825"
       }
     ],
     "branch": "dev/cp231-backport"
@@ -22,20 +22,20 @@
   "producers": [
     {
       "repository": "giorgioherma/G-CET_Runtime_Profiler",
-      "runId": 47906820051,
-      "runNumber": 2740,
-      "sourceCommit": "007e07109af416a43f5aa88a8ad8bb1be6734eb9",
+      "runId": 51882031838,
+      "runNumber": 2741,
+      "sourceCommit": "6f87fdd2a5288db3e4c3b646480c9906d6957058",
       "workflow": ".github/workflows/build.yml",
       "artifacts": [
         {
-          "id": 16097049241,
+          "id": 17886735146,
           "name": "G-CET-Runtime-Profiler-v1.3.4",
-          "sha256": "f4eb4a8e76219218e503288eddbe17acfbc80d4b0e33c9665f775764a1568ce9"
+          "sha256": "a24a73ea851d245490d694137a05c0fc8d619808c5bd4bd501c1ffed4088fa7a"
         },
         {
-          "id": 16099765432,
+          "id": 17885788727,
           "name": "G-CET-Resolver-v1.3.4",
-          "sha256": "796cfb5cb1d2cfa41d5cefd69add26c1d359f3c35e558d38f5d5f2853849aaee"
+          "sha256": "7f14991e8a638a1b7bb581cac870e6449ea92543ef6470a50ed9bf3a1e58d9dd"
         }
       ]
     },
@@ -116,7 +116,7 @@
     "components/grsp/payload/G-REDscript-Profiler.dll": "766f96da6256f5484c61f0b37f2a6d3a82c38a2a0c337a3518cebb7bbacef42a",
     "components/cet-resolver/app/runtime/native/G-Engine.dll": "ad6b90e0a7114cb90ae7375acfb23f2ab96a40955176c0522aa791206f38277b",
     "components/presentmon/PresentMon.exe": "b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af",
-    "components/cet-resolver/app/runtime/native/G-Controller.dll": "5760619301a648774caf5fd3933d7fd924aeed070822852c3cb65c2d96b64dfc",
+    "components/cet-resolver/app/runtime/native/G-Controller.dll": "680443e70b6f0db95e7e9fd4b81a749c5b5345387b9afed659b01fc4a472d4f3",
     "components/cet-resolver/app/runtime/native/G-Controller.ini": "e1b7228e854ec4a2dfc12f3402e3bbf524327b526d51fdc324adb15aefb3040e"
   },
   "guide": {
@@ -124,8 +124,8 @@
     "sha256": "63775ef117ff58a251a208844caf94374c2da01906ca7c7fe73ddfd2c65409f7"
   },
   "controllerPayload": {
-    "sourceCommit": "3e6b68b71a2acb387e48f0da104c269703735d90",
-    "ciRun": 48431158018,
+    "sourceCommit": "1ce3b9fddc2e9ca3f60b84e9d9fcf28db4a28019",
+    "ciRun": 51884134473,
     "sdkCommit": "f9ad5334362a8a0815baf58f47615697485feb52",
     "runtimeValidated": false
   },
