@@ -103,7 +103,9 @@ if (args.Length > 0 && args[0] == "--stage5-profiler-report")
     var output = await GcoProfilerReportService.GenerateAsync(args[1], args[2], args[3]);
     using var report = System.Text.Json.JsonDocument.Parse(File.ReadAllText(output.JsonPath));
     var evidence = report.RootElement.GetProperty("frameEvidence");
-    if (evidence.GetProperty("provider").GetString() != "PRESENTMON_2_6" ||
+    if (report.RootElement.GetProperty("schemaVersion").GetString() !=
+            GcoProfilerReportService.CurrentSchemaVersion ||
+        evidence.GetProperty("provider").GetString() != "PRESENTMON_2_6" ||
         report.RootElement.GetProperty("presentMonFrameCount").GetInt32() != output.PresentMonFrames ||
         output.PresentMonFrames < 2 || output.CetWindowCount < 1 ||
         output.RedscriptFrameCount < 1)
