@@ -2,7 +2,7 @@
 
 **Updated 2026-12-26.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
 **Active branch:** `dev/cp25-compatibility`  
-**Current source checkpoint:** `a15c86426a9f360fd22d678d482008f56249e5ba` (CP2.5 profiler report output-model correction; build validation pending)
+**Current source checkpoint:** `6ab42f1ef265bdf07f1158d6dca822782309d3d0` (CP2.5 profiler report v2 readiness and lifecycle validation in progress)
 
 ## Standing state
 
@@ -11,9 +11,13 @@
 - Local collection migration is a separate read-only research lane. Its detailed checkpoint is preserved at [pinned D10 research state](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/6dde751b1381eeabf48f9abf3ca4852e66ca1815/CURRENT-TASK.md); D10 has not run and the remaining assessment is parked. Do not modify game installs, staging or Vortex data.
 - The PresentMon fix itself did not authorize a release. The owner later explicitly authorized replacement of both v1.2.8 assets. Release refresh #9 published the minimized CP2.5 and CP2.31 packages without changing the version/tag or component pins. No game installation, staging or Vortex data was modified.
 
-## Owner-authorized combined profiler report — SOURCE IMPLEMENTED; BUILD VALIDATION PENDING
+## Owner-authorized combined profiler report — V2 READINESS IMPLEMENTED; FULL VALIDATION IN PROGRESS
 
-The existing GCO report path now emits the branded GCO-only header and full-height subdued background, capture sync/health/trust cards, 10 most frequent mod owners per profiler, 10 highest measured callback/function rows, extended LuaJIT totals/rates/heap/allocator details, and per-bucket CET/REDscript owners in the shared graph hover. Missing optional owner/art fields degrade to empty or `NOT_CAPTURED`; optional REDscript timeline read failures do not stop report generation. Work remains CP2.5-only in this branch. The existing section text and graph controls remain present for the established report contract. CP2.5 integration run [#73](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51999522468) included the syntax correction but stopped during Core compilation: `GcoProfilerDigestOutput` had a four-argument construction and `RuntimeHtml` use, while its record exposed only three fields. This is a report-model compile defect from our changes; report generation did not start. Corrected the output record in `a15c86426a9f360fd22d678d482008f56249e5ba`. Optional enrichment remains non-gating; compilation and report-generation validation are pending.
+The CP2.5 report path now uses a shared v2 structural readiness gate in the report service and UI. Old or incomplete same-session reports no longer unlock CONTINUE; generation rebuilds from sealed CET/GRSP and raw PresentMon inputs, without a Resolver handoff. The stale derived Reports directory is replaced only after the new output is written, with rollback if publish fails. The report still consumes the profiler-owned data directly.
+
+The existing CP2.5 integration check now seeds an obsolete v1 report for the same synthetic session and runs the exact packaged Core assembly, verifying regenerated v2 output and authentic CET, GRSP and PresentMon evidence. The packaged WPF smoke covers missing, empty, wrong-session, valid v2, stale v1 and corrupt report states. Changes remain CP2.5-only.
+
+Run [#77](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52004490083) compiled the app and then failed the real-source report check with a KeyNotFoundException. Runs #78 and #79 reached the same report check and failed; #79 includes a sanitized stack-frame diagnostic. The earlier attempts do not validate the current v2 fix. Full snapshot route [#80](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52017079775) is queued to validate report regeneration, UI readiness, owner lifecycle, package and artifacts on the current CP2.5 source. No release publication is authorized by this task.
 
 ## Rolling task records (maximum 10; newest first)
 
