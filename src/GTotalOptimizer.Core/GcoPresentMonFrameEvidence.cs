@@ -11,9 +11,13 @@ namespace GTotalOptimizer.Core;
 /// MsBetweenPresents is the interval ending at that event, NOT displayed latency.
 /// </summary>
 public sealed record GcoPresentMonFrame(
-    long SourceRow, long CpuStartQpc, long PresentQpc,
+    long SourceRow, long SourceLine, long CpuStartQpc, long PresentQpc,
     double RelativeStartMs, double IntervalMs,
     double? CpuBusyMs, double? GpuBusyMs, double? GpuTimeMs);
+
+public sealed record GcoPresentMonRejectedFrame(
+    long SourceRow, long SourceLine, long CpuStartQpc, long PresentQpc,
+    double IntervalMs, IReadOnlyList<string> Reasons);
 
 public sealed record GcoPresentMonChronology(
     string SchemaVersion,
@@ -27,12 +31,16 @@ public sealed record GcoPresentMonChronology(
     long OverlapStartUnixMs,
     long OverlapEndUnixMs,
     int SourceFrameCount,
-    IReadOnlyList<GcoPresentMonFrame> Frames);
+    IReadOnlyList<GcoPresentMonFrame> Frames,
+    IReadOnlyList<GcoPresentMonRejectedFrame> RejectedFrames);
 
 public static class GcoPresentMonFrameEvidence
 {
     public const string ContractFile = "GCO-PresentMon-Frames.v1.json";
     public const string ContractVersion = "gco.presentmon.chronology.v1";
+    // PresentMon can emit a tiny number of zero-duration or out-of-order rows.
+    // More than two is treated as capture corruption and remains a hard failure.
+    private const int MaximumRejectedTimingRows = 2;
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -143,8 +151,10 @@ public static class GcoPresentMonFrameEvidence
         }
 
         var frames = new List<GcoPresentMonFrame>();
+        var rejectedFrames = new List<GcoPresentMonRejectedFrame>();
         long lastCpuTick = 0, lastPresentTick = 0;
         long sourceRow = 0;
+        var sourceFrameCount = 0;
         string? line;
         while ((line = reader.ReadLine()) is not null)
         {
@@ -155,39 +165,52 @@ public static class GcoPresentMonFrameEvidence
             if (!fields[app].Trim().Trim('"')
                     .Equals("Cyberpunk2077.exe", StringComparison.OrdinalIgnoreCase))
                 continue;
+            sourceFrameCount++;
             var cpuTick = Tick(fields[cpuStart], "CPUStartQPC");
             var presentTick = Tick(fields[present], "TimeInQPC");
-            var frameMs = Ms(fields[interval], "MsBetweenPresents", positive: true);
-            if (lastCpuTick != 0 && cpuTick < lastCpuTick ||
-                lastPresentTick != 0 && presentTick < lastPresentTick)
-                throw new InvalidDataException("PresentMon QPC sequence is not monotonic.");
-            lastCpuTick = cpuTick;
-            lastPresentTick = presentTick;
-
-            // GCO's existing Collect filter is CPUStartQPC rounded to Unix ms.
-            // Cross-check its retained F11 window rather than admitting a
-            // separate, unproven frame range.
+            var frameMs = Ms(fields[interval], "MsBetweenPresents", positive: false);
             var cpuUnix = ProjectUnixMs(cpuTick, verifiedOverlap);
             var cpuUnixRounded = checked((long)Math.Round(cpuUnix, 0, MidpointRounding.AwayFromZero));
             if (cpuUnixRounded < verifiedOverlap.StartUnixMs ||
                 cpuUnixRounded >= verifiedOverlap.EndUnixMs)
                 throw new InvalidDataException("PresentMon row is outside the sealed CET/GRSP F11 overlap.");
+            var reasons = new List<string>(3);
+            if (frameMs == 0)
+                reasons.Add("ZERO_INTERVAL");
+            if (presentTick < cpuTick)
+                reasons.Add("PRESENT_BEFORE_CPU_START");
+            if (lastCpuTick != 0 && cpuTick < lastCpuTick ||
+                lastPresentTick != 0 && presentTick <= lastPresentTick)
+                reasons.Add("NON_MONOTONIC_QPC");
+            if (reasons.Count > 0)
+            {
+                rejectedFrames.Add(new GcoPresentMonRejectedFrame(
+                    sourceRow, sourceRow + 1, cpuTick, presentTick, frameMs, reasons));
+                if (rejectedFrames.Count > MaximumRejectedTimingRows)
+                    throw new InvalidDataException(
+                        "PresentMon has more than " + MaximumRejectedTimingRows +
+                        " demonstrably invalid timing rows; refusing a broadly corrupted chronology.");
+                continue;
+            }
+            lastCpuTick = cpuTick;
+            lastPresentTick = presentTick;
 
             // Frame interval ENDS at TimeInQPC (Present event); do not treat
             // CPUStartQPC as the Present boundary or invent displayed frames.
             var relativePresentMs = ProjectUnixMs(presentTick, verifiedOverlap) - cetStart;
             var relativeStartMs = relativePresentMs - frameMs;
             frames.Add(new GcoPresentMonFrame(
-                sourceRow, cpuTick, presentTick,
+                sourceRow, sourceRow + 1, cpuTick, presentTick,
                 relativeStartMs, frameMs,
                 OptionalMs(fields, cpuBusy, "MsCPUBusy"),
                 OptionalMs(fields, gpuBusy, "MsGPUBusy"),
                 OptionalMs(fields, gpuTime, "MsGPUTime")));
         }
 
-        if (frames.Count < 2 || frames.Count != index.PresentMonAlignedFrames)
+        if (sourceFrameCount != index.PresentMonAlignedFrames ||
+            frames.Count + rejectedFrames.Count != sourceFrameCount || frames.Count < 2)
             throw new InvalidDataException(
-                "PresentMon retained frame count differs from sealed overlap index.");
+                "PresentMon source frame count differs from the sealed overlap index.");
         // G-GC headroom / hitch analysis must have a plausible, genuinely
         // clocked interval series. Missing optional CPU/GPU values stay null.
         return new GcoPresentMonChronology(
@@ -201,8 +224,9 @@ public static class GcoPresentMonFrameEvidence
             cetStart,
             verifiedOverlap.StartUnixMs,
             verifiedOverlap.EndUnixMs,
-            frames.Count,
-            frames);
+            sourceFrameCount,
+            frames,
+            rejectedFrames);
     }
 
     public static string WriteToStagedCetCapture(

@@ -158,11 +158,16 @@ try {
        $chronology.correlation -ne 'CET_GRSP_F11_INTERSECTION_VERIFIED' -or
        $chronology.sourceFile -ne [string]$index.FrameTimeEvidence.Path -or
        $chronology.sourceSha256 -ne (Get-FileHash -LiteralPath $originalMon -Algorithm SHA256).Hash -or
-       $frames.Count -ne [int]$index.PresentMonAlignedFrames -or
+       ($frames.Count + @($chronology.rejectedFrames).Count) -ne [int]$index.PresentMonAlignedFrames -or
        $frames.Count -lt 2 -or
+       [int]$chronology.sourceFrameCount -ne [int]$index.PresentMonAlignedFrames -or
        [long]$frames[0].presentQpc -ge [long]$frames[-1].presentQpc -or
        [double]$frames[0].intervalMs -le 0) {
         throw 'GRSP frame evidence is not identical to sealed genuine PresentMon chronology.'
+    }
+    if ([int]$json.frameEvidence.retainedFrameCount -ne $frames.Count -or
+        [int]$json.frameEvidence.rejectedFrameCount -ne @($chronology.rejectedFrames).Count) {
+        throw 'Combined report frame accounting differs from its verified chronology.'
     }
     if (@(Get-ChildItem -LiteralPath $reportFolder -Directory).Count -ne 0) {
         throw 'Duplicate profiler report directories remain.'
@@ -208,8 +213,76 @@ try {
             }
         }
     }
+    # Exercise the same end-to-end report path with two malformed timing rows.
+    # This mutates only the disposable test copy and updates its synthetic index.
+    $csvLines=[System.IO.File]::ReadAllLines($originalMon)
+    $pmColumns=$csvLines[0].Split(',')
+    $appColumn=[Array]::IndexOf($pmColumns,'Application')
+    $cpuColumn=[Array]::IndexOf($pmColumns,'CPUStartQPC')
+    $presentColumn=[Array]::IndexOf($pmColumns,'TimeInQPC')
+    $intervalColumn=[Array]::IndexOf($pmColumns,'MsBetweenPresents')
+    if (@(@($appColumn,$cpuColumn,$presentColumn,$intervalColumn) |
+        Where-Object {$_ -lt 0}).Count -ne 0) {
+        throw 'PresentMon test fixture is missing required timing columns.'
+    }
+    $gameLineIndexes=@()
+    for($i=1;$i -lt $csvLines.Length;$i++) {
+        if($csvLines[$i].Split(',')[$appColumn] -eq 'Cyberpunk2077.exe') {
+            $gameLineIndexes+= $i
+        }
+    }
+    if($gameLineIndexes.Count -lt 45) {
+        throw 'PresentMon real fixture is too short for isolated-row recovery coverage.'
+    }
+    $zeroLine=$gameLineIndexes[30]
+    $zeroFields=$csvLines[$zeroLine].Split(',')
+    $zeroFields[$intervalColumn]='0'
+    $zeroFields[$cpuColumn]=[string]([long]$zeroFields[$presentColumn]+1)
+    $csvLines[$zeroLine]=$zeroFields -join ','
+    $regressionLine=$gameLineIndexes[40]
+    $previousFields=$csvLines[$gameLineIndexes[39]].Split(',')
+    $regressionFields=$csvLines[$regressionLine].Split(',')
+    $regressionFields[$cpuColumn]=[string]([long]$previousFields[$presentColumn]+1)
+    $regressionFields[$presentColumn]=$previousFields[$presentColumn]
+    $csvLines[$regressionLine]=$regressionFields -join ','
+    [System.IO.File]::WriteAllLines($originalMon,$csvLines,[System.Text.UTF8Encoding]::new($false))
+    $index.FrameTimeEvidence.Bytes=(Get-Item -LiteralPath $originalMon).Length
+    $index.FrameTimeEvidence.Sha256=(Get-FileHash -LiteralPath $originalMon -Algorithm SHA256).Hash
+    $index | ConvertTo-Json -Depth 70 | Set-Content -LiteralPath (
+        Join-Path $sessionCopy 'collection.json') -Encoding utf8
+    Remove-Item -LiteralPath $reportFolder -Recurse -Force -ErrorAction Stop
+    $recoveryOutput=@(& dotnet run --configuration Release --project $project -- --stage5-profiler-report $PackageRoot $game $id 2>&1)
+    if($LASTEXITCODE -ne 0) {
+        $errors=@($recoveryOutput | ForEach-Object {[string]$_} |
+            Where-Object {$_ -match 'Exception:|Unhandled exception|^FAIL '} |
+            Select-Object -First 2)
+        $message=$errors -join ' | '
+        foreach($private in @($work,$PackageRoot,$game,$sessionCopy)){
+            $message=$message.Replace($private,'[PATH]')
+        }
+        if($message.Length -gt 500){$message=$message.Substring(0,500)}
+        throw ('Two-row PresentMon recovery report failed: '+$message)
+    }
+    $recoveredJson=Get-Content -LiteralPath (Join-Path $reportFolder 'GCO_Profiler_Report.json') -Raw |
+        ConvertFrom-Json -Depth 80
+    $recoveredChronology=Get-Content -LiteralPath (
+        Join-Path $reportFolder 'GCO-PresentMon-Frames.v1.json') -Raw | ConvertFrom-Json -Depth 80
+    $rejected=@($recoveredChronology.rejectedFrames)
+    if([int]$recoveredChronology.sourceFrameCount -ne [int]$index.PresentMonAlignedFrames -or
+       @($recoveredChronology.frames).Count -ne ([int]$index.PresentMonAlignedFrames - 2) -or
+       $rejected.Count -ne 2 -or
+       $rejected[0].sourceLine -ne ($zeroLine + 1) -or
+       (($rejected[0].reasons -join ',') -ne 'ZERO_INTERVAL,PRESENT_BEFORE_CPU_START') -or
+       $rejected[1].sourceLine -ne ($regressionLine + 1) -or
+       (($rejected[1].reasons -join ',') -ne 'PRESENT_BEFORE_CPU_START,NON_MONOTONIC_QPC') -or
+       [int]$recoveredJson.presentMonFrameCount -ne ([int]$index.PresentMonAlignedFrames - 2) -or
+       [int]$recoveredJson.frameEvidence.rejectedFrameCount -ne 2 -or
+       $recoveredChronology.sourceSha256 -ne (Get-FileHash -LiteralPath $originalMon -Algorithm SHA256).Hash -or
+       $recoveredJson.frameEvidence.sha256 -ne $recoveredChronology.sourceSha256) {
+        throw 'Combined report did not preserve and account for both rejected source rows.'
+    }
     Write-Host $proof[0]
-    Write-Host 'PASS combined report: genuine PresentMon, zero CapFrameX fallback, full CET+GRSP owner reports and untouched indexed evidence'
+    Write-Host 'PASS combined report: two isolated PresentMon timing anomalies recorded; original test-copy evidence remains hash-accounted'
 }
 finally {
     if($null -ne $sessionCopy -and (Test-Path -LiteralPath $sessionCopy)){
