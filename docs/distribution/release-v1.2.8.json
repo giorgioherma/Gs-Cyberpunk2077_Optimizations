@@ -5,20 +5,20 @@
   "packageRoot": "G's Cyberpunk 2077 Optimization for v2.31/",
   "package": {
     "repository": "giorgioherma/Gs-Cyberpunk2077_Optimizations",
-    "runId": 51884134473,
-    "runNumber": 1192,
-    "sourceCommit": "1ce3b9fddc2e9ca3f60b84e9d9fcf28db4a28019",
+    "runId": 51916091446,
+    "runNumber": 1195,
+    "sourceCommit": "e4b1a5759517c96c99ab3c6f2cf17f2eb58dac4a",
     "workflow": ".github/workflows/build-windows.yml",
     "artifacts": [
       {
-        "id": 17887990987,
-        "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1192-a2",
-        "sha256": "ccff7207cf87d984c4df5fbee8d9c2437807feff719743d3e7ea4b5745423825"
+        "id": 17899329353,
+        "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1195-a1",
+        "sha256": "6295bb28884aa4d584bb4ec7f7b66325b0d76c47d4c31d638c80cbd59987e1cb"
       }
     ],
     "branch": "dev/cp231-backport"
   },
-  "runAttempt": 2,
+  "runAttempt": 1,
   "producers": [
     {
       "repository": "giorgioherma/G-CET_Runtime_Profiler",
@@ -129,7 +129,7 @@
     "sdkCommit": "f9ad5334362a8a0815baf58f47615697485feb52",
     "runtimeValidated": false
   },
-  "verificationScope": "Exact artifact digest, independent ZIP inventory and owner manifest audit, released asset re-download SHA-256 checked in successful release refresh #7. No universal runtime or independent security certification.",
+  "verificationScope": "Exact artifact digest, independent ZIP inventory and owner manifest audit. Release asset re-download verification is performed by the existing release refresh workflow.",
   "publication": {
     "runId": 51890616315,
     "releaseId": 476138201,
