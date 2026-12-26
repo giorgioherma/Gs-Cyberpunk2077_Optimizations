@@ -201,11 +201,12 @@ try {
     $zeroLine=$gameLineIndexes[30]
     $zeroFields=$csvLines[$zeroLine].Split(',')
     $zeroFields[$intervalColumn]='0'
+    $zeroFields[$cpuColumn]=[string]([long]$zeroFields[$presentColumn]+1)
     $csvLines[$zeroLine]=$zeroFields -join ','
     $regressionLine=$gameLineIndexes[40]
     $previousFields=$csvLines[$gameLineIndexes[39]].Split(',')
     $regressionFields=$csvLines[$regressionLine].Split(',')
-    $regressionFields[$cpuColumn]=$previousFields[$cpuColumn]
+    $regressionFields[$cpuColumn]=[string]([long]$previousFields[$presentColumn]+1)
     $regressionFields[$presentColumn]=$previousFields[$presentColumn]
     $csvLines[$regressionLine]=$regressionFields -join ','
     [System.IO.File]::WriteAllLines($originalMon,$csvLines,[System.Text.UTF8Encoding]::new($false))
@@ -235,9 +236,9 @@ try {
        @($recoveredChronology.frames).Count -ne ([int]$index.PresentMonAlignedFrames - 2) -or
        $rejected.Count -ne 2 -or
        $rejected[0].sourceLine -ne ($zeroLine + 1) -or
-       (($rejected[0].reasons -join ',') -ne 'ZERO_INTERVAL') -or
+       (($rejected[0].reasons -join ',') -ne 'ZERO_INTERVAL,PRESENT_BEFORE_CPU_START') -or
        $rejected[1].sourceLine -ne ($regressionLine + 1) -or
-       (($rejected[1].reasons -join ',') -ne 'NON_MONOTONIC_QPC') -or
+       (($rejected[1].reasons -join ',') -ne 'PRESENT_BEFORE_CPU_START,NON_MONOTONIC_QPC') -or
        [int]$recoveredJson.presentMonFrameCount -ne ([int]$index.PresentMonAlignedFrames - 2) -or
        [int]$recoveredJson.frameEvidence.rejectedFrameCount -ne 2 -or
        $recoveredChronology.sourceSha256 -ne (Get-FileHash -LiteralPath $originalMon -Algorithm SHA256).Hash -or

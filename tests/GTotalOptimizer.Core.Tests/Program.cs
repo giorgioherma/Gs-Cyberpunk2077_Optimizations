@@ -1031,8 +1031,8 @@ try
     var malformedPmRows = new[]
     {
         pmRows[0],
-        "Cyberpunk2077.exe,1199999,1200000,0,5,4,6",
-        "Cyberpunk2077.exe,1200001,1200002,0,5,4,6",
+        "Cyberpunk2077.exe,1216001,1216000,0,5,4,6",
+        "Cyberpunk2077.exe,1249001,1249000,0,5,4,6",
         pmRows[1],
         pmRows[2],
     };
@@ -1046,19 +1046,19 @@ try
         resilientChronology.RejectedFrames.Count == 2 &&
         resilientChronology.RejectedFrames[0].SourceLine == 3 &&
         resilientChronology.RejectedFrames[0].Reasons.SequenceEqual(
-            new[] { "ZERO_INTERVAL", "NON_MONOTONIC_QPC" }) &&
+            new[] { "ZERO_INTERVAL", "PRESENT_BEFORE_CPU_START", "NON_MONOTONIC_QPC" }) &&
         resilientChronology.RejectedFrames[1].SourceLine == 4 &&
         resilientChronology.RejectedFrames[1].Reasons.SequenceEqual(
-            new[] { "ZERO_INTERVAL", "NON_MONOTONIC_QPC" }) &&
+            new[] { "ZERO_INTERVAL", "PRESENT_BEFORE_CPU_START" }) &&
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(stage2PmCsv))) == malformedHash,
         "isolated invalid PresentMon rows are logged in derived evidence; original hash and row count are preserved");
     File.WriteAllLines(stage2PmCsv, [pmHeader, .. pmRows]);
     var excessivePmRows = new[]
     {
         pmRows[0],
-        "Cyberpunk2077.exe,1199999,1200000,0,5,4,6",
-        "Cyberpunk2077.exe,1199999,1200000,0,5,4,6",
-        "Cyberpunk2077.exe,1199999,1200000,0,5,4,6",
+        "Cyberpunk2077.exe,1200001,1200000,0,5,4,6",
+        "Cyberpunk2077.exe,1200001,1200000,0,5,4,6",
+        "Cyberpunk2077.exe,1200001,1200000,0,5,4,6",
         pmRows[1],
         pmRows[2],
     };

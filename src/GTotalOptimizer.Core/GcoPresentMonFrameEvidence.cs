@@ -168,17 +168,17 @@ public static class GcoPresentMonFrameEvidence
             sourceFrameCount++;
             var cpuTick = Tick(fields[cpuStart], "CPUStartQPC");
             var presentTick = Tick(fields[present], "TimeInQPC");
-            if (presentTick < cpuTick)
-                throw new InvalidDataException("PresentMon Present QPC precedes CPUStartQPC.");
             var frameMs = Ms(fields[interval], "MsBetweenPresents", positive: false);
             var cpuUnix = ProjectUnixMs(cpuTick, verifiedOverlap);
             var cpuUnixRounded = checked((long)Math.Round(cpuUnix, 0, MidpointRounding.AwayFromZero));
             if (cpuUnixRounded < verifiedOverlap.StartUnixMs ||
                 cpuUnixRounded >= verifiedOverlap.EndUnixMs)
                 throw new InvalidDataException("PresentMon row is outside the sealed CET/GRSP F11 overlap.");
-            var reasons = new List<string>(2);
+            var reasons = new List<string>(3);
             if (frameMs == 0)
                 reasons.Add("ZERO_INTERVAL");
+            if (presentTick < cpuTick)
+                reasons.Add("PRESENT_BEFORE_CPU_START");
             if (lastCpuTick != 0 && cpuTick < lastCpuTick ||
                 lastPresentTick != 0 && presentTick <= lastPresentTick)
                 reasons.Add("NON_MONOTONIC_QPC");

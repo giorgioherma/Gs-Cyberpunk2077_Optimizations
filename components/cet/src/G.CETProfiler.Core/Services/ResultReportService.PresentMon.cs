@@ -69,8 +69,9 @@ public static partial class ResultReportService
         static List<string> InvalidTimingReasons(
             long cpu, long present, double interval, long previousCpu, long previousPresent)
         {
-            var reasons = new List<string>(2);
+            var reasons = new List<string>(3);
             if (interval == 0) reasons.Add("ZERO_INTERVAL");
+            if (present < cpu) reasons.Add("PRESENT_BEFORE_CPU_START");
             if (previousCpu != 0 && cpu < previousCpu ||
                 previousPresent != 0 && present <= previousPresent)
                 reasons.Add("NON_MONOTONIC_QPC");
@@ -125,7 +126,7 @@ public static partial class ResultReportService
             var cpuTick = Whole(row, "cpuStartQpc");
             var presentTick = Whole(row, "presentQpc");
             if (sourceRow <= previousRow || sourceLine != sourceRow + 1 ||
-                cpuTick <= 0 || presentTick <= 0 || presentTick < cpuTick)
+                cpuTick <= 0 || presentTick <= 0)
                 throw new InvalidDataException("GCO frame source-row/QPC proof is invalid.");
             previousRow = sourceRow;
             if (rejectedRowSet.Contains(sourceRow))

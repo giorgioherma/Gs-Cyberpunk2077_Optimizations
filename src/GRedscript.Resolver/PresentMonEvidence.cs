@@ -115,8 +115,6 @@ internal static class PresentMonEvidence
             long csvCpu = PositiveLong(fields[cpuColumn], "CPUStartQPC");
             long csvPresent = PositiveLong(fields[presentColumn], "TimeInQPC");
             double csvInterval = NonNegativeDouble(fields[intervalColumn], "MsBetweenPresents");
-            if (csvPresent < csvCpu)
-                throw new InvalidDataException("PresentMon Present QPC precedes CPUStartQPC");
             if (frameByRow.TryGetValue(sourceRow, out JsonElement frame))
             {
                 if (rejectedByRow.ContainsKey(sourceRow))
@@ -215,8 +213,9 @@ internal static class PresentMonEvidence
     private static List<string> InvalidTimingReasons(
         long cpu, long present, double interval, long previousCpu, long previousPresent)
     {
-        var reasons = new List<string>(2);
+        var reasons = new List<string>(3);
         if (interval == 0) reasons.Add("ZERO_INTERVAL");
+        if (present < cpu) reasons.Add("PRESENT_BEFORE_CPU_START");
         if (previousCpu != 0 && cpu < previousCpu ||
             previousPresent != 0 && present <= previousPresent)
             reasons.Add("NON_MONOTONIC_QPC");
