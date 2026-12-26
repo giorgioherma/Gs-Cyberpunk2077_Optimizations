@@ -395,25 +395,29 @@ public static class GcoProfilerReportService
             // Use the same CET F11 origin as the verified PresentMon chronology;
             // do not align spikes by frame index, inferred lag or guessed timezone.
             // Optional owner attribution for the same common-clock graph.
-            var redOwnerTimeline = FindNamed(red, "GRSP_Timeline.csv");
-            if (mon is not null && redOwnerTimeline is not null)
-                ReadCsv(redOwnerTimeline, row =>
-                {
-                    var unix = Number(row, "bucket_start_unix_ms");
-                    var exclusive = Number(row, "exclusive_instrumented_ms");
-                    var owner = row.TryGetValue("owner", out var name) ? name : "";
-                    if (unix is null || unix < 1_000_000_000_000 || exclusive is null ||
-                        exclusive < 0 || owner.Length == 0) return;
-                    var relative = unix.Value - mon.CetStartUnixMs;
-                    if (relative < mon.OverlapStartUnixMs - mon.CetStartUnixMs ||
-                        relative >= mon.OverlapEndUnixMs - mon.CetStartUnixMs) return;
-                    var bucket = At(relative);
-                    if (exclusive.Value > bucket.RedscriptTopOwnerMs)
+            try
+            {
+                var redOwnerTimeline = FindNamed(red, "GRSP_Timeline.csv");
+                if (mon is not null && redOwnerTimeline is not null)
+                    ReadCsv(redOwnerTimeline, row =>
                     {
-                        bucket.RedscriptTopOwnerMs = exclusive.Value;
-                        bucket.RedscriptTopOwner = owner;
-                    }
-                }, cancellationToken);
+                        var unix = Number(row, "bucket_start_unix_ms");
+                        var exclusive = Number(row, "exclusive_instrumented_ms");
+                        var owner = row.TryGetValue("owner", out var name) ? name : "";
+                        if (unix is null || unix < 1_000_000_000_000 || exclusive is null ||
+                            exclusive < 0 || owner.Length == 0) return;
+                        var relative = unix.Value - mon.CetStartUnixMs;
+                        if (relative < mon.OverlapStartUnixMs - mon.CetStartUnixMs ||
+                            relative >= mon.OverlapEndUnixMs - mon.CetStartUnixMs) return;
+                        var bucket = At(relative);
+                        if (exclusive.Value > bucket.RedscriptTopOwnerMs)
+                        {
+                            bucket.RedscriptTopOwnerMs = exclusive.Value;
+                            bucket.RedscriptTopOwner = owner;
+                        }
+                    }, cancellationToken);
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested) { }
  
             var redSpikeMarkers = new List<GcoProfilerSpike>();
             var redSpikeCsv = FindNamed(red, "GRSP_Spikes.csv");
