@@ -226,7 +226,9 @@ Write-Host 'PASS pinned GCO-only managed adaptations and source-owned GRSP stric
 $maintenancePatch=Join-Path $PSScriptRoot 'Cet-CP231-Maintenance.patch'
 $selectedPins=Import-PowerShellDataFile (Join-Path $PSScriptRoot 'Cet-PackagePins.psd1')
 $expectedCetSource=[string]$selectedPins.Current.SourceCommit
-if ($expectedCetSource -notmatch '^[0-9a-f]{40}
+if ([string]::IsNullOrWhiteSpace($expectedCetSource) -or
+    (git -C vendor-cet rev-parse HEAD).Trim() -ne $expectedCetSource -or
+    $LASTEXITCODE -ne 0) { throw 'CP2.31 maintenance patch source does not match the verified CET package pin' }
 $patchPaths=@(git -C vendor-cet apply --numstat $maintenancePatch)
 if ($LASTEXITCODE -ne 0 -or $patchPaths.Count -ne 20) {
     throw 'Unexpected CP2.31 maintenance patch inventory'
