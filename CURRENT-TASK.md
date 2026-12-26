@@ -2,7 +2,7 @@
 
 **Updated 2026-12-26.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
 **Active branch:** `dev/cp25-compatibility`  
-**Current HEAD:** `39816e07645d6b1e215eb3b32258e08682d14076` (PresentMon derived-frame validation fix; see record 1)
+**Current source checkpoint:** `1140d289363e92f1290c64753c6783e167939925` (CP2.5 PresentMon report isolation retry; see record 1)
 
 ## Standing state
 
@@ -13,9 +13,9 @@
 
 ## Rolling task records (maximum 10; newest first)
 
-1. **2026-12-26 — PresentMon isolated timing anomalies, including reversed QPC order — IMPLEMENTED; CP2.5 full integration #58 RUNNING**
-   Existing recovery preserves the sealed CSV/hash and source count, records up to two rejected frames and their recomputed reasons, and validates accepted/rejected accounting. The GCO-side resolver now also enforces the two-rejection limit. CP2.5 report workflow #54 failed before recovery validation because the historical capture was not validly bound to the assembled CP2.5 manifest. The test now creates a disposable synthetic CP2.5 session with explicit provenance and production-valid package identity; #57 then exposed a dated-versus-flat owner-folder layout mismatch in that synthetic copy. The test now converts only copied owner-directory names to match the fresh session layout. Workflow [#58](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51884291058) is running from checkpoint commit `a8923ba3ac6a8a86dff63836a4c3202f3c0d95e8`; report verification and artifact upload are not yet established.
-   **Next:** monitor #58 through completion, inspect the report and artifact metadata, then record the final exact status. No admission guard was weakened, and no live-game runtime claim is made from CI.
+1. **2026-12-26 — PresentMon isolated timing anomalies, including reversed QPC order — IMPLEMENTED; CP2.5 retry #59 QUEUED**
+   The recovery preserves the sealed CSV/hash and source count, records up to two rejected frames and their recomputed reasons, and validates accepted/rejected accounting. The GCO-side resolver enforces the two-rejection limit. CP2.5 run #58 failed in the report fixture: it copied historical derived reports into a synthetic session, and the production report generator correctly refused a prior report with a different session ID. The fixture now removes only that copied `Reports` directory; indexed profiler inputs and the archived capture remain untouched. Fix commit `3a88ba6169bd2fe038501274d8604c9472e305d1`; retry checkpoint commit `1140d289363e92f1290c64753c6783e167939925`, run [#59](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51885436433).
+   **Next:** inspect #59 report verification and artifact results; update this record with the exact outcome. No admission guard was weakened, and no live-game runtime claim is made from CI.
 
 2. **2026-12-26 — Documentation context consolidation — COMPLETE**
    Replaced startup rules with targeted retrieval and a 10-task rolling checkpoint. Docs-only; no CI required.
