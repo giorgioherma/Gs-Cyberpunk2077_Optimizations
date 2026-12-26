@@ -1,3 +1,16 @@
+# 2026-12-26 — CP2.31 combined profiler report lifecycle v2 validated
+
+The owner-authorized report changes were completed independently on `dev/cp231-backport`. GCO runs the original CET and GRSP reporter CLIs directly over hash-verified copies of the sealed owner captures and builds the common chronology from sealed PresentMon input. Report and Resolver remain independent consumers of profiler evidence; the combined report contains no Resolver handoff.
+
+The current report schema is `gco.profiler.report.v2`. A shared structural gate is used by report generation and CONTINUE. Same-session v1/partial/corrupt reports do not count as complete. A legacy derived report is regenerated from raw captures and published transactionally by replacing only the derived `Reports` folder; failed publication restores the previous report folder. The sealed CET/GRSP/PresentMon files and canonical owner reports are preserved.
+
+Full CP2.31 integration [#1206](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52009213817) completed GREEN from `08f49c8ef079da19e1f317695cb623275647cf6a`. The real packaged-Core fixture verified 14,573 genuine PresentMon frames, 568,724 CET windows, 14,572 GRSP frames, retained two isolated timing anomalies, raw chronology accounting, and absence of Resolver data in the combined report. The WPF functional gate verified missing, incomplete, wrong-session, corrupt and legacy v1 results remain ineligible, while complete v2 enables CONTINUE. Integrated CET/GRSP and Resolver contracts, profiler install/restore smoke, 396 installation/CLI/package contracts, packaged WPF under English and de-DE, package verification, and both uploads passed. The private live-source CET replay was skipped; no live game, Vortex, staging, release publication or Nexus upload was performed.
+
+- Production artifact 17935608281: `Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1206-a1`, 86,651,288 bytes, SHA-256 `f4db36e950a87508bb40eaf32465051c0e50293f590515d04c43cd2c3cce3788`.
+- Debug-symbol artifact 17935014333: seven PDBs, SHA-256 `2d1e5dd3728eeb6240455546c4ac721f0aa0c2cfa22cab5d157573589e82b640`.
+
+Earlier runs isolated the stale contracts: #1204 expected a Resolver link that the new report intentionally omits; #1205 passed the real report and exposed a WPF fixture that still treated session ID alone as complete. Both contracts were corrected before #1206.
+
 # 2026-12-20 — v1.2.8 release assets replaced
 
 Owner requested replacing the CP2.31 and CP2.5 release files while keeping version 1.2.8. Existing release [v1.2.8](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/tag/v1.2.8) was updated by successful refresh [#6](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/50647769397). The release tag, title, notes and source target were retained. Both previous assets were replaced, and GitHub re-download checks matched the new archive digests.
