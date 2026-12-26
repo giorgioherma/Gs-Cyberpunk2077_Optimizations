@@ -7,4 +7,8 @@
   <ItemGroup>
     <ProjectReference Include="../GRedscript.Resolver/GRSP.Resolver.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../assets/ui/elements/Logo_GCO_Official.png" LogicalName="GcoProfilerReport.Logo.png" />
+    <EmbeddedResource Include="../../assets/ui/images/V_background_1_black.png" LogicalName="GcoProfilerReport.Art.png" />
+  </ItemGroup>
 </Project>
