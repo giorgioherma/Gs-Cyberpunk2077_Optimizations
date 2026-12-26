@@ -155,42 +155,44 @@ internal static class GcoProfilerDigest
         html.AppendLine("</div>");
         html.AppendLine("<p class=\"muted small\">CET groups registrations by callback type and target. REDscript lists individual hot functions; these are intentionally different but complementary views.</p>");
 
-        html.AppendLine("<h2>Runtime pressure and health</h2>");
-        html.AppendLine("<div class=\"side-by-side\">");
-        Fact(html, "Positive LuaJIT allocation",
+        var runtimeHtml = new StringBuilder();
+        runtimeHtml.AppendLine("<h2>Runtime pressure and health</h2>");
+        runtimeHtml.AppendLine("<div class=\"side-by-side\">");
+        runtimeHtml.AppendLine("<section class=\"digest-panel\"><h3>CET / Lua allocation and collection</h3><dl class=\"facts\">");
+        Fact(runtimeHtml, "Positive LuaJIT allocation",
             F(Number(allocation, "positiveAllocatedMiB"), 1) + " MiB · " +
             F(Number(allocation, "positiveAllocatedMiBPerSecond"), 1) + " MiB/s");
-        Fact(html, "Allocation requests",
+        Fact(runtimeHtml, "Allocation requests",
             F(Number(allocation, "allocationRequests"), 0) + " · " +
             F(Number(allocation, "allocationRequestsPerSecond"), 0) + " /s");
-        Fact(html, "Observed LuaJIT GC", F(Number(gc, "collectorMsPerSecond"), 1) + " ms/s");
-        Fact(html, "Largest recorded GC step", F(Number(gc, "maxIncrementalStepMs"), 1) + " ms");
-        Fact(html, "Completed collection cycles", F(Number(gc, "completedCycles"), 0));
-        Fact(html, "Heap first / last / peak",
+        Fact(runtimeHtml, "Observed LuaJIT GC", F(Number(gc, "collectorMsPerSecond"), 1) + " ms/s");
+        Fact(runtimeHtml, "Largest recorded GC step", F(Number(gc, "maxIncrementalStepMs"), 1) + " ms");
+        Fact(runtimeHtml, "Completed collection cycles", F(Number(gc, "completedCycles"), 0));
+        Fact(runtimeHtml, "Heap first / last / peak",
             F(Number(heapPressure, "firstMiB") ?? Number(heap, "firstHeapMiB"), 1) + " / " +
             F(Number(heapPressure, "lastMiB") ?? Number(heap, "lastHeapMiB"), 1) + " / " +
             F(Number(heapPressure, "peakMiB") ?? Number(heap, "maxHeapMiB"), 1) + " MiB");
-        Fact(html, "Largest allocator callback",
+        Fact(runtimeHtml, "Largest allocator callback",
             largestAllocator.ValueKind == JsonValueKind.Object
                 ? Text(largestAllocator, "Mod") + " · " + Text(largestAllocator, "Kind") + " · " + Text(largestAllocator, "Target")
                 : "NOT_CAPTURED");
-        Fact(html, "Callback allocation",
+        Fact(runtimeHtml, "Callback allocation",
             largestAllocator.ValueKind == JsonValueKind.Object
                 ? F(Number(largestAllocator, "TotalPositiveBytes") / 1048576d, 2) + " MiB · " +
                   F(Number(largestAllocator, "TotalOperations"), 0) + " requests"
                 : "NOT_CAPTURED");
-        html.AppendLine("</dl><p class=\"muted small\">Heap range is observed usage, not evidence of leaked memory. Collector timing can overlap CET callback timing.</p></section>");
-        html.AppendLine("<section class=\"digest-panel\"><h3>REDscript / script-frame distribution</h3><dl class=\"facts\">");
-        Fact(html, "Average instrumented script work / frame",
+        runtimeHtml.AppendLine("</dl><p class=\"muted small\">Heap range is observed usage, not evidence of leaked memory. Collector timing can overlap CET callback timing.</p></section>");
+        runtimeHtml.AppendLine("<section class=\"digest-panel\"><h3>REDscript / script-frame distribution</h3><dl class=\"facts\">");
+        Fact(runtimeHtml, "Average instrumented script work / frame",
             F(Number(redCapture, "averageScriptMsPerFrame"), 1) + " ms");
-        Fact(html, "p95 / p99 instrumented script work",
+        Fact(runtimeHtml, "p95 / p99 instrumented script work",
             F(Number(redCapture, "p95ScriptMsPerFrame"), 1) + " / " +
             F(Number(redCapture, "p99ScriptMsPerFrame"), 1) + " ms");
-        Fact(html, "Profiler evidence quality",
+        Fact(runtimeHtml, "Profiler evidence quality",
             Text(redHealth, "frameQuality") == "GOOD" &&
             True(redHealth, "shardMergeOk") ? "GOOD · shards merged" : "Review capture health");
-        html.AppendLine("</dl><p class=\"muted small\">Instrumented VM work per script frame is not an on-screen frame interval. Concurrent/nested work and profiler semantics prevent direct FPS conversion.</p></section>");
-        html.AppendLine("</div>");
+        runtimeHtml.AppendLine("</dl><p class=\"muted small\">Instrumented VM work per script frame is not an on-screen frame interval. Concurrent/nested work and profiler semantics prevent direct FPS conversion.</p></section>");
+        runtimeHtml.AppendLine("</div>");
 
         html.AppendLine("<h2>Notable moments on the shared timeline</h2>");
         html.AppendLine("<p class=\"muted\">Largest <em>present intervals</em> in distinct 50 ms windows, with measured CET and REDscript work in those same coarse windows. Select a time to inspect it in the three-track graph.</p>");
@@ -241,7 +243,7 @@ internal static class GcoProfilerDigest
             relativeWorkloadDomainsNotAdditive = true,
             timeCoincidenceDoesNotProveCausation = true
         };
-        return new(html.ToString(), facts, spikes.ToArray());
+        return new(html.ToString(), runtimeHtml.ToString(), facts, spikes.ToArray());
     }
 
     private static void Findings(StringBuilder html, string title, JsonElement findings)
