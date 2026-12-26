@@ -1,2 +1,2 @@
 owner
-2026-12-27-profiler-report-direct-summary-contract
+2026-12-26-profiler-report-stack-diagnostic
