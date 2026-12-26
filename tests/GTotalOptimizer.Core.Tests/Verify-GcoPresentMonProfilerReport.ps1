@@ -106,15 +106,18 @@ try {
     $project='tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj'
     $output=@(& dotnet run --configuration Release --project $project -- --stage5-profiler-report $PackageRoot $game $id 2>&1)
     if($LASTEXITCODE -ne 0) {
+        # Keep the exception type and managed stack frames so a producer-side
+        # report failure can be traced to CET, GRSP, or GCO without exposing
+        # captured report contents. The underlying owner data remains private.
         $errors=@($output | ForEach-Object {[string]$_} |
-            Where-Object {$_ -match 'Exception:|Unhandled exception|^FAIL ' } |
-            Select-Object -First 2)
+            Where-Object {$_ -match 'Exception:|Unhandled exception|^\\s+at |^FAIL ' } |
+            Select-Object -First 12)
         $message=$errors -join ' | '
         foreach($private in @($work,$PackageRoot,$game,$sessionCopy)){
             $message=$message.Replace($private,'[PATH]')
         }
-        $message=[regex]::Replace($message,'[A-Za-z]:\\[^:\r\n]*','[PATH]')
-        if($message.Length -gt 500){$message=$message.Substring(0,500)}
+        $message=[regex]::Replace($message,'[A-Za-z]:\\\\[^:\r\n]*','[PATH]')
+        if($message.Length -gt 1600){$message=$message.Substring(0,1600)}
         throw ('Real-source independent PresentMon report failed: '+$message)
     }
     $proof=@($output | Where-Object {
