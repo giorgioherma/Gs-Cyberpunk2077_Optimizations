@@ -451,7 +451,9 @@ public static class GcoProfilerReportService
                     ? (double?)null : pair.Value.RedscriptExclusiveMs,
                 redscriptCalls = mon is null || pair.Value.RedscriptFrames == 0
                     ? (long?)null : pair.Value.RedscriptCalls,
-                redscriptNativeFrames = mon is null ? (int?)null : pair.Value.RedscriptFrames
+                redscriptNativeFrames = mon is null ? (int?)null : pair.Value.RedscriptFrames,
+                cetTopOwner = pair.Value.CetTopOwner.Length == 0 ? null : pair.Value.CetTopOwner,
+                redscriptTopOwner = pair.Value.RedscriptTopOwner.Length == 0 ? null : pair.Value.RedscriptTopOwner
                 cetTopOwner = pair.Value.CetTopOwner.Length == 0 ? null : pair.Value.CetTopOwner,
                 redscriptTopOwner = pair.Value.RedscriptTopOwner.Length == 0 ? null : pair.Value.RedscriptTopOwner,
             }).ToArray();
@@ -550,7 +552,7 @@ public static class GcoProfilerReportService
                     digest.Html, JsonSerializer.Serialize(digest.SpikeMarkers, Json),
                     rankings is null ? "" :
                         "<h2>Source-owned hotspot rankings</h2>" + RankingsHtml(rankings),
-                    cetReportLink, redReportLink, cetInputLink),
+                    cetReportLink, redReportLink, cetInputLink, OptionalPng("GcoProfilerReport.Logo.png"), OptionalPng("GcoProfilerReport.Art.png")),
                 new UTF8Encoding(false));
             progress?.Report(new(9, 10, "COLLECT / COMBINED REPORT WRITTEN"));
             if (Directory.Exists(outputFolder))
@@ -775,10 +777,23 @@ public static class GcoProfilerReportService
         }
     }
 
+    private static string OptionalPng(string resourceName)
+    {
+        try
+        {
+            using var input = typeof(GcoProfilerReportService).Assembly.GetManifestResourceStream(resourceName);
+            if (input is null) return "";
+            using var buffer = new MemoryStream();
+            input.CopyTo(buffer);
+            return "data:image/png;base64," + Convert.ToBase64String(buffer.ToArray());
+        }
+        catch { return ""; }
+    }
+
     private static string HtmlReport(string provider, int monFrames,
         string timelineJson, int grspFrames, int cetWindows,
         string digestHtml, string markersJson, string rankingHtml,
-        string cetReportLink, string redReportLink, string cetInputLink)
+        string cetReportLink, string redReportLink, string cetInputLink, string logoDataUri, string artDataUri)
     {
         // Standalone/offline HTML: no CDN, network, external scripts or files.
         // Three independent y-axis ranges with ONE shared F11 time axis.
@@ -790,7 +805,7 @@ public static class GcoProfilerReportService
 <style>
 :root{color-scheme:dark;--bg:#050b0e;--panel:#101b21;--border:#34505a;--fg:#e1f2f5;--muted:#91abb4;--cyan:#33daec;--yellow:#f9d854;--magenta:#ef71c2}
 *{box-sizing:border-box}body{font:14px "Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--fg);margin:0}
-main{max-width:1450px;margin:auto;padding:20px 26px 45px}h1{font-size:25px;letter-spacing:.05em;color:#fff000}h2{font-size:19px;color:var(--cyan);margin:26px 0 12px}
+main{position:relative;z-index:1;width:min(1580px,calc(100% - clamp(270px,25vw,440px)));max-width:1580px;margin-left:clamp(270px,25vw,440px);margin-right:auto;padding:20px clamp(18px,2.2vw,38px) 45px}h1{font-size:25px;letter-spacing:.05em;color:#fff000;text-align:center}h2{font-size:19px;color:#ffe500;margin:26px 0 12px}
 p{line-height:1.5}.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:12px}
 .card{padding:16px;border:1px solid var(--border);background:var(--panel);border-radius:6px}
 .card strong{display:block;font-size:22px;margin:5px 0}.chartbox{position:relative;padding:12px;background:var(--panel);border:1px solid var(--border);border-radius:8px}
@@ -852,8 +867,13 @@ button:hover{background:#1f3f49}.toolbar{display:flex;align-items:center;gap:12p
 @media(max-width:850px){.side-by-side{grid-template-columns:1fr}}
 @media(max-width:650px){.rankgrid{grid-template-columns:1fr}}
 @media(max-width:650px){main{padding:12px}.chartbox canvas{height:400px}.toolbar{flex-wrap:wrap}.digest-kpis{grid-template-columns:1fr 1fr}}
-</style></head><body><main>
-<h1>GCO / Combined Profiler Report</h1>
+ .brand-art{position:fixed;inset:0 auto 0 0;width:clamp(270px,25vw,440px);height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000;z-index:0}
+ .brand-art img{height:100%;width:100%;object-fit:contain;opacity:.34;filter:brightness(.78)}
+ .brand-head{display:flex;align-items:center;justify-content:center;min-height:145px;margin-bottom:12px;border:1px solid #554b12;border-radius:10px;background:#050505}
+ .brand-head img{display:block;width:min(88%,760px);max-height:150px;object-fit:contain}
+ @media(max-width:850px){.brand-art{width:100%;height:22vh;min-height:140px;position:absolute}.brand-art img{width:100%;height:100%;object-fit:contain;opacity:.22}main{width:100%;margin:22vh auto 0;padding:14px}.brand-head{min-height:100px}.brand-head img{max-height:95px}}
+</style></head><body><aside class="brand-art" aria-hidden="true"><img src="__ART__" alt="" onerror="this.remove()"></aside><main>
+<header class="brand-head"><img src="__LOGO__" alt="GCO" onerror="this.replaceWith(document.createTextNode('GCO'))"></header>
 <p class="muted">Real source-owned CET and REDscript measurements, alongside <strong>__PROVIDER__</strong> frame evidence. Derived from the collected capture; no game or original capture files modified.</p>
 __DIGEST__
 <h2>CET + REDscript + PresentMon timeline</h2>
@@ -1041,7 +1061,7 @@ canvas.addEventListener('mousemove',e=>{
  const fmt=v=>v==null?'NOT_CAPTURED':v.toFixed(3)+' ms';
  const near=spikes.filter(s=>Math.abs(s.timeMs-p.timeMs)<75).sort((a,b)=>b.exclusiveMs-a.exclusiveMs).slice(0,2);
  const markerText=near.length?'\nNearby profiler marker(s): '+near.map(s=>s.domain+' '+s.owner+' '+s.exclusiveMs.toFixed(2)+' ms').join(' | '):'';
- tip.textContent=(p.timeMs/1000).toFixed(3)+' s (CET F11 origin)\nPresent interval max: '+fmt(p.presentIntervalMaxMs)+' ('+p.presentFrames+' presents)\nCPU busy max: '+fmt(p.cpuBusyMaxMs)+'\nGPU busy max: '+fmt(p.gpuBusyMaxMs)+'\nCET exclusive: '+fmt(p.cetExclusiveMeasuredMs)+'\nREDscript instrumented: '+fmt(p.redscriptExclusiveInstrumentedMs)+'\nRED outgoing calls: '+(p.redscriptCalls??'NOT_CAPTURED')+markerText;
+ tip.textContent=(p.timeMs/1000).toFixed(3)+' s (CET F11 origin)\\nPresent interval max: '+fmt(p.presentIntervalMaxMs)+' ('+p.presentFrames+' presents)\\nCPU busy max: '+fmt(p.cpuBusyMaxMs)+'\\nGPU busy max: '+fmt(p.gpuBusyMaxMs)+'\\nCET exclusive: '+fmt(p.cetExclusiveMeasuredMs)+(p.cetTopOwner?'\\nCET top consumer: '+p.cetTopOwner:'')+'\\nREDscript instrumented: '+fmt(p.redscriptExclusiveInstrumentedMs)+(p.redscriptTopOwner?'\\nREDscript top consumer: '+p.redscriptTopOwner:'')+'\\nRED outgoing calls: '+(p.redscriptCalls??'NOT_CAPTURED')+markerText;
  tip.style.display='block';tip.style.left=Math.max(4,Math.min(r.width-305,e.clientX-r.left+9))+'px';
  tip.style.top=Math.max(5,e.clientY-r.top-115)+'px';
 });
@@ -1059,6 +1079,8 @@ requestAnimationFrame(resize);
 })();
 </script></body></html>
 """;
+            .Replace("__LOGO__", logoDataUri, StringComparison.Ordinal)
+            .Replace("__ART__", artDataUri, StringComparison.Ordinal)
         return template.Replace("__PROVIDER__", WebUtility.HtmlEncode(provider), StringComparison.Ordinal)
             .Replace("__MONFRAMES__", monFrames.ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("__CETWINDOWS__", cetWindows.ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal)
