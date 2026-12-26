@@ -70,8 +70,12 @@ try {
 
     $index.SessionId=$id
     $index.GameRoot=$game
-    $index.TargetGame='2.5'
-    $index.PackageManifestSha256=$packageManifestHash
+    if($null -eq $index.PSObject.Properties['TargetGame']) {
+        $index | Add-Member -NotePropertyName 'TargetGame' -NotePropertyValue '2.5'
+    } else {$index.TargetGame='2.5'}
+    if($null -eq $index.PSObject.Properties['PackageManifestSha256']) {
+        $index | Add-Member -NotePropertyName 'PackageManifestSha256' -NotePropertyValue $packageManifestHash
+    } else {$index.PackageManifestSha256=$packageManifestHash}
     $index.CollectionAttempted=$true
     $index.Restored=$false
     $index.FrameTimeCsv=Join-Path $sessionCopy (
