@@ -1,2 +1,2 @@
 owner
-2026-12-27-profiler-report-validation
+2026-12-27-profiler-report-full-lifecycle
