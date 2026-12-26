@@ -13,9 +13,9 @@
 
 ## Rolling task records (maximum 10; newest first)
 
-1. **2026-12-26 — PresentMon isolated timing anomalies, including reversed QPC order — IMPLEMENTED; CP2.5 snapshot workflow #52 RUNNING**
-   Source commit [b69d8f1](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/commit/b69d8f142085c65b2d8df2084c09bc6a074c5fed) on `dev/cp25-compatibility`. The sealed CSV/hash remain unchanged; derived chronology records up to two rejected rows, including `PRESENT_BEFORE_CPU_START`, with the CET and GRSP verifier paths recomputing each reason. Synthetic and disposable end-to-end fixtures now contain the exact `TimeInQPC < CPUStartQPC` case. CP2.5 snapshot workflow [#52](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51877291989) is building its CP2.5 package. Full integration #1186 remains blocked by its CP2.5 package-admission guard and was not bypassed.
-   **Next:** finish #52, verify the artifact and report-test coverage; reconcile any failure before claiming validation.
+1. **2026-12-26 — PresentMon isolated timing anomalies, including reversed QPC order — IMPLEMENTED; CP2.5 artifact rerun #54 QUEUED**
+   Source commit [b69d8f1](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/commit/b69d8f142085c65b2d8df2084c09bc6a074c5fed) on `dev/cp25-compatibility`. The sealed CSV/hash remain unchanged; derived chronology records up to two rejected rows, including `PRESENT_BEFORE_CPU_START`, with CET and GRSP verifier paths recomputing each reason. Synthetic and disposable end-to-end fixtures include rows with `TimeInQPC < CPUStartQPC`. Snapshot #52 succeeded and produced artifact 17884201865 (digest `e1abd546abe9237d62705bc7429105a12ba1a77b1a6ec78bee22748bfbc2bbb9`), but it did not run the report fixture. Added that existing fixture step to the CP2.5 workflow. #53 used the CP2.31 capture and failed target-identity validation; it is not accepted. #54 uses the separate CP2.5 capture and is queued. Full integration #1186 remains blocked by its package-admission guard and was not bypassed.
+   **Next:** verify #54's report test and package artifact; do not claim a tested artifact if the fixture or workflow fails.
 
 2. **2026-12-26 — Documentation context consolidation — COMPLETE**
    Replaced startup rules with targeted retrieval and a 10-task rolling checkpoint. Docs-only; no CI required.
