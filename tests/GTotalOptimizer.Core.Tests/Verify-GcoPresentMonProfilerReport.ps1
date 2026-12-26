@@ -48,8 +48,10 @@ try {
     }
     Copy-Item -LiteralPath $original -Destination $sessionCopy -Recurse -ErrorAction Stop
     $index=Get-Content -LiteralPath (Join-Path $sessionCopy 'collection.json') -Raw | ConvertFrom-Json -Depth 70
-    $historicalTarget=if($null -eq $historical.TargetGame){$null}else{[string]$historical.TargetGame}
-    $historicalManifest=if($null -eq $historical.PackageManifestSha256){$null}else{[string]$historical.PackageManifestSha256}
+    $historicalTarget=$null
+    if($null -ne $historical.PSObject.Properties['TargetGame']) {$historicalTarget=[string]$historical.TargetGame}
+    $historicalManifest=$null
+    if($null -ne $historical.PSObject.Properties['PackageManifestSha256']) {$historicalManifest=[string]$historical.PackageManifestSha256}
     $provenance=[ordered]@{
         fixtureKind='synthetic-cp25-profiler-report'
         sourceCaptureArchive=[System.IO.Path]::GetFileName($FixtureZip)
@@ -177,7 +179,7 @@ try {
     }
     $chronology=Get-Content -LiteralPath $framePath -Raw |
         ConvertFrom-Json -Depth 80
-    $originalMon=Join-Path $sessionCopy (([string]$index.FrameTimeEvidence.Path).Replace('/','\\'))
+    $originalMon=Join-Path $sessionCopy ([string]$index.FrameTimeEvidence.Path).Replace('/',[System.IO.Path]::DirectorySeparatorChar)
     $frames=@($chronology.frames)
     if($chronology.schemaVersion -ne 'gco.presentmon.chronology.v1' -or
        $chronology.producer -ne 'GCO_PRESENTMON_2_6' -or
