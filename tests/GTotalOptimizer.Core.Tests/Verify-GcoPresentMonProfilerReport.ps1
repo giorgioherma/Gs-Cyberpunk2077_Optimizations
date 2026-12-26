@@ -73,7 +73,7 @@ try {
     $index.CollectionAttempted=$true
     $index.Restored=$false
     $index.FrameTimeCsv=Join-Path $sessionCopy (
-        ([string]$index.FrameTimeEvidence.Path).Replace('/','\\'))
+        ([string]$index.FrameTimeEvidence.Path).Replace('/',[System.IO.Path]::DirectorySeparatorChar))
     $index | ConvertTo-Json -Depth 70 | Set-Content -LiteralPath (
         Join-Path $sessionCopy 'collection.json') -Encoding utf8
     # No live mod tree and no private source repository. The two original
