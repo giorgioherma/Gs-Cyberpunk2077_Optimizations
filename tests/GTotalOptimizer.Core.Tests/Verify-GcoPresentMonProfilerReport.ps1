@@ -110,7 +110,7 @@ try {
         # report failure can be traced to CET, GRSP, or GCO without exposing
         # captured report contents. The underlying owner data remains private.
         $errors=@($output | ForEach-Object {[string]$_} |
-            Where-Object {$_ -match 'Exception:|Unhandled exception|^\\s+at |^FAIL ' } |
+            Where-Object {$_ -match 'Exception:|Unhandled exception|^\s+at |^FAIL ' } |
             Select-Object -First 12)
         $message=$errors -join ' | '
         foreach($private in @($work,$PackageRoot,$game,$sessionCopy)){
