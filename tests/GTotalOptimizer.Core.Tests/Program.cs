@@ -1026,6 +1026,47 @@ try
         pmChronology.Frames[1].GpuBusyMs == 18 &&
         pmChronology.Frames[2].GpuTimeMs is null,
         "PresentMon true optional CPU busy/GPU busy/time values preserved; missing GPU time is null");
+    // Two isolated PresentMon timing anomalies are recorded and excluded only
+    // from derived chronology. The source hash and total indexed row count remain exact.
+    var malformedPmRows = new[]
+    {
+        pmRows[0],
+        "Cyberpunk2077.exe,1199999,1200000,0,5,4,6",
+        "Cyberpunk2077.exe,1200001,1200002,0,5,4,6",
+        pmRows[1],
+        pmRows[2],
+    };
+    File.WriteAllLines(stage2PmCsv, [pmHeader, .. malformedPmRows]);
+    var malformedPmIndex = MakePmIndex(malformedPmRows.Length);
+    var malformedHash = malformedPmIndex.FrameTimeEvidence!.Sha256;
+    var resilientChronology = GcoPresentMonFrameEvidence.Build(
+        sealedFolder, malformedPmIndex, pmOverlap);
+    Require(resilientChronology.SourceFrameCount == 5 &&
+        resilientChronology.Frames.Count == 3 &&
+        resilientChronology.RejectedFrames.Count == 2 &&
+        resilientChronology.RejectedFrames[0].SourceLine == 3 &&
+        resilientChronology.RejectedFrames[0].Reasons.SequenceEqual(
+            new[] { "ZERO_INTERVAL", "NON_MONOTONIC_QPC" }) &&
+        resilientChronology.RejectedFrames[1].SourceLine == 4 &&
+        resilientChronology.RejectedFrames[1].Reasons.SequenceEqual(
+            new[] { "ZERO_INTERVAL", "NON_MONOTONIC_QPC" }) &&
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(stage2PmCsv))) == malformedHash,
+        "isolated invalid PresentMon rows are logged in derived evidence; original hash and row count are preserved");
+    File.WriteAllLines(stage2PmCsv, [pmHeader, .. pmRows]);
+    var excessivePmRows = new[]
+    {
+        pmRows[0],
+        "Cyberpunk2077.exe,1199999,1200000,0,5,4,6",
+        "Cyberpunk2077.exe,1199999,1200000,0,5,4,6",
+        "Cyberpunk2077.exe,1199999,1200000,0,5,4,6",
+        pmRows[1],
+        pmRows[2],
+    };
+    File.WriteAllLines(stage2PmCsv, [pmHeader, .. excessivePmRows]);
+    RejectPm("more than two invalid PresentMon timing rows fails closed",
+        () => GcoPresentMonFrameEvidence.Build(
+            sealedFolder, MakePmIndex(excessivePmRows.Length), pmOverlap));
+    File.WriteAllLines(stage2PmCsv, [pmHeader, .. pmRows]);
     var pmStaged = Path.Combine(root, "CET-staging");
     var pmContract = GcoPresentMonFrameEvidence.WriteToStagedCetCapture(
         sealedFolder, MakePmIndex(), pmOverlap, pmStaged);

@@ -54,10 +54,20 @@ internal static class PresentMonEvidence
         }
 
         JsonElement frames = root.GetProperty("frames");
+        JsonElement rejected = root.TryGetProperty("rejectedFrames", out var rejectedNode)
+            ? rejectedNode : default;
+        var rejectedRows = rejected.ValueKind == JsonValueKind.Array
+            ? rejected.EnumerateArray().ToArray() : Array.Empty<JsonElement>();
         int total = root.GetProperty("sourceFrameCount").GetInt32();
         if (frames.ValueKind != JsonValueKind.Array || total < 2 ||
-            frames.GetArrayLength() != total)
-            throw new InvalidDataException("PresentMon frames missing or truncated");
+            frames.GetArrayLength() < 2 || frames.GetArrayLength() + rejectedRows.Length != total)
+            throw new InvalidDataException("PresentMon frames missing, truncated or unaccounted for");
+        var frameByRow = frames.EnumerateArray().ToDictionary(
+            frame => frame.GetProperty("sourceRow").GetInt64());
+        var rejectedByRow = rejectedRows.ToDictionary(
+            frame => frame.GetProperty("sourceRow").GetInt64());
+        if (frameByRow.Keys.Intersect(rejectedByRow.Keys).Any())
+            throw new InvalidDataException("PresentMon source row is both retained and rejected");
 
         string markerRoot = Directory.Exists(Path.Combine(parent, "G-REDscript"))
             ? Path.Combine(parent, "G-REDscript") : parent;
@@ -89,80 +99,94 @@ internal static class PresentMonEvidence
 
         long sourceRow = 0, previousQpc = 0, previousCpu = 0;
         double previousStart = double.NegativeInfinity;
-        int checkedFrames = 0;
-        foreach (JsonElement frame in frames.EnumerateArray())
+        int checkedFrames = 0, checkedRejected = 0, sourceGameRows = 0;
+        while (!parser.EndOfData)
         {
-            string[] fields;
-            do
-            {
-                if (parser.EndOfData)
-                    throw new InvalidDataException("PresentMon chronology contains fabricated frames");
-                fields = parser.ReadFields() ??
-                    throw new InvalidDataException("Original PresentMon row unreadable");
-                sourceRow++;
-                if (fields.Length != header.Length)
-                    throw new InvalidDataException("Original PresentMon row width mismatch");
-            } while (!fields[app].Equals("Cyberpunk2077.exe",
-                           StringComparison.OrdinalIgnoreCase));
+            string[] fields = parser.ReadFields() ??
+                throw new InvalidDataException("Original PresentMon row unreadable");
+            sourceRow++;
+            if (fields.Length != header.Length)
+                throw new InvalidDataException("Original PresentMon row width mismatch");
+            if (!fields[app].Equals("Cyberpunk2077.exe",
+                    StringComparison.OrdinalIgnoreCase))
+                continue;
+            sourceGameRows++;
 
             long csvCpu = PositiveLong(fields[cpuColumn], "CPUStartQPC");
             long csvPresent = PositiveLong(fields[presentColumn], "TimeInQPC");
-            double csvInterval = PositiveDouble(fields[intervalColumn], "MsBetweenPresents");
-            long frameRow = frame.GetProperty("sourceRow").GetInt64();
-            long frameCpu = frame.GetProperty("cpuStartQpc").GetInt64();
-            long framePresent = frame.GetProperty("presentQpc").GetInt64();
-            double interval = frame.GetProperty("intervalMs").GetDouble();
-            double start = frame.GetProperty("relativeStartMs").GetDouble();
-            if (frameRow != sourceRow || frameCpu != csvCpu ||
-                framePresent != csvPresent || !Close(interval, csvInterval) ||
-                !double.IsFinite(start) || start < previousStart ||
-                csvPresent <= previousQpc || csvCpu < previousCpu ||
-                csvPresent < csvCpu)
+            double csvInterval = NonNegativeDouble(fields[intervalColumn], "MsBetweenPresents");
+            if (csvPresent < csvCpu)
+                throw new InvalidDataException("PresentMon Present QPC precedes CPUStartQPC");
+            if (frameByRow.TryGetValue(sourceRow, out JsonElement frame))
+            {
+                if (rejectedByRow.ContainsKey(sourceRow))
+                    throw new InvalidDataException("PresentMon source row is both retained and rejected");
+                var reasons = InvalidTimingReasons(csvCpu, csvPresent, csvInterval,
+                    previousCpu, previousQpc);
+                if (reasons.Count != 0)
+                    throw new InvalidDataException("Invalid PresentMon timing row was retained in chronology");
+                long frameCpu = frame.GetProperty("cpuStartQpc").GetInt64();
+                long framePresent = frame.GetProperty("presentQpc").GetInt64();
+                double interval = frame.GetProperty("intervalMs").GetDouble();
+                double start = frame.GetProperty("relativeStartMs").GetDouble();
+                if (frame.TryGetProperty("sourceLine", out var sourceLine) &&
+                    sourceLine.GetInt64() != sourceRow + 1 ||
+                    frameCpu != csvCpu || framePresent != csvPresent ||
+                    !Close(interval, csvInterval) || !double.IsFinite(start) ||
+                    start < previousStart || csvPresent <= previousQpc ||
+                    csvCpu < previousCpu)
+                    throw new InvalidDataException(
+                        "PresentMon frame does not match its original CSV row or chronology");
+
+                CheckOptional(frame, "cpuBusyMs", fields, cpuBusy);
+                CheckOptional(frame, "gpuBusyMs", fields, gpuBusy);
+                CheckOptional(frame, "gpuTimeMs", fields, gpuTime);
+
+                decimal projectedCpu = ProjectQpc(csvCpu, qStart, qStop, uStart, uStop);
+                long roundedCpu = decimal.ToInt64(decimal.Round(
+                    projectedCpu, 0, MidpointRounding.AwayFromZero));
+                if (roundedCpu < overlapStart || roundedCpu >= overlapStop)
+                    throw new InvalidDataException("PresentMon frame outside common F11 overlap");
+                decimal projectedPresent = ProjectQpc(
+                    csvPresent, qStart, qStop, uStart, uStop);
+                double derivedStart = (double)(projectedPresent - cetStart) - csvInterval;
+                if (Math.Abs(start - derivedStart) > 0.05)
+                    throw new InvalidDataException(
+                        "PresentMon frame time disagrees with verified GRSP QPC/Unix anchors");
+
+                previousQpc = csvPresent;
+                previousCpu = csvCpu;
+                previousStart = start;
+                checkedFrames++;
+                continue;
+            }
+
+            if (!rejectedByRow.TryGetValue(sourceRow, out JsonElement rejection))
+                throw new InvalidDataException("PresentMon chronology omits an original game frame");
+            var expectedReasons = InvalidTimingReasons(csvCpu, csvPresent, csvInterval,
+                previousCpu, previousQpc);
+            var declaredReasons = rejection.GetProperty("reasons").EnumerateArray()
+                .Select(reason => reason.GetString() ?? "").ToArray();
+            if (expectedReasons.Count == 0 ||
+                !expectedReasons.SequenceEqual(declaredReasons, StringComparer.Ordinal) ||
+                rejection.GetProperty("sourceLine").GetInt64() != sourceRow + 1 ||
+                rejection.GetProperty("cpuStartQpc").GetInt64() != csvCpu ||
+                rejection.GetProperty("presentQpc").GetInt64() != csvPresent ||
+                !Close(rejection.GetProperty("intervalMs").GetDouble(), csvInterval))
                 throw new InvalidDataException(
-                    "PresentMon frame does not match its original CSV row or chronology");
-
-            CheckOptional(frame, "cpuBusyMs", fields, cpuBusy);
-            CheckOptional(frame, "gpuBusyMs", fields, gpuBusy);
-            CheckOptional(frame, "gpuTimeMs", fields, gpuTime);
-
-            decimal projectedCpu = ProjectQpc(csvCpu, qStart, qStop, uStart, uStop);
-            long roundedCpu = decimal.ToInt64(decimal.Round(
-                projectedCpu, 0, MidpointRounding.AwayFromZero));
-            if (roundedCpu < overlapStart || roundedCpu >= overlapStop)
-                throw new InvalidDataException("PresentMon frame outside common F11 overlap");
-            decimal projectedPresent = ProjectQpc(
-                csvPresent, qStart, qStop, uStart, uStop);
-            double derivedStart = (double)(projectedPresent - cetStart) - csvInterval;
-            if (Math.Abs(start - derivedStart) > 0.05)
-                throw new InvalidDataException(
-                    "PresentMon frame time disagrees with verified GRSP QPC/Unix anchors");
-
-            previousQpc = csvPresent;
-            previousCpu = csvCpu;
-            previousStart = start;
-            checkedFrames++;
+                    "PresentMon rejected-frame record does not match its original CSV row or reason");
+            checkedRejected++;
         }
-
-        // Reject omitted original game frames, even when the chronology has
-        // valid monotonic rows. GCO's collected CSV is game-only and sealed.
-        while (!parser.EndOfData)
-        {
-            string[] remaining = parser.ReadFields() ??
-                throw new InvalidDataException("Unreadable remaining PresentMon row");
-            if (remaining.Length != header.Length)
-                throw new InvalidDataException("Invalid remaining PresentMon row width");
-            if (remaining[app].Equals("Cyberpunk2077.exe",
-                    StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("PresentMon chronology omits original game frames");
-        }
-        if (checkedFrames != total)
-            throw new InvalidDataException("PresentMon chronology frame count mismatch");
+        if (sourceGameRows != total || checkedFrames != frames.GetArrayLength() ||
+            checkedRejected != rejectedRows.Length || checkedFrames < 2)
+            throw new InvalidDataException("PresentMon chronology frame accounting mismatch");
 
         return new {
             provider = "PRESENTMON_2_6",
             intervalSemantics = "PRESENT_TO_PRESENT_NOT_DISPLAY_LATENCY",
             observationOnly = true,
             sourceRowsVerifiedAgainstOriginalCsv = checkedFrames,
+            invalidTimingRowsExcluded = checkedRejected,
             nativeF11QpcUnixAnchorsVerified = true,
             chronology = root.Clone()
         };
@@ -183,10 +207,21 @@ internal static class PresentMonEvidence
             out long n) && n > 0
             ? n : throw new InvalidDataException("Invalid PresentMon QPC: " + field);
 
-    private static double PositiveDouble(string value, string field) =>
+    private static double NonNegativeDouble(string value, string field) =>
         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture,
-            out double n) && double.IsFinite(n) && n > 0
+            out double n) && double.IsFinite(n) && n >= 0
             ? n : throw new InvalidDataException("Invalid PresentMon interval: " + field);
+
+    private static List<string> InvalidTimingReasons(
+        long cpu, long present, double interval, long previousCpu, long previousPresent)
+    {
+        var reasons = new List<string>(2);
+        if (interval == 0) reasons.Add("ZERO_INTERVAL");
+        if (previousCpu != 0 && cpu < previousCpu ||
+            previousPresent != 0 && present <= previousPresent)
+            reasons.Add("NON_MONOTONIC_QPC");
+        return reasons;
+    }
 
     private static bool Close(double a, double b) =>
         double.IsFinite(a) && double.IsFinite(b) &&
