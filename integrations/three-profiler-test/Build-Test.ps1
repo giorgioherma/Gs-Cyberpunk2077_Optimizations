@@ -160,7 +160,12 @@ if ($Integrated) {
   Write-Host 'PASS GCO-only source-built GRSP native F11 completion protocol'
 }
 function PublishManager([string]$Csproj, [string]$Dest) {
-  & dotnet publish $Csproj -c Release -r win-x64 --self-contained false -p:SelfContained=false -p:PublishSingleFile=false -p:PublishTrimmed=false -o $Dest
+  $publishArgs=@(
+    'publish',$Csproj,'-c','Release','-r','win-x64','--self-contained','false',
+    '-p:SelfContained=false','-p:PublishSingleFile=false','-p:PublishTrimmed=false',
+    '-p:SatelliteResourceLanguages=en','-o',$Dest
+  )
+  & dotnet @publishArgs
   if ($LASTEXITCODE -ne 0) { throw "Manager net10 retarget failed: $Csproj" }
   if (Test-Path (Join-Path $Dest 'coreclr.dll')) { throw 'Duplicate managed runtime' }
 }
@@ -286,6 +291,24 @@ if ($iconBytes.Length -lt 6 -or [BitConverter]::ToUInt16($iconBytes,0) -ne 0 -or
 }
 PublishManager 'src/GTotalOptimizer.App/GTotalOptimizer.App.csproj' (Join-Path $root 'app')
 
+# Preserve symbols for CI debugging outside the production package.
+$symbolRoot=Join-Path (Split-Path -Parent $root) 'debug-symbols'
+if (Test-Path -LiteralPath $symbolRoot) { throw 'Debug symbol staging directory already exists' }
+New-Item -ItemType Directory -Path $symbolRoot | Out-Null
+$pdbs=@(Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object { $_.Extension -ieq '.pdb' })
+if ($pdbs.Count -ne 7) { throw "Expected seven published debug symbol files, found $($pdbs.Count)" }
+foreach ($pdb in $pdbs) {
+  $relative=[IO.Path]::GetRelativePath($root,$pdb.FullName)
+  $symbolPath=Join-Path $symbolRoot $relative
+  New-Item -ItemType Directory -Force (Split-Path -Parent $symbolPath) | Out-Null
+  Copy-Item -LiteralPath $pdb.FullName -Destination $symbolPath
+  Remove-Item -LiteralPath $pdb.FullName -Force
+}
+if (@(Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object { $_.Extension -ieq '.pdb' }).Count -ne 0) {
+  throw 'Production package retained PDB files'
+}
+Write-Host 'PASS seven PDBs staged separately; production package contains none'
+
 # Copy the original user-owned PNGs from their current source folders.
 # Never flatten paths: the WPF runtime resolves images/ and elements/.
 $uiSource=Join-Path (Get-Location) 'assets/ui'
@@ -360,6 +383,21 @@ Copy-Item -LiteralPath $dotnetExe -Destination (Join-Path $runtime 'dotnet.exe')
 Copy-Item -LiteralPath $fxrVersions[0].FullName -Destination (Join-Path $runtime 'host/fxr') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $coreSource $runtimeVersion) -Destination (Join-Path $runtime 'shared/Microsoft.NETCore.App') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $desktopSource $runtimeVersion) -Destination (Join-Path $runtime 'shared/Microsoft.WindowsDesktop.App') -Recurse -Force
+$desktopRuntimePath=Join-Path $runtime 'shared/Microsoft.WindowsDesktop.App'
+$runtimeSatellites=@(Get-ChildItem -LiteralPath $desktopRuntimePath -Filter '*.resources.dll' -File -Recurse)
+if ($runtimeSatellites.Count -ne 221) {
+  throw "Expected 221 bundled Windows Desktop satellite resources, found $($runtimeSatellites.Count)"
+}
+$nonEnglish=@($runtimeSatellites | Where-Object { $_.Directory.Name -ne 'en' })
+if ($nonEnglish.Count -ne 221) {
+  throw "Expected all 221 bundled satellites to be non-English, found $($nonEnglish.Count)"
+}
+foreach ($satellite in $nonEnglish) { Remove-Item -LiteralPath $satellite.FullName -Force }
+$remainingSatellites=@(Get-ChildItem -LiteralPath $desktopRuntimePath -Filter '*.resources.dll' -File -Recurse)
+if ($remainingSatellites.Count -ne 0) {
+  throw "Bundled Windows Desktop satellite filtering left $($remainingSatellites.Count) files"
+}
+Write-Host 'PASS bundled .NET runtime satellite filtering: removed 221 non-English resources'
 foreach ($notice in @('LICENSE.txt','ThirdPartyNotices.txt')) {
   $source=Join-Path $homeDotnet $notice
   if (Test-Path -LiteralPath $source -PathType Leaf) {
