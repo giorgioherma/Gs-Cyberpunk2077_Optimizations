@@ -118,7 +118,7 @@ internal static class GcoProfilerDigest
         html.AppendLine("</section>");
 
         html.AppendLine("<h2>Capture sync · health · trust</h2>");
-        html.AppendLine("<section class=\\"digest-kpis\\">");
+        html.AppendLine("<section class=\"digest-kpis\">");
         Metric(html, "Shared capture clock", synchronized ? "SYNCED" : "PARTIAL",
             synchronized ? "F11 anchors accepted · shared 50 ms timeline" : "No verified common clock; source reports remain usable");
         Metric(html, "Timeline coverage",
@@ -144,7 +144,7 @@ internal static class GcoProfilerDigest
         RankedTable(html, "REDscript / busiest VM owners", "Instrumented exclusive ms/s",
             redOwners, "RED", "owner");
         html.AppendLine("</div>");
-        html.AppendLine("<p class=\\"muted small\\">Ranked by calls per second within each profiler's scope. Work and call rates remain separate measurements, not a combined CPU total.</p>");
+        html.AppendLine("<p class=\"muted small\">Ranked by calls per second within each profiler's scope. Work and call rates remain separate measurements, not a combined CPU total.</p>");
 
         html.AppendLine("<h2>Highest measured callbacks and functions</h2>");
         html.AppendLine("<div class=\"side-by-side\">");
