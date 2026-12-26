@@ -7,6 +7,23 @@ Work remains isolated to `dev/cp231-backport`. The branch-local resolver now enf
 CP2.31 workflow [#1192 attempt 2](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51884134473) completed GREEN from source `1ce3b9fddc2e9ca3f60b84e9d9fcf28db4a28019`. Its report path accounts for the malformed timing records while preserving the sealed capture; the exact package was archived and independently verified. Artifact 17887990987: `Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1192-a2.zip`, SHA-256 `ccff7207cf87d984c4df5fbee8d9c2437807feff719743d3e7ea4b5745423825`, 92,932,967 bytes, 699 files.
 
 Publication was subsequently owner-authorized and completed through release refresh #7. No installation or Nexus upload was performed.
+# Current CP2.31 maintenance release assignment
+
+## CP2.31 package minimization — PHASE 1 COMPLETE; PHASE 2 IMPLEMENTED; VALIDATION PENDING
+
+Target is exclusively `dev/cp231-backport`. The current verified baseline is the exact run #1192 archive: 699 entries, 92,932,967 compressed bytes, 216,126,768 uncompressed bytes, and SHA-256 `ccff7207cf87d984c4df5fbee8d9c2437807feff719743d3e7ea4b5745423825`. It contains 221 non-English .NET satellite DLLs and seven production PDBs (1,704,940 bytes). The archive has 478 bundled runtime files and 112 third-party notice files. All license and notice files must remain.
+
+The independent CP2.31 implementation in `integrations/three-profiler-test/Build-Test.ps1` now passes English-only satellite resource filtering to each managed publish; verifies/removes the 221 non-English satellite DLLs from the private copy of the official Windows Desktop runtime; stages the seven PDBs separately under `publish/debug-symbols`; and removes them from the production package. `.github/workflows/build-windows.yml` uploads production and debug artifacts separately through the existing workflow. It preserves self-contained portable runtime, multi-file layout, WPF/WinForms, dependency manifests, notices, component ownership and native instrumentation. No runtime trimming or native changes.
+
+**Next:** run the existing full GCO workflow once from this branch to validate the minimized package through its existing integrated tests. Inspect both uploaded ZIPs for integrity, exact file counts, retained notices/runtime, zero production PDBs and zero non-English satellites; calculate actual before/after compressed and uncompressed savings. If runtime/component checks expose a regression, stop and correct it before claiming acceptance. The 248 fine-grain runtime candidates remain unresolved until dependency evidence proves a safe exclusion. Keep identical CET profiler core copies in their separate executable directories unless the workflow demonstrates existing shared loading support. After successful verification, record exact artifact IDs, hashes, sizes and bounded CI claims here.
+
+## Owner-directed PresentMon malformed-frame recovery — IMPLEMENTED; CP2.31 #1192 GREEN; publication complete
+
+Work remains isolated to `dev/cp231-backport`. The branch-local resolver now enforces the two-rejection maximum. The standalone CET owner correction is on its authorized development branch: [6f87fdd](https://github.com/giorgioherma/G-CET_Runtime_Profiler/commit/6f87fdd2a5288db3e4c3b646480c9906d6957058), validated by CET owner workflow [#2741](https://github.com/giorgioherma/G-Cyberpunk2077_Optimizations/actions/runs/51882031838). GCO pins that exact source and its matching profiler/Resolver owner artifacts in `integrations/three-profiler-test/Cet-PackagePins.psd1`.
+
+CP2.31 workflow [#1192 attempt 2](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51884134473) completed GREEN from source `1ce3b9fddc2e9ca3f60b84e9d9fcf28db4a28019`. Its report path accounts for the malformed timing records while preserving the sealed capture; the exact package was archived and independently verified. Artifact 17887990987: `Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1192-a2.zip`, SHA-256 `ccff7207cf87d984c4df5fbee8d9c2437807feff719743d3e7ea4b5745423825`, 92,932,967 bytes, 699 files.
+
+Publication was subsequently owner-authorized and completed through release refresh #7. No installation or Nexus upload was performed.
 
 ## Owner-directed MO2 portable launch follow-up — 2026-12-20
 
