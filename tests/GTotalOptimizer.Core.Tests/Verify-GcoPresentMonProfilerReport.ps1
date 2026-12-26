@@ -38,6 +38,21 @@ try {
         ([string]$index.FrameTimeEvidence.Path).Replace('/','\'))
     $index | ConvertTo-Json -Depth 70 | Set-Content -LiteralPath (
         Join-Path $sessionCopy 'collection.json') -Encoding utf8
+    # Exercise the actual upgrade path: old same-session report data can exist
+    # beside a newly sealed capture and must not satisfy the current UI gate.
+    # This disposable copy is seeded with the previous schema and Resolver
+    # handoff field; raw CET/GRSP/PresentMon files remain untouched.
+    $legacyReports = Join-Path $sessionCopy 'Reports'
+    New-Item -ItemType Directory -Force -Path $legacyReports | Out-Null
+    @{
+        schemaVersion = 'gco.profiler.report.v1'
+        sessionId = $id
+        presentMonFrameCount = 1
+        cetResolverInput = 'CET/CET_Resolver_Input.json'
+    } | ConvertTo-Json | Set-Content -LiteralPath (
+        Join-Path $legacyReports 'GCO_Profiler_Report.json') -Encoding utf8
+    '<html><body>legacy report</body></html>' | Set-Content -LiteralPath (
+        Join-Path $legacyReports 'GCO_Profiler_Report.html') -Encoding utf8
     # No live mod tree and no private source repository. The two original
     # reporter CLIs consume only the collected capture + real PresentMon.
     $project='tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj'
@@ -56,14 +71,14 @@ try {
     $output=@(& dotnet (Join-Path $harness 'GTotalOptimizer.Core.Tests.dll') --stage5-profiler-report $PackageRoot $game $id 2>&1)
     if($LASTEXITCODE -ne 0) {
         $errors=@($output | ForEach-Object {[string]$_} |
-            Where-Object {$_ -match 'Exception:|Unhandled exception|^FAIL ' } |
-            Select-Object -First 2)
+            Where-Object {$_ -match 'Exception:|Unhandled exception|^\s+at\s|^FAIL ' } |
+            Select-Object -First 12)
         $message=$errors -join ' | '
         foreach($private in @($work,$PackageRoot,$game,$sessionCopy)){
             $message=$message.Replace($private,'[PATH]')
         }
         $message=[regex]::Replace($message,'[A-Za-z]:\\[^:\r\n]*','[PATH]')
-        if($message.Length -gt 500){$message=$message.Substring(0,500)}
+        if($message.Length -gt 2000){$message=$message.Substring(0,2000)}
         throw ('Real-source independent PresentMon report failed: '+$message)
     }
     $proof=@($output | Where-Object {
@@ -75,7 +90,8 @@ try {
     $reportFolder=Join-Path $sessionCopy 'Reports'
     $json=Get-Content -LiteralPath (Join-Path $reportFolder 'GCO_Profiler_Report.json') -Raw |
         ConvertFrom-Json -Depth 70
-    if([int]$json.presentMonFrameCount -ne [int]$index.PresentMonAlignedFrames -or
+    if($json.schemaVersion -ne 'gco.profiler.report.v2' -or
+        [int]$json.presentMonFrameCount -ne [int]$index.PresentMonAlignedFrames -or
         $json.frameEvidence.provider -ne 'PRESENTMON_2_6' -or
         $json.frameEvidence.source -ne [string]$index.FrameTimeEvidence.Path -or
         $json.frameEvidence.chronologyFile -ne 'GCO-PresentMon-Frames.v1.json' -or
