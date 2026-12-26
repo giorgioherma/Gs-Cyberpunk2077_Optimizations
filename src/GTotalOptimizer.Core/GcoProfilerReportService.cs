@@ -549,7 +549,7 @@ public static class GcoProfilerReportService
             File.WriteAllText(Path.Combine(publishing, HtmlFile),
                 HtmlReport(report.frameEvidence.provider, mon?.Frames.Count ?? 0,
                     timelineJson, grspFrames, cetWindows,
-                    digest.Html, JsonSerializer.Serialize(digest.SpikeMarkers, Json),
+                    digest.Html, digest.RuntimeHtml, JsonSerializer.Serialize(digest.SpikeMarkers, Json),
                     rankings is null ? "" :
                         "<h2>Source-owned hotspot rankings</h2>" + RankingsHtml(rankings),
                     cetReportLink, redReportLink, cetInputLink, OptionalPng("GcoProfilerReport.Logo.png"), OptionalPng("GcoProfilerReport.Art.png")),
@@ -792,7 +792,7 @@ public static class GcoProfilerReportService
 
     private static string HtmlReport(string provider, int monFrames,
         string timelineJson, int grspFrames, int cetWindows,
-        string digestHtml, string markersJson, string rankingHtml,
+        string digestHtml, string runtimeHtml, string markersJson, string rankingHtml,
         string cetReportLink, string redReportLink, string cetInputLink, string logoDataUri, string artDataUri)
     {
         // Standalone/offline HTML: no CDN, network, external scripts or files.
@@ -897,7 +897,7 @@ __DIGEST__
 <span style="color:var(--magenta)"><i class="sw"></i>GRSP measured exclusive instrumented work / 50ms bucket</span>
 </div><div id="scaleNote"></div></div>
 <p class="muted">Combined view scales each source to its own visible peak to compare <strong>timing patterns</strong>, not CPU cost. Three-track mode shows each source in measured milliseconds with independent axes and verified native spike timestamps. Short dashed colored connectors across missing 50 ms samples are <strong>unobserved time, not interpolated measurements</strong>; solid segments contain actual observations. GRSP uses absolute Unix F11 anchors; no frame-index lag fitting or CapFrameX substitution.</p>
-__NATIVE_RANKINGS__
+__RUNTIME__\n__NATIVE_RANKINGS__
 <h2>Full source-owned profiler reports</h2>
 <nav><a href="__CET_REPORT_LINK__">Archived CET report (native/GC/allocations/callbacks)</a>
 <a href="__RED_REPORT_LINK__">Archived REDscript report (functions/frames/spikes)</a>
@@ -1087,6 +1087,7 @@ requestAnimationFrame(resize);
             .Replace("__REDFRAMES__", grspFrames.ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("__TIMELINE__", timelineJson, StringComparison.Ordinal)
             .Replace("__DIGEST__", digestHtml, StringComparison.Ordinal)
+            .Replace("__RUNTIME__", runtimeHtml, StringComparison.Ordinal)
             .Replace("__NATIVE_RANKINGS__", rankingHtml, StringComparison.Ordinal)
             .Replace("__SPIKES__", markersJson, StringComparison.Ordinal)
             .Replace("__CET_REPORT_LINK__", WebUtility.HtmlEncode(cetReportLink), StringComparison.Ordinal)
