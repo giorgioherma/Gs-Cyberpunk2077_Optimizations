@@ -1,5 +1,9 @@
 # Current CP2.31 maintenance release assignment
 
+## Owner-authorized combined profiler report — SOURCE IMPLEMENTED; BUILD VALIDATION PENDING
+
+Implemented independently on `dev/cp231-backport` in commit `cef205b59e300c4dbc33ee5c27ac3072037ed8b2`. The existing GCO report now has the branded offline GCO-only layout, capture sync/health/trust cards, 10 most frequent owner rows per profiler, expanded highest callback/function rows, LuaJIT totals/rates/heap/allocator details after the graph, and per-bucket CET/REDscript owner hover. Optional owner and artwork inputs fall back without blocking report generation. No tests or CI were run for this update; build verification remains pending.
+
 ## Owner-directed PresentMon malformed-frame recovery — IMPLEMENTED; CP2.31 #1192 GREEN; publication complete
 
 Work remains isolated to `dev/cp231-backport`. The branch-local resolver now enforces the two-rejection maximum. The standalone CET owner correction is on its authorized development branch: [6f87fdd](https://github.com/giorgioherma/G-CET_Runtime_Profiler/commit/6f87fdd2a5288db3e4c3b646480c9906d6957058), validated by CET owner workflow [#2741](https://github.com/giorgioherma/G-CET_Runtime_Profiler/actions/runs/51882031838). GCO pins that exact source and its matching profiler/Resolver owner artifacts in `integrations/three-profiler-test/Cet-PackagePins.psd1`.
