@@ -146,12 +146,15 @@ jobs:
         shell: pwsh
         run: |
           Set-Culture -CultureInfo 'de-DE'
-          if ((Get-Culture).Name -ne 'de-DE') { throw 'Windows user culture did not switch to de-DE' }
+          Write-Host 'Set Windows user culture to de-DE for the next process'
       - name: Verify frozen v1.2.7 installer behavior through actual CP2.5 WPF controls
         if: '!cancelled() && needs.route.outputs.snapshot == ''true'' && steps.admission_roots.outcome == ''success'''
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
+          $actualCulture=(Get-Culture).Name
+          if ($actualCulture -ne 'de-DE') { throw "New WPF test process did not inherit de-DE user culture; observed $actualCulture" }
+          Write-Host "PASS Windows user culture inherited by new WPF test process: $actualCulture"
           $work="$env:RUNNER_TEMP/cp25-owner"
           $root="$work/package-wpf"
           $game="$work/game-wpf"
