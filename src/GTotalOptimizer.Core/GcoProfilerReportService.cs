@@ -298,6 +298,8 @@ public static class GcoProfilerReportService
             // built from its sealed PresentMon chronology and direct owner data.
             var cetFrame = cetJson.RootElement.TryGetProperty("frameTime", out var cf)
                 ? cf : default;
+            var grspFrame = grspJson.RootElement.TryGetProperty("frameTime", out var gf)
+                ? gf : default;
 
             var bins = new SortedDictionary<long, Window>();
             Window At(double timeMs)
@@ -508,7 +510,7 @@ public static class GcoProfilerReportService
                 // Evidence from the actual temporary owner runs, not a second
                 // persistent copy of their potentially large report JSON.
                 cetProfilerFrameEvidence = cetFrame.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : cetFrame,
-                grspReportFrameEvidence = grspFrame.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : grspFrame,
+                grspProfilerFrameEvidence = grspFrame.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : grspFrame,
                 cetWindows = cetWindows,
                 redscriptFrames = grspFrames,
                 digest = digest.Data,
