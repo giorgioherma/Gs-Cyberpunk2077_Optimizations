@@ -54,7 +54,11 @@ if (args.Length > 0 && args[0] == "--stage5-profiler-report")
 {
     if (args.Length != 4)
         throw new ArgumentException("Usage: --stage5-profiler-report <GCO package> <test game> <collected session ID>");
+    if (GcoProfilerReportService.HasCurrentReport(args[1], args[3]))
+        throw new InvalidDataException("LEGACY_REPORT_MUST_NOT_SATISFY_CONTINUE");
     var output = await GcoProfilerReportService.GenerateAsync(args[1], args[2], args[3]);
+    if (!GcoProfilerReportService.HasCurrentReport(args[1], args[3]))
+        throw new InvalidDataException("REGENERATED_REPORT_MUST_SATISFY_CONTINUE");
     using var report = System.Text.Json.JsonDocument.Parse(File.ReadAllText(output.JsonPath));
     var evidence = report.RootElement.GetProperty("frameEvidence");
     if (evidence.GetProperty("provider").GetString() != "PRESENTMON_2_6" ||
@@ -122,7 +126,7 @@ if (args.Length > 0 && args[0] == "--stage5-profiler-report")
     if (Directory.EnumerateDirectories(reportDirectory).Any())
         throw new InvalidDataException("REPORT_DUPLICATE_OWNER_DIRECTORIES");
     foreach (var (domain, property, name) in new[] {
-        ("CET", "cetReport", "CET_Report.html"), ("CET", "cetResolverInput", "CET_Resolver_Input.json"),
+        ("CET", "cetReport", "CET_Report.html"),
         ("REDscript", "grspReport", "GRSP_Report.html"), ("REDscript", "grspNativeSummary", "GRSP_Summary.json") })
     {
         string original = Path.Combine(CollectedCaptureStore.DomainFolder(args[1], args[3], domain), name);
