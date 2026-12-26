@@ -638,14 +638,32 @@ if ($Integrated) {
   }
   $buildInfo | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding UTF8
   if ($cp25) {
-    $finalFiles=@(Get-ChildItem -LiteralPath $root -File -Recurse)
+    $finalFiles=@(Get-ChildItem -LiteralPath $root -File -Recurse -Force)
     if (@($finalFiles | Where-Object { $_.Extension -ieq '.pdb' }).Count -ne 0) { throw 'PDB remains in CP2.5 production package' }
     $satellites=@($finalFiles | Where-Object {
       $_.Name.EndsWith('.resources.dll',[StringComparison]::OrdinalIgnoreCase) -and $_.Directory.Name -ne 'en'
     })
     if ($satellites.Count -ne 0) { throw "Non-English satellite resource assemblies remain: $($satellites.Count)" }
-    $archiveFiles=$finalFiles.Count+1
-    $archiveBytes=(($finalFiles | Measure-Object -Property Length -Sum).Sum)+(Get-Item -LiteralPath $guideTarget).Length
+    function Test-ArtifactVisible([IO.FileInfo]$File,[string]$Base) {
+      $relative=[IO.Path]::GetRelativePath($Base,$File.FullName).Replace('\','/')
+      foreach ($segment in $relative.Split('/')) { if ($segment.StartsWith('.')) { return $false } }
+      return $true
+    }
+    $hiddenFiles=@($finalFiles | Where-Object { !(Test-ArtifactVisible $_ $root) })
+    $hiddenPaths=@($hiddenFiles | ForEach-Object {
+      [IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/')
+    } | Sort-Object)
+    $expectedHiddenPaths=@(
+      'runtime/shared/Microsoft.NETCore.App/10.0.16/.version',
+      'runtime/shared/Microsoft.WindowsDesktop.App/10.0.16/.version'
+    ) | Sort-Object
+    if (($hiddenPaths -join ',') -cne ($expectedHiddenPaths -join ',')) {
+      throw "CP2.5 hidden-file projection changed: $($hiddenPaths -join ', ')"
+    }
+    $artifactFiles=@($finalFiles | Where-Object { Test-ArtifactVisible $_ $root })
+    if ($artifactFiles.Count -ne 452) { throw "CP2.5 artifact projection mismatch: expected 452 app files, found $($artifactFiles.Count)" }
+    $archiveFiles=$artifactFiles.Count+1
+    $archiveBytes=(($artifactFiles | Measure-Object -Property Length -Sum).Sum)+(Get-Item -LiteralPath $guideTarget).Length
     $metrics=[ordered]@{
       targetGame='2.5'
       baselineArchiveFiles=681
@@ -653,13 +671,15 @@ if ($Integrated) {
       baselineSatelliteResourceDlls=221
       baselinePdbFiles=7
       removedFiles=228
+      hiddenRuntimeMetadataFilesExcluded=$hiddenFiles.Count
+      stagingAppFiles=$finalFiles.Count
       postCleanupArchiveFiles=$archiveFiles
       postCleanupUncompressedBytes=$archiveBytes
       debugSymbolFiles=7
       debugSymbolBytes=((Get-ChildItem -LiteralPath $symbolRoot -File -Recurse | Measure-Object -Property Length -Sum).Sum)
     }
     $metrics | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $symbolRoot 'cleanup-metrics.json') -Encoding UTF8
-    Write-Host "CP2.5 package cleanup: baseline=681 files/216452151 bytes; removed 221 non-English satellites and 7 PDBs; final=$archiveFiles files/$archiveBytes bytes"
+    Write-Host "CP2.5 package cleanup: baseline=681 files/216452151 bytes; removed 221 non-English satellites and 7 PDBs; excluded 2 official hidden runtime markers; artifact=$archiveFiles files/$archiveBytes bytes"
   }
   Write-Host 'PASS portable release layout: Gs launcher folder + sibling GCO-INSTRUCTIONS.pdf'
   Write-Host 'PASS integrated GCO: .NET10 CET+GRSP managers, pinned complete CET Resolver, source-owned native DLLs, PresentMon and verified payload manifest'
