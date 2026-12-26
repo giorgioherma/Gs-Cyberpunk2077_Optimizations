@@ -1,3 +1,3 @@
 checkpoint=presentmon-reversed-qpc-2.31-report-accounting-20261226
 Owner-requested CP2.31 PresentMon timing validation fix with source/rejected-row accounting. Build and verify the CP2.31 package artifact from this branch only.
-CP2.31-PresentMon-recovery-CET-pin-6f87fdd-20261226
+CP2.31-PresentMon-recovery-CET-pin-6f87fdd-20261226-donor-pin-gate
