@@ -139,9 +139,9 @@ internal static class GcoProfilerDigest
 
         html.AppendLine("<h2>Most frequent mod owners</h2>");
         html.AppendLine("<div class=\"side-by-side\">");
-        RankedTable(html, "CET / busiest Lua owners", "Measured exclusive ms/s",
+        RankedTable(html, "CET / most frequent Lua owners", "Measured exclusive ms/s",
             cetOwners, "CET", "owner");
-        RankedTable(html, "REDscript / busiest VM owners", "Instrumented exclusive ms/s",
+        RankedTable(html, "REDscript / most frequent VM owners", "Instrumented exclusive ms/s",
             redOwners, "RED", "owner");
         html.AppendLine("</div>");
         html.AppendLine("<p class=\"muted small\">Ranked by calls per second within each profiler's scope. Work and call rates remain separate measurements, not a combined CPU total.</p>");
@@ -179,7 +179,6 @@ internal static class GcoProfilerDigest
                 ? F(Number(largestAllocator, "TotalPositiveBytes") / 1048576d, 2) + " MiB · " +
                   F(Number(largestAllocator, "TotalOperations"), 0) + " requests"
                 : "NOT_CAPTURED");
-            F(Number(heap, "maxHeapMiB"), 1) + " MiB");
         html.AppendLine("</dl><p class=\"muted small\">Heap range is observed usage, not evidence of leaked memory. Collector timing can overlap CET callback timing.</p></section>");
         html.AppendLine("<section class=\"digest-panel\"><h3>REDscript / script-frame distribution</h3><dl class=\"facts\">");
         Fact(html, "Average instrumented script work / frame",
