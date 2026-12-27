@@ -1,5 +1,11 @@
 # Current CP2.31 maintenance release assignment
 
+## Owner-reported CP2.31 Resolver rejection — exact session identified; correction in progress
+
+The exact `RESULTS(20261227-230104).zip` session `7c83f4ac816549a3a48b2e2b6070ee83` was checked against the Resolver admission order. Its F11 completion flag is `F11_STOP`, GRSP is exactly `COMPLETE`, frame quality is `GOOD`, shard merge is true, dropped spike rows are zero, and all 69 indexed CET/REDscript files match their recorded byte counts and SHA-256 values. The actual blocking field is `GRSP_Summary.json: health.droppedHotPaths = 24445`; CP2.31 source rejected any nonzero value before it reached live-source admission. This is the concrete cause of the screenshot, not a live-source rejection.
+
+The dropped rows are from the bounded hot-path diagnostic collection. Resolver analysis consumes the indexed callsite and source tables, so the change keeps exact F11, hash/index, frame-quality, shard-merge and zero-dropped-spike requirements, records the hot-path drop count in its result, and allows source analysis to proceed. `AnalyzeCollected` now preserves the Resolver's actual refusal detail for the UI. Added a contract test for the exact 24,445-row overflow. Existing CP2.31 workflow verification is pending. The separate owner-directed Start/Restore/real-exit reset behavior remains to be implemented and must not be conflated with this Resolver admission failure.
+
 ## Owner-authorized combined profiler report — VALIDATED on CP2.31 #1206
 
 Target was exclusively `dev/cp231-backport`. The current GCO report reads CET and GRSP from their direct reporter outputs and PresentMon from its sealed raw capture; no Resolver handoff is part of report generation or readiness. The complete same-session report shape is now `gco.profiler.report.v2`.
@@ -69,3 +75,4 @@ Owner-authorized replacement of the v1.2.8 assets was completed through [release
 - CP2.5: [run #59 artifact](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/51885436433); release asset 944227492, 93,014,619 bytes, SHA-256 `617651f70de1598a58c6fa485a5ef3c2a89eb0d9a74f58bbd714482f9c58e969`, 681 files.
 
 Both archives passed exact digest and independent ZIP inventory/owner-manifest checks. No version bump or Nexus upload was performed. MO2 live smoke remains unverified.
+

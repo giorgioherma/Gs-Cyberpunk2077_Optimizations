@@ -15,13 +15,17 @@ public static class Program
     public static void AnalyzeCollected(string sessionFolder, string gameRoot,
         string outputFile)
     {
+        using var errors = new StringWriter(CultureInfo.InvariantCulture);
         if (Main(["analyze", "--capture", sessionFolder, "--game", gameRoot,
-                  "--out", outputFile]) != 0 || !File.Exists(outputFile))
-            throw new InvalidDataException(
-                "REDscript Resolver rejected the indexed F11 capture or live source.");
+                  "--out", outputFile], errors) != 0 || !File.Exists(outputFile))
+            throw new InvalidDataException(string.IsNullOrWhiteSpace(errors.ToString())
+                ? "REDscript Resolver did not produce analysis output."
+                : errors.ToString().Trim());
     }
 
-    private static int Main(string[] args)
+    private static int Main(string[] args) => Main(args, Console.Error);
+
+    private static int Main(string[] args, TextWriter error)
     {
         try
         {
@@ -213,8 +217,7 @@ public static class Program
             var health = summary.GetProperty("health");
             if (health.GetProperty("frameQuality").GetString() != "GOOD" ||
                 !health.GetProperty("shardMergeOk").GetBoolean() ||
-                health.GetProperty("droppedSpikes").GetInt64() != 0 ||
-                health.GetProperty("droppedHotPaths").GetInt64() != 0)
+                health.GetProperty("droppedSpikes").GetInt64() != 0)
                 throw new InvalidDataException(
                     "GRSP capture quality is insufficient for Resolver source admission");
 
@@ -359,6 +362,8 @@ public static class Program
                     durationSeconds = summary.GetProperty("capture")
                         .GetProperty("durationSeconds").GetDouble(),
                     frameQuality = health.GetProperty("frameQuality").GetString(),
+                    droppedSpikeRows = health.GetProperty("droppedSpikes").GetInt64(),
+                    droppedHotPathRows = health.GetProperty("droppedHotPaths").GetInt64(),
                     explicitF11Complete = true,
                     nativeSourceOwner = "GRSP",
                     collectionProvenance,
@@ -410,7 +415,7 @@ public static class Program
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine("GRSP Resolver refused: " + ex.Message);
+            error.WriteLine("GRSP Resolver refused: " + ex.Message);
             return 2;
         }
     }
@@ -1735,3 +1740,4 @@ public static class Program
         }
     }
 }
+
