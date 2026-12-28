@@ -1,10 +1,14 @@
 # Current CP2.31 maintenance release assignment
 
-## Owner-reported CP2.31 Resolver rejection — first gate identified; fresh results required
+## Owner-authorized GRSP retention cap removal — native CI GREEN; CP2.31 packaging pending
+
+Owner authorized CP2.31 packaging of GRSP native commit `ad6eba346058247223bcf2bb3bc66ea076398840`: remove only the 100000 spike and 50000 hot-path retention caps, preserve existing vectors, exports, dropped counters and genuine integrity gates. The archived 561-second capture had 74445 spike events, 50000 retained hot paths and 24445 dropped hot paths, consistent with the fixed cap. Native owner [#30](https://github.com/giorgioherma/GRSP-G-REDscript-Profiler/actions/runs/52199803402) passed both jobs; artifact 18012283036, archive SHA-256 `781e921991d122b6e867547797f580403f2641eea9c0753ba7ce2ebd3f126d1a`. GCO existing full checkpoint imports and validates the owner DLL and its provenance; package verification and fresh long live capture remain pending. No resolver gate relaxation, CP2.5 changes or release promotion.
+
+## Owner-reported CP2.31 Resolver rejection — historical evidence
 
 The exact `RESULTS(20261227-230104).zip` session `7c83f4ac816549a3a48b2e2b6070ee83` was checked against the Resolver admission order. Its F11 completion flag is `F11_STOP`, GRSP is exactly `COMPLETE`, frame quality is `GOOD`, shard merge is true, dropped spike rows are zero, and all 69 indexed CET/REDscript files match their recorded byte counts and SHA-256 values. The first failing condition is `GRSP_Summary.json: health.droppedHotPaths = 24445`, which rejects this archived session before live-source admission. This establishes the first blocker for this input only; it does not prove that removing the gate would pass or that a fresh capture would hit the same condition.
 
-The `droppedHotPaths` policy remains unchanged pending a fresh exact capture/replay. `AnalyzeCollected` now preserves the Resolver's actual refusal detail for the UI. The contract test records the observed admission behavior. CP2.31 run #1207 failed before the resolver tests because an overloaded `Main` method was selected as an invalid executable entry point; the helper is renamed and workflow verification remains pending. The separate owner-directed Start/Restore/real-exit reset behavior remains to be implemented.
+The `droppedHotPaths` integrity policy remains unchanged; the native retention caps are removed at source as recorded above. `AnalyzeCollected` now preserves the Resolver's actual refusal detail for the UI. The contract test records the observed admission behavior. CP2.31 run #1207 failed before the resolver tests because an overloaded `Main` method was selected as an invalid executable entry point; the helper was renamed and run #1208 (52192571303) completed successfully. The separate owner-directed Start/Restore/real-exit reset behavior remains to be implemented.
 
 ## Owner-authorized combined profiler report — VALIDATED on CP2.31 #1206
 

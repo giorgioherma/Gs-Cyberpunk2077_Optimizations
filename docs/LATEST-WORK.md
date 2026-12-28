@@ -1,8 +1,12 @@
+# 2026-12-28 — GRSP native retention cap removal and CP2.31 integration
+
+Owner authorized CP2.31 packaging of GRSP native commit `ad6eba346058247223bcf2bb3bc66ea076398840`: remove only the 100000 spike and 50000 hot-path retention caps, preserve existing vectors, exports, dropped counters and genuine integrity gates. The archived 561-second capture had 74445 spike events, 50000 retained hot paths and 24445 dropped hot paths, consistent with the fixed cap. Native owner [#30](https://github.com/giorgioherma/GRSP-G-REDscript-Profiler/actions/runs/52199803402) passed both jobs; artifact 18012283036, archive SHA-256 `781e921991d122b6e867547797f580403f2641eea9c0753ba7ce2ebd3f126d1a`. GCO existing full checkpoint imports and validates the owner DLL and its provenance; package verification and fresh long live capture remain pending. No resolver gate relaxation, CP2.5 changes or release promotion.
+
 # 2026-12-27 — exact Resolver refusal from owner RESULTS archive
 
 Inspected the supplied `RESULTS(20261227-230104).zip`, session `7c83f4ac816549a3a48b2e2b6070ee83`. The indexed F11 completion flag, exact `COMPLETE` state, GOOD frame quality, successful shard merge, zero dropped spikes and all 69 recorded CET/REDscript file hashes pass static validation. The first failing admission condition is `GRSP_Summary.json: health.droppedHotPaths = 24445`. Because the Resolver stops there, this does not establish that the live-source audit or later checks would pass if this gate were removed; a fresh capture/replay is needed to determine whether the condition recurs and whether anything else blocks analysis.
 
-The `droppedHotPaths` admission policy remains unchanged. `AnalyzeCollected` now carries the Resolver's actual refusal detail through to the UI. Run #1207 failed before its resolver tests because the changed executable entry-point signature did not compile; this was a build failure, not evidence about capture admission. Corrected the entry-point helper name; workflow verification remains pending. The separately confirmed Start/Restore/real-exit reset behavior remains open.
+The `droppedHotPaths` admission policy remains unchanged. `AnalyzeCollected` now carries the Resolver's actual refusal detail through to the UI. Run #1207 failed before its resolver tests because the changed executable entry-point signature did not compile; this was a build failure, not evidence about capture admission. Corrected the entry-point helper name; run #1208 (52192571303) completed successfully. The separately confirmed Start/Restore/real-exit reset behavior remains open.
 
 # 2026-12-26 — CP2.31 combined profiler report lifecycle v2 validated
 
