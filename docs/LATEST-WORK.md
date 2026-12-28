@@ -1,8 +1,8 @@
 # 2026-12-27 — exact Resolver refusal from owner RESULTS archive
 
-Inspected the supplied `RESULTS(20261227-230104).zip`, session `7c83f4ac816549a3a48b2e2b6070ee83`. `F11_STOP`, exact GRSP `COMPLETE`, GOOD frame quality, successful shard merge, zero dropped spikes and all 69 indexed CET/REDscript file hashes validate. The Resolver's pre-source health gate rejects `droppedHotPaths=24445`; live-source admission was never reached. This is the exact cause of the displayed Resolver refusal.
+Inspected the supplied `RESULTS(20261227-230104).zip`, session `7c83f4ac816549a3a48b2e2b6070ee83`. The indexed F11 completion flag, exact `COMPLETE` state, GOOD frame quality, successful shard merge, zero dropped spikes and all 69 recorded CET/REDscript file hashes pass static validation. The first failing admission condition is `GRSP_Summary.json: health.droppedHotPaths = 24445`. Because the Resolver stops there, this does not establish that the live-source audit or later checks would pass if this gate were removed; a fresh capture/replay is needed to determine whether the condition recurs and whether anything else blocks analysis.
 
-Resolver source admission now treats bounded hot-path diagnostic overflow as an explicit reported count while retaining hard checks for F11 completion, verified collection provenance, GOOD frame quality, successful shard merge and zero dropped spikes. The WPF wrapper carries the actual refusal detail through to the user. Added a regression contract using the exact observed 24,445 count. CI verification pending. The app's separate stale-session reset behavior remains open.
+The `droppedHotPaths` admission policy remains unchanged. `AnalyzeCollected` now carries the Resolver's actual refusal detail through to the UI. Run #1207 failed before its resolver tests because the changed executable entry-point signature did not compile; this was a build failure, not evidence about capture admission. Corrected the entry-point helper name; workflow verification remains pending. The separately confirmed Start/Restore/real-exit reset behavior remains open.
 
 # 2026-12-26 — CP2.31 combined profiler report lifecycle v2 validated
 

@@ -176,18 +176,18 @@ class GrspResolverContracts(unittest.TestCase):
         self.assertEqual(before, self.source.read_bytes())
         self.assertNotIn("Example.reds", self.output.read_text())
 
-    def test_bounded_hot_path_drops_do_not_block_complete_source_evidence(self):
+    def test_dropped_hot_path_rows_fail_before_source_admission(self):
         summary_file = self.native / "GRSP_Summary.json"
         summary = json.loads(summary_file.read_text(encoding="utf-8"))
         summary["health"]["droppedHotPaths"] = 24445
         summary_file.write_text(json.dumps(summary), encoding="utf-8")
 
         result = self.run_cli()
-        self.assertEqual(0, result.returncode, result.stderr)
-        report = json.loads(self.output.read_text(encoding="utf-8"))
-        self.assertEqual(24445, report["capture"]["droppedHotPathRows"])
-        self.assertEqual(0, report["capture"]["droppedSpikeRows"])
-        self.assertFalse(report["generationAuthorized"])
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn(
+            "GRSP capture quality is insufficient for Resolver source admission",
+            result.stderr)
+        self.assertFalse(self.output.exists())
 
     def test_module_qualified_free_function_is_mapped_read_only(self):
         self.source.write_text(

@@ -16,16 +16,16 @@ public static class Program
         string outputFile)
     {
         using var errors = new StringWriter(CultureInfo.InvariantCulture);
-        if (Main(["analyze", "--capture", sessionFolder, "--game", gameRoot,
+        if (Execute(["analyze", "--capture", sessionFolder, "--game", gameRoot,
                   "--out", outputFile], errors) != 0 || !File.Exists(outputFile))
             throw new InvalidDataException(string.IsNullOrWhiteSpace(errors.ToString())
                 ? "REDscript Resolver did not produce analysis output."
                 : errors.ToString().Trim());
     }
 
-    private static int Main(string[] args) => Main(args, Console.Error);
+    private static int Main(string[] args) => Execute(args, Console.Error);
 
-    private static int Main(string[] args, TextWriter error)
+    private static int Execute(string[] args, TextWriter error)
     {
         try
         {
@@ -217,7 +217,8 @@ public static class Program
             var health = summary.GetProperty("health");
             if (health.GetProperty("frameQuality").GetString() != "GOOD" ||
                 !health.GetProperty("shardMergeOk").GetBoolean() ||
-                health.GetProperty("droppedSpikes").GetInt64() != 0)
+                health.GetProperty("droppedSpikes").GetInt64() != 0 ||
+                health.GetProperty("droppedHotPaths").GetInt64() != 0)
                 throw new InvalidDataException(
                     "GRSP capture quality is insufficient for Resolver source admission");
 
@@ -362,8 +363,6 @@ public static class Program
                     durationSeconds = summary.GetProperty("capture")
                         .GetProperty("durationSeconds").GetDouble(),
                     frameQuality = health.GetProperty("frameQuality").GetString(),
-                    droppedSpikeRows = health.GetProperty("droppedSpikes").GetInt64(),
-                    droppedHotPathRows = health.GetProperty("droppedHotPaths").GetInt64(),
                     explicitF11Complete = true,
                     nativeSourceOwner = "GRSP",
                     collectionProvenance,
