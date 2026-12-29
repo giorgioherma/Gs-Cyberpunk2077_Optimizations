@@ -1,8 +1,8 @@
 # Current task — rolling checkpoint
 
-**Updated 2026-12-26.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
+**Updated 2026-12-29.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
 **Active branch:** `dev/cp25-compatibility`  
-**Verified source checkpoint:** `a15d707c4e3ee73ab52701093faa4d74f3d5241d` (CP2.5 v2 readiness and full report lifecycle, CI #81 GREEN)
+**Current source commit:** `3b3aa6ba8d2f6d959e2cf1bd8ed5a18ff988757d` (verified CP2.31 source changes selectively transferred; CP2.5 validation pending)
 
 ## Standing state
 
@@ -25,6 +25,10 @@ Artifacts from #81:
 Report and Resolver continue to read profiler results independently; the report contains no Resolver handoff. No 2.31 files or branch were changed by this CP2.5 work. No release was published by this task.
 
 ## Rolling task records (maximum 10; newest first)
+
+1. **2026-12-29 — CP2.5 transfer of verified retention and BeAJoyToy fixes — SOURCE IMPLEMENTED; VALIDATION QUEUED**  
+   CP2.31 remains untouched. CP2.5 source commit `3b3aa6ba8d2f6d959e2cf1bd8ed5a18ff988757d` transfers CET’s exact reviewed retention correction; both CET native files and its existing retention contract matched the donor’s pre-fix blobs. GRSP removes only the two event-count caps and adds a source contract, preserving the CP2.5 implementation around them. The CET Resolver adds only the two BeAJoyToy entries and source injectors; semantic catalog now has 113 entries, and the final CRLF/LF-corrected donor injector and Lua behavior contract are included. No native build, Resolver compilation, generated-output check, artifact pin update, G-Engine verification or integrated package has passed yet.  
+   **Next:** run existing CET native, GRSP native and targeted CET semantic checkpoints; inspect produced target-specific artifacts and actual generated output, then validate G-Engine evidence before updating pins or starting full integration.
 
 1. **2026-12-26 — CP2.5 distribution minimization — PHASES 1–5 COMPLETE; run #71 VERIFIED**
    Baseline is the exact current CP2.5 #59 archive: 681 files, 93,014,619 compressed bytes, 216,452,151 uncompressed bytes. It contains 221 non-English satellite resource DLLs and 7 PDBs. The package now excludes those 228 entries and keeps all seven PDBs in a separate debug artifact. The existing managed publish and private runtime staging copy were adjusted for English-only resources; explicit artifact upload policy excludes hidden files. Runtime marker files `.version` remain intact in staging; exact artifact-visible inventory expects those two hidden files to be omitted by artifact upload.
