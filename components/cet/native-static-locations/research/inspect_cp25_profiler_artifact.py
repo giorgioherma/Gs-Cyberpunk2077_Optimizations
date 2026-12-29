@@ -164,7 +164,7 @@ def main():
         for item in items:
             print("PROFILER CANDIDATE",key,json.dumps(item),flush=True)
     require_aggregate_lock_contract(result)
-    require(result['stages']['compiledOwner']['status']=='EVIDENCE','Corrected profiler owner proof failed')
+    require(result['stages']['compiledOwnerLayout']['status']=='EVIDENCE','Corrected profiler owner proof failed')
 
 
 if __name__ == "__main__":
