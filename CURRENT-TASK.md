@@ -26,8 +26,8 @@ Report and Resolver continue to read profiler results independently; the report 
 
 ## Rolling task records (maximum 10; newest first)
 
-1. **2026-12-29 — CP2.5 RedWindows 3.0.3 render dormancy port — IN PROGRESS**
-   Authorized CP2.5-only transfer from verified CP2.31 implementation `b40354689358eca91774266627ac1b64697e93bd`. The CP2.5 pass and regression test matched the pre-change baseline; implementation, four-file replay contract, focused SCC test step and checkpoint are being updated on `dev/cp25-compatibility`. No native components or CP2.31 files are in scope. Validation and the full development snapshot remain pending.
+1. **2026-12-29 — CP2.5 RedWindows 3.0.3 render dormancy port — SCC GREEN; FULL SNAPSHOT RUNNING**
+   CP2.5 transfer commit `00b81fbd2f88cd2a3436fc6ac0f7e9808cb89978` ports the verified implementation from CP2.31 commit `b40354689358eca91774266627ac1b64697e93bd`, adds the four-owner replay contract for `RW_RcfPanel.reds`, and preserves CP2.5-specific generation stages. Optimization workflow [#71](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52623533803) passed the focused generated-output regression suite and the official Windows SCC proof. The full integration snapshot is now running. No native components or CP2.31 files were changed.
 
 1. **2026-12-29 — CP2.5 transfer of verified retention and BeAJoyToy fixes — FULL DEVELOPMENT SNAPSHOT GREEN**
    CP2.31 remained untouched. Source transfer commit `3b3aa6ba8d2f6d959e2cf1bd8ed5a18ff988757d` brought in the reviewed CET uncapped retention correction, only the GRSP spike/hot-path cap removals, and the two approved BeAJoyToy rules/injectors. The CP2.5 semantic catalog contains 113 rules. Semantic workflow [#70](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52603916860) passed generated-output, pristine/generic-input, repeated-run, safety and line-ending contracts.
