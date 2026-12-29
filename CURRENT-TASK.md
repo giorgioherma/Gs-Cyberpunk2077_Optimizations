@@ -1,5 +1,15 @@
 # Current CP2.31 maintenance release assignment
 
+## Native Interactions Framework 1.1.5 and DigitalVixenCore 5.1.1 — current-source optimization
+
+Owner authorized both mod fixes on CP2.31 only, including the CET owner branch and exact validated owner package integration. Native Interactions: existing coordinator/index and no-pin observer must apply to the supplied positive scene ID source without bypassing scene-owner cleanup, Cron/resource ordering, remote apartment availability/notifications, and pin/session lifecycle. DigitalVixenCore: update existing phase 2 #27 for the current separate HitIndicator/HitFigure windows; preserve logical close, pin/suppression, controls, pending reset/input, editor transitions and figure updates. Skip hidden counter rendering and dormant unpinned figure work where proven; do not copy the historical single-window guard. No independent new rule, native changes, CP2.5, releases or live-file changes. Validate current/legacy/partial/custom/refused states, output source immutability and idempotence; use existing SCC and CET owner checkpoints, verify exact CET packages and then full GCO CP2.31. Runtime acceptance: fresh matched capture; scene IDs >1, world pin create/refresh/remove and session reload; remote apartment purchase notification, tutorial, overlay open/close, pin/unpin/suppression/editor/reset last-click. No measured gain claimed before live test. Direct apartment-specific additional getter dedup and DVC SegEntry numeric optimization are deferred pending separate source/behavior proof; footsteps are negligible.
+
+CET owner source `ce2b570922c2c96e1758befd9fe9882987820c0d` pushed to `dev/resolver-profiler-handoff` and [owner #2746](https://github.com/giorgioherma/G-CET_Runtime_Profiler/actions/runs/52630186910) queued. Exact owner artifacts and GCO pin still pending. DVC source and synthetic current regression submitted with existing post-generic SCC checkpoint. Local current-source token/literal proof passed, not official SCC on supplied current mod. See LATEST-WORK for the exact bounded validation.
+
+---
+
+## Previous CP2.31 checkpoint (historical context)
+
 ## CP2.31 AudioXLEqualizer hidden RedWindows RCF panel — source fix / SCC checkpoint
 
 Scope: `dev/cp231-backport` only. CP2.5 remains with the other agent; no native profiler, CET Resolver, RCF Store.Sync, audio playback, standalone repository, release or installation changes.
