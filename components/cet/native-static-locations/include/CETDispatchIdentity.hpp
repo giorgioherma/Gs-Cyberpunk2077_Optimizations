@@ -242,7 +242,7 @@ inline constexpr IndividualBeforeSite Cp25ProfilerIndividualBefore{
     0x1233b8,0x1233bd,0x123689,0xaeaa0,5,{0xe8,0xe3,0xb6,0xf8,0xff},IndividualFrameShape::Cp25RspR12Getter
 };
 inline constexpr IndividualBeforeSite Cp25ProfilerIndividualAfter{
-    0x123d31,0x123d36,0x124003,0xaeaa0,5,{0xe8,0x0a,0xac,0xf8,0xff},IndividualFrameShape::Cp25RspR12Getter
+    0x123d31,0x123d36,0x124003,0xaeaa0,5,{0xe8,0x6a,0xad,0xf8,0xff},IndividualFrameShape::Cp25RspR12Getter
 };
 inline constexpr const IndividualBeforeSite* IndividualAfter(ImageKind kind)noexcept{
     return kind==ImageKind::Official?&OfficialIndividualAfter:
