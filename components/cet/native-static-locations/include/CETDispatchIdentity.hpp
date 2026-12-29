@@ -198,7 +198,7 @@ inline constexpr BeforeInvocationFrame Cp25ProfilerBeforeFrame{
     0x1232b0,0x1241da,0x6ff99c,0x68,{0x1233de,0x123525},InvocationFrameShape::RspR12
 };
 inline constexpr BeforeInvocationFrame Cp25ProfilerAfterFrame{
-    0x123410,0x12433a,0x6fea18,0x68,{0x123d5e,0x123ead},InvocationFrameShape::RspR12
+    0x1232b0,0x1241da,0x6ff99c,0x68,{0x123d5e,0x123ead},InvocationFrameShape::RspR12
 };
 inline constexpr const BeforeInvocationFrame* AfterFrame(ImageKind kind)noexcept{
     return kind==ImageKind::Official?&OfficialAfterFrame:
