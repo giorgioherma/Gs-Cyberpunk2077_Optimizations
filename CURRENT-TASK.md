@@ -26,6 +26,9 @@ Report and Resolver continue to read profiler results independently; the report 
 
 ## Rolling task records (maximum 10; newest first)
 
+1. **2026-12-29 — CP2.5 RedWindows 3.0.3 render dormancy port — IN PROGRESS**
+   Authorized CP2.5-only transfer from verified CP2.31 implementation `b40354689358eca91774266627ac1b64697e93bd`. The CP2.5 pass and regression test matched the pre-change baseline; implementation, four-file replay contract, focused SCC test step and checkpoint are being updated on `dev/cp25-compatibility`. No native components or CP2.31 files are in scope. Validation and the full development snapshot remain pending.
+
 1. **2026-12-29 — CP2.5 transfer of verified retention and BeAJoyToy fixes — FULL DEVELOPMENT SNAPSHOT GREEN**
    CP2.31 remained untouched. Source transfer commit `3b3aa6ba8d2f6d959e2cf1bd8ed5a18ff988757d` brought in the reviewed CET uncapped retention correction, only the GRSP spike/hot-path cap removals, and the two approved BeAJoyToy rules/injectors. The CP2.5 semantic catalog contains 113 rules. Semantic workflow [#70](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52603916860) passed generated-output, pristine/generic-input, repeated-run, safety and line-ending contracts.
    GRSP native workflow [#22](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52602498104) passed standard and strict-F11 tests. Artifact [18180023124](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52602498104/artifacts/18180023124): archive SHA-256 `4781148f713f2a5f5a6bdc27e893a4907bfbf18e1baed180bb237ea2e1e6c362`; DLL SHA-256 `1f279656dabf18a63a0018e1b37a347e48a37e780efe1bd0b329d4c8a7f721e0`.
@@ -71,14 +74,3 @@ Report and Resolver continue to read profiler results independently; the report 
    #42 GREEN 2/2 covered supported global/portable layouts, isolation, ownership and recovery. Portable uses normal current-instance state; global uses explicit named selection.
    Live MO2/game behavior is not established by CI.
 
-8. **2026-12-09 — CP2.50 MO2 lifecycle smoke and recovery — CI VERIFIED; runtime caveat retained**
-   #41 GREEN 2/2 covered executable identity refusal/recovery, owner composition and WPF contracts.
-   The inspected executable mismatch was later clarified as the configured MO2 executable, not proof of the launched target.
-
-9. **2026-12-10 — CP2.50 v1.2.8 integrated package and publication — COMPLETE**
-   #47 GREEN 2/2; artifact 16361440566, SHA-256 `0d97c6e9f2e0913f5399e38ead36cc604009157669c059250542ad015a013ddd`; promoted through release workflow.
-   Exact package provenance and bounded verification remain in [distribution docs](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/blob/b24ad4f503cd9e62ea43b988bad28bb69ead677a/docs/distribution/BUILD-PROVENANCE.md).
-
-## Update rule
-
-Keep these records newest first. Update the existing record when a task changes or closes. Before evicting an open obligation, move any still-open obligation or durable technical finding to the relevant existing research/architecture reference. Preserve exact evidence links and distinguish CI, package, live behavior and measured results.

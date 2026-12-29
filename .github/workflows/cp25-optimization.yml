@@ -120,6 +120,11 @@ jobs:
         uses: ./.github/actions/cp25-scc-prepare
         with:
           work: ${{ runner.temp }}/cp25-scc
+      - name: Run RedWindows pass regression and generated-output contracts
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests/GRedscript.Resolver.Tests -p 'test_phase2_redwindows_render.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'CP25 RedWindows render dormancy regression failed' }
       - name: Execute official Windows SCC for supplied sources and standalone REDruntime
         shell: pwsh
         run: |

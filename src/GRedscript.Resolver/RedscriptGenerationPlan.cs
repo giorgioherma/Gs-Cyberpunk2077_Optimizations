@@ -1125,7 +1125,7 @@ public static class RedscriptGenerationPlan
 
         // RedWindows historical Pass 9: logical IsVisible stays unchanged;
         // render eligibility controls only Builder/Logs background polling.
-        // Three independently owner-proven edits compose on top of #19/#23.
+        // Four independently owner-proven edits compose on top of #19/#23.
         string rwRenderRoot = Path.Combine(output, "_stages",
             "24-redwindows-render-aware-dormancy");
         var rwRender = RedWindowsRenderDormancyPass.Generate(game,

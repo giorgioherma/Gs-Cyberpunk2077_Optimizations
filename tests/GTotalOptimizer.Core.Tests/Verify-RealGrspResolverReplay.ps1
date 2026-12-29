@@ -2260,24 +2260,36 @@ try {
           }
         }
         if ($port.Id -eq 'redwindows-render-dormancy') {
-          # This full-source integration check must prove that all three
+          # This full-source integration check must prove that all four
           # dependent outputs were composed over #19 and current generic
           # source, not merely that the stage reported a success count.
-          if ($portFiles.Count -ne 3) {
-            throw 'GCO_RW_RENDER_REFERENCE_THREE_FILES_REQUIRED'
+          if ($portFiles.Count -ne 4) {
+            throw 'GCO_RW_RENDER_REFERENCE_FOUR_FILES_REQUIRED'
           }
           $w=Join-Path $portScripts 'RedWindows/RW_Window.reds'
           $b=Join-Path $portScripts 'RedWindows/RW_Builder.reds'
           $l=Join-Path $portScripts 'RedWindows/RW_Logs.reds'
+          $p=Join-Path $portScripts 'RedWindows/RW_RcfPanel.reds'
           if (!(Test-Path -LiteralPath $w -PathType Leaf) -or
               !(Test-Path -LiteralPath $b -PathType Leaf) -or
-              !(Test-Path -LiteralPath $l -PathType Leaf)) {
+              !(Test-Path -LiteralPath $l -PathType Leaf) -or
+              !(Test-Path -LiteralPath $p -PathType Leaf)) {
             throw 'GCO_RW_RENDER_REFERENCE_OWNER_MISSING'
           }
           $wt=Get-Content -LiteralPath $w -Raw
           $bt=Get-Content -LiteralPath $b -Raw
           $lt=Get-Content -LiteralPath $l -Raw
-          if (!$wt.Contains('return !this.overlayOnly;') -or
+          $pt=Get-Content -LiteralPath $p -Raw
+          $guard='if !win.IsRendered() && !win.GCO_RcfHasPendingInput() { return; }'
+          if (!$pt.Contains($guard) -or
+              ([regex]::Matches($pt,'win\.GCO_RcfSyncRenderedSlider\(')).Count -ne 2 -or
+              !$wt.Contains('public func GCO_RcfSyncRenderedSlider(id: CName, value: Float) -> Void') -or
+              !$wt.Contains('if previous != widget.floatValue || widget.floatValue == 0.0') -or
+              $pt.IndexOf($guard) -le $pt.IndexOf('win.SetOverlayOnly(true);') -or
+              $pt.IndexOf($guard) -ge $pt.IndexOf('entry.provider.BuildSchema()') -or
+              !$wt.Contains('public func GCO_RcfHasPendingInput() -> Bool') -or
+              !$wt.Contains('widget.changed && !Equals(widget.kind, RWKind.TabBar)') -or
+              !$wt.Contains('return !this.overlayOnly;') -or
               !$wt.Contains('this.m_findCursor = idx + 1;') -or
               !$bt.Contains('builder.IsRendered()') -or
               !$bt.Contains('gallery.IsRendered()') -or
