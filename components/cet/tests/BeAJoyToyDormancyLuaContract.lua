@@ -1,11 +1,11 @@
 -- Execute the actual generated injector guards against focused Lua stubs.
 local function read(path)
-    local f=assert(io.open(path)); local s=f:read("*a"); f:close(); return s:gsub("\\r\\n", "\\n")
+    local f=assert(io.open(path)); local s=f:read("*a"); f:close(); return s:gsub("\r\n", "\n")
 end
 local function between(source, marker, anchor)
     local markerStart, markerEnd=source:find(marker,1,true)
     assert(markerStart, "generated marker missing: "..marker)
-    local lineEnd=assert(source:find("\\n",markerEnd,true), "marker line missing")+1
+    local lineEnd=assert(source:find("\n",markerEnd,true), "marker line missing")+1
     local finish=assert(source:find(anchor,lineEnd,true), "generated anchor missing after "..marker)
     return source:sub(lineEnd,finish-1)
 end
