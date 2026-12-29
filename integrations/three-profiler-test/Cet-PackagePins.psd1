@@ -55,20 +55,20 @@
         SccLibrarySha256 = '114851d192ec815119bbfa2272da572bf026fea8e5c0a910a4c8ad84b877dc09'
         # Compiled candidate identity is not runtime admission.
         EngineNativeBranch = 'dev/cp25-compatibility'
-        EngineNativeSource = 'ff5cd2a37f551b52381bddf4a7d4c145aeccdf2a'
+        EngineNativeSource = '3cf585131360bd7edbb79576661bfb0e740c9136'
         EngineNativeWorkflow = '.github/workflows/cp25-native.yml'
-        EngineNativeRun = 47678831980
-        EngineNativeArtifact = 15999364579
-        EngineNativeArtifactName = 'GCO-CP25-G-Engine-SDK-candidate-ff5cd2a37f551b52381bddf4a7d4c145aeccdf2a'
-        EngineNativeArchiveSha256 = '27374756e8edd8a29704357417c46ab4c1acb7b83f18ed06b49f43ac9c3b0948'
-        EngineNativeDllSha256 = '228b2046c60a08c774f7faf7b49bd874a661103e65284b05b881429862a25a5a'
+        EngineNativeRun = 52616390067
+        EngineNativeArtifact = 18185341594
+        EngineNativeArtifactName = 'GCO-CP25-G-Engine-SDK-candidate-3cf585131360bd7edbb79576661bfb0e740c9136'
+        EngineNativeArchiveSha256 = '0c73586987fd9f8727b08d4edfdbd01782e5f8b6f0b699bd8986c98316db9bee'
+        EngineNativeDllSha256 = '668bfb147eaf41799849086eba33260c4a2567411877f12ae79245792b026cf4'
         EngineSdkCommit = '0f5eba42a4cf3a1161ad3de0b4ed6f1901ec169e'
         # Admission to the development package only. The game still has to
         # pass the cold relocation gates and integrated runtime validation.
         EngineNativeAdmission = 'admitted'
-        EngineAdmissionEvidence = 'D3 ff5cd2a; SDK CI 47678831980 GREEN 10/10; exact official and corrected-profiler mapped admission and full eight-site transaction, rollback and restoration; engineering development snapshot only'
+        EngineAdmissionEvidence = 'PDB-matched corrected CET profiler run 52616062963 GREEN (dispatch evidence and exact-image Windows unwind/transaction); SDK run 52616390067 GREEN; artifact 18185341594, archive SHA-256 0c73586987fd9f8727b08d4edfdbd01782e5f8b6f0b699bd8986c98316db9bee, G-Engine.dll SHA-256 668bfb147eaf41799849086eba33260c4a2567411877f12ae79245792b026cf4; CP2.5/RED4ext 1.31.0; development snapshot only, live runtime validation pending'
         EngineDispatchAdmission = 'refused'
-        EngineDispatchEvidence = 'Both exact CP2.5 binaries supported by compiled dispatch gates; evidence CI 47678459135 and SDK CI 47678831980. PrivateDispatchAdmission remains the conservative live-certification field, not a binary capability switch. Actual game runtime certification deferred; safe stock/Lua fallback retained on identity or runtime refusal.'
+        EngineDispatchEvidence = 'Both exact CP2.5 binaries supported by compiled dispatch gates; corrected-profiler PE/PDB evidence and Windows exact-image transaction/unwind regression GREEN in native run 52616062963; SDK candidate run 52616390067 GREEN. PrivateDispatchAdmission remains the conservative live-certification field, not a binary capability switch. Actual game runtime certification deferred; safe stock/Lua fallback retained on identity or runtime refusal.'
         # Reuse the exact owner-verified controller artifact rather than rebuilding.
         ControllerNativeBranch = 'dev/cp25-compatibility'
         ControllerNativeSource = 'd56579af332b0c39cc2c872598720880b0f62741'
