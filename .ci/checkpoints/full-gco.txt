@@ -18,3 +18,4 @@ CP2.31-resolver-hotpath-diagnostic-overflow-admission-20261227
 CP2.31-resolver-diagnostic-preserve-fresh-capture-validation-20261228
 CP2.31-GRSP-native-ad6eba3-uncapped-retention-20261228
 CP2.31-CET-native-8a76657-uncapped-retention-owner-2743-20261229
+CP2.31-BeAJoyToy-idle-resolver-owner-2745-20261229
