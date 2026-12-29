@@ -1,5 +1,9 @@
 # Current CP2.31 maintenance release assignment
 
+## Owner-authorized BeAJoyToy idle elimination — source implemented; package validation pending
+
+Post-optimization `GCO-Capture-29122026_190321`: BeAJoyToy onDraw 23.50 ms/s, OnAction 3.16 ms/s, update 2.89 ms/s. Original supplied BeAJoyToy 1.1 source verified against all 25 generated ownership hashes. Owner approved eliminating unnecessary work outside a shift, without disabling out-of-shift features. CET owner commit [f18c34b](https://github.com/giorgioherma/G-CET_Runtime_Profiler/commit/f18c34be3fcb2bda05317f5267ebb0a6a9ddf239) adds two current-source-proven semantic fast paths: HUD sleeps only with no visible demand (including previews, debt, loot, clients, menu, scene, aim/flash/note and feed); input diagnostic stops name conversion only after Input Loader detection, while menu and pump inputs remain active. Update, native profiler/service, G-Engine, GRSP and CP2.5 unchanged. Local Lua 5.4 actual patched modules (pristine and post-generic composition) and synthetic guard contracts passed. Existing owner build must pass, matching owner package identity/artifacts must be verified, then update CP2.31 pins and run existing GCO full integration. Actual performance benefit and compatibility require a fresh live capture.
+
 ## Owner-authorized CET native retention cap removal — CP2.31 #1210 GREEN; live timeline retention verified
 
 Fresh #1209 capture session `1b908935249444749f79936388185b75` retained 197241 GRSP spike/hot-path rows with zero drops; all 69 sealed CET/GRSP files and PresentMon hash verified. The same-session combined v2 report and 653-file optimization ZIP were generated; all generated ownership hashes match. CET native timeline exported 1000118 rows plus 115552 dropped closed buckets, matching its 1000000 hard retention cap (reached about 554 seconds into 616 seconds). CET spike stream had zero dropped events.
