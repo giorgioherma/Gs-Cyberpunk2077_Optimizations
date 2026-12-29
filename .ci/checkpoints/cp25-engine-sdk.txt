@@ -1,2 +1,2 @@
 engine
-2026-12-06 exact corrected profiler D3 production gate SDK validation
+2026-12-29-cp25-profiler-retention-engine-sdk-revalidation
