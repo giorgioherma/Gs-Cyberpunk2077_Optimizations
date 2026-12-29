@@ -109,7 +109,8 @@ class CP25PortContract(unittest.TestCase):
 
     def test_isolated_ci_and_honest_provenance(self):
         self.assertIn("dev/cp25-compatibility", self.ci)
-        self.assertIn("GRSP-CP25-EXPERIMENTAL-", self.ci)
+        self.assertIn("name: GRSP-CP25-${{ github.sha }}", self.ci)
+        self.assertIn("producer='GRSP_CP25_EXPERIMENTAL_NATIVE'", self.ci)
         self.assertIn("sourcePath='components/grsp'", self.ci)
         self.assertIn("working-directory: components/grsp", self.ci)
         self.assertIn("runtimeValidated=$false", self.ci)
