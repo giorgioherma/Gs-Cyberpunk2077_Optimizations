@@ -329,185 +329,226 @@ internal static class DigitalVixenUiDormancyPass
         return new("APPLIED",null,edited,1,0);
     }
 
+    // The shared lexer anonymizes literal values for generic scopes.
+    // These UI identities and interpolation expressions are semantic proof,
+    // so preserve their exact original token text here.
+    private static string ExactToken(string source,SourceAdmission.Token token)=>
+        token.Value=="<literal>"?source[token.Start..token.End]:token.Value;
 
-    // Paired-window versions must keep their settings and visibility work.
-    // Instead make the pure layout allocation cold: the original mutable
-    // geometry array is needed only for a rebuild or editor work. Steady
-    // painting consumes just the literal ordered (part, region) mapping.
-    private const string LayoutDecl = "let pieces: array<ref<DVBodyPiece>>;";
-    private const string LayoutEager = "let pieces: array<ref<DVBodyPiece>> = DVBodyMapWindow.LayoutFor(female);";
-    private const string LayoutFlag = "let gcoLayoutLoaded: Bool = false;";
-    private const string LayoutLoad = "if !gcoLayoutLoaded { pieces = DVBodyMapWindow.LayoutFor(female); gcoLayoutLoaded = true; }";
-    private const string PaintLoop = """
-        let n: Int32 = 0;
-        while n < ArraySize(pieces) {
-          DVBodyMapWindow.PaintPiece(fig, pieces[n].part, pieces[n].region,
-            DVBodyMap.MarkFor(layers, pieces[n].region),
-            DVBodyMapWindow.Heat(trk, pieces[n].region, now));
-          n += 1;
-        }
-        """;
+    private static string ExactShape(string source)=>string.Join("\u001f",
+        SourceAdmission.ReadTokens(source).Select(t=>ExactToken(source,t)));
 
-    private static string[]? PairedPaintCalls(string source)
+    private static (int Start,int End)? ExactSpan(string body,string probe)
     {
-        var make = FindMethod(source,"DVBodyPiece","Make");
-        var layout = FindMethod(source,"DVBodyMapWindow","LayoutFor");
-        if(make is null || layout is null ||
-            Shape(source[make.Open..make.Close]) != Shape("""
-                let p: ref<DVBodyPiece> = new DVBodyPiece();
-                p.part = part; p.region = region; p.pxW = pxW; p.pxH = pxH;
-                p.x = x; p.y = y; return p;
-                """)) return null;
-        string body = source[layout.Open..layout.Close];
-        // Geometry values may change. Derive the part/region identities from
-        // both live branches; never hardcode the author's geometry or version.
-        const string number = @"[-+]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)";
-        var rows = Regex.Matches(body,
-            @"\bArrayPush\s*\(\s*a\s*,\s*DVBodyPiece\s*\.\s*Make\s*\(\s*(?<part>n""[A-Za-z0-9_]+"")\s*,\s*(?<region>[0-9]+)\s*,\s*" +
-            number + @"\s*,\s*" + number + @"\s*,\s*" + number + @"\s*,\s*" + number + @"\s*\)\s*\)\s*;");
-        if(rows.Count < 2 || rows.Count % 2 != 0 || rows.Count > 64) return null;
-        var female = rows.Cast<Match>().Take(rows.Count/2).ToArray();
-        var male = rows.Cast<Match>().Skip(rows.Count/2).ToArray();
-        string Row(Match r) => r.Groups["part"].Value + "," + r.Groups["region"].Value;
-        if(!female.Select(Row).SequenceEqual(male.Select(Row)) ||
-           female.Select(r=>r.Groups["part"].Value).Distinct().Count()!=female.Length ||
-           Shape(body)!=Shape("let a: array<ref<DVBodyPiece>>; if female { "+
-               string.Join(" ",female.Select(r=>r.Value))+" return a; } "+
-               string.Join(" ",male.Select(r=>r.Value))+" return a;")) return null;
-        return female.Select(r=>{
-            string part=r.Groups["part"].Value, region=r.Groups["region"].Value;
-            return $"DVBodyMapWindow.PaintPiece(fig, {part}, {region}, DVBodyMap.MarkFor(layers, {region}), DVBodyMapWindow.Heat(trk, {region}, now));";
-        }).ToArray();
-    }
-
-    private static (int Start,int End)? UniqueTopSpan(string body,string probe)
-    {
-        var t=SourceAdmission.ReadTokens(body);
-        var p=SourceAdmission.ReadTokens(probe);
-        int depth=0;
+        var tokens=SourceAdmission.ReadTokens(body);
+        var pattern=SourceAdmission.ReadTokens(probe);
         (int Start,int End)? found=null;
-        for(int i=0;i<t.Count;i++){
-            if(depth==0 && i+p.Count<=t.Count &&
-                Enumerable.Range(0,p.Count).All(j=>t[i+j].Value==p[j].Value)){
-                if(found is not null)return null;
-                found=(t[i].Start,t[i+p.Count-1].End);
-            }
-            if(t[i].Value=="{")depth++;
-            else if(t[i].Value=="}")depth--;
+        if(pattern.Count==0)return null;
+        for(int i=0;i+pattern.Count<=tokens.Count;i++)
+        {
+            bool same=true;
+            for(int j=0;j<pattern.Count;j++)
+                if(ExactToken(body,tokens[i+j])!=ExactToken(probe,pattern[j]))
+                {same=false;break;}
+            if(!same)continue;
+            if(found is not null)return null;
+            found=(tokens[i].Start,tokens[i+pattern.Count-1].End);
         }
         return found;
     }
+    private static bool ExactContains(string body,string probe)=>ExactSpan(body,probe) is not null;
 
-    private static Decision PairedBodyMap(string source,Method method)
-    {
-        Decision Refuse(string reason)=>new("REFUSED",reason,null,0,0);
-        const string unproven="DVC_BODYMAP_PAIRED_WINDOW_SETTINGS_AND_CLEANUP_UNPROVEN";
-        string body=source[method.Open..method.Close];
-        string nl=source.Contains("\r\n",StringComparison.Ordinal)?"\r\n":"\n";
-        string Format(string text,string indent)=>text.Replace("\n",nl+indent);
-        var paint=PairedPaintCalls(source);
-        if(paint is null)return Refuse(unproven);
-        // All visibility, tracker, settings, Changed() consumption and
-        // editor transitions remain at their original call sites and cadence.
-        var visibility=UniqueTopSpan(body,"""
-            if !win.IsVisible() { fig.Hide(); return false; }
-            fig.Show(); fig.SetOverlayOnly(!pinned || suppressed);
-            if suppressed { return true; }
-            """);
-        var female=UniqueTopSpan(body,"let female: Bool = DVPlayerState.IsFemale(gi);");
-        var eager=UniqueTopSpan(body,LayoutEager);
-        var lazy=UniqueTopSpan(body,LayoutDecl);
-        var flag=UniqueTopSpan(body,LayoutFlag);
-        var first=UniqueTopSpan(body,"let firstBuild: Bool = fig.ShapeCount(n\"dvBody\") == 0;");
-        if(visibility is null || female is null || (eager is null)==(lazy is null) ||
-            first is null || ContainsSequence(body,BodyGate))return Refuse(unproven);
-        var decl=eager??lazy!.Value;
-        if(visibility.Value.End>female.Value.Start || female.Value.End>decl.Start ||
-            decl.End>first.Value.Start || (flag is not null && flag.Value.Start<decl.End))
-            return Refuse(unproven);
-        // A local variable cannot be reassigned or shadowed between the
-        // original allocation and the deferred allocation sites.
-        var tokens=SourceAdmission.ReadTokens(body);
-        if(tokens.Select((t,i)=>(t,i)).Any(x=>x.t.Value=="female" &&
-            ((x.i+1<tokens.Count && tokens[x.i+1].Value=="=") ||
-             (x.i>0 && tokens[x.i-1].Value=="let" && tokens[x.i-1].Start!=female.Value.Start))))
-            return Refuse(unproven);
-        string firstHeader="if firstBuild {";
-        string editHeader="if editing {";
-        string closeHeader="else if win.Changed(n\"hiEdit\") || devToolsOff { DVBodyMapWindow.CloseEditor(gi);";
-        // Require unique top-level branches. The guarded initialization is
-        // inserted after CloseEditor, preserving its original ordering.
-        var headers=new[]{firstHeader,editHeader,closeHeader};
-        var guards=new List<(int Start,int End)>();
-        var edits=new List<Edit>();
-        int last=first.Value.End;
-        foreach(string header in headers){
-            var h=UniqueTopSpan(body,header);
-            if(h is null || h.Value.Start<last)return Refuse(unproven);
-            var guarded=UniqueTopSpan(body,header+" "+LayoutLoad);
-            if(guarded is not null)guards.Add((h.Value.End,guarded.Value.End));
-            else edits.Add(new(method.Open+h.Value.End,method.Open+h.Value.End,
-                nl+"      "+LayoutLoad));
-            last=h.Value.End;
+    // Current BodyMap uses two distinct windows. Logical visibility of
+    // HitIndicator owns HitFigure visibility, even with the overlay closed.
+    // Never apply the historical single-window IsRendered/early-pin guard.
+    private const string FigureLifecycle = """
+        if !win.IsVisible() {
+          fig.Hide();
+          return false;
         }
-        string newPaint="if gcoLayoutLoaded {"+nl+"      "+Format(PaintLoop,"      ")+
-            nl+"    } else {"+nl+"      "+string.Join(nl+"      ",paint)+nl+"    }";
-        var oldPaint=UniqueTopSpan(body,PaintLoop);
-        var donePaint=UniqueTopSpan(body,newPaint);
-        if((oldPaint is null)==(donePaint is null))return Refuse(unproven);
-        var paintSpan=oldPaint??donePaint!.Value;
-        if(paintSpan.Start<last)return Refuse(unproven);
-        // Every pieces/flag reference must be accounted for. The allocation
-        // is otherwise not proven to dominate custom consumers. Match the
-        // existing cold uses by token sequence, not by file version or line.
-        string[] coldUses={
-            "DVBodyMapWindow.PlacePieces(fig, pieces, scale);",
-            "while b < ArraySize(pieces)",
-            "fig.SetShapeImage(n\"dvBody\", pieces[b].part, DVBodyMapWindow.AtlasRef(female), pieces[b].part);",
-            "fig.SetShapeBorder(n\"dvBody\", pieces[b].part, new HDRColor(0.55, 0.60, 0.70, 1.0), 2.0);",
-            "DVBodyMapWindow.PlacePieces(fig, pieces, DVBodyMapWindow.UpdateEditor(gi, pieces, scale, female));"
-        };
-        // Prove the original branch nesting in addition to use counts.
-        string firstBody=firstHeader+" "+(guards.Any(g=>g.Start==UniqueTopSpan(body,firstHeader)!.Value.End)?LayoutLoad:"")+"""
-            DVBodyMapWindow.PlacePieces(fig, pieces, scale);
-            let b: Int32 = 0;
-            while b < ArraySize(pieces) {
-              if useArt {
-                fig.SetShapeImage(n"dvBody", pieces[b].part, DVBodyMapWindow.AtlasRef(female), pieces[b].part);
-              } else {
-                fig.SetShapeBorder(n"dvBody", pieces[b].part, new HDRColor(0.55, 0.60, 0.70, 1.0), 2.0);
-              }
-              b += 1;
-            }
-            }
-            """;
-        string editBody=editHeader+" "+(guards.Any(g=>g.Start==UniqueTopSpan(body,editHeader)!.Value.End)?LayoutLoad:"")+
-            coldUses[4]+" } "+closeHeader+" "+
-            (guards.Any(g=>g.Start==UniqueTopSpan(body,closeHeader)!.Value.End)?LayoutLoad:"")+coldUses[0]+" }";
-        if(UniqueTopSpan(body,firstBody) is null || UniqueTopSpan(body,editBody) is null)
-            return Refuse(unproven);
-        int Expected(string name)=>SourceAdmission.ReadTokens(
-            (eager is not null?LayoutEager:LayoutDecl)+(flag is not null?LayoutFlag:"")+
-            firstBody+editBody+(oldPaint is not null?PaintLoop:newPaint)).Count(t=>t.Value==name);
-        if(tokens.Count(t=>t.Value=="pieces")!=Expected("pieces") ||
-           tokens.Count(t=>t.Value=="gcoLayoutLoaded")!=Expected("gcoLayoutLoaded"))
-            return Refuse(unproven);
-        if(eager is not null)
-            edits.Add(new(method.Open+decl.Start,method.Open+decl.End,LayoutDecl));
-        if(flag is null)
-            edits.Add(new(method.Open+decl.End,method.Open+decl.End,nl+"    "+LayoutFlag));
-        if(oldPaint is not null)
-            edits.Add(new(method.Open+paintSpan.Start,method.Open+paintSpan.End,newPaint));
-        if(edits.Count==0)return new("COMPLETE",null,null,0,1);
-        string updated=Apply(source,edits);
-        return new("APPLIED",null,updated,1,0);
+        fig.Show();
+        fig.SetOverlayOnly(!pinned || suppressed);
+        if suppressed { return true; }
+        """;
+    private const string FigureDormant = """
+        if !overlay && !pinned && !editing && !devToolsOff && !win.GCO_RcfHasPendingInput() {
+          return false;
+        }
+        """;
+    private const string CounterGate = "if overlay || win.GCO_RcfHasPendingInput() {";
+
+    private static bool PendingInputAvailable(string path,string? preview)
+    {
+        if(!Directory.Exists(path))return false;
+        foreach(var file in Directory.EnumerateFiles(path,"*.reds",SearchOption.AllDirectories))
+        {
+            string effective=preview is null?file:Path.Combine(preview,Path.GetRelativePath(path,file));
+            string source=File.ReadAllText(File.Exists(effective)?effective:file,Encoding.UTF8);
+            var method=FindMethod(source,"RWWindow","GCO_RcfHasPendingInput");
+            if(method is not null && Shape(source[method.Open..method.Close])==Shape("""
+                for widget in this.m_widgets {
+                  if IsDefined(widget) && (widget.clicked ||
+                      (widget.changed && !Equals(widget.kind, RWKind.TabBar))) {
+                    return true;
+                  }
+                }
+                return false;
+                """))return true;
+        }
+        return false;
     }
 
-    private static Decision BodyMap(string source)
+    private static Decision CurrentBodyMap(string source,Method m,string body,bool pendingAvailable)
+    {
+        if(!pendingAvailable)
+            return new("REFUSED","DVC_BODYMAP_REQUIRES_PROVEN_PENDING_INPUT",null,0,0);
+        // Positive structural evidence for both windows and all state
+        // predicates consumed by the new guard, not a version/hash match.
+        string[] required = {
+            "win.SetOverlayOnly(true);",
+            "let fig: ref<RWWindow> = RedWindowsAPI.Window(gi, n\"DigitalVixenCore.HitFigure\",",
+            "DVBodyMapWindow.SetupFigure(fig);",
+            "let overlay: Bool = RedWindowsAPI.IsOverlay(gi);",
+            "let cfgPinned: Bool = IsDefined(cfg) ? cfg.hitIndicatorPinned : false;",
+            "let pinned: Bool = win.Checkbox(n\"hiPin\",",
+            "let suppressed: Bool = !overlay && DVBodyMapWindow.HideRuleActive(gi, cfg, trk, layers, now);",
+            "let devToolsOff: Bool = IsDefined(sys) && sys.DevToolsChanged(devTools) && !devTools;",
+            "let editing: Bool = false;",
+            "if devTools { editing = win.Checkbox(n\"hiEdit\",",
+            "let artChanged: Bool = win.Changed(n\"hiArt\");",
+            "if editing { DVBodyMapWindow.PlacePieces(fig, pieces, DVBodyMapWindow.UpdateEditor(gi, pieces, scale, female)); }",
+            "else if win.Changed(n\"hiEdit\") || devToolsOff { DVBodyMapWindow.CloseEditor(gi); DVBodyMapWindow.PlacePieces(fig, pieces, scale); }",
+            "DVBodyMapWindow.PaintPiece(fig, pieces[n].part, pieces[n].region,"
+        };
+        if(required.Any(x=>!ExactContains(body,x)))
+            return new("REFUSED","DVC_BODYMAP_DUAL_WINDOW_FLOW_UNPROVEN",null,0,0);
+        var lifecycle=ExactSpan(body,FigureLifecycle);
+        if(lifecycle is null)
+            return new("REFUSED","DVC_BODYMAP_FIGURE_LIFECYCLE_UNPROVEN",null,0,0);
+        var edits=new List<Edit>();
+        int complete=0;
+        var refusals=new List<string>();
+        string nl=source.Contains("\r\n",StringComparison.Ordinal)?"\r\n":"\n";
+        // Keep the author's logical close, Show/overlay-only updates,
+        // hide-rule polling and visible editor, including last-click input.
+        // Dormant unpinned figure can skip all expensive layout/paint work.
+        if(ExactContains(body,FigureDormant))
+        {
+            if(!ExactContains(body,FigureLifecycle+"\n"+FigureDormant))
+                return new("REFUSED","DVC_BODYMAP_EXISTING_FIGURE_GATE_ORDER",null,0,0);
+            complete++;
+        }
+        else if(ExactContains(body,"win.GCO_RcfHasPendingInput()") &&
+                !ExactContains(body,CounterGate))
+            return new("REFUSED","DVC_BODYMAP_UNKNOWN_PENDING_INPUT_FLOW",null,0,0);
+        else
+        {
+            // The new gate must be directly before the original figure layout.
+            if(!ExactContains(body,FigureLifecycle+"\nlet rows: Int32 = DVBodyMapWindow.FigureRowsAt(figScale);"))
+                return new("REFUSED","DVC_BODYMAP_FIGURE_LAYOUT_ANCHOR_UNPROVEN",null,0,0);
+            int at=lifecycle.Value.End;
+            string tail=body[at..];
+            var calls=new HashSet<string>(StringComparer.Ordinal)
+            {
+                "FigureRowsAt","PlaceFigure","IsFemale","LayoutFor","BaseScale",
+                "Shapes","SetSpan","Changed","IsDefined","GenderChanged",
+                "ClearShapes","ShapeCount","ArraySize","SetShapeImage","AtlasRef",
+                "SetShapeBorder","HDRColor","PlacePieces","UpdateEditor","CloseEditor",
+                "PaintPiece","MarkFor","Heat","if","while"
+            };
+            var locals=new HashSet<string>(StringComparer.Ordinal)
+            {
+                "rows","female","pieces","scale","artChanged","genderChanged",
+                "firstBuild","b","n"
+            };
+            var tokens=SourceAdmission.ReadTokens(tail);
+            bool unsafeTail=false;
+            for(int i=0;i<tokens.Count-1;i++)
+            {
+                if(tokens[i+1].Value=="(" && Regex.IsMatch(tokens[i].Value,@"^\w+$") &&
+                    !calls.Contains(tokens[i].Value))unsafeTail=true;
+                if(tokens[i].Value=="return" && tokens[i+1].Value!="true")unsafeTail=true;
+                // All writes in the proven tail are declarations and the
+                // two loop counters. Reject external/custom field writes.
+                if(tokens[i].Value=="=" &&
+                    (i+1>=tokens.Count || tokens[i+1].Value!="=") &&
+                    (i==0 || tokens[i-1].Value is not ("=" or "!" or "<" or ">")))
+                {
+                    bool declaration=false;
+                    for(int j=i-1;j>=0 && tokens[j].Value is not (";" or "{" or "}");j--)
+                        if(tokens[j].Value=="let"){declaration=true;break;}
+                    if(!declaration && !(i>=2 && tokens[i-1].Value=="+" &&
+                        tokens[i-2].Value is "b" or "n"))unsafeTail=true;
+                }
+                if(tokens[i].Value=="let" && !locals.Contains(tokens[i+1].Value))unsafeTail=true;
+            }
+            if(unsafeTail)refusals.Add("DVC_BODYMAP_FIGURE_CUSTOM_WORK_UNPROVEN");
+            else edits.Add(new(at,at,nl+"    "+FigureDormant.Replace("\n",nl+"    ").TrimEnd()));
+        }
+
+        // The entire counter section is UI-only apart from ResetCounters.
+        // Keep reset consumption even if the overlay closes just before the
+        // next delayed callback. Never skip newly introduced custom work.
+        var start=ExactSpan(body,"win.Separator(n\"hiSep\");");
+        var end=ExactSpan(body,"if win.Button(n\"hiReset\", \"Reset hit counters\") { if IsDefined(trk) { trk.ResetCounters(); } }");
+        if(start is null || end is null || start.Value.Start>=end.Value.End ||
+            end.Value.End>=lifecycle.Value.Start)
+            refusals.Add("DVC_BODYMAP_COUNTER_SECTION_UNPROVEN");
+        else
+        {
+            string counter=body[start.Value.Start..end.Value.End];
+            // Only admit the six known display rows, their colour updates,
+            // the two totals and the author's reset handler. Build the
+            // token contract without embedding whole mod source.
+            var expected=new StringBuilder("win.Separator(n\"hiSep\");");
+            var ids=new[]{"Head","Torso","ArmL","ArmR","LegL","LegR"};
+            var labels=new[]{"Head   ","Torso  ","Arm L  ","Arm R  ","Leg L  ","Leg R  "};
+            for(int i=0;i<ids.Length;i++)
+            {
+                if(i==1 || i==3 || i==5)expected.Append("win.SameLine();");
+                expected.Append("win.Text(n\"hi"+ids[i]+"\", s\""+labels[i]+
+                    "x\\(DVBodyMapWindow.HitCount(trk, "+i+"))\");");
+            }
+            for(int i=0;i<ids.Length;i++)
+                expected.Append("win.SetWidgetColor(n\"hi"+ids[i]+
+                    "\", RWPart.Text, DVBodyMapWindow.CountColor(trk, "+i+", now));");
+            expected.Append("win.Separator(n\"hiSep2\");let shots: Int32 = 0;"+
+                "if IsDefined(trk) { shots = trk.GetShots(); }let landed: Int32 = "+
+                string.Join(" + ",Enumerable.Range(0,6).Select(i=>"DVBodyMapWindow.HitCount(trk, "+i+")"))+
+                ";win.Text(n\"hiShots\", s\"Shots at you:  \\(shots)\");"+
+                "win.Text(n\"hiLanded\", s\"Hits landed:   \\(landed)\");"+
+                "if win.Button(n\"hiReset\", \"Reset hit counters\") { if IsDefined(trk) { trk.ResetCounters(); } }");
+            if(ExactShape(counter)!=ExactShape(expected.ToString()))
+                refusals.Add("DVC_BODYMAP_COUNTER_CONTENT_CHANGED");
+            else if(ExactContains(body,CounterGate))
+            {
+                if(!ExactContains(body,CounterGate+counter+"}"+FigureLifecycle))
+                    refusals.Add("DVC_BODYMAP_COUNTER_GATE_ORDER_UNPROVEN");
+                else complete++;
+            }
+            else if(!ExactContains(body,counter+FigureLifecycle))
+                refusals.Add("DVC_BODYMAP_COUNTER_LAYOUT_ANCHOR_UNPROVEN");
+            else
+            {
+                edits.Add(new(start.Value.Start,start.Value.Start,CounterGate+nl+"    "));
+                edits.Add(new(end.Value.End,end.Value.End,nl+"    }"));
+            }
+        }
+        if(edits.Count==0)
+            return new(refusals.Count==0?"COMPLETE":"REFUSED",
+                refusals.Count==0?null:string.Join(";",refusals),null,0,complete);
+        var updated=source[..m.Open]+Apply(body,edits)+source[m.Close..];
+        return new("APPLIED",refusals.Count==0?null:string.Join(";",refusals),
+            updated,edits.Count==3?2:1,complete);
+    }
+
+    private static Decision BodyMap(string source,bool pendingAvailable)
     {
         var m=FindMethod(source,"DVBodyMapWindow","Update");
         if(m is null)return new("REFUSED","DVC_BODYMAP_UPDATE_MISSING",null,0,0);
         string body=source[m.Open..m.Close];
+        if(body.Contains("DigitalVixenCore.HitFigure",StringComparison.Ordinal))
+            return CurrentBodyMap(source,m,body,pendingAvailable);
         if(!Regex.IsMatch(body,
             @"\bRedWindowsAPI\s*\.\s*Window\s*\(\s*gi\s*,\s*n\s*""DigitalVixenCore\.HitIndicator""") ||
             !body.Contains("HideRuleActive(",StringComparison.Ordinal) ||
@@ -527,13 +568,6 @@ internal static class DigitalVixenUiDormancyPass
             @"\blet\s+clean\s*:\s*Bool\s*=");
         var checks=Regex.Match(body,
             @"\bwin\s*\.\s*Checkbox\s*\(\s*n\s*""hiPin""");
-        // A separate figure is now owned by the settings/control window.
-        // Its visibility, pinned settings synchronization and editor cleanup
-        // are not equivalent to the historical single-window early exit.
-        if(Regex.IsMatch(body,@"\blet\s+fig\s*:\s*ref\s*<\s*RWWindow\s*>\s*=\s*RedWindowsAPI\s*\.\s*Window\s*\(\s*gi\s*,\s*n\s*""DigitalVixenCore\.HitFigure""") &&
-            Regex.IsMatch(body,@"\bfig\s*\.\s*Hide\s*\(\s*\)") &&
-            Regex.IsMatch(body,@"\bfig\s*\.\s*SetOverlayOnly\s*\("))
-            return PairedBodyMap(source,m);
         if(!overlay.Success || pin.Count!=1 || !style.Success ||
             !checks.Success || overlay.Index>=checks.Index)
             return new("REFUSED","DVC_BODYMAP_PIN_FLOW_UNPROVEN",null,0,0);
@@ -594,9 +628,9 @@ internal static class DigitalVixenUiDormancyPass
             rewritten,applied,complete);
     }
 
-    private static Decision TransformFile(string source,string kind)
+    private static Decision TransformFile(string source,string kind,bool pendingAvailable)
     {
-        if(kind=="BodyMap")return BodyMap(source);
+        if(kind=="BodyMap")return BodyMap(source,pendingAvailable);
         bool status=kind=="Status";
         var loop=Loop(source,status);
         string next=loop.Updated??source;
@@ -656,6 +690,8 @@ internal static class DigitalVixenUiDormancyPass
                             File.ReadAllText(f,Encoding.UTF8),
                             @"\bfunc\s+IsRendered\s*\(\s*\)\s*->\s*Bool\b"));
             }
+            bool pendingAvailable=PendingInputAvailable(redWindows,
+                basePreviewRoot is null?null:Path.Combine(basePreviewRoot,"r6","scripts","RedWindows"));
             if(!renderAvailable)
             {
                 status="REFUSED";
@@ -698,7 +734,7 @@ internal static class DigitalVixenUiDormancyPass
                         if(File.Exists(prior))
                             effective=File.ReadAllText(prior,Encoding.UTF8);
                     }
-                    var decision=TransformFile(effective,def.Kind);
+                    var decision=TransformFile(effective,def.Kind,pendingAvailable);
                     applied+=decision.Applied;
                     complete+=decision.Complete;
                     if(decision.Reason is not null)
@@ -748,3 +784,4 @@ internal static class DigitalVixenUiDormancyPass
             Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar)+
             Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
 }
+

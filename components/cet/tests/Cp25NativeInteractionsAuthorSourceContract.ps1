@@ -63,6 +63,9 @@ $worker='GCET_Semantic/nativeinteractions_engine_worker.lua'
 $world='modules/utils/worldInteraction.lua'
 $new=Invoke-Case 'author-stock' $AuthorOwner @{} $ruleIds
 if(!$new[$worker].Contains('local sceneActive = quests:GetFactStr("nif_scene_active") > 0') -or !$new[$worker].Contains('local runWorld = fullRate') -or !$new[$world].Contains('active.interaction.owner.startFactID ~= activeSceneID')){throw 'NIF_SCENE_ID_CLEANUP_LOST'}
+if(!$new[$worker].Contains('if sceneActive then') -or !$new[$worker].Contains('world.update(player, position, nil, quests)')){throw 'NIF_POSITIVE_SCENE_RECONCILIATION_SKIP'}
+if(!$new[$world].Contains('interaction.pinID.value == mappinID')){throw 'NIF_PIN_OWNERSHIP_INDEX_GUARD_MISSING'}
+if($new['init.lua'].IndexOf('__gcetNifCadence.update(dt,') -lt 0 -or $new['init.lua'].IndexOf('resourceHelper.onUpdate()') -lt $new['init.lua'].IndexOf('__gcetNifCadence.update(dt,')){throw 'NIF_CURRENT_SCENE_RESOURCE_ORDER'}
 $null=Invoke-Case 'author-repeat' $AuthorOwner $new @()
 # Retain the completed cadence worker/pin index, remove ONLY the independent
 # empty-pin observer stage, and require exactly that missing rule to return.

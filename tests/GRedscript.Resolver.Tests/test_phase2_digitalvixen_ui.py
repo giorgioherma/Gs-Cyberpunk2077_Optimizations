@@ -1,6 +1,5 @@
 """DigitalVixenCore historical Pass 9: real source-state generation contracts."""
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -108,6 +107,75 @@ ORIGINAL={
 }
 
 
+# Synthetic current dual-window method: real input/visibility contract, not
+# a redistributed mod source. Counter rows are generated from their ownership IDs.
+def current_body():
+    prefix=r'''module DigitalVixenCore
+public class DVBodyMapWindow {
+  public static func Update(gi: GameInstance) -> Bool {
+    let win: ref<RWWindow> = RedWindowsAPI.Window(gi, n"DigitalVixenCore.HitIndicator", "Test");
+    win.SetOverlayOnly(true);
+    let fig: ref<RWWindow> = RedWindowsAPI.Window(gi, n"DigitalVixenCore.HitFigure", "Test figure");
+    DVBodyMapWindow.SetupFigure(fig);
+    let cfg: ref<DVCoreHitSettings> = DVCoreHitSettings.Get();
+    let overlay: Bool = RedWindowsAPI.IsOverlay(gi);
+    let cfgPinned: Bool = IsDefined(cfg) ? cfg.hitIndicatorPinned : false;
+    let pinned: Bool = win.Checkbox(n"hiPin", "Pin", cfgPinned);
+    let suppressed: Bool = !overlay && DVBodyMapWindow.HideRuleActive(gi, cfg, trk, layers, now);
+    let devToolsOff: Bool = IsDefined(sys) && sys.DevToolsChanged(devTools) && !devTools;
+    let editing: Bool = false;
+    if devTools { editing = win.Checkbox(n"hiEdit", "Editor", false); }
+    win.Separator(n"hiSep");
+'''
+    ids=["Head","Torso","ArmL","ArmR","LegL","LegR"]
+    labels=["Head   ","Torso  ","Arm L  ","Arm R  ","Leg L  ","Leg R  "]
+    rows=[]
+    for i,(ident,label) in enumerate(zip(ids,labels)):
+        if i in (1,3,5): rows.append("win.SameLine();")
+        rows.append(f'win.Text(n"hi{ident}", s"{label}x\\(DVBodyMapWindow.HitCount(trk, {i}))");')
+    for i,ident in enumerate(ids):
+        rows.append(f'win.SetWidgetColor(n"hi{ident}", RWPart.Text, DVBodyMapWindow.CountColor(trk, {i}, now));')
+    total=" + ".join(f"DVBodyMapWindow.HitCount(trk, {i})" for i in range(6))
+    suffix=r'''    win.Separator(n"hiSep2");
+    let shots: Int32 = 0;
+    if IsDefined(trk) { shots = trk.GetShots(); }
+    let landed: Int32 = TOTAL;
+    win.Text(n"hiShots", s"Shots at you:  \(shots)");
+    win.Text(n"hiLanded", s"Hits landed:   \(landed)");
+    if win.Button(n"hiReset", "Reset hit counters") { if IsDefined(trk) { trk.ResetCounters(); } }
+    if !win.IsVisible() { fig.Hide(); return false; }
+    fig.Show();
+    fig.SetOverlayOnly(!pinned || suppressed);
+    if suppressed { return true; }
+    let rows: Int32 = DVBodyMapWindow.FigureRowsAt(figScale);
+    let artChanged: Bool = win.Changed(n"hiArt");
+    if editing { DVBodyMapWindow.PlacePieces(fig, pieces, DVBodyMapWindow.UpdateEditor(gi, pieces, scale, female)); }
+    else if win.Changed(n"hiEdit") || devToolsOff { DVBodyMapWindow.CloseEditor(gi); DVBodyMapWindow.PlacePieces(fig, pieces, scale); }
+    let n: Int32 = 0;
+    while n < ArraySize(pieces) {
+      DVBodyMapWindow.PaintPiece(fig, pieces[n].part, pieces[n].region, mark, heat);
+      n += 1;
+    }
+    return true;
+  }
+}
+'''.replace("TOTAL",total)
+    return prefix+"\n".join(rows)+"\n"+suffix
+
+RW_PENDING=r'''module RedWindows
+public class RWWindow {
+ public func IsRendered() -> Bool { return true; }
+ public func GCO_RcfHasPendingInput() -> Bool {
+   for widget in this.m_widgets {
+     if IsDefined(widget) && (widget.clicked ||
+        (widget.changed && !Equals(widget.kind, RWKind.TabBar))) { return true; }
+   }
+   return false;
+ }
+}
+'''
+
+
 class DigitalVixenDormancyTests(unittest.TestCase):
     def setUp(self):
         t=tempfile.TemporaryDirectory()
@@ -115,7 +183,7 @@ class DigitalVixenDormancyTests(unittest.TestCase):
         self.root=Path(t.name)
         self.counter=0
 
-    def run_generation(self,sources=None,rw=True,nested=""):
+    def run_generation(self,sources=None,rw=True,nested="",rw_source=RW):
         self.counter+=1
         game=self.root/f"game{self.counter}"
         sources=ORIGINAL if sources is None else sources
@@ -126,7 +194,7 @@ class DigitalVixenDormancyTests(unittest.TestCase):
         if rw:
             path=game/"r6/scripts/RedWindows/RW_Window.reds"
             path.parent.mkdir(parents=True,exist_ok=True)
-            path.write_text(RW,encoding="utf8")
+            path.write_text(rw_source,encoding="utf8")
         out=self.root/f"out{self.counter}"
         p=subprocess.run(["dotnet",str(DLL),"phase2-digitalvixen-ui",
               "--game",str(game),"--out",str(out)],
@@ -179,6 +247,42 @@ class DigitalVixenDormancyTests(unittest.TestCase):
         self.assertEqual(next["status"],"COMPLETE",next)
         self.assertEqual(next["alreadyComplete"],7,next)
         self.assertEqual(empty,{})
+
+    def test_current_dual_window_stock_partial_repeat_and_refusals(self):
+        sources=dict(ORIGINAL)
+        key="DVCore_BodyMapWindow.reds"
+        sources[key]=current_body()
+        report,files=self.run_generation(sources,rw_source=RW_PENDING)
+        self.assertEqual(report["status"],"APPLIED",report)
+        b=files[key]
+        guard="if !overlay && !pinned && !editing && !devToolsOff && !win.GCO_RcfHasPendingInput()"
+        counter="if overlay || win.GCO_RcfHasPendingInput() {"
+        self.assertIn(guard,b)
+        self.assertIn(counter,b)
+        self.assertLess(b.index("fig.SetOverlayOnly(!pinned || suppressed);"),b.index(guard))
+        self.assertIn("if !win.IsVisible()",b)
+        self.assertNotIn("!overlay && !cfgPinned",b)
+        self.assertIn("DVBodyMapWindow.CloseEditor(gi)",b)
+        self.assertTrue(b.index(counter)<b.index("trk.ResetCounters()")<b.index("fig.Hide()"))
+        again,empty=self.run_generation(files,rw_source=RW_PENDING)
+        self.assertEqual(again["status"],"COMPLETE",again)
+        self.assertEqual(empty,{})
+        partial=dict(files)
+        partial[key]=b.replace("if overlay || win.GCO_RcfHasPendingInput() {\n    ","",1).replace("trk.ResetCounters(); } }\n    }","trk.ResetCounters(); } }",1)
+        repaired,output=self.run_generation(partial,rw_source=RW_PENDING)
+        self.assertEqual(repaired["status"],"APPLIED",repaired)
+        self.assertEqual(list(output),[key])
+        self.assertIn(counter,output[key])
+        custom=dict(sources)
+        custom[key]=sources[key].replace('win.Separator(n"hiSep2");','win.Separator(n"hiSep2"); CustomSideEffect();')
+        custom_result,custom_files=self.run_generation(custom,rw_source=RW_PENDING)
+        self.assertIn("DVC_BODYMAP_COUNTER_CONTENT_CHANGED",custom_result["reason"])
+        self.assertIn(guard,custom_files[key])
+        self.assertNotIn(counter,custom_files[key])
+        self.assertIn("CustomSideEffect();",custom_files[key])
+        nohelper,without=self.run_generation(sources)
+        self.assertIn("DVC_BODYMAP_REQUIRES_PROVEN_PENDING_INPUT",nohelper["reason"])
+        self.assertNotIn(key,without)
 
     def test_partial_fields_and_visibility_complete_missing_loop(self):
         sources=dict(ORIGINAL)
@@ -275,49 +379,6 @@ class DigitalVixenDormancyTests(unittest.TestCase):
         self.assertIn("let delay: Float = 2.0;",files[
             "DVCore_StatusWindow.reds"])
 
-    def test_paired_figure_lifecycle_refused_without_losing_other_windows(self):
-        sources = dict(ORIGINAL)
-        sources["DVCore_BodyMapWindow.reds"] = BODY.replace(
-            "let cfg: ref<DVCoreHitSettings>", '''let fig: ref<RWWindow> = RedWindowsAPI.Window(gi, n"DigitalVixenCore.HitFigure", "Figure");
-    if !IsDefined(fig) { return false; }
-    fig.SetOverlayOnly(true);
-    let cfg: ref<DVCoreHitSettings>''').replace(
-            "if !win.IsVisible() { return false; }",
-            "if !win.IsVisible() { fig.Hide(); return false; }")
-        report, output = self.run_generation(sources)
-        self.assertEqual(report["status"], "APPLIED", report)
-        self.assertIn("DVC_BODYMAP_PAIRED_WINDOW_SETTINGS_AND_CLEANUP_UNPROVEN", report["reason"])
-        self.assertNotIn("DVCore_BodyMapWindow.reds", output)
-        self.assertEqual(len(output), 2)
-
-    def test_actual_paired_layout_cold_path(self):
-        fixture=os.environ.get("GCO_DVC_PAIRED_FIXTURE")
-        if not fixture:
-            self.skipTest("Actual private paired-window fixture supplied by CP2.5 SCC CI")
-        source=Path(fixture).read_text(encoding="utf-8-sig")
-        name="DVCore_BodyMapWindow.reds"
-        report,output=self.run_generation({name:source})
-        self.assertIn(name,output,report)
-        optimized=output[name]
-        self.assertEqual(optimized.count("if !gcoLayoutLoaded {"),3)
-        self.assertEqual(optimized.count("let gcoLayoutLoaded: Bool = false;"),1)
-        self.assertIn("if gcoLayoutLoaded {",optimized)
-        self.assertNotIn("let pieces: array<ref<DVBodyPiece>> = DVBodyMapWindow.LayoutFor(female);",optimized)
-        # Entire settings, tracker and visibility prefix, and every helper
-        # and callback outside the edited Update tail remain byte-identical.
-        self.assertEqual(source.split("let pieces: array<ref<DVBodyPiece>> = DVBodyMapWindow.LayoutFor(female);")[0],
-                         optimized.split("let pieces: array<ref<DVBodyPiece>>;")[0])
-        self.assertEqual(source.split("private static func CountColor",1)[1],
-                         optimized.split("private static func CountColor",1)[1])
-        self.assertEqual(self.run_generation({name:optimized})[1],{})
-        partial=optimized.replace("if !gcoLayoutLoaded { pieces = DVBodyMapWindow.LayoutFor(female); gcoLayoutLoaded = true; }","",1)
-        self.assertIn(name,self.run_generation({name:partial})[1])
-        custom=source.replace("win.minW = 340.0;", "win.minW = 345.0; // custom layout")
-        self.assertIn("345.0; // custom layout",self.run_generation({name:custom})[1][name])
-        incompatible=source.replace("let pieces: array<ref<DVBodyPiece>> = DVBodyMapWindow.LayoutFor(female);",
-            "let pieces: array<ref<DVBodyPiece>> = DVBodyMapWindow.LayoutFor(female); CustomUse(pieces);")
-        self.assertNotIn(name,self.run_generation({name:incompatible})[1])
-
     def test_missing_render_helper_narrow_refusal(self):
         result,files=self.run_generation(rw=False)
         self.assertEqual(result["status"],"REFUSED",result)
@@ -334,3 +395,4 @@ class DigitalVixenDormancyTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+

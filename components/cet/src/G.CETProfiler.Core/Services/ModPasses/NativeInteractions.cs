@@ -80,6 +80,8 @@ internal static partial class SemanticInjectors
             "world.pinnedInteractions",
             "function world.togglePin");
 
+        bool sceneIdentity = Regex.IsMatch(world.Text,
+            @"(?m)^function\s+world\.update\s*\(\s*\)\s*\r?\n[ \t]*local\s+activeSceneID\s*=");
         var managerText = ReplaceOnce(
             manager.Text,
             "local playerPosition = { x = 0, y = 0, z = 0 }\n\n" +
@@ -125,10 +127,11 @@ internal static partial class SemanticInjectors
             "        if self.runtimeData.inGame and not self.runtimeData.inMenu then\n" +
             "            Cron.Update(dt)\n" +
             "            local sceneLaunchPending = #resourceHelper.sceneQueue > 0\n" +
-            "            resourceHelper.onUpdate()\n" +
+            (sceneIdentity ? "" : "            resourceHelper.onUpdate()\n") +
             "            __gcetNifCadence.update(dt, self, manager, world, sceneLaunchPending, " +
             (init.Text.Contains("local function __gcetGetQuestsSystem()", StringComparison.Ordinal)
                 ? "__gcetGetQuestsSystem" : "Game.GetQuestsSystem") + ")\n" +
+            (sceneIdentity ? "            resourceHelper.onUpdate()\n" : "") +
             "        end\n";
         initText = ReplaceOnce(initText, originalBody, optimizedBody,
             "nativeInteractions G-CET coordinator bridge");
@@ -229,7 +232,7 @@ internal static partial class SemanticInjectors
             "local function findPinInteraction(mappin, mappinID)\n" +
             "    if mappinID == nil then return nil end\n" +
             "    local interaction = world.pinInteractions[mappinID]\n" +
-            "    if interaction then return interaction end\n" +
+            "    if interaction and interaction.pinID and interaction.pinID.value == mappinID then return interaction end\n" +
             "    local pos = mappin:GetWorldPosition()\n" +
             "    for _, candidate in pairs(world.getGridInteractions(pos, true)) do\n" +
             "        if candidate.pinID and candidate.pinID.value == mappinID then\n" +
@@ -382,8 +385,6 @@ internal static partial class SemanticInjectors
         // Detect the author's active scene identity semantics, not a game
         // or mod version. A positive fact is a startFactID, and the world
         // callback now hides every unrelated interaction before returning.
-        bool sceneIdentity = Regex.IsMatch(world.Text,
-            @"(?m)^function\s+world\.update\s*\(\s*\)\s*\r?\n[ \t]*local\s+activeSceneID\s*=");
         if (sceneIdentity)
         {
             const string authoredHide = """
@@ -525,6 +526,12 @@ return M
                 StringComparison.Ordinal).Replace(
                 "local runWorld = fullRate and not sceneActive",
                 "local runWorld = fullRate", StringComparison.Ordinal);
+            // Active positive-ID scenes still require authored hide/reconciliation;
+            // avoid acquiring a forward vector which that path never consumes.
+            workerSource = workerSource.Replace(
+                "        local forward = player:GetWorldForward()",
+                "        if sceneActive then\n            world.update(player, position, nil, quests)\n            return\n        end\n        local forward = player:GetWorldForward()",
+                StringComparison.Ordinal);
         }
         context.WriteCoordinator("nativeinteractions_engine_worker.lua", workerSource);
         context.Write(init, initText);
