@@ -12,13 +12,13 @@ from inspect_cet_dispatch import PE, require, sha
 from inspect_cp25_dispatch import extent_evidence, compiled_cold_frame_evidence, stage, clear_inline_candidates, aggregate_dispatch_candidates, require_aggregate_lock_contract
 
 REPO = "giorgioherma/Gs-Cyberpunk2077_Optimizations"
-RUN = 52605007134
-SOURCE = "a9888e405ccc07085f838ababc0fa75f6ba9ba9a"
-DLL = "2922074de1cab51a33a1759e721c8fea4088fa0331edcb2e6ea33a7866d343e4"
-PDB = "6089cf2838d82e904ffd5b8280617c11bf4ccb39586bd969fb0e2a06caaa0087"
-PAYLOAD = (18179374651, "0d3d02cdcae971f429fbdc661c74bf8a2dee5241c2b50ae75e29cf7f4bce2d95",
+RUN = 52611782345
+SOURCE = "d4a27a6d727f7beb0a2dedbc5e16a3c771408482"
+DLL = "e7ef15c1f90c4492d69d309b34681d2e0e12f0bb653c6a04f036d9ce4cd0ba1b"
+PDB = "8251fdb554e76f368ac6e15ee4ac62b66cbb0a9f74dc7a06651d05908fa6f6bb"
+PAYLOAD = (18184576393, "f7cfbabafae768c01e69da8ca3bfe96ad7d8cc5258f0487c2150873d5e2c978e",
            "GCET-CP25-GCO-native-")
-EVIDENCE = (18180577579, "3c9e2dea26a68d7d639c654a96c5fd7093596a0f312c1de58a7700aa07f7f895",
+EVIDENCE = (18184701034, "f239294e7956eef36e5486e7aca4f0086667acf702d196c34019f674d39b5900",
             "CP25-profiler-dispatch-evidence-")
 
 

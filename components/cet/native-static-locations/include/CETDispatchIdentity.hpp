@@ -148,8 +148,8 @@ inline constexpr DispatchImageLayout Cp25OfficialCandidate{
 inline constexpr OwnerOffsets Cp25ProfilerOwnerOffsets{13384,11232,11928,12184,248,12328};
 static_assert(Cp25ProfilerOwnerOffsets.Valid());
 inline constexpr DispatchImageLayout Cp25ProfilerCandidate{
-    ImageKind::Cp25Profiler,"2922074de1cab51a33a1759e721c8fea4088fa0331edcb2e6ea33a7866d343e4",
-    21331968,0x764508,0x764548,0x1232b0,0x15e77a,0x15e5a0,0x705db0,0x606170,0x606170,
+    ImageKind::Cp25Profiler,"e7ef15c1f90c4492d69d309b34681d2e0e12f0bb653c6a04f036d9ce4cd0ba1b",
+    21331968,0x78d5c8,0x78d600,0x1232b0,0x15e77a,0x15e5a0,0x705db0,0x606170,0x606170,
     {0x90,0x4d,0x8b,0xbd,0x70,0x04,0,0},
     {{
         {0x121ed7,0x121ee1,0x1224db,0x121d20,0x1225f3,0x6ff7d8,false,

@@ -43,7 +43,7 @@ constexpr Range kCp25OfficialRanges[] = {
     {0x152e60,0x1538e5},{0x152b80,0x152c7e},{0x5bf320,0x5bf384},
     {0x6b0a00,0x6b0be0,false},{0x6b6200,0x6b6280,false}
 };
-// Independently matched corrected profiler PE/PDB, CI 47678459135.
+// Independently matched corrected CP2.5 profiler PE/PDB, native producer run 52611782345.
  // These file-backed spans contain no image base relocations. Verify the
  // actual dispatch, getter, Clear, personalities and their unwind records
  // before permitting the same native guard transaction.
