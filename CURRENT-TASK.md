@@ -2,7 +2,7 @@
 
 **Updated 2026-12-29.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
 **Active branch:** `dev/cp25-compatibility`  
-**Current source commit:** `3b3aa6ba8d2f6d959e2cf1bd8ed5a18ff988757d` (verified CP2.31 source changes selectively transferred; CP2.5 validation pending)
+**Verified source checkpoint:** `84142b77e1bf4d5c69df1bccbb339043dd73a829` (CP2.5 source transfer, generated semantic output checks, and GRSP artifact validation in progress)
 
 ## Standing state
 
@@ -26,9 +26,10 @@ Report and Resolver continue to read profiler results independently; the report 
 
 ## Rolling task records (maximum 10; newest first)
 
-1. **2026-12-29 — CP2.5 transfer of verified retention and BeAJoyToy fixes — SOURCE IMPLEMENTED; VALIDATION QUEUED**  
-   CP2.31 remains untouched. CP2.5 source commit `3b3aa6ba8d2f6d959e2cf1bd8ed5a18ff988757d` transfers CET’s exact reviewed retention correction; both CET native files and its existing retention contract matched the donor’s pre-fix blobs. GRSP removes only the two event-count caps and adds a source contract, preserving the CP2.5 implementation around them. The CET Resolver adds only the two BeAJoyToy entries and source injectors; semantic catalog now has 113 entries, and the final CRLF/LF-corrected donor injector and Lua behavior contract are included. No native build, Resolver compilation, generated-output check, artifact pin update, G-Engine verification or integrated package has passed yet.  
-   **Next:** run existing CET native, GRSP native and targeted CET semantic checkpoints; inspect produced target-specific artifacts and actual generated output, then validate G-Engine evidence before updating pins or starting full integration.
+1. **2026-12-29 — CP2.5 transfer of verified retention and BeAJoyToy fixes — SEMANTIC AND GRSP CI VERIFIED; CET BUILD OPEN**  
+   CP2.31 remains untouched. Source transfer commit `3b3aa6ba8d2f6d959e2cf1bd8ed5a18ff988757d` contains the exact CET retention donor correction, the two GRSP cap removals, and only the two approved BeAJoyToy semantic entries/injectors. The CET native files and existing retention contract matched the donor’s pre-fix blobs; GRSP’s current generating source is unchanged since producer source `164f81f11786d7330317f49444191d313ad68a5e` (blob `12b0703bf17eb88f3b1381c1d61f5c91d920ae2a`).  
+   CP2.5 semantic run [#70](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52603916860) passed the actual generated ZIP and Lua behavior contract; the log confirms HUD wake lanes and idle/menu/pump input behavior. The catalog has 113 rules. GRSP native run [#21](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52601788132) is GREEN with strict-F11 tests and artifact `18178789959`, archive SHA-256 `3f3264675dca47c5ed85f063c20c642277c28096ba9d459c0ef3173c056753d3`, DLL SHA-256 `17f21bcbf80e8b812397893f84cec7015881374206cbc8318d5258d844da92de`, target 2.5 provenance. The corresponding `GrspNative` pin fields now point to this artifact. A second GRSP test-strengthening build is still running. CET native run [#20](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52601502378) remains in its Windows build step; no CET artifact/evidence is available yet.  
+   **Next:** finish CET build and paired PDB evidence; validate G-Engine against that exact DLL; then update remaining relevant pins and run the full CP2.5 integration snapshot.
 
 1. **2026-12-26 — CP2.5 distribution minimization — PHASES 1–5 COMPLETE; run #71 VERIFIED**
    Baseline is the exact current CP2.5 #59 archive: 681 files, 93,014,619 compressed bytes, 216,452,151 uncompressed bytes. It contains 221 non-English satellite resource DLLs and 7 PDBs. The package now excludes those 228 entries and keeps all seven PDBs in a separate debug artifact. The existing managed publish and private runtime staging copy were adjusted for English-only resources; explicit artifact upload policy excludes hidden files. Runtime marker files `.version` remain intact in staging; exact artifact-visible inventory expects those two hidden files to be omitted by artifact upload.
