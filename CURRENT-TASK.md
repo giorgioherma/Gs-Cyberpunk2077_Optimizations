@@ -2,7 +2,7 @@
 
 **Updated 2026-12-29.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
 **Active branch:** `dev/cp25-compatibility`  
-**Verified package source checkpoint:** `b956ce17de916f8709584fa483200aec9199a02d` (full CP2.5 v1.2.8 development snapshot #83 GREEN; CP2.31 branch untouched; no release or live-install changes).
+**Verified package source checkpoint:** `bddda0aefa2d6412a4160f8bcaec8c5adfd21a4b` (full CP2.5 v1.2.8 development snapshot #84 GREEN; CP2.31 branch untouched; no release or live-install changes).
 
 ## Standing state
 
@@ -26,8 +26,8 @@ Report and Resolver continue to read profiler results independently; the report 
 
 ## Rolling task records (maximum 10; newest first)
 
-1. **2026-12-29 — CP2.5 RedWindows 3.0.3 render dormancy port — SCC GREEN; FULL SNAPSHOT RUNNING**
-   CP2.5 transfer commit `00b81fbd2f88cd2a3436fc6ac0f7e9808cb89978` ports the verified implementation from CP2.31 commit `b40354689358eca91774266627ac1b64697e93bd`, adds the four-owner replay contract for `RW_RcfPanel.reds`, and preserves CP2.5-specific generation stages. Optimization workflow [#71](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52623533803) passed the focused generated-output regression suite and the official Windows SCC proof. The full integration snapshot is now running. No native components or CP2.31 files were changed.
+1. **2026-12-29 — CP2.5 RedWindows 3.0.3 render dormancy port — FULL DEVELOPMENT SNAPSHOT GREEN**
+   CP2.5 transfer commit `00b81fbd2f88cd2a3436fc6ac0f7e9808cb89978` ports the verified implementation from CP2.31 commit `b40354689358eca91774266627ac1b64697e93bd`, adds the four-owner replay contract for `RW_RcfPanel.reds`, and preserves CP2.5-specific generation stages. Optimization workflow [#71](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52623533803) passed the focused generated-output regression suite and official Windows SCC proof. Full integration workflow [#84](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52623881879) completed GREEN on snapshot source `bddda0aefa2d6412a4160f8bcaec8c5adfd21a4b`, including target preparation, owner lifecycle, Direct/MO2 admission, CET 1.38.0, WPF installer and combined owner composition. Main GCO v1.2.8 CP2.5 development artifact [18188876619](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52623881879/artifacts/18188876619), `Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run84-a1`, 86,739,228 bytes; SHA-256 `bb2cf1e40f4eac08d2694cc04fc36c3d4e58a2305955fe1a5d942fd891afa76e`. Separate debug artifact [18189061204](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52623881879/artifacts/18189061204), SHA-256 `6601e53a104ade0b59eb25d33fbee9b3aa701077657eace5f23c92923559e2db`. No native components, CP2.31 files or releases were changed. Live-game compatibility and measured performance remain for owner validation.
 
 1. **2026-12-29 — CP2.5 transfer of verified retention and BeAJoyToy fixes — FULL DEVELOPMENT SNAPSHOT GREEN**
    CP2.31 remained untouched. Source transfer commit `3b3aa6ba8d2f6d959e2cf1bd8ed5a18ff988757d` brought in the reviewed CET uncapped retention correction, only the GRSP spike/hot-path cap removals, and the two approved BeAJoyToy rules/injectors. The CP2.5 semantic catalog contains 113 rules. Semantic workflow [#70](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52603916860) passed generated-output, pristine/generic-input, repeated-run, safety and line-ending contracts.
