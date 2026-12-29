@@ -58,6 +58,7 @@ internal static partial class SemanticInjectors
             "rica-lazy-completion-details" or
             "rica-engine-worker" or
             "questrunner-engine-worker" or
+            "beajoytoy-hud-idle" or "beajoytoy-input-diagnostic-idle" or
             "sitanywhere-engine-worker" or
             "infinitegigs-empty-queue-fastpath" or
             "native-location-yaiba-bathtub" or "yaiba-native-worker" or "native-location-ziggy-offered" or "ziggy-native-worker" or "native-location-cyberstunts";
@@ -68,6 +69,8 @@ internal static partial class SemanticInjectors
 
         return candidate.RuleId switch
         {
+            "beajoytoy-hud-idle" => ApplyBeAJoyToyHudIdle(context),
+            "beajoytoy-input-diagnostic-idle" => ApplyBeAJoyToyInputDiagnosticIdle(context),
             "combat" => ApplyCombat(context),
             "gta-joyride" => ApplyJoyRide(context),
             "repeatable-cyberpsychos" => ApplyRepeatableCyberpsychos(context),

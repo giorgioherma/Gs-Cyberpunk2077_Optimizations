@@ -7164,8 +7164,8 @@
         ],
         "alreadySatisfiedMarker": "G-CET semantic:rica-engine-worker-v1",
         "expectedMarkerFileCount": 1,
-      "completionVerifier": "RICA_ENGINE_WORKER_GRAPH",
-      "sourceCompletionAuthoritative": true
+        "completionVerifier": "RICA_ENGINE_WORKER_GRAPH",
+        "sourceCompletionAuthoritative": true
       },
       "behavior": {
         "handler": "SEMANTIC_SOURCE_COORDINATOR",
@@ -8402,6 +8402,119 @@
         "measuredPeakExclusiveMsPerSecond": 0.494138,
         "admitted": true,
         "evidenceStack": "CET-20261029-204841_F80F_AUTOLOOT"
+      },
+      "catalogRole": "SEMANTIC_HOT_MOD",
+      "deliveryPolicy": "LIVE_SOURCE_INJECTION_ONLY",
+      "presencePolicy": "REQUIRE_LIVE_MOD_FOLDER",
+      "referenceOverrideAllowed": false
+    },
+    {
+      "id": "beajoytoy-hud-idle",
+      "identityHints": [
+        "BeAJoyToy"
+      ],
+      "policyClass": "SEMANTIC_SOURCE_PROVEN_IDLE_FASTPATH",
+      "callbacks": [
+        {
+          "kind": "event",
+          "target": "onDraw",
+          "role": "source-proven idle fastpath"
+        }
+      ],
+      "sourceProof": {
+        "ownerAll": [
+          "function Hud.Draw()",
+          "local cam = Proj.Read()",
+          "safe(drawMenu, dl)",
+          "function Shift.Active() return Shift.on end",
+          "function Client.Marks()",
+          "function Debt.Marks()",
+          "function Approach.Ring()"
+        ],
+        "alreadySatisfiedMarker": "G-CET semantic:beajoytoy-hud-idle",
+        "expectedMarkerFileCount": 1,
+        "sourceCompletionAuthoritative": true
+      },
+      "behavior": {
+        "handler": "SEMANTIC_SOURCE_OWNED_ALLOCATION_FASTPATH",
+        "concepts": [
+          "directStateDemand",
+          "originalActivePath",
+          "noPollingDelay",
+          "liveSourceProof"
+        ],
+        "note": "Skip the empty, off-shift full-screen HUD before player/camera/ImGui work. Preserve overlay preview, debt/loot, clients, aim/flash/note, scene, menu and feed demand, and menu animation decay."
+      },
+      "generation": {
+        "enabled": true,
+        "sourceIndependentAdmission": true,
+        "patchStyle": "source-injection",
+        "shipReferenceOverride": false,
+        "requiresCurrentSourceProof": true,
+        "requiresIdempotenceMarker": true,
+        "implementationStatus": "ACTIVE_SOURCE_INJECTOR"
+      },
+      "runtimeAdmission": {
+        "thresholdMsPerSecond": 3,
+        "measuredPeakExclusiveMsPerSecond": 23.500097,
+        "admitted": true,
+        "evidenceStack": "CET_20261229_190321",
+        "rationale": "Post-generic CP2.31 capture and exact installed-source verification; improvement requires a fresh capture."
+      },
+      "catalogRole": "SEMANTIC_HOT_MOD",
+      "deliveryPolicy": "LIVE_SOURCE_INJECTION_ONLY",
+      "presencePolicy": "REQUIRE_LIVE_MOD_FOLDER",
+      "referenceOverrideAllowed": false
+    },
+    {
+      "id": "beajoytoy-input-diagnostic-idle",
+      "identityHints": [
+        "BeAJoyToy"
+      ],
+      "policyClass": "SEMANTIC_SOURCE_PROVEN_IDLE_FASTPATH",
+      "callbacks": [
+        {
+          "kind": "Observe",
+          "target": "PlayerPuppet::OnAction",
+          "role": "source-proven idle fastpath"
+        }
+      ],
+      "sourceProof": {
+        "ownerAll": [
+          "function Input.Install()",
+          "if not (Input.menu or Input.pump) then",
+          "if ok2 and JT[name] then Input.jtSeen = true end",
+          "pcall(onAction, action, consumer)"
+        ],
+        "alreadySatisfiedMarker": "G-CET semantic:beajoytoy-input-diagnostic-idle",
+        "expectedMarkerFileCount": 1,
+        "sourceCompletionAuthoritative": true
+      },
+      "behavior": {
+        "handler": "SEMANTIC_SOURCE_OWNED_ALLOCATION_FASTPATH",
+        "concepts": [
+          "directStateDemand",
+          "originalActivePath",
+          "noPollingDelay",
+          "liveSourceProof"
+        ],
+        "note": "Skip idle action-name conversion only after Input Loader detection succeeded. Preserve first detection, active input and fallback handling."
+      },
+      "generation": {
+        "enabled": true,
+        "sourceIndependentAdmission": true,
+        "patchStyle": "source-injection",
+        "shipReferenceOverride": false,
+        "requiresCurrentSourceProof": true,
+        "requiresIdempotenceMarker": true,
+        "implementationStatus": "ACTIVE_SOURCE_INJECTOR"
+      },
+      "runtimeAdmission": {
+        "thresholdMsPerSecond": 3,
+        "measuredPeakExclusiveMsPerSecond": 3.158017,
+        "admitted": true,
+        "evidenceStack": "CET_20261229_190321",
+        "rationale": "Post-generic CP2.31 capture and exact installed-source verification; improvement requires a fresh capture."
       },
       "catalogRole": "SEMANTIC_HOT_MOD",
       "deliveryPolicy": "LIVE_SOURCE_INJECTION_ONLY",
