@@ -19,3 +19,4 @@ CP2.31-resolver-diagnostic-preserve-fresh-capture-validation-20261228
 CP2.31-GRSP-native-ad6eba3-uncapped-retention-20261228
 CP2.31-CET-native-8a76657-uncapped-retention-owner-2743-20261229
 CP2.31-BeAJoyToy-idle-resolver-owner-2745-20261229
+2026-12-29 CP2.31 RedWindows 3.0.3 RCF guard and redundant slider redraw: SCC #231 GREEN, exact b40354689358eca91774266627ac1b64697e93bd; validate full GCO dev artifact.
