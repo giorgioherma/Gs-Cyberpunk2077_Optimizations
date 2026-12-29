@@ -808,7 +808,7 @@ def aggregate_dispatch_candidates(pe,code,layouts,owner_data,profiled):
     records=set(struct.iter_unpack("<III",pe.read_rva(*pe.exception_directory)))
     imports=pe.imports()
     execute=int(code["ExecuteChain"][0]["rva"],16)
-    specs=(("HookRunPureScriptFunction",0x122037,"488945e8"),("HandleOverridenFunction",0x122916,"48894500")) if profiled else (
+    specs=(("HookRunPureScriptFunction",0x121ed7,"488945e8"),("HandleOverridenFunction",0x1227b6,"48894500")) if profiled else (
            ("HookRunPureScriptFunction",0x11c97d,"488945d8"),("HandleOverridenFunction",0x11d238,"48894500"))
     result={}
     for name,guard,saved_bytes in specs:

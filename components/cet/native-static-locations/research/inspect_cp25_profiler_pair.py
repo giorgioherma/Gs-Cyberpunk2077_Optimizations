@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import uuid
-from inspect_cet_dispatch import PE, PDB, TARGETS, check_pair, require, sha, class_layouts
+from inspect_cet_dispatch import PE, PDB, TARGETS, check_pair, require, sha, class_layouts, TypeLayouts, global_data_records, owner_layout_proof
 from inspect_cp25_dispatch import EXTRA, debug_procedures, merge_procedures, compiled_code_evidence, stage
 
 
@@ -56,6 +56,24 @@ def main():
         layouts = stage(report, "compiledCallbackMembership", lambda: class_layouts(pdb, args.pdb, pdbutil))
     else:
         report["stages"]["compiledCallbackMembership"] = {"status": "NOT_PROVEN", "reason": "llvm-pdbutil unavailable"}
+    if layouts:
+        def compiled_owner_layout():
+            types = TypeLayouts(pdb, args.pdb, pdbutil)
+            override = layouts["FunctionOverride"]
+            lock = types.layout(types.member_index(override["fields"]["m_lock"]))
+            slots = set()
+            for name, ti, rva, flags in global_data_records(pdb, pe):
+                if (name == "s_pOverride" or name.startswith("?s_pOverride@@")) and ti in types.types and types.types[ti][0] == 0x1002:
+                    if types.full_index(types.pointer_target(ti)) == int(override["type_index"], 16):
+                        slots.add(rva)
+            require(len(slots) == 1, "Exact override singleton data symbol unresolved")
+            return owner_layout_proof(pe, pdb, args.pdb, pdbutil, layouts,
+                {"mutex": lock, "singleton_slot": hex(next(iter(slots)))},
+                verify_stock_constants=False)
+        stage(report, "compiledOwnerLayout", compiled_owner_layout)
+    else:
+        report["stages"]["compiledOwnerLayout"] = {
+            "status": "NOT_PROVEN", "reason": "matched callback layouts unavailable"}
     code = compiled_code_evidence(pe, pdb, matches, inline, layouts)
     report["stages"]["compiledCodeCandidates"] = {"status": "EVIDENCE", "result": code}
     args.output.parent.mkdir(parents=True, exist_ok=True)

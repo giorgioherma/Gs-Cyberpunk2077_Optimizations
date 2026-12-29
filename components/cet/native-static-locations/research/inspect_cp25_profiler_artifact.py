@@ -46,40 +46,6 @@ def member(z, filename):
     return z.read(names[0])
 
 
-def compiled_owner(pe, records):
-    # Independently matched constructor, allocation, publication and
-    # startup witnesses from corrected PE. No neighboring-slot inference.
-    witnesses = {
-        0x2b660:"b948340000", 0x2b672:"488bc8e806a1fdff",
-        0x2b682:"4889057f8e7300", 0x57af:"488bf1",
-        0x595e:"488d9e582a0000", 0x5a85:"488d8b88010000",
-        0x5a9e:"e8dde91800", 0x5aa4:"66c783d00500000000",
-        0x1944bf:"488bf9", 0x19473a:"488d9fb8020000",
-        0x1947c5:"4889bbf8000000", 0x1947cf:"4c89ab00010000",
-        0x194846:"48891dfbfc5c00", 0x158015:"c685d005000001",
-    }
-    for at, raw in witnesses.items():
-        require(pe.read_rva(at,len(bytes.fromhex(raw))).hex()==raw,
-                f"Corrected profiler owner witness changed {at:#x}")
-        require(any(a<=at<b for a,b,_ in records),f"Owner witness outside linked extent {at:#x}")
-    def rel(at, size, offset):
-        return at+size+struct.unpack("<i",pe.read_rva(at+offset,4))[0]
-    def field(at, offset):
-        return struct.unpack("<I",pe.read_rva(at+offset,4))[0]
-    vm=field(0x595e,3)
-    scripting=vm+field(0x5a85,3)
-    override=scripting+field(0x19473a,3)
-    owner={"size":field(0x2b660,1),"scripting":scripting,"override":override,
-           "mutex":override+field(0x1947cf,3),"scriptingBackPointer":field(0x1947c5,3),
-           "startup":vm+field(0x158015,2),"root_slot":hex(rel(0x2b682,7,3)),
-           "singleton_slot":hex(rel(0x194846,7,3))}
-    require(owner=={"size":13384,"scripting":11232,"override":11928,"mutex":12184,
-                    "scriptingBackPointer":248,"startup":12328,
-                    "root_slot":"0x764508","singleton_slot":"0x764548"},
-            "Corrected profiler owner layout mismatch")
-    return owner
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--work", type=Path, required=True)
@@ -97,6 +63,31 @@ def main():
             and provenance["targetGame"] == "2.5" and provenance["targetCET"] == "1.38.1",
             "Profiler binary/manifest identity mismatch")
     pe = PE(image)
+    owner_stage = report.get("stages", {}).get("compiledOwnerLayout", {})
+    require(owner_stage.get("status") == "EVIDENCE", "Matched PDB owner layout evidence unavailable")
+    owner = owner_stage["result"]
+    roots = owner.get("root_singleton_candidates", [])
+    slots = owner.get("override_singleton_data_symbols", [])
+    require(len(roots) == 1 and len(slots) == 1,
+            "Unique exact owner singleton identities absent")
+    require(owner.get("singleton_slot") == slots[0]["rva"],
+            "PDB owner singleton symbol mismatch")
+    owner_layout = {
+        "size": owner["cet_size"],
+        "scripting": sum(x["offset"] for x in owner["embedded_members"][:2]),
+        "override": owner["override_relative_offset"],
+        "mutex": owner["mutex_relative_offset"],
+        "scriptingBackPointer": owner["scripting_back_pointer_offset"],
+        "startup": owner["startup_marker_cet_offset"],
+        "root_slot": roots[0]["pointer_rva"],
+        "singleton_slot": owner["singleton_slot"],
+        "scope": owner["scope"],
+    }
+    require(owner_layout["size"] > 0 and owner_layout["size"] <= PE(image).image_size and
+            owner_layout["scripting"] < owner_layout["size"] and
+            owner_layout["override"] < owner_layout["size"] and
+            owner_layout["mutex"] <= owner_layout["size"] - 8,
+            "Matched PDB owner layout is internally invalid")
     require(report["sourceCommit"] == SOURCE and str(report["producerRun"]) == str(RUN)
             and report["imageSha256"] == DLL and report["pdbSha256"] == PDB
             and report["codeviewGuid"] == str(uuid.UUID(bytes_le=pe.identity[0]))
@@ -139,7 +130,7 @@ def main():
             result["candidates"][key].append(item)
         require(result["candidates"][key], "No decoded profiler candidate: "+key)
     result["stages"]={}
-    stage(result,"compiledOwner",lambda:compiled_owner(pe,records))
+    result["stages"]["compiledOwnerLayout"] = {"status": "EVIDENCE", "result": owner_layout}
     if len(code["ExecuteChain"])==1:
         stage(result,"compiledColdInvocation",lambda:compiled_cold_frame_evidence(pe,code["ExecuteChain"][0],True))
     # Matched profiler PDB callback member evidence must actually exist.
@@ -148,9 +139,9 @@ def main():
     layouts=result["layouts"]
     if layouts and layouts.get("status")=="EVIDENCE":
         stage(result,"aggregateDispatchCandidates",lambda:aggregate_dispatch_candidates(
-            pe,code,layouts["result"],{"singleton_slot":"0x764548"},True))
+            pe,code,layouts["result"],{"singleton_slot":owner_layout["singleton_slot"]},True))
         stage(result,"inlineClearCandidates",lambda:clear_inline_candidates(
-            pe,None,report["inlineSites"],layouts["result"],{"singleton_slot":"0x764548"}))
+            pe,None,report["inlineSites"],layouts["result"],{"singleton_slot":owner_layout["singleton_slot"]}))
     else:
         result["stages"]["inlineClearCandidates"]={"status":"NOT_PROVEN","reason":"matched profiler PDB member layout absent"}
     # Reuse matched linked public symbol references for possible root
