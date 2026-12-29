@@ -407,7 +407,7 @@ def compiled_cold_frame_evidence(pe, obj, profiled):
     _, graph = instruction_graph(pe,[record])
     ordered = list(graph.values())
     iterator = "r12" if profiled else "r14"
-    phases = (("Before",0x123518,0x1237e9,0x18),("After",0x123e91,0x124163,0x38)) if profiled else (
+    phases = (("Before",0x1233b8,0x123689,0x18),("After",0x123d31,0x124003,0x38)) if profiled else (
               ("Before",0x11dd30,0x11de5f,0x18),("After",0x11e470,0x11e596,0x38))
     expected_base, expected_disp = ("rsp",0x68) if profiled else ("rbp",-0x68)
     out={"frame":[hex(start),hex(end)],"unwind":obj["unwind"],"stages":{}}
