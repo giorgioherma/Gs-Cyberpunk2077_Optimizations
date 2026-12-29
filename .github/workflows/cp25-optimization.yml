@@ -594,6 +594,7 @@ jobs:
           ./components/cet/tests/HotModGcFastpathsContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver"
           ./components/cet/tests/CyberTrialsSemanticCompositionContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver"
           python components/cet/tests/test_cp25_cybertrials_emitted_lua.py "$env:RUNNER_TEMP/gcet-cybertrials-semantic-composition/current-layout-emitted"
+          ./components/cet/tests/ResidualDormancySemanticContract.ps1 -ResolverRoot "$env:RUNNER_TEMP/cp25-resolver" -LuaJitExe ".cp25-luajit/src/luajit.exe"
           if ($LASTEXITCODE -ne 0) { throw 'CYBERTRIALS_CURRENT_LUA_CONTRACT_FAILED' }
       - name: Test official author 2.5 release and historical owner through existing generator
         shell: pwsh
