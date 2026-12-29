@@ -148,17 +148,17 @@ inline constexpr DispatchImageLayout Cp25OfficialCandidate{
 inline constexpr OwnerOffsets Cp25ProfilerOwnerOffsets{13384,11232,11928,12184,248,12328};
 static_assert(Cp25ProfilerOwnerOffsets.Valid());
 inline constexpr DispatchImageLayout Cp25ProfilerCandidate{
-    ImageKind::Cp25Profiler,"ed5a33c84d7747c37b926d669c1cdce7eb30abcb8293c7609e7aa3999a950e7d",
-    21323776,0x764508,0x764548,0x123410,0x15e3da,0x15e200,0x704c64,0x605a40,0x605a40,
+    ImageKind::Cp25Profiler,"2922074de1cab51a33a1759e721c8fea4088fa0331edcb2e6ea33a7866d343e4",
+    21331968,0x764508,0x764548,0x1232b0,0x15e77a,0x15e5a0,0x705db0,0x606170,0x606170,
     {0x90,0x4d,0x8b,0xbd,0x70,0x04,0,0},
     {{
-        {0x122037,0x122041,0x12263b,0x121e80,0x122753,0x6fe854,false,
-         {0x80,0x7b,0x78,0,0x0f,0x85,0xfa,0x05,0,0},PreMarshallingShape::RbxNodeRbpMinus18,10,0x1225b2},
-        {0x122916,0x122920,0x1232f5,0x122760,0x123402,0x6fe92c,false,
-         {0x80,0x7b,0x78,0,0x0f,0x85,0xd5,0x09,0,0},PreMarshallingShape::RbxNodeRbpZero,10,0x123279}
+        {0x121ed7,0x121ee1,0x1224db,0x121d20,0x1225f3,0x6ff7d8,false,
+         {0x80,0x7b,0x78,0,0x0f,0x85,0xfa,0x05,0,0},PreMarshallingShape::RbxNodeRbpMinus18,10,0x122452},
+        {0x1227b6,0x1227c0,0x123195,0x122600,0x1232a2,0x6ff8b0,false,
+         {0x80,0x7b,0x78,0,0x0f,0x85,0xd5,0x09,0,0},PreMarshallingShape::RbxNodeRbpZero,10,0x123119}
     }},
     Cp25ProfilerOwnerOffsets,8,
-    {0x15dfc0,0x15df00,0x15e1c7,0x704c28,0x6058fa,8,{0x90,0x4c,0x8b,0xb5,0xe8,0x02,0,0}},0x15ecca
+    {0x15e360,0x15e2a0,0x15e567,0x705d74,0x60602a,8,{0x90,0x4c,0x8b,0xb5,0xe8,0x02,0,0}},0x15f06a
 };
 inline constexpr const DispatchImageLayout* CandidateImageLayout(ImageKind kind) noexcept {
     return kind==ImageKind::Cp25Official?&Cp25OfficialCandidate:
@@ -195,10 +195,10 @@ inline constexpr BeforeInvocationFrame Cp25OfficialAfterFrame{
     0x11dc30,0x11e76d,0x6b0bb0,0x68,{0x11e48c,0x11e48c},InvocationFrameShape::RbpMinusR14
 };
 inline constexpr BeforeInvocationFrame Cp25ProfilerBeforeFrame{
-    0x123410,0x12433a,0x6fea18,0x68,{0x12353e,0x123685},InvocationFrameShape::RspR12
+    0x1232b0,0x1241da,0x6ff99c,0x68,{0x1233de,0x123525},InvocationFrameShape::RspR12
 };
 inline constexpr BeforeInvocationFrame Cp25ProfilerAfterFrame{
-    0x123410,0x12433a,0x6fea18,0x68,{0x123ebe,0x12400d},InvocationFrameShape::RspR12
+    0x123410,0x12433a,0x6fea18,0x68,{0x123d5e,0x123ead},InvocationFrameShape::RspR12
 };
 inline constexpr const BeforeInvocationFrame* AfterFrame(ImageKind kind)noexcept{
     return kind==ImageKind::Official?&OfficialAfterFrame:
@@ -239,10 +239,10 @@ inline constexpr IndividualBeforeSite Cp25OfficialIndividualAfter{
     0x11e470,0x11e475,0x11e596,0,5,{0x48,0x8b,0x44,0x24,0x50},IndividualFrameShape::Cp25RbpR14
 };
 inline constexpr IndividualBeforeSite Cp25ProfilerIndividualBefore{
-    0x123518,0x12351d,0x1237e9,0xaeaa0,5,{0xe8,0x83,0xb5,0xf8,0xff},IndividualFrameShape::Cp25RspR12Getter
+    0x1233b8,0x1233bd,0x123689,0xaeaa0,5,{0xe8,0xe3,0xb6,0xf8,0xff},IndividualFrameShape::Cp25RspR12Getter
 };
 inline constexpr IndividualBeforeSite Cp25ProfilerIndividualAfter{
-    0x123e91,0x123e96,0x124163,0xaeaa0,5,{0xe8,0x0a,0xac,0xf8,0xff},IndividualFrameShape::Cp25RspR12Getter
+    0x123d31,0x123d36,0x124003,0xaeaa0,5,{0xe8,0x0a,0xac,0xf8,0xff},IndividualFrameShape::Cp25RspR12Getter
 };
 inline constexpr const IndividualBeforeSite* IndividualAfter(ImageKind kind)noexcept{
     return kind==ImageKind::Official?&OfficialIndividualAfter:

@@ -25,15 +25,15 @@
         CetOfficialArchiveSha256 = '2e52be4ed431fad787e64ecbf75db346b4224577d2b89894912bc3f159020e73'
         # Exact central producer; D3 corrected-profiler parity CI verified.
         CetNativeBranch = 'dev/cp25-compatibility'
-        CetNativeSource = '03cb4e71c5c2ff0d6683bfd6fbccf13f806a9e2f'
+        CetNativeSource = 'a9888e405ccc07085f838ababc0fa75f6ba9ba9a'
         CetNativeWorkflow = '.github/workflows/cp25-native.yml'
-        CetNativeRun = 47342589062
-        CetNativeArtifact = 15846272929
+        CetNativeRun = 52605007134
+        CetNativeArtifact = 18179374651
         CetNativeArtifactName = 'GCET-CP25-GCO-native-03cb4e71c5c2ff0d6683bfd6fbccf13f806a9e2f'
-        CetNativeArchiveSha256 = '9c9c6eff86484121f5d7ca5f9cdaf9541c593b9a9cbb3f7593fbcd1a187504da'
-        CetNativeDllSha256 = 'ed5a33c84d7747c37b926d669c1cdce7eb30abcb8293c7609e7aa3999a950e7d'
-        CetNativeEvidenceArtifact = 15846522822
-        CetNativeEvidenceArchiveSha256 = 'e782aff66c7059776a257c06eef5ea4822d7c4459a392e7daa76a9c069bc1a81'
+        CetNativeArchiveSha256 = '0d3d02cdcae971f429fbdc661c74bf8a2dee5241c2b50ae75e29cf7f4bce2d95'
+        CetNativeDllSha256 = '2922074de1cab51a33a1759e721c8fea4088fa0331edcb2e6ea33a7866d343e4'
+        CetNativeEvidenceArtifact = 18180577579
+        CetNativeEvidenceArchiveSha256 = '3c9e2dea26a68d7d639c654a96c5fd7093596a0f312c1de58a7700aa07f7f895'
         # Archive digest is NOT the inner DLL hash. Verify extracted bytes/provenance before admission.
         CentralImportCommit = '43aa2c41580844f8f7bfa243797e53eb0b03154a'
         CetLocalSourcePath = 'components/cet'

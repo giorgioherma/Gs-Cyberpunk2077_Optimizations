@@ -1,2 +1,2 @@
 dispatch
-2026-12-06 corrected profiler R12 exact candidate verification
+2026-12-29-cp25-profiler-retention-dispatch-revalidation
