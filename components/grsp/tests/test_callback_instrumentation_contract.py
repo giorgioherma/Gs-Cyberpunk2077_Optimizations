@@ -61,7 +61,7 @@ class CallbackInstrumentationContract(unittest.TestCase):
         # the historical dropped-count output fields for schema compatibility.
         self.assertNotIn("const MAX_SPIKE_EVENTS", self.native)
         self.assertNotIn("const MAX_HOT_PATH_EVENTS", self.native)
-        body = self.native.split("if let Some((spike, hot_path)) = sparse_event {", 1)[1].split("\\n    }\\n}", 1)[0]
+        body = self.native.split("if let Some((spike, hot_path)) = sparse_event {", 1)[1].split("\n    }\n}", 1)[0]
         self.assertIn("spikes.push(spike);", body)
         self.assertIn("paths.push(hot_path);", body)
         self.assertNotIn("spikes.len() <", body)
