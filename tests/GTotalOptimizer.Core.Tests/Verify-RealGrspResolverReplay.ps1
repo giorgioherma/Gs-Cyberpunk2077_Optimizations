@@ -2282,6 +2282,9 @@ try {
           $pt=Get-Content -LiteralPath $p -Raw
           $guard='if !win.IsRendered() && !win.GCO_RcfHasPendingInput() { return; }'
           if (!$pt.Contains($guard) -or
+              ([regex]::Matches($pt,'win\.GCO_RcfSyncRenderedSlider\(')).Count -ne 2 -or
+              !$wt.Contains('public func GCO_RcfSyncRenderedSlider(id: CName, value: Float) -> Void') -or
+              !$wt.Contains('if previous != widget.floatValue || widget.floatValue == 0.0') -or
               $pt.IndexOf($guard) -le $pt.IndexOf('win.SetOverlayOnly(true);') -or
               $pt.IndexOf($guard) -ge $pt.IndexOf('entry.provider.BuildSchema()') -or
               !$wt.Contains('public func GCO_RcfHasPendingInput() -> Bool') -or

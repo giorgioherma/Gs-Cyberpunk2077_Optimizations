@@ -104,6 +104,89 @@ WINDOW_PATH = "RedWindows/RW_Window.reds"
 GUARD = "if !win.IsRendered() && !win.GCO_RcfHasPendingInput() { return; }"
 
 
+LAYOUT = """    let sig: String = "";
+    for tab in schema.tabs {
+      for section in tab.sections {
+        sig += s"|\\(section.name)";
+      }
+    }
+    if !Equals(sig, win.layoutSig) {
+      if StrLen(win.layoutSig) > 0 {
+        let scroll: Int32 = win.scrollRow;
+        win.Reset();
+        win.scrollRow = scroll;
+        mgr.EnsureBuilt(win);
+      }
+      win.layoutSig = sig;
+    }
+"""
+SLIDER_ROWS = """    if row.isInt {
+      let curI: Int32 = DVRCF.GetInt(gi, modId, row.key);
+      let vi: Int32 = win.SliderI(id, row.label, Cast<Int32>(row.minValue),
+        Cast<Int32>(row.maxValue), curI, Cast<Int32>(row.stepValue));
+      if win.Changed(id) {
+        DVRCF.SetInt(gi, modId, row.key, vi);
+      } else {
+        win.SetValueF(id, Cast<Float>(curI));
+      }
+    } else {
+      let curF: Float = DVRCF.GetFloat(gi, modId, row.key);
+      let vf: Float = win.SliderF(id, row.label, row.minValue, row.maxValue, curF, row.stepValue);
+      if win.Changed(id) {
+        DVRCF.SetFloat(gi, modId, row.key, vf);
+      } else {
+        win.SetValueF(id, curF);
+      }
+    }
+"""
+SLIDER_WINDOW = r"""  public func SliderI(id: CName, label: String, min: Int32, max: Int32, initial: Int32, opt step: Int32) -> Int32 {
+    let widget: ref<RWWidget> = this.Find(id);
+    if !IsDefined(widget) { widget = this.Ensure(id, RWKind.SliderI); }
+    this.UpdateSliderVisual(widget);
+    return RoundMath(widget.floatValue);
+  }
+  public func SliderF(id: CName, label: String, min: Float, max: Float, initial: Float, opt step: Float) -> Float {
+    let widget: ref<RWWidget> = this.Find(id);
+    if !IsDefined(widget) { widget = this.Ensure(id, RWKind.SliderF); }
+    this.UpdateSliderVisual(widget);
+    return widget.floatValue;
+  }
+  public func SetValueF(id: CName, value: Float) -> Void {
+    let widget: ref<RWWidget> = this.Find(id);
+    if IsDefined(widget) {
+      widget.floatValue = widget.Snap(value);
+      this.UpdateSliderVisual(widget);
+    }
+  }
+  private func UpdateSliderVisual(widget: ref<RWWidget>) -> Void {
+    if !Equals(widget.kind, RWKind.SliderF) && !Equals(widget.kind, RWKind.SliderI) { return; }
+    let cw: Float = widget.cellW > 0.0 ? widget.cellW : this.w - 2.0 * this.Pad();
+    let trackX: Float = cw * 0.5;
+    let trackW: Float = cw * 0.5 - 10.0;
+    if IsDefined(widget.text) {
+      let maxChars: Int32 = Cast<Int32>((trackX - 100.0 * this.UIScale()) / (11.0 * this.UIScale()));
+      if maxChars > 4 && StrLen(widget.label) > maxChars {
+        widget.text.SetText(StrLeft(widget.label, maxChars - 2) + "...");
+      } else {
+        widget.text.SetText(widget.label);
+      }
+    }
+    if ArraySize(widget.extraTexts) > 0 && IsDefined(widget.extraTexts[0]) {
+      widget.extraTexts[0].SetText(Equals(widget.kind, RWKind.SliderI) || widget.stepValue >= 1.0
+        ? s"\(RoundMath(widget.floatValue))" : FloatToStringPrec(widget.floatValue, widget.Decimals()));
+      widget.extraTexts[0].SetMargin(inkMargin(trackX - 8.0, 0.0, 0.0, 0.0));
+    }
+    if IsDefined(widget.fill) {
+      widget.fill.SetMargin(inkMargin(trackX, 0.0, 0.0, 0.0));
+      widget.fill.SetSize(trackW, 8.0 * this.UIScale());
+    }
+    if IsDefined(widget.knob) {
+      widget.knob.SetMargin(inkMargin(trackX + widget.SliderT() * trackW, 0.0, 0.0, 0.0));
+    }
+  }
+"""
+
+
 class RedWindowsRenderDormancyTests(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
@@ -278,6 +361,54 @@ class RedWindowsRenderDormancyTests(unittest.TestCase):
         self.assertNotIn(PANEL_PATH, out)
         self.assertNotIn("GCO_RcfHasPendingInput", out[WINDOW_PATH])
         self.assertIn("IsRendered()", out[WINDOW_PATH])
+
+    def test_rcf_current_layout_preserved_and_pair_redraw_optimized(self):
+        stock = self.stock()
+        stock[PANEL_PATH] = PANEL.replace(
+            "    RWRcfPanel.RenderRow", LAYOUT+"    RWRcfPanel.RenderRow").replace(
+            "    let cur: Bool", SLIDER_ROWS+"    let cur: Bool")
+        stock[WINDOW_PATH] = WINDOW.replace("  public let visible", SLIDER_WINDOW+"  public let visible")
+        report, out = self.generate(stock)
+        self.assertEqual(report["status"], "APPLIED", report)
+        self.assertIsNone(report["reason"], report)
+        self.assertIn(LAYOUT, out[PANEL_PATH])
+        self.assertEqual(out[PANEL_PATH].count("win.GCO_RcfSyncRenderedSlider("), 2)
+        self.assertIn("DVRCF.SetInt(gi, modId, row.key, vi);", out[PANEL_PATH])
+        self.assertIn("DVRCF.SetFloat(gi, modId, row.key, vf);", out[PANEL_PATH])
+        # The public setter still always redraws, including manager drag.
+        self.assertIn("widget.floatValue = widget.Snap(value);\n      this.UpdateSliderVisual(widget);", out[WINDOW_PATH])
+        self.assertIn("if previous != widget.floatValue || widget.floatValue == 0.0", out[WINDOW_PATH])
+        self.assertIn("let previous: Float = widget.floatValue;", out[WINDOW_PATH])
+        self.assertEqual(out[WINDOW_PATH].count("func GCO_RcfSyncRenderedSlider"), 1)
+        state, none = self.generate(out)
+        self.assertEqual(state["status"], "COMPLETE", state)
+        self.assertEqual(none, {})
+        partial = dict(out)
+        partial[PANEL_PATH] = out[PANEL_PATH].replace(
+            "win.GCO_RcfSyncRenderedSlider(id, curF);", "win.SetValueF(id, curF);")
+        state, changed = self.generate(partial)
+        self.assertEqual(state["status"], "APPLIED", state)
+        self.assertEqual(changed, {PANEL_PATH: out[PANEL_PATH]})
+
+    def test_rcf_layout_custom_reset_is_refused(self):
+        stock = self.stock()
+        stock[PANEL_PATH] = PANEL.replace(
+            "    RWRcfPanel.RenderRow", "    win.Reset();\n    RWRcfPanel.RenderRow")
+        state, out = self.generate(stock)
+        self.assertIn("RW_RENDER_RCF_UPDATE_CONTRACT_UNPROVEN", state["reason"])
+        self.assertNotIn(PANEL_PATH, out)
+
+    def test_duplicate_draw_custom_visual_refuses_only_secondary(self):
+        stock = self.stock()
+        stock[PANEL_PATH] = PANEL.replace("    let cur: Bool", SLIDER_ROWS+"    let cur: Bool")
+        stock[WINDOW_PATH] = WINDOW.replace("  public let visible",
+            SLIDER_WINDOW.replace("let trackW: Float = cw * 0.5 - 10.0;",
+                                  "let trackW: Float = cw * 0.5 - 12.0;")+"  public let visible")
+        state, out = self.generate(stock)
+        self.assertIn("RW_RCF_SLIDER_SETTER_FLOW_UNPROVEN", state["reason"])
+        self.assertIn(GUARD, out[PANEL_PATH])
+        self.assertIn("win.SetValueF(id, curF);", out[PANEL_PATH])
+        self.assertNotIn("GCO_RcfSyncRenderedSlider", out[WINDOW_PATH])
 
     def test_absent_owner(self):
         state,out=self.generate({"Other/Foo.reds":"module Other\nclass Foo {}\n"})

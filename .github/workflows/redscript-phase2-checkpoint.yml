@@ -640,6 +640,8 @@ jobs:
                  !$updated.Contains('public func IsRendered() -> Bool') -or
                  !$updated.Contains('public func GCO_RcfHasPendingInput() -> Bool') -or
                  !$updated.Contains('widget.changed && !Equals(widget.kind, RWKind.TabBar)') -or
+                 !$updated.Contains('public func GCO_RcfSyncRenderedSlider(id: CName, value: Float) -> Void') -or
+                 !$updated.Contains('if previous != widget.floatValue || widget.floatValue == 0.0') -or
                  !$updated.Contains('this.m_findCursor = idx + 1;') -or
                  !$updated.Contains('public func IsVisible() -> Bool { return this.visible; }'))) {
               throw 'PHASE2_RW_RENDER_WINDOW_OR_FIND_NOT_PRESERVED'
@@ -658,6 +660,7 @@ jobs:
             if ($file.Name -eq 'RW_RcfPanel.reds') {
               $guard='if !win.IsRendered() && !win.GCO_RcfHasPendingInput() { return; }'
               if (!$updated.Contains($guard) -or
+                  ([regex]::Matches($updated,'win\.GCO_RcfSyncRenderedSlider\(')).Count -ne 2 -or
                   !$updated.Contains('if !win.IsVisible() { return; }') -or
                   $updated.IndexOf($guard) -le $updated.IndexOf('win.SetOverlayOnly(true);') -or
                   $updated.IndexOf($guard) -ge $updated.IndexOf('entry.provider.BuildSchema()')) {

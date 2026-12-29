@@ -234,6 +234,19 @@ internal static class RedWindowsRenderDormancyPass
     private const string PanelRegistry =
         "let entry: ref<DVRCF_RegistryEntry> = DVRCF_Registry.Get(gi).GetEntry(modId);";
 
+    // RedWindows 3.x adds a schema-signature driven layout rebuild. It is
+    // UI-local but must execute unchanged on every admitted panel refresh.
+    private const string RcfLayoutRebuild = """
+        if !Equals(sig, win.layoutSig) {
+          if StrLen(win.layoutSig) > 0 {
+            let scroll: Int32 = win.scrollRow;
+            win.Reset();
+            win.scrollRow = scroll;
+            mgr.EnsureBuilt(win);
+          }
+          win.layoutSig = sig;
+        }
+        """;
     private static bool RcfCallsProven(string body, bool row)
     {
         // Only the observed/known UI and schema operations are admitted.
@@ -244,15 +257,24 @@ internal static class RedWindowsRenderDormancyPass
             "ArrayPush","StrLen","StringToName","NameToString","ToString",
             "Get","GetEntry","BuildSchema","Text","TabBar","Header",
             "SectionEnd","Loc","RenderRow","Window","SetOverlayOnly",
-            "ApplyGeometry","IsVisible","IsRendered","GCO_RcfHasPendingInput"
+            "ApplyGeometry","IsVisible","IsRendered","GCO_RcfHasPendingInput","EnumInt"
         };
         if (row)
             calls.UnionWith(new[] { "GetBool","GetInt","GetFloat","SetBool",
                 "SetInt","SetFloat","OnButton","Checkbox","Changed",
                 "SetBoolValue","SliderI","SliderF","SetValueF","Combo",
                 "SetComboIndex","KeyBind","Button","SameLine","Separator","Tip",
-                "RoundMath","Clamp","AbsF" });
+                "RoundMath","Clamp","AbsF","GCO_RcfSyncRenderedSlider" });
         var tokens=SourceAdmission.ReadTokens(body);
+        if (!row && (tokens.Any(t=>t.Value=="Reset") || tokens.Any(t=>t.Value=="EnsureBuilt")))
+        {
+            if (tokens.Count(t=>t.Value=="Reset")!=1 ||
+                tokens.Count(t=>t.Value=="EnsureBuilt")!=1 ||
+                !Shape(body).Contains(Shape(RcfLayoutRebuild), StringComparison.Ordinal))
+                return false;
+            calls.Add("Reset");
+            calls.Add("EnsureBuilt");
+        }
         var inputBlocks=new List<(int Start,int End)>();
         if (row)
             for (int i=0;i+4<tokens.Count;i++)
@@ -357,6 +379,166 @@ internal static class RedWindowsRenderDormancyPass
         int at = rendered[0].End;
         return ("APPLIED", null, source[..at] + nl + nl + "  " +
             PendingInput.Replace("\n", nl + "  ").TrimEnd() + source[at..]);
+    }
+
+    // SliderF/SliderI already draw the slider before returning. Within
+    // RCF's proven read -> Changed -> sync sequence a second draw is
+    // redundant when the *snapped* value is unchanged. Do NOT change
+    // SetValueF globally: RWManager.DragSlider assigns widget.floatValue
+    // before calling that setter, and relies on its unconditional draw.
+    private const string RcfSliderInt = """
+        let curI: Int32 = DVRCF.GetInt(gi, modId, row.key);
+        let vi: Int32 = win.SliderI(id, row.label, Cast<Int32>(row.minValue),
+          Cast<Int32>(row.maxValue), curI, Cast<Int32>(row.stepValue));
+        if win.Changed(id) {
+          DVRCF.SetInt(gi, modId, row.key, vi);
+        } else {
+          win.SetValueF(id, Cast<Float>(curI));
+        }
+        """;
+    private const string RcfSliderFloat = """
+        let curF: Float = DVRCF.GetFloat(gi, modId, row.key);
+        let vf: Float = win.SliderF(id, row.label, row.minValue, row.maxValue, curF, row.stepValue);
+        if win.Changed(id) {
+          DVRCF.SetFloat(gi, modId, row.key, vf);
+        } else {
+          win.SetValueF(id, curF);
+        }
+        """;
+    private const string RcfSyncName="GCO_RcfSyncRenderedSlider";
+    private const string RcfSyncHelper = """
+        public func GCO_RcfSyncRenderedSlider(id: CName, value: Float) -> Void {
+          let widget: ref<RWWidget> = this.Find(id);
+          if IsDefined(widget) {
+            let previous: Float = widget.floatValue;
+            widget.floatValue = widget.Snap(value);
+            if previous != widget.floatValue || widget.floatValue == 0.0 {
+              this.UpdateSliderVisual(widget);
+            }
+          }
+        }
+        """;
+    private const string SetterBody = """
+        let widget: ref<RWWidget> = this.Find(id);
+        if IsDefined(widget) {
+          widget.floatValue = widget.Snap(value);
+          this.UpdateSliderVisual(widget);
+        }
+        """;
+
+    private static (string Status, string? Reason, string? Changed)
+        RcfSliderPanel(string source)
+    {
+        var methods=Methods(source,"RenderRow");
+        if (methods.Count!=1) return ("REFUSED","RW_RCF_SLIDER_ROW_UNPROVEN",null);
+        var method=methods[0];
+        string body=source[(method.Open+1)..(method.End-1)];
+        var t=SourceAdmission.ReadTokens(body);
+        if (!t.Any(x=>x.Value is "SliderF" or "SliderI" or "SetValueF" or RcfSyncName))
+            return ("NOT_APPLICABLE",null,null);
+        var edits=new List<Edit>();
+        foreach (string stock in new[]{RcfSliderInt,RcfSliderFloat})
+        {
+            var stockTokens=SourceAdmission.ReadTokens(stock).Select(x=>x.Value).ToArray();
+            int setter=Array.IndexOf(stockTokens,"SetValueF");
+            if (setter<0) throw new InvalidDataException("RW_RCF_SLIDER_STOCK_INTERNAL");
+            var matches=new List<int>();
+            for (int i=0;i+stockTokens.Length<=t.Count;i++)
+            {
+                bool match=true;
+                for (int j=0;j<stockTokens.Length;j++)
+                {
+                    if (j==setter && t[i+j].Value==RcfSyncName) continue;
+                    if (t[i+j].Value!=stockTokens[j]) { match=false; break; }
+                }
+                if (match) matches.Add(i+setter);
+            }
+            if (matches.Count!=1)
+                return ("REFUSED","RW_RCF_SLIDER_PAIR_UNPROVEN",null);
+            var token=t[matches[0]];
+            if (token.Value=="SetValueF")
+                edits.Add(new(method.Open+1+token.Start,method.Open+1+token.End,RcfSyncName));
+        }
+        if (t.Count(x=>x.Value==RcfSyncName)>2 ||
+            t.Count(x=>x.Value=="SetValueF" || x.Value==RcfSyncName)!=2)
+            return ("REFUSED","RW_RCF_SLIDER_CUSTOM_SETTER_UNPROVEN",null);
+        if (edits.Count==0) return ("COMPLETE",null,null);
+        string changed=source;
+        foreach (var e in edits.OrderByDescending(x=>x.Start))
+            changed=changed[..e.Start]+e.Text+changed[e.End..];
+        return ("APPLIED",null,changed);
+    }
+
+    private const string SliderVisualBody = """
+        if !Equals(widget.kind, RWKind.SliderF) && !Equals(widget.kind, RWKind.SliderI) { return; }
+        let cw: Float = widget.cellW > 0.0 ? widget.cellW : this.w - 2.0 * this.Pad();
+        let trackX: Float = cw * 0.5;
+        let trackW: Float = cw * 0.5 - 10.0;
+        if IsDefined(widget.text) {
+          let maxChars: Int32 = Cast<Int32>((trackX - 100.0 * this.UIScale()) / (11.0 * this.UIScale()));
+          if maxChars > 4 && StrLen(widget.label) > maxChars {
+            widget.text.SetText(StrLeft(widget.label, maxChars - 2) + "...");
+          } else {
+            widget.text.SetText(widget.label);
+          }
+        }
+        if ArraySize(widget.extraTexts) > 0 && IsDefined(widget.extraTexts[0]) {
+          widget.extraTexts[0].SetText(Equals(widget.kind, RWKind.SliderI) || widget.stepValue >= 1.0
+            ? s"\(RoundMath(widget.floatValue))" : FloatToStringPrec(widget.floatValue, widget.Decimals()));
+          widget.extraTexts[0].SetMargin(inkMargin(trackX - 8.0, 0.0, 0.0, 0.0));
+        }
+        if IsDefined(widget.fill) {
+          widget.fill.SetMargin(inkMargin(trackX, 0.0, 0.0, 0.0));
+          widget.fill.SetSize(trackW, 8.0 * this.UIScale());
+        }
+        if IsDefined(widget.knob) {
+          widget.knob.SetMargin(inkMargin(trackX + widget.SliderT() * trackW, 0.0, 0.0, 0.0));
+        }
+        """;
+    private const string ChangedBody = """
+        let widget: ref<RWWidget> = this.Find(id);
+        if !IsDefined(widget) { return false; }
+        let was: Bool = widget.changed;
+        widget.changed = false;
+        return was;
+        """;
+
+    private static (string Status, string? Reason, string? Changed)
+        RcfSliderWindow(string source)
+    {
+        var setter=Methods(source,"SetValueF");
+        var visual=Methods(source,"UpdateSliderVisual");
+        var changed=Methods(source,"Changed");
+        if (setter.Count!=1 || visual.Count!=1 || changed.Count!=1 ||
+            Shape(source[(setter[0].Open+1)..(setter[0].End-1)])!=Shape(SetterBody) ||
+            Shape(source[(visual[0].Open+1)..(visual[0].End-1)])!=Shape(SliderVisualBody) ||
+            Shape(source[(changed[0].Open+1)..(changed[0].End-1)])!=Shape(ChangedBody))
+            return ("REFUSED","RW_RCF_SLIDER_SETTER_FLOW_UNPROVEN",null);
+        foreach (string name in new[]{"SliderI","SliderF"})
+        {
+            var m=Methods(source,name);
+            if (m.Count!=1) return ("REFUSED","RW_RCF_SLIDER_GETTER_UNPROVEN:"+name,null);
+            string body=Shape(source[(m[0].Open+1)..(m[0].End-1)]);
+            string tail=name=="SliderI" ?
+                "this.UpdateSliderVisual(widget); return RoundMath(widget.floatValue);" :
+                "this.UpdateSliderVisual(widget); return widget.floatValue;";
+            if (!body.StartsWith(Shape("let widget: ref<RWWidget> = this.Find(id);")+"|",
+                    StringComparison.Ordinal) ||
+                !body.Contains(Shape("this.Ensure(id, RWKind."+name+")"),StringComparison.Ordinal) ||
+                !body.EndsWith(Shape(tail),StringComparison.Ordinal))
+                return ("REFUSED","RW_RCF_SLIDER_GETTER_DRAW_UNPROVEN:"+name,null);
+        }
+        var helpers=Methods(source,RcfSyncName);
+        if (helpers.Count>1) return ("REFUSED","RW_RCF_SLIDER_HELPER_DUPLICATE",null);
+        if (helpers.Count==1)
+            return Shape(source[helpers[0].Start..helpers[0].End])==
+                Shape(RcfSyncHelper[RcfSyncHelper.IndexOf("func "+RcfSyncName,StringComparison.Ordinal)..])
+                ? ("COMPLETE",null,null)
+                : ("REFUSED","RW_RCF_SLIDER_HELPER_CONFLICT",null);
+        string nl=source.Contains("\r\n",StringComparison.Ordinal)?"\r\n":"\n";
+        int at=setter[0].End;
+        return ("APPLIED",null,source[..at]+nl+nl+"  "+
+            RcfSyncHelper.Replace("\n",nl+"  ").TrimEnd()+source[at..]);
     }
 
     internal static Result Generate(string gameRoot,string outputRoot,
@@ -466,13 +648,30 @@ internal static class RedWindowsRenderDormancyPass
                                 refusals.Add(pending.Reason ?? "RW_RENDER_RCF_INPUT_UNPROVEN");
                             else
                             {
-                                if (pending.Changed is not null)
+                                string currentWindow=pending.Changed ?? windowState.Changed ?? windowSource;
+                                string originalPanel=Effective(panelFile);
+                                string currentPanel=panelState.Changed ?? originalPanel;
+                                var slider=RcfSliderPanel(currentPanel);
+                                if (slider.Status=="REFUSED")
+                                    refusals.Add(slider.Reason ?? "RW_RCF_SLIDER_PANEL_UNPROVEN");
+                                else if (slider.Status!="NOT_APPLICABLE")
+                                {
+                                    var helper=RcfSliderWindow(currentWindow);
+                                    if (helper.Status=="REFUSED")
+                                        refusals.Add(helper.Reason ?? "RW_RCF_SLIDER_WINDOW_UNPROVEN");
+                                    else
+                                    {
+                                        currentPanel=slider.Changed ?? currentPanel;
+                                        currentWindow=helper.Changed ?? currentWindow;
+                                    }
+                                }
+                                if (!string.Equals(currentWindow,windowSource,StringComparison.Ordinal))
                                 {
                                     accepted.RemoveAll(x=>x.Full==windowFile);
-                                    accepted.Add((windowFile,pending.Changed));
+                                    accepted.Add((windowFile,currentWindow));
                                 }
-                                if (panelState.Changed is not null)
-                                    accepted.Add((panelFile,panelState.Changed));
+                                if (!string.Equals(currentPanel,originalPanel,StringComparison.Ordinal))
+                                    accepted.Add((panelFile,currentPanel));
                             }
                         }
                     }
