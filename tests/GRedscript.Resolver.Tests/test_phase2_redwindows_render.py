@@ -11,6 +11,24 @@ WINDOW="""module RedWindows
 public class RWWindow {
   private let m_canvas: wref<inkCanvas>;
   private let m_mgr: wref<RWManager>;
+  private let m_widgets: array<ref<RWWidget>>;
+  public func Changed(id: CName) -> Bool {
+    let widget: ref<RWWidget> = this.Find(id);
+    if !IsDefined(widget) { return false; }
+    let was: Bool = widget.changed;
+    widget.changed = false;
+    return was;
+  }
+  public func Button(id: CName, label: String) -> Bool {
+    let widget: ref<RWWidget> = this.Find(id);
+    let was: Bool = widget.clicked;
+    widget.clicked = false;
+    return was;
+  }
+  public func TabBar(id: CName, labels: array<String>) -> Int32 {
+    let widget: ref<RWWidget> = this.Find(id);
+    return widget.intValue;
+  }
   public let visible: Bool = true;
   public let overlayOnly: Bool;
   public func RefreshVisibility() -> Void {
@@ -51,6 +69,39 @@ public class RWLogsApp extends ScriptableSystem {
   }
 }
 """
+
+
+PANEL="""module RedWindows
+public class RWRcfPanel {
+  public static func Update(gi: GameInstance, mgr: ref<RWManager>, modId: String, windowId: CName, title: String) -> Void {
+    let win: ref<RWWindow> = mgr.Window(windowId, title);
+    if !IsDefined(win) { return; }
+    win.SetOverlayOnly(true);
+    win.minW = 680.0;
+    if win.w < win.minW {
+      win.w = 800.0;
+      win.ApplyGeometry();
+    }
+    if !win.IsVisible() { return; }
+
+    let entry: ref<DVRCF_RegistryEntry> = DVRCF_Registry.Get(gi).GetEntry(modId);
+    if !IsDefined(entry) { return; }
+    let schema: ref<DVRCF_Schema> = entry.provider.BuildSchema();
+    if !IsDefined(schema) { return; }
+    RWRcfPanel.RenderRow(gi, win, modId, entry, schema.tabs[0].sections[0].rows[0], n"row");
+    win.SectionEnd();
+  }
+  private static func RenderRow(gi: GameInstance, win: ref<RWWindow>, modId: String,
+    entry: ref<DVRCF_RegistryEntry>, row: ref<DVRCF_Row>, id: CName) -> Void {
+    let cur: Bool = DVRCF.GetBool(gi, modId, row.key);
+    let v: Bool = win.Checkbox(id, row.label, cur);
+    if win.Changed(id) { DVRCF.SetBool(gi, modId, row.key, v); }
+  }
+}
+"""
+PANEL_PATH = "RedWindows/RW_RcfPanel.reds"
+WINDOW_PATH = "RedWindows/RW_Window.reds"
+GUARD = "if !win.IsRendered() && !win.GCO_RcfHasPendingInput() { return; }"
 
 
 class RedWindowsRenderDormancyTests(unittest.TestCase):
@@ -152,6 +203,81 @@ class RedWindowsRenderDormancyTests(unittest.TestCase):
         self.assertEqual(state["status"],"REFUSED",state)
         self.assertIn("RW_RENDER_EFFECTIVE_VISIBILITY_UNPROVEN",state["reason"])
         self.assertEqual(out,{})
+
+
+    def test_rcf_panel_stock_partial_complete_and_exact_preservation(self):
+        stock = self.stock()
+        stock[PANEL_PATH] = PANEL
+        report, out = self.generate(stock)
+        self.assertEqual(report["status"], "APPLIED", report)
+        self.assertEqual(set(out), set(stock))
+        self.assertEqual(out[PANEL_PATH], PANEL.replace(
+            "if !win.IsVisible() { return; }",
+            "if !win.IsVisible() { return; }\n    " + GUARD))
+        helper = out[WINDOW_PATH]
+        self.assertIn("for widget in this.m_widgets", helper)
+        self.assertIn("widget.clicked ||", helper)
+        self.assertIn("widget.changed && !Equals(widget.kind, RWKind.TabBar)", helper)
+        self.assertIn("widget.changed = false;", helper)
+        self.assertIn("widget.clicked = false;", helper)
+        self.assertEqual(helper.count("func GCO_RcfHasPendingInput"), 1)
+        state, none = self.generate(out)
+        self.assertEqual(state["status"], "COMPLETE", state)
+        self.assertEqual(none, {})
+        partial = dict(out)
+        partial[PANEL_PATH] = PANEL
+        state, missing = self.generate(partial)
+        self.assertEqual(state["status"], "APPLIED", state)
+        self.assertEqual(missing, {PANEL_PATH: out[PANEL_PATH]})
+        # A previously generated three-owner version gains the new helper
+        # and panel without rewriting Builder or Logs.
+        _, old = self.generate(self.stock())
+        old[PANEL_PATH] = PANEL
+        state, missing = self.generate(old)
+        self.assertEqual(state["status"], "APPLIED", state)
+        self.assertEqual(set(missing), {WINDOW_PATH, PANEL_PATH})
+        # A panel-only partial install must get its required helper.
+        old[PANEL_PATH] = out[PANEL_PATH]
+        state, missing = self.generate(old)
+        self.assertEqual(state["status"], "APPLIED", state)
+        self.assertEqual(set(missing), {WINDOW_PATH})
+
+    def test_rcf_panel_compatible_comments_and_tail(self):
+        stock = self.stock()
+        stock[PANEL_PATH] = PANEL.replace(
+            "win.SetOverlayOnly(true);",
+            "win . SetOverlayOnly ( true ) ; // owner comment").replace(
+            "win.SectionEnd();", "win.SectionEnd(); // current custom comment")
+        state, out = self.generate(stock)
+        self.assertEqual(state["status"], "APPLIED", state)
+        self.assertEqual(out[PANEL_PATH], stock[PANEL_PATH].replace(
+            "if !win.IsVisible() { return; }",
+            "if !win.IsVisible() { return; }\n    " + GUARD))
+
+    def test_rcf_panel_unproven_contract_does_not_change_panel(self):
+        for bad in (PANEL.replace("SetOverlayOnly(true)", "SetOverlayOnly(false)"),
+                    PANEL.replace("if !win.IsVisible()", "if !win.CustomVisible()"),
+                    PANEL.replace("win.SectionEnd();", "UpdateGameplay(); win.SectionEnd();"),
+                    PANEL.replace("if win.Changed(id) { DVRCF.SetBool(gi, modId, row.key, v); }", "DVRCF.SetBool(gi, modId, row.key, v);"),
+                    PANEL.replace("win.SectionEnd();", "if win.Changed(n\"tabs\") { return; }\n    win.SectionEnd();")):
+            with self.subTest(bad=bad):
+                stock = self.stock()
+                stock[PANEL_PATH] = bad
+                state, out = self.generate(stock)
+                self.assertIn("RW_RENDER_RCF_UPDATE_CONTRACT_UNPROVEN", state["reason"])
+                self.assertNotIn(PANEL_PATH, out)
+                self.assertNotIn("GCO_RcfHasPendingInput", out[WINDOW_PATH])
+
+    def test_rcf_pending_input_contract_refuses_independently(self):
+        stock = self.stock()
+        stock[PANEL_PATH] = PANEL
+        stock[WINDOW_PATH] = WINDOW.replace("widget.changed = false;",
+                                           "widget.changed = true;")
+        state, out = self.generate(stock)
+        self.assertIn("RW_RENDER_RCF_WIDGET_CONSUMPTION_UNPROVEN", state["reason"])
+        self.assertNotIn(PANEL_PATH, out)
+        self.assertNotIn("GCO_RcfHasPendingInput", out[WINDOW_PATH])
+        self.assertIn("IsRendered()", out[WINDOW_PATH])
 
     def test_absent_owner(self):
         state,out=self.generate({"Other/Foo.reds":"module Other\nclass Foo {}\n"})

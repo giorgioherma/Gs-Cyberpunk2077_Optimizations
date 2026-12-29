@@ -1115,8 +1115,8 @@ public static class RedscriptGenerationPlan
                 rwCursors.Reason));
 
         // RedWindows historical Pass 9: logical IsVisible stays unchanged;
-        // render eligibility controls only Builder/Logs background polling.
-        // Three independently owner-proven edits compose on top of #19/#23.
+        // render eligibility controls Builder/Logs and RCF panel polling.
+        // Proven owner files compose on top of #19/#23; queued RCF inputs remain live.
         string rwRenderRoot = Path.Combine(output, "_stages",
             "24-redwindows-render-aware-dormancy");
         var rwRender = RedWindowsRenderDormancyPass.Generate(game,

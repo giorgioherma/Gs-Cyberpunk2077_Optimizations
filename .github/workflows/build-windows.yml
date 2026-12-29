@@ -750,7 +750,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CyberTrials source composition contract failed' }
           dotnet build src/GRedscript.Resolver/GRSP.Resolver.csproj -c Release --nologo
           if ($LASTEXITCODE -ne 0) { throw 'Backported REDscript Resolver build failed' }
-          foreach ($test in @('dark_future_icons','fe_input','fe_input_hub','fe_pins','new_hot_owners')) {
+          foreach ($test in @('dark_future_icons','fe_input','fe_input_hub','fe_pins','new_hot_owners','redwindows_render')) {
             python -m unittest discover -s tests/GRedscript.Resolver.Tests -p "test_phase2_$test.py" -v
             if ($LASTEXITCODE -ne 0) { throw "Backported REDscript contract failed: $test" }
           }

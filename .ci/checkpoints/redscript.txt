@@ -1,1 +1,2 @@
 checkpoint=historical-na-fe-chipware-source-state-test-first-unlink-repair-20261122
+2026-12-29 cp231 RedWindows RCF panel render-aware dormancy with pending-input preservation; verify existing stage #24 and official SCC.

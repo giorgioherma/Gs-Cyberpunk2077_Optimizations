@@ -17,6 +17,7 @@ on:
       - dev/redscript/resolver_handoff
       - dev/redscript/integration
       - MO2_integration
+      - dev/cp231-backport
     paths:
       - '.ci/checkpoints/redscript.txt'
 
@@ -609,7 +610,7 @@ jobs:
           Copy-Item -LiteralPath $src -Destination $dst
           Write-Host 'PASS RedWindows both cursor lookups, live arrays always scanned'
 
-      - name: Generate RedWindows render-aware Builder and Logs dormancy
+      - name: Generate RedWindows render-aware Builder, Logs and RCF panel dormancy
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -619,13 +620,13 @@ jobs:
           $report=Get-Content -LiteralPath (Join-Path $env:PHASE2_RW_RENDER_OUTPUT 'phase2-result.json') -Raw | ConvertFrom-Json
           if ($report.ruleId -ne 'REDWINDOWS_RENDER_AWARE_DORMANCY_V1' -or
               $report.status -ne 'APPLIED' -or [int]$report.appliedEdits -ne 1 -or
-              @($report.sourcePaths).Count -ne 3) {
-            throw ('PHASE2_RW_RENDER_EXPECTED_THREE_FILES: '+$report.status+' '+$report.reason)
+              @($report.sourcePaths).Count -ne 4) {
+            throw ('PHASE2_RW_RENDER_EXPECTED_FOUR_FILES: '+$report.status+' '+$report.reason)
           }
           $src=Join-Path $env:PHASE2_RW_RENDER_OUTPUT 'r6/scripts'
           $dst=Join-Path $env:PHASE2_OUTPUT 'r6/scripts'
           $files=@(Get-ChildItem -LiteralPath $src -Recurse -File -Filter '*.reds')
-          if ($files.Count -ne 3) { throw 'PHASE2_RW_RENDER_THREE_SOURCES_REQUIRED' }
+          if ($files.Count -ne 4) { throw 'PHASE2_RW_RENDER_FOUR_SOURCES_REQUIRED' }
           foreach($file in $files) {
             $rel=[IO.Path]::GetRelativePath($src,$file.FullName)
             $safe=$rel.Replace([IO.Path]::DirectorySeparatorChar,'/')
@@ -637,6 +638,8 @@ jobs:
             if ($file.Name -eq 'RW_Window.reds' -and
                 (!$updated.Contains('return !this.overlayOnly;') -or
                  !$updated.Contains('public func IsRendered() -> Bool') -or
+                 !$updated.Contains('public func GCO_RcfHasPendingInput() -> Bool') -or
+                 !$updated.Contains('widget.changed && !Equals(widget.kind, RWKind.TabBar)') -or
                  !$updated.Contains('this.m_findCursor = idx + 1;') -or
                  !$updated.Contains('public func IsVisible() -> Bool { return this.visible; }'))) {
               throw 'PHASE2_RW_RENDER_WINDOW_OR_FIND_NOT_PRESERVED'
@@ -652,6 +655,15 @@ jobs:
                  !$updated.Contains('this.Schedule(delay);'))) {
               throw 'PHASE2_RW_RENDER_LOGS_POLLING_BEHAVIOR_LOST'
             }
+            if ($file.Name -eq 'RW_RcfPanel.reds') {
+              $guard='if !win.IsRendered() && !win.GCO_RcfHasPendingInput() { return; }'
+              if (!$updated.Contains($guard) -or
+                  !$updated.Contains('if !win.IsVisible() { return; }') -or
+                  $updated.IndexOf($guard) -le $updated.IndexOf('win.SetOverlayOnly(true);') -or
+                  $updated.IndexOf($guard) -ge $updated.IndexOf('entry.provider.BuildSchema()')) {
+                throw 'PHASE2_RW_RENDER_RCF_GUARD_ORDER_UNPROVEN'
+              }
+            }
             if (Test-Path -LiteralPath $target) {
               $before=Get-Content -LiteralPath $target -Raw
               foreach($marker in @([regex]::Matches($before,
@@ -666,7 +678,7 @@ jobs:
             }
             Copy-Item -LiteralPath $file.FullName -Destination $target -Force
           }
-          Write-Host 'PASS RedWindows effective visibility dormancy in three owner files'
+          Write-Host 'PASS RedWindows effective visibility dormancy in four owner files'
 
       - name: Generate historical Dark Future aggressive 10 6 6 throttles
         shell: pwsh
@@ -1532,8 +1544,8 @@ jobs:
               throw 'PHASE2_RW_CURSOR_CANONICAL_SOURCE_DIFFERS_FROM_INDEPENDENT'
             }
             $rwv=@($result.completed | Where-Object { $_.id -eq 'redwindows-render-dormancy' })
-            $expectedRwv=@('RW_Window.reds','RW_Builder.reds','RW_Logs.reds')
-            if ($rwv.Count -ne 3 -or
+            $expectedRwv=@('RW_Window.reds','RW_Builder.reds','RW_Logs.reds','RW_RcfPanel.reds')
+            if ($rwv.Count -ne 4 -or
                 @($rwv | Where-Object { [int]$_.order -ne 24 }).Count -ne 0 -or
                 [int](($rwv | Measure-Object -Property rewrittenExpressions -Sum).Sum) -ne 1) {
               throw 'PHASE2_RW_RENDER_CANONICAL_STAGE_MISSING'
