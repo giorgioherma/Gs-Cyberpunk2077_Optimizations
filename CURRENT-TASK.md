@@ -14,4 +14,4 @@ Update the existing CP2.31 and CP2.5 release candidate manifests from those exac
 
 ## Status
 
-Candidate manifests and release notes are being prepared. The release assets have not yet been replaced. Live-game compatibility and measured performance remain unverified.
+The first publisher attempt (#10) failed in pre-publication archive verification before the release was modified. It exposed stale CP2.31 CET/GRSP/controller payload hashes and stale CET-native/GRSP producer references. The CP2.31 candidate now records the exact producer artifacts from CET native CI #115 and GRSP CI #30 and payload hashes from full package #1213. Next: rerun archive verification and publish CP2.31, then CP2.5. Live-game compatibility and measured performance remain unverified.
