@@ -41,15 +41,15 @@
     },
     {
       "repository": "giorgioherma/G-CET_Runtime_Profiler",
-      "runId": 47712460766,
-      "runNumber": 114,
-      "sourceCommit": "ee6355c452e6cc479cb034ac22301cf06ed5f4b3",
+      "runId": 52570712167,
+      "runNumber": 115,
+      "sourceCommit": "8a766574ff69d7202ce2d1d5634038c417c819e4",
       "workflow": ".github/workflows/native-profiler-rebuild.yml",
       "artifacts": [
         {
-          "id": 16013168823,
+          "id": 18166261874,
           "name": "gcet-native-experimental-scalar-observations",
-          "sha256": "985406367b3a5850ac4ce9042c3a74b7f48bda41bf58bd5eecf9a5353eaf14dc"
+          "sha256": "4b7c403fac4736394fd8d21893c6b8fe5044e9e2194fffbc33008749227295d2"
         }
       ]
     },
@@ -69,15 +69,15 @@
     },
     {
       "repository": "giorgioherma/GRSP-G-REDscript-Profiler",
-      "runId": 50640143343,
-      "runNumber": 29,
-      "sourceCommit": "860a17293c2be9a95db508c72fd338531c70133b",
+      "runId": 52199803402,
+      "runNumber": 30,
+      "sourceCommit": "ad6eba346058247223bcf2bb3bc66ea076398840",
       "workflow": ".github/workflows/native-instrumentation.yml",
       "artifacts": [
         {
-          "id": 17371229661,
-          "name": "GRSP-native-callback-instrumentation-860a17293c2be9a95db508c72fd338531c70133b",
-          "sha256": "1d05320ab2eacb84b475a5bbfc63811c0f9401aae4c9047d061d25c22f0091a5"
+          "id": 18012283036,
+          "name": "GRSP-native-callback-instrumentation-ad6eba346058247223bcf2bb3bc66ea076398840",
+          "sha256": "781e921991d122b6e867547797f580403f2641eea9c0753ba7ce2ebd3f126d1a"
         }
       ]
     },
@@ -112,11 +112,11 @@
     "dotnetTarget": "net10.0"
   },
   "payloadSha256": {
-    "components/cet/payload/cyber_engine_tweaks.PROFILER.dll": "97abf835e1a6717b1b1c855632d6346937c822fd444be819a93a51394bfbe6fa",
-    "components/grsp/payload/G-REDscript-Profiler.dll": "766f96da6256f5484c61f0b37f2a6d3a82c38a2a0c337a3518cebb7bbacef42a",
+    "components/cet/payload/cyber_engine_tweaks.PROFILER.dll": "528cf2dac58023d4e79cfe3c9dcc02ccb75122997085cb9a82115b2b17dfc22a",
+    "components/grsp/payload/G-REDscript-Profiler.dll": "d5d8b72393e005b65c21ddab799df37bcb42db1a3aa09d6de719e60a5189045a",
     "components/cet-resolver/app/runtime/native/G-Engine.dll": "ad6b90e0a7114cb90ae7375acfb23f2ab96a40955176c0522aa791206f38277b",
     "components/presentmon/PresentMon.exe": "b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af",
-    "components/cet-resolver/app/runtime/native/G-Controller.dll": "21ed1808f9c1799d2f85ec527334bfbd57b7c1c9251e521317ae811ff43f4ebb",
+    "components/cet-resolver/app/runtime/native/G-Controller.dll": "84f590fb5064d38d4b87d170e1f8fffd987fad596a0cffdabb7bc22d82a30e27",
     "components/cet-resolver/app/runtime/native/G-Controller.ini": "e1b7228e854ec4a2dfc12f3402e3bbf524327b526d51fdc324adb15aefb3040e"
   },
   "guide": {
