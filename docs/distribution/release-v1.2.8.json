@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "version": "1.2.8",
-  "status": "published-owner-authorized-release-artifact-not-independent-security-approval",
+  "status": "verified-owner-authorized-release-candidate-not-independent-security-approval",
   "packageRoot": "G's Cyberpunk 2077 Optimization for v2.31/",
   "package": {
     "repository": "giorgioherma/Gs-Cyberpunk2077_Optimizations",
-    "runId": 51916091446,
-    "runNumber": 1195,
-    "sourceCommit": "e4b1a5759517c96c99ab3c6f2cf17f2eb58dac4a",
+    "runId": 52631391019,
+    "runNumber": 1213,
+    "sourceCommit": "2c60a45b58f58414df4a8ae7b81ff87bf03af1e9",
     "workflow": ".github/workflows/build-windows.yml",
     "artifacts": [
       {
-        "id": 17899329353,
-        "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1195-a1",
-        "sha256": "6295bb28884aa4d584bb4ec7f7b66325b0d76c47d4c31d638c80cbd59987e1cb"
+        "id": 18192511681,
+        "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1213-a1",
+        "sha256": "bb00f7fd8580d48f1184d09af931ee3e3c0bc1a1fb0dd28b0bdb139eeb216abc"
       }
     ],
     "branch": "dev/cp231-backport"
@@ -22,20 +22,20 @@
   "producers": [
     {
       "repository": "giorgioherma/G-CET_Runtime_Profiler",
-      "runId": 51882031838,
-      "runNumber": 2741,
-      "sourceCommit": "6f87fdd2a5288db3e4c3b646480c9906d6957058",
+      "runId": 52630186910,
+      "runNumber": 2746,
+      "sourceCommit": "ce2b570922c2c96e1758befd9fe9882987820c0d",
       "workflow": ".github/workflows/build.yml",
       "artifacts": [
         {
-          "id": 17886735146,
+          "id": 18189579479,
           "name": "G-CET-Runtime-Profiler-v1.3.4",
-          "sha256": "a24a73ea851d245490d694137a05c0fc8d619808c5bd4bd501c1ffed4088fa7a"
+          "sha256": "29e986ee6455bcacc5c357aa98ba607b64c1c7846b8f9ecea180112bfff2ed72"
         },
         {
-          "id": 17885788727,
+          "id": 18190613928,
           "name": "G-CET-Resolver-v1.3.4",
-          "sha256": "7f14991e8a638a1b7bb581cac870e6449ea92543ef6470a50ed9bf3a1e58d9dd"
+          "sha256": "a090c8c4ff117f304fd2a86551f43d32b442ac9ed05bfa41988a27efbaf34a9c"
         }
       ]
     },

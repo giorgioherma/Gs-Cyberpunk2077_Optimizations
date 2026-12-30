@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
   "version": "1.2.8",
-  "status": "published-owner-authorized-release-artifact-not-independent-security-approval",
+  "status": "verified-owner-authorized-release-candidate-not-independent-security-approval",
   "packageRoot": "G's Cyberpunk 2077 Optimization for v2.5/",
   "package": {
     "repository": "giorgioherma/Gs-Cyberpunk2077_Optimizations",
     "branch": "dev/cp25-compatibility",
-    "runId": 51911413441,
-    "runNumber": 71,
-    "sourceCommit": "367bf5e93a27663068eb8642101f83f5f852ea52",
+    "runId": 52635698993,
+    "runNumber": 85,
+    "sourceCommit": "168cf11a13be857d38a9b15c4aae779f1f25c7b8",
     "workflow": ".github/workflows/cp25-integration.yml",
     "artifacts": [
       {
-        "id": 17897844280,
-        "name": "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run71-a1",
-        "sha256": "28b8f38de654438ab858b1eb6ba355312810dd881dd35f80c15ddb08bf16694c"
+        "id": 18193214428,
+        "name": "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run85-a1",
+        "sha256": "43c3ce7ceef35d45a3b1a9cc6c84bcc1a45587f4b877ec87717a952aa937924d"
       }
     ]
   },

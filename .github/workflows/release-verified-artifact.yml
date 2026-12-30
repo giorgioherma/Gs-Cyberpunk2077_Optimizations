@@ -1,5 +1,5 @@
 name: GCO | Verified parallel release
-run-name: GCO v1.2.8 | Replace CP2.31 1185-a2 and CP2.5 51-a1
+run-name: GCO v1.2.8 | Replace CP2.31 run1213 and CP2.5 run85
 on:
   workflow_dispatch:
   push:
@@ -46,7 +46,7 @@ jobs:
             printf '%s  %s\n' "$digest" "$RUNNER_TEMP/approved/$name.zip" | sha256sum --check
             python3 scripts/ci/verify-distribution-archive.py --archive "$RUNNER_TEMP/approved/$name.zip" --candidate "$candidate" --out "$RUNNER_TEMP/release-audit/$id"
           done
-      - name: Replace the two v1.2.8 assets without changing the release
+      - name: Replace the two v1.2.8 assets and refresh release notes
         shell: bash
         run: |
           set -euo pipefail
@@ -56,7 +56,6 @@ jobs:
           jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .immutable == false' "$RUNNER_TEMP/release-before.json"
           before_title=$(jq -er '.name' "$RUNNER_TEMP/release-before.json")
           before_target=$(jq -er '.target_commitish' "$RUNNER_TEMP/release-before.json")
-          before_body_sha=$(jq -r --join-output '.body // ""' "$RUNNER_TEMP/release-before.json" | sha256sum | cut -d' ' -f1)
           mkdir "$RUNNER_TEMP/released"
           for candidate in docs/distribution/release-v1.2.8.json docs/distribution/release-v1.2.8-cp25.json; do
             old_name=$(jq -er '.publication.assetUrl | split("/")[-1]' "$candidate")
@@ -81,6 +80,7 @@ jobs:
               done <<< "$old_ids"
             fi
           done
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file docs/distribution/RELEASE-v1.2.8.md
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" > "$RUNNER_TEMP/release-assets-after.json"
           for candidate in docs/distribution/release-v1.2.8.json docs/distribution/release-v1.2.8-cp25.json; do
             old_name=$(jq -er '.publication.assetUrl | split("/")[-1]' "$candidate")
@@ -90,7 +90,10 @@ jobs:
             jq -e --arg name "$old_name" '[.[] | select(.name == $name)] | length == 0' "$RUNNER_TEMP/release-assets-after.json"
           done
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/release-after.json"
-          after_body_sha=$(jq -r --join-output '.body // ""' "$RUNNER_TEMP/release-after.json" | sha256sum | cut -d' ' -f1)
-          jq -e --arg tag "$RELEASE_TAG" --arg title "$before_title" --arg target "$before_target" '.tag_name == $tag and .name == $title and .target_commitish == $target and .draft == false and .immutable == false' "$RUNNER_TEMP/release-after.json"
-          test "$before_body_sha" = "$after_body_sha"
-          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets --jq .
+          jq -e --arg tag "$RELEASE_TAG" --arg title "$before_title" --arg target "$before_target" \
+            --arg cp31_run "actions/runs/52631391019" --arg cp25_run "actions/runs/52635698993" \
+            --arg cp31_asset "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1213-a1.zip" \
+            --arg cp25_asset "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run85-a1.zip" \
+            '.tag_name == $tag and .name == $title and .target_commitish == $target and .draft == false and .immutable == false and (.body | contains($cp31_run) and contains($cp25_run) and contains($cp31_asset) and contains($cp25_asset))' \
+            "$RUNNER_TEMP/release-after.json"
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets,body --jq .
