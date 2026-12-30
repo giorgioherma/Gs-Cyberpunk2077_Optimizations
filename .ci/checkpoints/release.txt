@@ -1,2 +1,2 @@
 release=v1.2.8
-2026-12-30 release-retry-exact-producer-metadata
+2026-12-30 release-retry-exact-cp25-provenance
