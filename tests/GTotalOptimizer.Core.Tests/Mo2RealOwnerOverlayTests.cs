@@ -515,7 +515,7 @@ internal static class Mo2RealOwnerOverlayTests
             FormattableString.Invariant($"{metadata.FileMajorPart}.{metadata.FileMinorPart}.{metadata.FileBuildPart}.{metadata.FilePrivatePart}") +
             "; FileVersion=" + metadata.FileVersion + "; ProductVersion=" + metadata.ProductVersion +
             "; SHA-256=" + Sha256(image));
-        var preflight = workflow.InspectFrameworks(game);
+        var preflight = FrameworkPreflight.Inspect(game, FrameworkTarget.Cyberpunk25);
         Check(preflight.Ready, preflight.Detail);
         string expectedRed4 = Path.GetFileName(game).EndsWith("-1311", StringComparison.Ordinal) ? "1.31.1" : "1.31.0";
         var red4Path = Path.Combine(game, "red4ext/RED4ext.dll");
@@ -529,12 +529,12 @@ internal static class Mo2RealOwnerOverlayTests
         // a guessed alternate image. Closing the handle must restore admission.
         using (var locked = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            var blocked = workflow.InspectFrameworks(game);
+            var blocked = FrameworkPreflight.Inspect(game, FrameworkTarget.Cyberpunk25);
             Check(!blocked.Ready && blocked.Detail.Contains("could not read executable SHA-256") &&
                 blocked.Detail.Contains("REFRESH/VERIFY") && blocked.Gates.All(g => g.Ready),
                 "Read/share failure not distinguished: " + blocked.Detail);
         }
-        Check(workflow.InspectFrameworks(game).Ready, "Exact executable did not recover after releasing file handle");
+        Check(FrameworkPreflight.Inspect(game, FrameworkTarget.Cyberpunk25).Ready, "Exact executable did not recover after releasing file handle");
         Console.WriteLine("PASS exact executable read/share refusal and automatic re-admission after handle release");
 
         if (scenario == "direct")
@@ -554,7 +554,7 @@ internal static class Mo2RealOwnerOverlayTests
             var installed = await workflow.InstallAsync(game);
             Check(installed.Ok && workflow.HasRecoveryJournal, installed.Detail);
             var state = await workflow.InspectAsync(game);
-            Check(state.BothInstalled && workflow.InspectInstalledFrameworks(game, state).Ready,
+            Check(state.BothInstalled && workflow.HasInstalledFrameworkBaseline(game, state),
                 "installed Direct identity or original CET baseline not verified");
             Check(File.Exists(marker), "Direct GRSP marker absent");
             var directId = workflow.BeginCaptureAttempt(game);
