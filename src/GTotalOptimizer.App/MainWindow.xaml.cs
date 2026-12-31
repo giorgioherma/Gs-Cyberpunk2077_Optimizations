@@ -147,6 +147,9 @@ public partial class MainWindow : Window
         if (!installed)
             HotscenesEnglishOnlyCheckBox.IsChecked = false;
         var visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+        // The row owns layout height; toggling only its children leaves the
+        // parent Grid collapsed and the option cannot expand the CET panel.
+        HotscenesOptionRow.Visibility = visibility;
         HotscenesEnglishOnlyCheckBox.Visibility = visibility;
         HotscenesEnglishOnlyDescription.Visibility = visibility;
         HotscenesEnglishOnlyCheckBox.IsEnabled = installed && !generationRunning &&
