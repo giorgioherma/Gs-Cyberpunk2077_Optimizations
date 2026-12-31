@@ -2553,7 +2553,8 @@ public partial class MainWindow : Window
             // No extra profiler version whitelist is needed.
             var pinnedFramework = Workflow.HasInstalledFrameworkBaseline(current.GameRoot!, state);
             var framework = pinnedFramework
-                ? FrameworkPreflightResult.FromVerifiedInstalledBaseline(bundle.Target)
+                ? FrameworkPreflightResult.FromVerifiedInstalledBaseline(bundle.Target,
+                    FrameworkPreflight.ReadApprovedRed4extVersion(current.GameRoot!, bundle.Target))
                 : FrameworkPreflight.Inspect(current.GameRoot!, bundle.Target);
             SetFrameworkStatuses(framework);
             // A retained Direct installation journal is not a capture.
