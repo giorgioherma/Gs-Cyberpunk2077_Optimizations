@@ -22,6 +22,14 @@ if (args.Length > 0 && args[0] == "--mo2-cross-target-bridge")
     return;
 }
 
+if (args.Length > 0 && args[0] == "--verify-controller-payload")
+{
+    if (args.Length != 2)
+        throw new ArgumentException("Usage: --verify-controller-payload <packaged GCO directory>");
+    ControllerPayloadContract.Run(Path.GetFullPath(args[1]));
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--verify-cp25-bundle")
 {
     if (args.Length != 2)
