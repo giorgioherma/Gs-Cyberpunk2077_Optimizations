@@ -2553,8 +2553,7 @@ public partial class MainWindow : Window
             // No extra profiler version whitelist is needed.
             var pinnedFramework = Workflow.HasInstalledFrameworkBaseline(current.GameRoot!, state);
             var framework = pinnedFramework
-                ? FrameworkPreflightResult.FromVerifiedInstalledBaseline(bundle.Target,
-                    FrameworkPreflight.ReadApprovedRed4extVersion(current.GameRoot!, bundle.Target))
+                ? FrameworkPreflight.InspectInstalledDependencies(current.GameRoot!, bundle.Target)
                 : FrameworkPreflight.Inspect(current.GameRoot!, bundle.Target);
             SetFrameworkStatuses(framework);
             // A retained Direct installation journal is not a capture.
@@ -2616,7 +2615,7 @@ public partial class MainWindow : Window
             InstallButton.IsEnabled = restoreAvailable ||
                 (!foreignSession && framework.Ready && state.CleanForInstall && !running);
             // Pending collection is not a START gate. START uses a fresh identity.
-            LaunchButton.IsEnabled = pinnedFramework &&
+            LaunchButton.IsEnabled = pinnedFramework && framework.Ready &&
                 !running && !processLaunchPending;
             CollectButton.IsEnabled = !running && readyToCollect;
             ContinueButton.IsEnabled = !running && !profilerReportRunning &&
@@ -2782,8 +2781,15 @@ public partial class MainWindow : Window
         if (mo2Selection is null && (state is null || !Workflow.HasInstalledFrameworkBaseline(game, state)))
             throw new InvalidOperationException(
                 "Verified, game-bound profiler installation is required. RESTORE PROFILERS remains available.");
-        if (!ComponentBundleVerifier.Inspect(packageRoot).Ready)
+        var captureBundle = ComponentBundleVerifier.Inspect(packageRoot);
+        if (!captureBundle.Ready)
             throw new InvalidOperationException("Bundled profiler provenance changed.");
+        if (mo2Selection is null)
+        {
+            var dependencies = FrameworkPreflight.InspectInstalledDependencies(game, captureBundle.Target);
+            if (!dependencies.Ready)
+                throw new InvalidOperationException(dependencies.Detail);
+        }
         // Reset native owners while the game is closed. The old ETW writer is
         // separate and must be gracefully stopped by its existing controller.
         LiveProfilerState? clean = null;

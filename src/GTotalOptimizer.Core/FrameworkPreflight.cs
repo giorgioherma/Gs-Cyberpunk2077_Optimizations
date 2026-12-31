@@ -215,38 +215,55 @@ public static class FrameworkPreflight
         var cet = new FrameworkGateStatus("CET", cetCheckRequirement,
             installed.Cet.Present, installed.Cet.Version, problems.Count == count);
 
+        return EvaluateRemaining(installed.ZeroEngine, installed.Red4ext, installed.Redscript, target, problems, cet);
+    }
+
+    // Only the temporarily replaced CET loader inherits the verified baseline.
+    public static FrameworkPreflightResult InspectInstalledDependencies(string gameRoot, FrameworkTarget target)
+    {
+        var baseline = FrameworkPreflightResult.FromVerifiedInstalledBaseline(target);
+        var red4 = Path.Combine(gameRoot, "red4ext", "RED4ext.dll");
+        return EvaluateRemaining(InspectZeroEngine(gameRoot), new(File.Exists(red4), PeVersion(red4)),
+            InspectRedscript(gameRoot), target, new List<string>(), baseline.Gates[0]);
+    }
+
+    private static FrameworkPreflightResult EvaluateRemaining(FrameworkEvidence zeroEngine,
+        FrameworkEvidence red4ext, FrameworkEvidence compiler, FrameworkTarget target,
+        List<string> problems, FrameworkGateStatus cet)
+    {
+        var versions = ProfileFor(target);
         // 0-Engine is presence-only: folder + init.lua, with no version lock.
         // CET's Resolver owns all remaining module/source compatibility.
-        if (!installed.ZeroEngine.Present)
+        if (!zeroEngine.Present)
             problems.Add("0-Engine is missing from CET mods (expected 0-Engine/init.lua)");
         var engine = new FrameworkGateStatus("0-Engine", "present",
-            installed.ZeroEngine.Present, null, installed.ZeroEngine.Present);
+            zeroEngine.Present, null, zeroEngine.Present);
 
-        count = problems.Count;
+        var count = problems.Count;
         // The native build/SDK provenance remains 1.31.0. RED4ext 1.31.1
         // changes compiler arguments and filesystem path handling, not the
         // SDK or game relocations. Admit only these two reviewed versions.
         var red4Required = versions.Red4;
         if (versions.AlternateRed4 is { } alternate)
         {
-            var found = Parts(installed.Red4ext.Version);
+            var found = Parts(red4ext.Version);
             if (found is not null && Compare(found, Parts(alternate)!) == 0)
                 red4Required = alternate;
-            Check(installed.Red4ext, "RED4ext", red4Required, problems);
+            Check(red4ext, "RED4ext", red4Required, problems);
             if (problems.Count != count)
             {
                 red4Required = versions.Red4 + " or " + alternate;
                 problems[count] = problems[count].Replace(versions.Red4, red4Required, StringComparison.Ordinal);
             }
         }
-        else Check(installed.Red4ext, "RED4ext", red4Required, problems);
+        else Check(red4ext, "RED4ext", red4Required, problems);
         var red4 = new FrameworkGateStatus("RED4ext", red4Required,
-            installed.Red4ext.Present, installed.Red4ext.Version, problems.Count == count);
+            red4ext.Present, red4ext.Version, problems.Count == count);
 
         count = problems.Count;
-        Check(installed.Redscript, "redscript", versions.Scc, problems);
+        Check(compiler, "redscript", versions.Scc, problems);
         var redscript = new FrameworkGateStatus("redscript", versions.Scc,
-            installed.Redscript.Present, installed.Redscript.Version, problems.Count == count);
+            compiler.Present, compiler.Version, problems.Count == count);
 
         return new(problems) { Target = target, Gates = new[] { cet, engine, red4, redscript } };
     }
