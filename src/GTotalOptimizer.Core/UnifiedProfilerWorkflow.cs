@@ -212,7 +212,7 @@ public sealed class UnifiedProfilerWorkflow
     // Distinct per-owner staging evidence can survive interrupted collection.
     public (bool Cet, bool Redscript) PendingStagedNativeCaptures(string game)
     {
-        if (!HasCaptureAttempt(game)) return (false, false);
+        if (!HasCaptureAttempt(game) && !(HasMo2CaptureAttempt && OwnsSession(game))) return (false, false);
         try
         {
             var id = SessionId();
@@ -381,8 +381,19 @@ public sealed class UnifiedProfilerWorkflow
     {
         if (!OwnsSession(game)) return null;
         var id = JournalSessionId();
+        if ((HasCaptureAttempt(game) || HasMo2CaptureAttempt) &&
+            (id is null || !File.Exists(CollectedCaptureStore.IndexFile(packageRoot, id))))
+            throw new InvalidDataException("Active capture index missing. Use RESTORE.");
         return id is null ? null :
             CollectedCaptureStore.Read(packageRoot, game, id, verifyHashes);
+    }
+
+    public void DiscardActiveRun()
+    {
+        var game = ReadRecoveryGameRoot();
+        if (game is null || (!HasCaptureAttempt(game) && !HasMo2CaptureAttempt)) return;
+        if (ReadCollected(game) is { } saved)
+            CollectedCaptureStore.DiscardActiveRun(packageRoot, saved);
     }
 
     private string SessionId() => JournalSessionId() ??
@@ -476,7 +487,8 @@ public sealed class UnifiedProfilerWorkflow
         // Require the existing package's durable index. A deployment
         // journal alone is not evidence of a GCO capture.
         var saved = ReadCollected(identity.GameRoot, verifyHashes: true);
-        if (saved is null || saved.Restored)
+        if (saved is null || (saved.Restored && (allowReset || saved.Mo2Source != identity ||
+            !CaptureAdmissionPolicy.CanContinue(saved, true))))
             throw new InvalidDataException("MO2 capture index is unavailable or already restored.");
         return Mo2ProfilerOverlayBuilder.ReadLaunchedPreparation(identity,
             selection.CandidateSource, localAppData ?? mo2LocalAppData,
@@ -589,8 +601,8 @@ public sealed class UnifiedProfilerWorkflow
         CollectedCaptureStore.CreateDatedSessionFolder(packageRoot, id, DateTimeOffset.Now, game);
     }
 
-    // The caller must stop its frame writer and preserve any verified full
-    // capture first. Rehydrate only the exact durable deployment identity,
+    // The caller must stop its frame writer. Retain sealed results.
+    // Rehydrate only the exact durable deployment identity,
     // including a reset interrupted between layer retirement and index release.
     public void ResetMo2AttemptForRestart(Mo2ProfileSelection selection)
     {
@@ -599,10 +611,6 @@ public sealed class UnifiedProfilerWorkflow
             throw new InvalidOperationException("No matching MO2 capture attempt.");
         var prepared = ResumeMo2CaptureForReset(selection) ??
             throw new InvalidOperationException("MO2 launch is not safely settled. Click RESTORE.");
-        var saved = ReadCollected(identity.GameRoot, verifyHashes: true) ??
-            throw new InvalidDataException("Capture index unavailable.");
-        if (!saved.CollectionAttempted && saved.Cet is not null && saved.Redscript is not null)
-            throw new InvalidOperationException("Complete native archives have not been sealed. Preserve them before resetting.");
         RequireSettledFrameDispatch(CollectedCaptureStore.SessionFolder(packageRoot, identity.SessionId));
         Mo2ProfilerOverlayBuilder.RetireForRestart(prepared, mo2LocalAppData);
         RetireMo2CaptureAttempt(identity.GameRoot, identity.SessionId);
@@ -780,7 +788,8 @@ public sealed class UnifiedProfilerWorkflow
         if (mo2Selection is not null) Mo2CaptureFixture(game, mo2Selection, project: false);
         else if (!HasCaptureAttempt(game))
             throw new InvalidOperationException("No current capture attempt.");
-        return CollectedCaptureStore.MarkCollectInvoked(packageRoot, game, SessionId());
+        var attempt = ReadCollected(game) ?? throw new InvalidDataException("No bound capture.");
+        return CollectedCaptureStore.MarkCollectInvoked(packageRoot, game, attempt.SessionId);
     }
 
     public CollectedCaptureIndex RecordCollectionAttempt(string game, bool presentMonStopped,
@@ -790,7 +799,8 @@ public sealed class UnifiedProfilerWorkflow
         if (mo2Selection is not null) Mo2CaptureFixture(game, mo2Selection, project: false);
         else if (!HasCaptureAttempt(game))
             throw new InvalidOperationException("A capture launch has not been recorded.");
-        return CollectedCaptureStore.MarkCollectionAttempted(packageRoot, game, SessionId(), presentMonStopped);
+        var attempt = ReadCollected(game) ?? throw new InvalidDataException("No bound capture.");
+        return CollectedCaptureStore.MarkCollectionAttempted(packageRoot, game, attempt.SessionId, presentMonStopped);
     }
 
     public async Task<ProfilerWorkflowResult> InstallAsync(string game, CancellationToken token = default)
@@ -835,7 +845,7 @@ public sealed class UnifiedProfilerWorkflow
     }
 
     public async Task<ProfilerWorkflowResult> RestoreOwnedAsync(string game, CancellationToken token = default,
-        bool preserveIncompleteEvidence = false, bool pendingPresentMonStopped = true)
+        bool preserveIncompleteEvidence = false, bool pendingPresentMonStopped = true, bool continuing = false)
     {
         if (HasMo2CaptureAttempt)
             return new(false, "Use the MO2 capture provider for this session. No files changed.");
@@ -919,7 +929,7 @@ public sealed class UnifiedProfilerWorkflow
                 return new(false,
                     "Original profiler files restored. Temporary capture cleanup needs retry: " +
                     discardError + ". Recovery journal preserved.");
-            File.Delete(Journal);
+            if (!continuing) File.Delete(Journal);
             return new(true, "Both owners verified restoration of original game state." +
                 (evidenceFolder is null ? "" : " Diagnostics preserved at: " + evidenceFolder) +
                 (evidenceWarning is null ? "" : " WARNING: " + evidenceWarning),
@@ -941,7 +951,8 @@ public sealed class UnifiedProfilerWorkflow
         if (GameRunning()) return new(false, "Close Cyberpunk before collecting.");
         if (!OwnsSession(game)) return new(false, "No matching GCO session. Keep the original capture package and click RESTORE if needed. No files changed.");
         var id = SessionId();
-        var saved = CollectedCaptureStore.Read(packageRoot, game, id, verifyHashes: true);
+        var saved = ReadCollected(game, verifyHashes: true);
+        if (saved is null || saved.Discarded) return new(false, "Start a new capture first.");
         LiveProfilerState state;
         var ownerGame = game;
         try
@@ -1063,6 +1074,7 @@ public sealed class UnifiedProfilerWorkflow
             return new(false, "PresentMon is not yet collected. Use COLLECT RESULTS to stop it first.");
         if (skipCet || skipRedscript || (saved.FrameTimeCsv is null && !skipFrameTime))
             return new(false, "Native captures cannot be skipped; missing frame data must be recorded.");
+        bool alreadyClean = false;
         Mo2CaptureIdentity? mo2Identity = null;
         try
         {
@@ -1076,6 +1088,7 @@ public sealed class UnifiedProfilerWorkflow
             else
             {
                 var state = await InspectAsync(game, token);
+                alreadyClean = state.CleanForInstall;
                 if ((state.CetCaptureReady && saved.Cet is null) ||
                 (state.GrspCaptureReady && saved.Redscript is null))
                     return new(false, "A completed native capture remains uncollected. Collect results first.");
@@ -1083,21 +1096,23 @@ public sealed class UnifiedProfilerWorkflow
         }
         catch (Exception ex) { return new(false, "Cannot verify native restoration: " + ex.Message); }
 
-        if (mo2Identity is null)
+        if (mo2Identity is null && !alreadyClean)
         {
             var restored = await RestoreOwnedAsync(game, CancellationToken.None,
-                preserveIncompleteEvidence: false);
+                preserveIncompleteEvidence: false, continuing: true);
             if (!restored.RestoreVerified) return restored;
-            CollectedCaptureStore.MarkRestored(packageRoot, saved,
-                skipCet, skipRedscript, skipFrameTime);
         }
-        else
+        try
         {
-            // Seal the restored source binding before releasing the recovery
-            // journal. A crash cannot silently convert an MO2 capture to Direct.
             CollectedCaptureStore.MarkRestored(packageRoot, saved,
                 skipCet, skipRedscript, skipFrameTime, mo2Identity);
-            RetireMo2CaptureAttempt(game, id);
+            CollectedCaptureStore.RememberRestored(packageRoot, game, id);
+            if (mo2Identity is null) File.Delete(Journal);
+            else RetireMo2CaptureAttempt(game, id);
+        }
+        catch (Exception ex)
+        {
+            return new(false, "Files restored. Retry CONTINUE to finish saving results: " + ex.Message);
         }
         return new(true, "Original profiler files restored. Results retained under " +
             CollectedCaptureStore.SessionFolder(packageRoot, id),

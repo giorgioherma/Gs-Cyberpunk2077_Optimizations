@@ -13,6 +13,15 @@ internal static class Program
     {
         // Keep exact original headless verification and elevated PresentMon
         // control BEFORE initializing any desktop UI.
+        if (args.Length == 1 && args[0] == "--discard-active-run")
+        {
+            try
+            {
+                new UnifiedProfilerWorkflow(PortablePackagePaths.CurrentPackageRoot()).DiscardActiveRun();
+                return 0;
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+        }
         if (args.Length == 1 && args[0] == "--verify-package")
         {
             var root = PortablePackagePaths.CurrentPackageRoot();
@@ -242,9 +251,9 @@ internal static class Program
                     sessionId = reportFixtureSession,
                     frameEvidence = new { provider = "NOT_CAPTURED" },
                     presentMonFrameCount = 0,
-                    cetReport = "../G-CET/CET_Report.html",
-                    grspReport = "../G-REDscript/GRSP_Report.html",
-                    grspNativeSummary = "../G-REDscript/GRSP_Summary.json",
+                    cetReport = "CET_Report.html",
+                    grspReport = "GRSP_Report.html",
+                    grspNativeSummary = "GRSP_Summary.json",
                     digest = new { },
                     spikeMarkers = Array.Empty<object>(),
                     timeline = Array.Empty<object>()
@@ -262,8 +271,39 @@ internal static class Program
                     reportFixture.spikeMarkers,
                     reportFixture.timeline
                 }));
+                if (MainWindow.HasCompletedProfilerReport(reportFixtureRoot, reportFixtureSession))
+                    throw new InvalidOperationException("Missing report links unlocked CONTINUE.");
+                foreach (var link in new[] { reportFixture.cetReport, reportFixture.grspReport, reportFixture.grspNativeSummary })
+                    File.WriteAllText(Path.Combine(Path.GetDirectoryName(html)!, link), "fixture");
                 if (!MainWindow.HasCompletedProfilerReport(reportFixtureRoot, reportFixtureSession))
                     throw new InvalidOperationException("Current v2 report did not unlock CONTINUE.");
+                var partial = reportFixture with { grspReport = (string)null! };
+                File.WriteAllText(json, JsonSerializer.Serialize(new
+                {
+                    partial.schemaVersion, partial.sessionId, partial.frameEvidence,
+                    partial.presentMonFrameCount, partial.cetReport, partial.grspReport,
+                    partial.grspNativeSummary, partial.digest, partial.spikeMarkers, partial.timeline,
+                    warnings = new[] { "GRSP_Report.html unavailable." }
+                }));
+                if (!MainWindow.HasCompletedProfilerReport(reportFixtureRoot, reportFixtureSession))
+                    throw new InvalidOperationException("Explicit partial report failed admission.");
+                var chronology = Path.Combine(Path.GetDirectoryName(html)!, GcoPresentMonFrameEvidence.ContractFile);
+                File.WriteAllText(chronology, "verified fixture");
+                File.WriteAllText(json, JsonSerializer.Serialize(new
+                {
+                    reportFixture.schemaVersion, reportFixture.sessionId,
+                    reportFixture.cetReport, reportFixture.grspReport, reportFixture.grspNativeSummary,
+                    reportFixture.digest, reportFixture.spikeMarkers, reportFixture.timeline,
+                    presentMonFrameCount = 2,
+                    frameEvidence = new { provider = "PRESENTMON_2_6", retainedFrameCount = 2,
+                        chronologyFile = Path.GetFileName(chronology),
+                        chronologySha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(chronology))) }
+                }));
+                if (!MainWindow.HasCompletedProfilerReport(reportFixtureRoot, reportFixtureSession))
+                    throw new InvalidOperationException("Matching chronology failed report admission.");
+                File.AppendAllText(chronology, "changed");
+                if (MainWindow.HasCompletedProfilerReport(reportFixtureRoot, reportFixtureSession))
+                    throw new InvalidOperationException("Changed chronology unlocked CONTINUE.");
                 File.WriteAllText(json, JsonSerializer.Serialize(new
                 {
                     schemaVersion = "gco.profiler.report.v1",

@@ -1,0 +1,23 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "GRedscript.Resolver/1.2.8": {
+        "runtime": {
+          "GRedscript.Resolver.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "GRedscript.Resolver/1.2.8": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

@@ -60,7 +60,7 @@ public partial class MainWindow : Window
     private bool captureAndRestoreVerified;
     private readonly CetReadOnlyAnalysisService readOnlyAnalyzer = new();
     private readonly CombinedOptimizationPassService combinedPassGenerator = new();
-    private bool redscriptPlanReady;
+    private bool analysisInputsReady;
     private CombinedPassAvailability? analyzedAvailability;
     private CetAnalysisOutcome? analyzedCetCounts;
     private RedscriptGenerationPlan.Document? analyzedRedscriptCounts;
@@ -253,7 +253,7 @@ public partial class MainWindow : Window
     {
         bool verifiedAnalysis = captureAndRestoreVerified &&
             analyzedSessionId is not null && analyzedSessionId == completedSessionId &&
-            redscriptPlanReady && analyzedAvailability is not null;
+            analysisInputsReady && analyzedAvailability is not null;
         bool published = HasPublishedOptimizationZip();
         bool hasNewWork = HasNewOptimizationAvailable();
         bool done = ShouldShowDone(published, verifiedAnalysis, hasNewWork,
@@ -276,7 +276,7 @@ public partial class MainWindow : Window
     private void RefreshPlannedWork()
     {
         if (analyzedAvailability is null || analyzedCetCounts is null ||
-            analyzedRedscriptCounts is null || !redscriptPlanReady ||
+            !analysisInputsReady ||
             analyzedSessionId is null || analyzedSessionId != completedSessionId)
             return;
 
@@ -303,6 +303,11 @@ public partial class MainWindow : Window
             "Mods with optimizations: " + cetChangedMods +
             (preview.NativeRuntimeReplacementAvailable ? " | Native runtime: bundled DLL differs" : "");
 
+        if (red is null || preview.RedscriptUnavailable is not null)
+        {
+            RedReportText.Text = preview.RedscriptUnavailable ?? "REDscript plan unavailable.";
+            return;
+        }
         int alreadyComplete = red.Rules.Where(rule => rule.Order is not null)
             .Sum(rule => rule.AlreadyComplete ?? 0);
         RedReportText.Text =
@@ -322,7 +327,7 @@ public partial class MainWindow : Window
     private void RefreshGenerateEligibility()
     {
         if (analyzedSessionId is null || analyzedSessionId != completedSessionId ||
-            !redscriptPlanReady || analyzedAvailability is null) return;
+            !analysisInputsReady || analyzedAvailability is null) return;
         RefreshPlannedWork();
         bool ready = HasNewOptimizationAvailable();
         RefreshDoneAvailability();
@@ -1317,6 +1322,7 @@ public partial class MainWindow : Window
     {
         if (observedGamePid != pid) return;
         gameProcesses.Untrack(pid);
+        pendingExternalGamePid = null;
         observedGamePid = null;
         gcoLaunchedGamePid = null;
         gcoLaunchInProgress = false;
@@ -1352,20 +1358,19 @@ public partial class MainWindow : Window
         gameStateRefreshInFlight = true;
         try
         {
-            // External launches still provision fresh attempts; process-exit
+            // External launches cannot reset live profiler outputs; process-exit
             // notifications only refresh UI and never signal ETW shutdown.
             if (pendingExternalGameStart)
             {
                 var pid = pendingExternalGamePid;
                 pendingExternalGameStart = false;
-                pendingExternalGamePid = null;
                 if (pid == observedGamePid && GameRunning())
                 {
                     pendingGameExitRefresh = false;
                     // A game started outside GCO has no authorized one-shot
                     // MO2 mapping. Refresh its status but never attach the
                     // Direct owner reset to that process.
-                    if (!mo2Mode) await HandleExternalGameLaunchAsync();
+                    if (!mo2Mode) HandleExternalGameLaunch();
                 }
             }
 
@@ -1444,7 +1449,12 @@ public partial class MainWindow : Window
             PinStatus("Finish the active profiler operation before closing GCO.");
             return;
         }
-        closureCleanupVerified = true;
+        if (!captureHibernationClose)
+        {
+            try { Workflow.DiscardActiveRun(); }
+            catch (Exception ex) { Trace.TraceWarning("Capture discard failed: " + ex); }
+        }
+        closingInProgress = closureCleanupVerified = true;
     }
 
     private void Window_Closed(object? sender, EventArgs e)
@@ -1464,7 +1474,7 @@ public partial class MainWindow : Window
         if (!WpfVerificationMode && !captureHibernationClose)
         {
             // User X/Alt+F4 terminates the package-bound native host as well.
-            // The existing capture and owner restore state are never modified.
+            // The owner restoration journal survives user exit.
             try
             {
                 var launcher = Path.Combine(packageRoot, PortablePackagePaths.RootLauncherName);
@@ -1870,8 +1880,11 @@ public partial class MainWindow : Window
         var captureReady = !busy && !mo2RefreshRunning && !running && !processLaunchPending &&
             !mo2VerifyRequired && mo2SelectedSource is not null && mo2Prepared is not null &&
             mo2LaunchAttempted && Workflow.HasMo2CaptureAttempt;
+        var staged = captureReady
+            ? Workflow.PendingStagedNativeCaptures(mo2SelectedSource!.GameDirectory)
+            : (Cet: false, Redscript: false);
         CollectButton.IsEnabled = captureReady &&
-            CaptureAdmissionPolicy.CanCollect(true, true, liveState, savedCapture);
+            CaptureAdmissionPolicy.CanCollect(true, true, liveState, savedCapture, staged.Cet, staged.Redscript);
         ContinueButton.IsEnabled = captureReady && !profilerReportRunning &&
             CaptureAdmissionPolicy.CanContinue(savedCapture,
                 PresentMonCaptureController.ReadTrackedCsv(packageRoot) is null) &&
@@ -1904,7 +1917,7 @@ public partial class MainWindow : Window
                 SetStatus(savedCapture?.CollectInvoked == true ?
                     "Collect failed. START again or RESTORE." :
                     CaptureAdmissionPolicy.PendingCaptureGuidance(
-                        CaptureAdmissionPolicy.AvailableNativeCaptures(liveState, savedCapture)));
+                        CaptureAdmissionPolicy.AvailableNativeCaptures(liveState, savedCapture, staged.Cet, staged.Redscript)));
             }
         }
     }
@@ -2003,10 +2016,6 @@ public partial class MainWindow : Window
             var binding = Workflow.ReadMo2CaptureIdentity();
             if (binding is null || binding.SessionId != prepared.SessionId || !binding.Matches(selection))
                 throw new InvalidDataException("The original MO2 capture source changed.");
-            // A complete F11 capture is durable before START can retire its
-            // layer. Incomplete/settled unlaunched attempts use the same reset.
-            if (Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(prepared))
-                await PreserveCompleteBeforeRestartAsync(selection.GameDirectory, selection);
             selection = await ResetMo2ForNextCaptureAsync(selection);
             prepared = mo2Prepared!;
         }
@@ -2509,8 +2518,6 @@ public partial class MainWindow : Window
                 : FrameworkPreflight.Inspect(current.GameRoot!);
             SetFrameworkStatuses(framework);
             // A retained Direct installation journal is not a capture.
-            // ReadCollected intentionally supplies an empty index for a
-            // missing capture file; never cache that placeholder in WPF.
             var saved = session && Workflow.HasCaptureAttempt(current.GameRoot!)
                 ? Workflow.ReadCollected(current.GameRoot!, verifyHashes: true) : null;
             string? resetGuidance = null;
@@ -2555,7 +2562,7 @@ public partial class MainWindow : Window
             PresentStatusText.Text = "PresentMon  ·  AUTOMATIC";
 
             // A closed incomplete attempt has been reset above. A complete
-            // owner pair stays collectable, or START archives it before reset.
+            // owner pair stays collectable, until START discards it.
             // A failed manual Collect remains one-shot for this attempt.
             var captureStarted = session && Workflow.HasCaptureAttempt(current.GameRoot!);
             var staged = captureStarted
@@ -2568,8 +2575,7 @@ public partial class MainWindow : Window
             var processLaunchPending = DateTime.UtcNow < launchProcessGuardUntilUtc;
             InstallButton.IsEnabled = restoreAvailable ||
                 (!foreignSession && framework.Ready && state.CleanForInstall && !running);
-            // Pending collection is not a START gate. START preserves a
-            // complete owner pair and uses a fresh identity for the next run.
+            // Pending collection is not a START gate. START uses a fresh identity.
             LaunchButton.IsEnabled = pinnedFramework &&
                 !running && !processLaunchPending;
             CollectButton.IsEnabled = !running && readyToCollect;
@@ -2617,12 +2623,15 @@ public partial class MainWindow : Window
                 ? "Another game session is pending. Restore it before switching games."
                 : restoreAvailable && !session
                     ? "Profiler installation detected. Click RESTORE PROFILERS."
+                : running && (pendingExternalGamePid is not null || !captureStarted || saved?.Discarded == true || saved?.CollectionAttempted == true)
+                    ? "Close Cyberpunk and use START CYBERPUNK for a fresh recording."
                 : running ? "Cyberpunk running. Record gameplay; F11 START / STOP."
                 : !framework.Ready && !readyToCollect &&
                     !CaptureAdmissionPolicy.CanContinue(saved, frame is null)
                     ? UserFacingConsoleText.FrameworkGuidance(framework)
                 : saved?.CollectionAttempted == true
-                    ? UserFacingConsoleText.CollectionGuidance(saved)
+                    ? (ContinueButton.IsEnabled ? UserFacingConsoleText.CollectionGuidance(saved)
+                        : "Results saved. Check reporting status or click REFRESH to retry.")
                     : captureStarted && saved?.CollectInvoked == true
                         ? "Collect failed. START again or RESTORE."
                     : captureStarted && state.BothInstalled
@@ -2728,13 +2737,9 @@ public partial class MainWindow : Window
         }
     }
 
-    // A new GCO or directly observed Cyberpunk launch follows the exact same
-    // rules: gracefully stop old owned ETW output; discard ONLY uncollected GCO
-    // files; provision a new identity; start fresh PresentMon. Source-owner
-    // native capture state remains untouched, and pre-existing native results
-    // are quarantined from this attempt in collection.json.
+    // Explicit START replaces uncollected scratch after the writer is settled.
     private async Task<string?> BeginFreshCaptureAsync(string game,
-        LiveProfilerState? state, bool gameAlreadyRunning, Mo2ProfileSelection? mo2Selection = null)
+        LiveProfilerState? state, Mo2ProfileSelection? mo2Selection = null)
     {
         if (mo2Selection is null && (state is null || !Workflow.HasInstalledFrameworkBaseline(game, state)))
             throw new InvalidOperationException(
@@ -2748,17 +2753,15 @@ public partial class MainWindow : Window
         Func<Task>? authorizedRestart = null;
         if (mo2Selection is null)
         {
-            if (!gameAlreadyRunning)
-            {
-                await PreserveCompleteBeforeRestartAsync(game, null);
-                var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot);
-                if (!stop.Stopped) throw new InvalidOperationException(stop.Error);
-            }
+            if (Workflow.HasCaptureAttempt(game))
+                _ = Workflow.ReadCollected(game, verifyHashes: true);
+            var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot);
+            if (!stop.Stopped) throw new InvalidOperationException(stop.Error);
             var reset = await Workflow.ResetNativeOutputAsync(game);
             if (!reset.Ok) throw new InvalidOperationException(reset.Detail);
             clean = await Workflow.InspectAsync(game);
             Workflow.AbandonCurrentUncollected(game);
-            if (!gameAlreadyRunning) ResetClosedCaptureFlags();
+            ResetClosedCaptureFlags();
 
             // The new attempt must be durable BEFORE the frame controller
             // can start. Otherwise a failed START can leave an orphan writer
@@ -2768,7 +2771,6 @@ public partial class MainWindow : Window
                 packageRoot, preparedId, DateTimeOffset.Now, game,
                 clean.CetCaptureReady, clean.GrspCaptureReady);
             Workflow.BeginCaptureAttempt(game,
-                observedGameAlreadyRunning: gameAlreadyRunning,
                 ownerBeforeCapture: clean, preparedSessionId: preparedId);
         }
         else
@@ -2829,35 +2831,11 @@ public partial class MainWindow : Window
         return warning;
     }
 
-    private async Task HandleExternalGameLaunchAsync()
+    private void HandleExternalGameLaunch()
     {
         if (mo2Mode || busy || !inspection.IsValidGame || inspection.GameRoot is null ||
             !Workflow.HasSessionForGame(inspection.GameRoot)) return;
-        var game = inspection.GameRoot;
-        SetBusy(true);
-        long externalStartActivity = BeginConsoleActivity("Preparing capture for detected game");
-        try
-        {
-            var state = await Workflow.InspectAsync(game);
-            var warning = await BeginFreshCaptureAsync(game, state,
-                gameAlreadyRunning: true);
-            // A fast external exit still triggers a deferred status refresh.
-            // Its ETW stop is handled exclusively by the native observer.
-            if (!GameRunning())
-                pendingGameExitRefresh = true;
-            SetPortraitStage(PortraitStage.Capturing);
-            PinStatus(warning is null
-                ? "New game detected. Fresh capture ready. Use F11."
-                : "New game detected. Use F11; PresentMon unavailable.",
-                warning);
-        }
-        catch (Exception ex)
-        {
-            Trace.TraceWarning("Automatic capture restart: " + ex);
-            PinStatus("Capture restart failed. Close Cyberpunk and use Restore.",
-                ex.ToString());
-        }
-        finally { EndConsoleActivity(externalStartActivity); SetBusy(false); }
+        PinStatus("External game detected. Close Cyberpunk and use START CYBERPUNK for a fresh recording.");
     }
 
     private async void Launch_Click(object sender, RoutedEventArgs e) => await LaunchCaptureAsync();
@@ -2895,13 +2873,12 @@ public partial class MainWindow : Window
             {
                 mo2Selection = await PrepareMo2LaunchAsync();
                 warning = await BeginFreshCaptureAsync(game, null,
-                    gameAlreadyRunning: false, mo2Selection: mo2Selection);
+                    mo2Selection: mo2Selection);
             }
             else
             {
                 var state = await Workflow.InspectAsync(game);
-                warning = await BeginFreshCaptureAsync(game, state,
-                    gameAlreadyRunning: false);
+                warning = await BeginFreshCaptureAsync(game, state);
             }
             try
             {
@@ -3024,7 +3001,7 @@ public partial class MainWindow : Window
             Warn("Cannot verify collection state: " + ex.Message, "Collection");
             return;
         }
-        if (existing?.CollectInvoked == true || existing?.CollectionAttempted == true)
+        if (existing?.Discarded == true || existing?.CollectInvoked == true || existing?.CollectionAttempted == true)
         {
             Warn("Collect already used. START again or RESTORE.", "Collection");
             return;
@@ -3069,7 +3046,7 @@ public partial class MainWindow : Window
             var nativeWarning = native.Ok &&
                 (saved.CetReadyBeforeAttempt || saved.RedscriptReadyBeforeAttempt)
                     ? native.Detail : native.Ok ? null : native.Detail;
-            PinStatus(UserFacingConsoleText.CollectionGuidance(saved),
+            PinStatus("Results saved. Preparing profiler report.",
                 "Collection: " + native.Detail +
                 (frameWarning is null ? "" : " | PresentMon: " + frameWarning) +
                 (nativeWarning is null ? "" : " | Native: " + nativeWarning));
@@ -3114,8 +3091,8 @@ public partial class MainWindow : Window
             else if (!sealedSuccess)
             {
                 // A failed archive operation must not erase a verified pair
-                // or unknown evidence. START can retry the same owner copies.
-                PinStatus("Capture preservation incomplete. START retries preservation; RESTORE remains available.",
+                // or unknown evidence. A subsequent START explicitly discards this run.
+                PinStatus("Collection incomplete. START discards this run. RESTORE remains available.",
                     StatusText.ToolTip?.ToString());
             }
             EndConsoleActivity(collectActivity);
@@ -3128,8 +3105,6 @@ public partial class MainWindow : Window
         }
     }
 
-    // The same evidence-copy/clock-alignment/seal path serves COLLECT and
-    // an explicit new START. START does not need to build the old report.
     private async Task<(CollectedCaptureIndex Saved, ProfilerWorkflowResult Native, string? FrameWarning)>
         ArchiveCurrentCaptureAsync(string game, Mo2ProfileSelection? mo2Selection,
             Action<int, string>? progress = null, Action<bool>? readiness = null)
@@ -3201,26 +3176,6 @@ public partial class MainWindow : Window
             : await Task.Run(() => Workflow.RecordCollectionAttempt(game, stop.Stopped, mo2Selection));
         saved = Workflow.ReadCollected(game, verifyHashes: true) ?? saved;
         return (saved, native, frameWarning);
-    }
-
-    private async Task PreserveCompleteBeforeRestartAsync(string game, Mo2ProfileSelection? selection)
-    {
-        if (selection is null ? !Workflow.HasCaptureAttempt(game) : !Workflow.HasMo2CaptureAttempt)
-            return;
-        var saved = Workflow.ReadCollected(game, verifyHashes: true) ??
-            throw new InvalidDataException("Previous capture index unavailable. RESTORE remains available.");
-        if (saved.CollectionAttempted || saved.Restored) return;
-        var state = selection is null ? await Workflow.InspectAsync(game) :
-            await Task.Run(() => Workflow.InspectMo2CaptureAsync(game, selection));
-        if (!state.BothInstalled)
-            throw new InvalidOperationException("Previous capture ownership unavailable. RESTORE remains available.");
-        var staged = Workflow.PendingStagedNativeCaptures(game);
-        var ready = CaptureAdmissionPolicy.AvailableNativeCaptures(state, saved, staged.Cet, staged.Redscript);
-        if (!ready.Cet || !ready.Redscript) return;
-        // A prior failed manual Collect remains one-shot in the UI. Its
-        // verified owner copies may nevertheless be completed for preservation.
-        if (!saved.CollectInvoked) Workflow.RecordCollectInvoked(game, selection);
-        await ArchiveCurrentCaptureAsync(game, selection);
     }
 
     internal static bool HasCompletedProfilerReport(string packageRoot, string sessionId) =>
@@ -3381,13 +3336,6 @@ public partial class MainWindow : Window
             completedMo2Source = saved.Mo2Source;
             captureAndRestoreVerified = true;
             refreshCancellation?.Cancel();
-            string? workspaceWarning = null;
-            try { CollectedCaptureStore.RememberRestored(packageRoot, game, saved.SessionId); }
-            catch (Exception ex)
-            {
-                workspaceWarning = "Analyze workspace may not reopen. See details.";
-                Trace.TraceWarning("Workspace reopening metadata: " + ex);
-            }
             UpdateResultTexts(saved);
             SetPortraitStage(PortraitStage.Results);
             CapturePage.Visibility = Visibility.Collapsed;
@@ -3397,7 +3345,6 @@ public partial class MainWindow : Window
             ClearWorkProgress();
             SetActiveTab(true);
             RefreshCompletedWorkspace();
-            if (workspaceWarning is not null) PinStatus(workspaceWarning);
         }
         catch (Exception ex) { Warn(ex.Message, "Continue failed"); }
         finally
@@ -3438,7 +3385,7 @@ public partial class MainWindow : Window
                     ? "ANALYZED" : "ANALYZE";
             RefreshDoneAvailability();
             GenerateButton.IsEnabled = !generationRunning && !analysisRunning &&
-                analyzedSessionId == saved.SessionId && redscriptPlanReady &&
+                analyzedSessionId == saved.SessionId && analysisInputsReady &&
                 !HasPublishedOptimizationZip() && HasNewOptimizationAvailable();
             if (analyzedSessionId == saved.SessionId && !generationRunning &&
                 !HasPublishedOptimizationZip() && analyzedAvailability is not null &&
@@ -3515,7 +3462,7 @@ public partial class MainWindow : Window
                     if (analyzedSessionId != sessionId)
                         AnalyzeButton.Content = "ANALYZE";
                     GenerateButton.IsEnabled = captureAndRestoreVerified &&
-                        analyzedSessionId == sessionId && redscriptPlanReady &&
+                        analyzedSessionId == sessionId && analysisInputsReady &&
                         analyzedAvailability is not null && HasNewOptimizationAvailable() &&
                         !generationRunning && !HasPublishedOptimizationZip();
                 }
@@ -3533,7 +3480,7 @@ public partial class MainWindow : Window
             return;
 
         SetPortraitStage(PortraitStage.Analyzing);
-        redscriptPlanReady = false;
+        analysisInputsReady = false;
         analyzedAvailability = null;
         analyzedCetCounts = null;
         analyzedRedscriptCounts = null;
@@ -3553,10 +3500,6 @@ public partial class MainWindow : Window
             if (cancel.IsCancellationRequested || !IsLoaded ||
                 completedSessionId != saved.SessionId) return;
             SetWorkProgress(analyzeProgress, WorkPhase.Analyze, 1, 5, "ANALYZE / REDSCRIPT SOURCES");
-            // Do not mark the session ANALYZED until both CET and the
-            // REDscript generation plan have completed successfully.
-            // MaterialRemaining is an analysis callback count, not a
-            // generation refusal count. Below-threshold work is not shown here.
             CetReportText.Text = "Checking current CET source and callback evidence...";
             // REDscript is no longer reported as absent: use the actual
             // bundled GCO-local Resolver to decide source-specific passes and
@@ -3574,6 +3517,8 @@ public partial class MainWindow : Window
                 var planned = await Task.Run(() =>
                 {
                     cancel.Token.ThrowIfCancellationRequested();
+                    if (GRedscript.Resolver.Program.RedscriptRefusal(sessionRoot) is not null)
+                        return null;
                     Directory.CreateDirectory(sessionRoot);
                     string tempPlan = Path.Combine(sessionRoot,
                         "REDscript_GenerationPlan." +
@@ -3593,21 +3538,21 @@ public partial class MainWindow : Window
                 }, cancel.Token);
                 if (cancel.IsCancellationRequested || !IsLoaded ||
                     completedSessionId != saved.SessionId) return;
-                redscriptPlanReady = true;
+                analysisInputsReady = true;
                 analyzedCetCounts = report;
                 analyzedRedscriptCounts = planned;
                 SetWorkProgress(analyzeProgress, WorkPhase.Analyze, 2, 5,
                     "ANALYZE / VERIFYING APPLICABLE RULES");
-                redPlanStatus = "REDscript source analysis ready.";
+                redPlanStatus = planned is null ? "REDscript evidence unavailable." : "REDscript source analysis ready.";
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                redscriptPlanReady = false;
+                analysisInputsReady = false;
                 redPlanStatus = "REDscript current-source generation plan unavailable: " +
                     ex.Message + " | Existing generated source rules remain preview-only.";
                 Trace.TraceWarning("REDscript Resolver plan: " + ex);
             }
-            if (redscriptPlanReady)
+            if (analysisInputsReady)
             {
                 // Probe source-aware eligibility in disposable output using
                 // the existing CET and REDscript generators. Hotscenes remains
@@ -3625,10 +3570,10 @@ public partial class MainWindow : Window
                             item => item.Id + ": " + item.Reason)));
             }
             RedReportText.Text = redPlanStatus;
-            analyzedSessionId = redscriptPlanReady ? saved.SessionId : null;
+            analyzedSessionId = analysisInputsReady ? saved.SessionId : null;
             RefreshPlannedWork();
-            AnalyzeButton.Content = redscriptPlanReady ? "ANALYZED" : "ANALYZE";
-            SetResultsConsoleStatus(!redscriptPlanReady
+            AnalyzeButton.Content = analysisInputsReady ? "ANALYZED" : "ANALYZE";
+            SetResultsConsoleStatus(!analysisInputsReady
                 ? "REDscript plan unavailable. GENERATE remains disabled; the source and capture are unchanged."
                 : HasNewOptimizationAvailable()
                     ? ReadyOptimizationStatus()
@@ -3638,21 +3583,21 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             if (cancel.IsCancellationRequested || !IsLoaded) return;
-            Trace.TraceWarning("Read-only CET analysis: " + ex);
-            SetResultsConsoleStatus("CET analysis unavailable: " + ex.Message +
+            Trace.TraceWarning("Optimization analysis: " + ex);
+            SetResultsConsoleStatus("Optimization analysis unavailable: " + ex.Message +
                 " Collected results remain untouched.");
             analyzedSessionId = null;
             analyzedAvailability = null;
             RefreshPlannedWork();
-            CetReportText.Text = "CET Resolver unavailable. The collected capture is unchanged.";
+            CetReportText.Text = "Analysis incomplete. The collected capture is unchanged.";
             AnalyzeButton.Content = "UNAVAILABLE";
         }
         finally
         {
             EndConsoleActivity(analyzeActivity);
             FinishWorkProgress(analyzeProgress, WorkPhase.Analyze,
-                analyzedSessionId == saved.SessionId && redscriptPlanReady);
-            if (analyzedSessionId != saved.SessionId || !redscriptPlanReady)
+                analyzedSessionId == saved.SessionId && analysisInputsReady);
+            if (analyzedSessionId != saved.SessionId || !analysisInputsReady)
                 SetPortraitStage(PortraitStage.Results);
         }
     }
@@ -3663,7 +3608,7 @@ public partial class MainWindow : Window
             HasPublishedOptimizationZip() ||
             completedSessionId is null || completedGameRoot is null ||
             analyzedSessionId != completedSessionId ||
-            !redscriptPlanReady || !captureAndRestoreVerified ||
+            !analysisInputsReady || !captureAndRestoreVerified ||
             !HasNewOptimizationAvailable())
             return;
         if (GameRunning())
@@ -3763,7 +3708,7 @@ public partial class MainWindow : Window
             if (generatedPassZipPath is not null)
             {
                 GeneratedPassNotice.Visibility = Visibility.Visible;
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
                 {
                     if (GeneratedPassNotice.Visibility == Visibility.Visible)
                         GeneratedPassNotice.BringIntoView();
@@ -3809,7 +3754,7 @@ public partial class MainWindow : Window
                 GenerateButton.Content = generated ? "GENERATED" :
                     "GENERATE OPTIMIZATION ZIP";
                 GenerateButton.IsEnabled = !generated && analyzedSessionId == session &&
-                    redscriptPlanReady && HasNewOptimizationAvailable();
+                    analysisInputsReady && HasNewOptimizationAvailable();
             }
         }
     }
@@ -3822,7 +3767,7 @@ public partial class MainWindow : Window
         // managed installation. Owner managers perform all actual restoration.
         var game = Workflow.ReadRecoveryGameRoot() ??
             (inspection.IsValidGame ? inspection.GameRoot : GamePathBox.Text);
-        if (!mo2Mode && (!Workflow.RestoreActionAvailable(game) ||
+        if (!mo2Mode && (string.IsNullOrWhiteSpace(game) || !Workflow.RestoreActionAvailable(game) ||
             (Workflow.ReadRecoveryGameRoot() is null && !Workflow.HasOwnerRestoreState(game))))
         {
             Warn("Select the game with installed profilers to restore.", "Recovery required");
@@ -3862,7 +3807,7 @@ public partial class MainWindow : Window
                 // until the full reset can be verified on a subsequent click.
                 // The owner restores and GCO scratch disposal are completed by
                 // the same workflow, not independently in the UI.
-                result = await Workflow.RestoreOwnedAsync(game,
+                result = await Workflow.RestoreOwnedAsync(game!,
                     preserveIncompleteEvidence: false,
                     pendingPresentMonStopped: stop.Stopped);
             }
@@ -3925,7 +3870,7 @@ public partial class MainWindow : Window
         completedGameRoot = null;
         completedMo2Source = null;
         captureAndRestoreVerified = false;
-        redscriptPlanReady = false;
+        analysisInputsReady = false;
         analyzedAvailability = null;
         hotscenesOptInRefused = false;
         savedCapture = null;

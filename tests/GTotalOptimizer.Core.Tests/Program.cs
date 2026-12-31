@@ -982,6 +982,19 @@ try
         CetStopUnixMs: 1_800_000_000_950);
     var sealedFolder = Path.Combine(root, "sealed-capture");
     var originalPmHash = MakePmIndex().FrameTimeEvidence!.Sha256;
+    File.WriteAllLines(stage2PmCsv, [pmHeader, pmRows[0].Replace("5.25", "bad"), .. pmRows.Skip(1)]);
+    var missingBusy = GcoPresentMonFrameEvidence.Build(sealedFolder, MakePmIndex(), pmOverlap);
+    Require(missingBusy.Frames.Count == 3 && missingBusy.Frames[0].CpuBusyMs is null &&
+        missingBusy.Frames[0].GpuBusyMs == 4, "malformed optional busy metric does not discard verified intervals");
+    File.WriteAllLines(stage2PmCsv, [pmHeader, .. pmRows]);
+    var partialDigest = GcoProfilerDigest.Build(default, System.Text.Json.JsonSerializer.SerializeToElement(new
+    {
+        health = new { frameQuality = "GOOD", shardMergeOk = true, droppedHotPaths = 8, droppedSpikes = 0 },
+        capture = new { p99ScriptMsPerFrame = 12.5 }
+    }), [], "[]", [], false, 0, 0, 0);
+    Require(partialDigest.RuntimeHtml.Contains("Review capture health") &&
+        System.Text.Json.JsonSerializer.Serialize(partialDigest.Data).Contains("12.5"),
+        "loss is visible while unaffected report measurements survive");
     var pmChronology = GcoPresentMonFrameEvidence.Build(sealedFolder, MakePmIndex(), pmOverlap);
     Require(pmChronology.SchemaVersion == GcoPresentMonFrameEvidence.ContractVersion &&
         pmChronology.SourceFrameCount == 3 &&
@@ -1910,6 +1923,39 @@ try
             new[] { "CET 1.37.1 is missing" })).Contains("Install the required version."),
         "verified preflight allows install; missing or mismatched dependencies give exact fixes");
 
+    // A verified, completed REDscript recording can have insufficient
+    // quality for REDscript edits while independent CET work remains real.
+    var qualityRoot = Path.Combine(root, "quality-refusal");
+    var qualityId = Guid.NewGuid().ToString("N");
+    var qualitySession = CollectedCaptureStore.CreateDatedSessionFolder(qualityRoot, qualityId, DateTimeOffset.Now, archiveGame);
+    var qualityArchive = Path.Combine(root, "quality-owner");
+    foreach (var file in new[] { "Data/Metadata/GRSP_Status.txt", "Data/Metadata/GCO-F11-Complete.flag",
+        "Data/Runtime/GRSP_Markers.csv", "Data/Developer/RSP_CallSites.csv",
+        "Data/Developer/RSP_CallbackPressure.csv", "Data/Developer/RSP_CallbackTargets.csv", "GRSP_Summary.json" })
+    {
+        var path = Path.Combine(qualityArchive, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, Path.GetFileName(path) switch
+        {
+            "GRSP_Status.txt" => "State: COMPLETE",
+            "GCO-F11-Complete.flag" => "F11_STOP",
+            "GRSP_Summary.json" => """{"health":{"frameQuality":"GOOD","shardMergeOk":false}}""",
+            "GRSP_Markers.csv" => "event\nSTART\nSTOP_REQUEST",
+            _ => "fixture"
+        });
+    }
+    CollectedCaptureStore.CopyOwner(qualityRoot, archiveGame, qualityId, BackendKind.Cet, cetSource);
+    CollectedCaptureStore.CopyOwner(qualityRoot, archiveGame, qualityId, BackendKind.Grsp, qualityArchive);
+    var reason = GRedscript.Resolver.Program.RedscriptRefusal(qualitySession);
+    Require(reason is not null && new CombinedPassAvailability(1, 0, []) { RedscriptUnavailable = reason }.HasNewOptimizations &&
+        !new CombinedPassAvailability(0, 0, []) { RedscriptUnavailable = reason }.HasNewOptimizations,
+        "scoped REDscript quality refusal cannot veto real CET work or authorize an empty pass");
+    File.AppendAllText(Path.Combine(qualitySession, "G-REDscript", "Data", "Runtime", "GRSP_Markers.csv"), "tamper");
+    var proofRejected = false;
+    try { GRedscript.Resolver.Program.RedscriptRefusal(qualitySession); }
+    catch (InvalidDataException) { proofRejected = true; }
+    Require(proofRejected, "REDscript quality refusal cannot mask altered indexed evidence");
+
     var captureGuide = UserFacingConsoleText.CollectionGuidance(
         attemptedDual with { Redscript = null });
     Require(captureGuide.Contains("REDscript MISSING") &&
@@ -2194,6 +2240,12 @@ try
     File.WriteAllText(datedCsv, rawDatedCsv);
     var datedMon = CollectedCaptureStore.CollectPresentMon(
         datedPackage, datedGame, datedId, datedCsv, commonWindow);
+    Require(GcoPresentMonFrameEvidence.Optional(datedPackage, datedMon, out var missingPresent) is null &&
+        missingPresent?.Contains("TimeInQPC") == true,
+        "an intact aligned CSV without present-event QPC cannot block independent owner results");
+    RejectPm("optional chronology never downgrades a hash failure",
+        () => GcoPresentMonFrameEvidence.Optional(datedPackage, datedMon with
+        { FrameTimeEvidence = datedMon.FrameTimeEvidence! with { Sha256 = new string('0', 64) } }, out _));
     var filtered = File.ReadAllText(datedCsv);
     Require(datedMon.FrameTimeEvidence?.Path == "PresentMon/PresentMon.csv" &&
         datedMon.PresentMonOverlapStartUnixMs == commonWindow.StartUnixMs &&
@@ -2340,6 +2392,26 @@ try
         CollectedCaptureStore.SessionFolder(resetPackage, replacementId) != resetFolder &&
         !Directory.Exists(resetFolder),
         "a discarded attempt cannot contribute stale results to its new capture identity");
+
+    var activePath = Path.Combine(CollectedCaptureStore.SessionFolder(resetPackage, replacementId), "collection.json");
+    var originalIndex = File.ReadAllText(activePath);
+    File.Delete(activePath);
+    bool missingRejected = false;
+    try { resetWorkflow.ReadCollected(resetGame); }
+    catch (InvalidDataException) { missingRejected = true; }
+    Require(missingRejected, "a missing bound index cannot become a fresh attempt");
+    File.WriteAllText(activePath, originalIndex);
+    resetWorkflow.DiscardActiveRun();
+    var discardedRun = resetWorkflow.ReadCollected(resetGame);
+    var completeLive = new LiveProfilerState("PROFILER_ACTIVE", true, true, "INSTALLED_CURRENT", true, true);
+    Require(CaptureAdmissionPolicy.ShouldResetClosedAttempt(completeLive, discardedRun) &&
+        discardedRun?.Discarded == true && resetWorkflow.HasRecoveryJournal &&
+        !CaptureAdmissionPolicy.CanCollect(true, true, completeLive, discardedRun, true, true),
+        "quit discards recording without releasing restoration ownership");
+    bool refusedDiscard = false;
+    try { resetWorkflow.RecordCollectInvoked(resetGame); }
+    catch (InvalidOperationException) { refusedDiscard = true; }
+    Require(refusedDiscard, "discarded capture cannot be collected after reopen");
 
     // The existing one-UAC PresentMon controller must be able to start the
     // next recording BEFORE the old uncollected session journal is retired.

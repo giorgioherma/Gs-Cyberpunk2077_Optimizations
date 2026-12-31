@@ -19,6 +19,7 @@ public sealed record CollectedCaptureIndex(
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Mo2CaptureIdentity? Mo2Source { get; init; }
+    public bool Discarded { get; init; }
     public bool HasAny => Cet is not null || Redscript is not null || FrameTimeCsv is not null;
 }
 
@@ -238,7 +239,7 @@ public static class CollectedCaptureStore
             : domain;
         return Path.Combine(SessionFolder(root, id), name);
     }
-    private static string IndexFile(string root, string id) =>
+    internal static string IndexFile(string root, string id) =>
         Path.Combine(SessionFolder(root, id), "collection.json");
     public static CollectedCaptureIndex Read(string root, string game, string id,
         bool verifyHashes = false)
@@ -254,6 +255,8 @@ public static class CollectedCaptureStore
             throw new InvalidDataException("GCO collection does not belong to current install session.");
         if (item.Cet is not null) Verify(root, id, "CET", item.Cet, verifyHashes);
         if (item.Redscript is not null) Verify(root, id, "REDscript", item.Redscript, verifyHashes);
+        if (item.FrameTimeCsv is null && item.FrameTimeEvidence is not null)
+            throw new InvalidDataException("Indexed PresentMon evidence lacks its source path.");
         if (item.FrameTimeCsv is not null)
         {
             if (item.FrameTimeEvidence is null)
@@ -348,7 +351,7 @@ public static class CollectedCaptureStore
         CheckId(id);
         // CONTINUE recorded this pointer. ANALYZE reads its already-collected
         // inputs; profiler restoration state is not an analysis prerequisite.
-        return Read(root, game, id);
+        return ReadRestored(root, game, id);
     }
 
     private static string Hash(string path)
@@ -462,10 +465,17 @@ public static class CollectedCaptureStore
     // output; an exception or GUI restart must not re-enable the button.
     // This flag is distinct from successful permanent collection, so failed
     // scratch stays safely discardable by Capture Again or failed cleanup.
+    internal static void DiscardActiveRun(string root, CollectedCaptureIndex state)
+    {
+        // Leave cleanup of owned files to the existing closed-game reset.
+        if (!state.Restored && !state.CollectionAttempted && !state.Discarded)
+            Write(root, state with { Discarded = true });
+    }
+
     public static CollectedCaptureIndex MarkCollectInvoked(string root, string game, string sessionId)
     {
         var state = Read(root, game, sessionId, verifyHashes: true);
-        if (state.CollectInvoked || state.CollectionAttempted)
+        if (state.Discarded || state.CollectInvoked || state.CollectionAttempted)
             throw new InvalidOperationException("COLLECT was already used for this capture attempt.");
         state = state with { CollectInvoked = true };
         Write(root, state);
@@ -475,6 +485,7 @@ public static class CollectedCaptureStore
     public static CollectedCaptureIndex MarkCollectionAttempted(string root, string game, string sessionId, bool presentMonStopped)
     {
         var state = Read(root, game, sessionId, verifyHashes: true);
+        if (state.Discarded) throw new InvalidOperationException("Discarded capture cannot be sealed.");
         state = state with { CollectInvoked = true, CollectionAttempted = true, PresentMonStopVerified = presentMonStopped };
         Write(root, state);
         return state;

@@ -1,0 +1,125 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0/win-x64",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {},
+    ".NETCoreApp,Version=v10.0/win-x64": {
+      "G-Total-Optimizer.App/1.2.8": {
+        "dependencies": {
+          "GTotalOptimizer.Core": "1.2.8",
+          "SharpVectors.Wpf": "1.8.6",
+          "System.Management": "10.0.0",
+          "GRedscript.Resolver.Reference": "1.2.8.0"
+        },
+        "runtime": {
+          "G-Total-Optimizer.App.dll": {}
+        }
+      },
+      "SharpVectors.Wpf/1.8.6": {
+        "runtime": {
+          "lib/net10.0-windows7.0/SharpVectors.Converters.Wpf.dll": {
+            "assemblyVersion": "1.8.5.0",
+            "fileVersion": "1.8.5.0"
+          },
+          "lib/net10.0-windows7.0/SharpVectors.Core.dll": {
+            "assemblyVersion": "1.8.5.0",
+            "fileVersion": "1.8.5.0"
+          },
+          "lib/net10.0-windows7.0/SharpVectors.Css.dll": {
+            "assemblyVersion": "1.8.5.0",
+            "fileVersion": "1.8.5.0"
+          },
+          "lib/net10.0-windows7.0/SharpVectors.Dom.dll": {
+            "assemblyVersion": "1.8.5.0",
+            "fileVersion": "1.8.5.0"
+          },
+          "lib/net10.0-windows7.0/SharpVectors.Model.dll": {
+            "assemblyVersion": "1.8.5.0",
+            "fileVersion": "1.8.5.0"
+          },
+          "lib/net10.0-windows7.0/SharpVectors.Rendering.Wpf.dll": {
+            "assemblyVersion": "1.8.5.0",
+            "fileVersion": "1.8.5.0"
+          },
+          "lib/net10.0-windows7.0/SharpVectors.Runtime.Wpf.dll": {
+            "assemblyVersion": "1.8.5.0",
+            "fileVersion": "1.8.5.0"
+          }
+        }
+      },
+      "System.Management/10.0.0": {
+        "runtime": {
+          "runtimes/win/lib/net10.0/System.Management.dll": {
+            "assemblyVersion": "10.0.0.0",
+            "fileVersion": "10.0.25.52411"
+          }
+        }
+      },
+      "GRedscript.Resolver/1.2.8": {
+        "runtime": {
+          "GRedscript.Resolver.dll": {
+            "fileVersion": "0.0.0.0"
+          }
+        }
+      },
+      "GTotalOptimizer.Core/1.2.8": {
+        "dependencies": {
+          "GRedscript.Resolver": "1.2.8"
+        },
+        "runtime": {
+          "GTotalOptimizer.Core.dll": {
+            "assemblyVersion": "1.2.8.0",
+            "fileVersion": "1.2.8.0"
+          }
+        }
+      },
+      "GRedscript.Resolver.Reference/1.2.8.0": {
+        "runtime": {
+          "GRedscript.Resolver.dll": {
+            "assemblyVersion": "1.2.8.0",
+            "fileVersion": "1.2.8.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "G-Total-Optimizer.App/1.2.8": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "SharpVectors.Wpf/1.8.6": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-FjD8w5D+nBHBLlVOxr4tZpmqN6XOHhMllKKI9PZDeqjet4wS4PUDdpV/7p71SPQoeowvMivYFoKXsszFUmPpfg==",
+      "path": "sharpvectors.wpf/1.8.6",
+      "hashPath": "sharpvectors.wpf.1.8.6.nupkg.sha512"
+    },
+    "System.Management/10.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-LE3rDZoPzulou78Tsq+3ALhUs4vatQ03v2QWbYVIenVPneUH/+LTUmHyyl098OxIFLQI6sNkZs8YHbUnT/sm3A==",
+      "path": "system.management/10.0.0",
+      "hashPath": "system.management.10.0.0.nupkg.sha512"
+    },
+    "GRedscript.Resolver/1.2.8": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "GTotalOptimizer.Core/1.2.8": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "GRedscript.Resolver.Reference/1.2.8.0": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

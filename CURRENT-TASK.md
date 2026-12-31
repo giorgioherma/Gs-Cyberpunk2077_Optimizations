@@ -1,4 +1,10 @@
-# Current task — Publish latest v1.2.8 GCO packages
+# Current task — CP2.31 local release stabilization
+
+Owner authorized local corrective maintenance on `dev/cp231-backport` at baseline `7af45251`. Implementation and local validation are ready for review. Keep version, pins, protected installations and remote state unchanged. No push, Actions dispatch, release packaging or publication is authorized. See [local checks and remaining verification](docs/LATEST-WORK.md).
+
+Explicit START replaces the unsealed run. User quit discards recording eligibility. Automatic WPF hibernation keeps the recording alive. Keep sealed results and mandatory restoration ownership. Both native recordings remain mandatory.
+
+## Prior completed publication — v1.2.8
 
 Owner authorized publishing the newest green full GCO builds to the existing GitHub release while keeping tag and product version v1.2.8.
 

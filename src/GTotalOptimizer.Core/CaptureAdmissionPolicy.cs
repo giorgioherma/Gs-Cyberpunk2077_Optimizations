@@ -17,16 +17,15 @@ public static class CaptureAdmissionPolicy
                 (capture?.RedscriptReadyBeforeAttempt != true && (state.GrspCaptureReady || redscriptStaged)));
     }
 
-    // A verified, closed, incomplete attempt is scratch, not an installed
-    // profiler transaction. A complete pair (including staged/indexed owner
-    // evidence) must be preserved even if the one-shot Collect latch was used.
+    // Refresh leaves a complete pair available until Collect, explicit START
+    // or Quit. A discarded run can only be cleaned up once the game is closed.
     public static bool ShouldResetClosedAttempt(LiveProfilerState? state,
         CollectedCaptureIndex? capture, bool cetStaged = false, bool redscriptStaged = false)
     {
         if (state?.BothInstalled != true ||
             capture is not { CollectionAttempted: false, Restored: false }) return false;
         var ready = AvailableNativeCaptures(state, capture, cetStaged, redscriptStaged);
-        return !ready.Cet || !ready.Redscript;
+        return capture.Discarded || !ready.Cet || !ready.Redscript;
     }
 
     // This attempt's COLLECT is one-shot even if collection fails. START makes
@@ -36,7 +35,7 @@ public static class CaptureAdmissionPolicy
         bool cetStaged = false, bool redscriptStaged = false)
     {
         var ready = AvailableNativeCaptures(state, capture, cetStaged, redscriptStaged);
-        return hasOwnedSession && launchAttemptStarted && ready.Cet && ready.Redscript &&
+        return capture?.Discarded != true && hasOwnedSession && launchAttemptStarted && ready.Cet && ready.Redscript &&
             capture?.CollectInvoked != true && capture?.CollectionAttempted != true;
     }
 

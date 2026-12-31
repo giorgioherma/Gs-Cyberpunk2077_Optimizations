@@ -87,7 +87,7 @@ public sealed class CetReadOnlyAnalysisService
         // COLLECT owns admission; CONTINUE owns uninstall. ANALYZE and
         // GENERATE consume the selected indexed capture independently of
         // profiler install/restore state. No second lifecycle gate.
-        var saved = CollectedCaptureStore.Read(packageRoot, gameRoot, sessionId);
+        var saved = CollectedCaptureStore.Read(packageRoot, gameRoot, sessionId, verifyHashes: true);
         if (saved.Cet is null || saved.Redscript is null)
             throw new InvalidDataException("Both collected native owner archives are required.");
 
@@ -132,12 +132,11 @@ public sealed class CetReadOnlyAnalysisService
             // CET_Resolver_Input.json that predates the new frame evidence.
             var handoff = Path.Combine(stagedCapture, "CET_Resolver_Input.json");
             if (File.Exists(handoff)) File.Delete(handoff);
-            if (saved.FrameTimeEvidence is not null)
-            {
-                var overlap = PresentMonCaptureAlignment.RequireOverlap(packageRoot, saved);
-                _ = GcoPresentMonFrameEvidence.WriteToStagedCetCapture(
-                    sessionFolder, saved, overlap, stagedCapture);
-            }
+            var chronology = GcoPresentMonFrameEvidence.Optional(packageRoot, saved, out var warning);
+            if (chronology is not null)
+                GcoPresentMonFrameEvidence.WriteVerified(sessionFolder, chronology, stagedCapture);
+            else if (warning is not null)
+                System.Diagnostics.Trace.TraceWarning("PresentMon unavailable: " + warning);
 
             using (var reportResult = await RunOwnerAsync("CET reporter", bundle.CetExecutable,
                 ["--report", "--capture", stagedCapture, "--json"],
@@ -149,7 +148,7 @@ public sealed class CetReadOnlyAnalysisService
                 throw new InvalidDataException("The CET source owner did not produce its canonical report handoff.");
             using var handoffJson = JsonDocument.Parse(File.ReadAllText(handoff));
             var root = handoffJson.RootElement;
-            if (saved.FrameTimeEvidence is not null &&
+            if (chronology is not null &&
                 (!root.TryGetProperty("frameEvidence", out var frame) ||
                  Text(frame, "provider") != "PRESENTMON_2_6" ||
                  Text(frame, "correlation") != "QPC_F11_CET_WINDOW_CORRELATION_ONLY"))
@@ -282,7 +281,7 @@ public sealed class CetReadOnlyAnalysisService
             }
 
             var grspCount = saved.Redscript.Files.Count;
-            var usedFrame = saved.FrameTimeEvidence is not null;
+            var usedFrame = chronology is not null;
             var installed = inspection.CetModCount;
             var blacklisted = cli.TryGetProperty("BlacklistedMods", out var blocked) &&
                 blocked.ValueKind == JsonValueKind.Array
@@ -291,12 +290,12 @@ public sealed class CetReadOnlyAnalysisService
                     : Array.Empty<string>();
             var analysis = new CetAnalysisOutcome(
                 sessionId, installed, saved.Cet.Files.Count, grspCount,
-                usedFrame, saved.PresentMonAlignedFrames,
+                usedFrame, chronology?.Frames.Count,
                 Nonnegative(cli, "FamilyCount"), Nonnegative(cli, "RankedCallbackCount"),
                 Nonnegative(cli, "GenericResolvedCount"), Nonnegative(cli, "SemanticReadyRuleCount"),
                 Nonnegative(cli, "AlreadySatisfiedCount"), Nonnegative(cli, "MaterialRemainingCount"),
                 Nonnegative(cli, "UnresolvedCount"),
-                usedFrame ? "PRESENTMON_QPC_F11_VERIFIED" : "NOT_CAPTURED",
+                usedFrame ? "PRESENTMON_QPC_F11_VERIFIED" : warning is null ? "NOT_CAPTURED" : "UNAVAILABLE",
                 sourceMode,
                 "CURRENT_SOURCE_READ_ONLY; CAPTURE_SOURCE_IDENTITY_UNVERIFIED",
                 blacklisted)
