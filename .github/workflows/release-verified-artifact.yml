@@ -1,5 +1,5 @@
 name: GCO | Verified parallel release
-run-name: GCO v1.2.8 | Replace CP2.31 run1213 and CP2.5 run85
+run-name: GCO v1.2.8 | Replace CP2.31 run1215 and CP2.5 run99
 on:
   workflow_dispatch:
   push:
@@ -91,9 +91,9 @@ jobs:
           done
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/release-after.json"
           jq -e --arg tag "$RELEASE_TAG" --arg title "$before_title" --arg target "$before_target" \
-            --arg cp31_run "actions/runs/52631391019" --arg cp25_run "actions/runs/52635698993" \
-            --arg cp31_asset "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1213-a1.zip" \
-            --arg cp25_asset "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run85-a1.zip" \
+            --arg cp31_run "actions/runs/53004712323" --arg cp25_run "actions/runs/52953979053" \
+            --arg cp31_asset "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1215-a1.zip" \
+            --arg cp25_asset "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run99-a1.zip" \
             '.tag_name == $tag and .name == $title and .target_commitish == $target and .draft == false and .immutable == false and (.body | contains($cp31_run) and contains($cp25_run) and contains($cp31_asset) and contains($cp25_asset))' \
             "$RUNNER_TEMP/release-after.json"
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets,body --jq .

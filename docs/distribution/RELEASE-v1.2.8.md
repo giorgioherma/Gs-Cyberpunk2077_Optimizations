@@ -4,17 +4,21 @@ Two independently built packages for Cyberpunk 2077 2.31 and 2.5. Select the pac
 
 | Game | Framework requirements | Verified build |
 | --- | --- | --- |
-| Cyberpunk 2077 2.31 | CET 1.37.1; RED4ext 1.30.0; redscript 0.5.31; compatible 0-Engine | [#1213 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52631391019) |
-| Cyberpunk 2077 2.5 | CET 1.38.1; RED4ext 1.31.0 or 1.31.1; redscript 0.5.32; compatible 0-Engine | [#85 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52635698993) |
+| Cyberpunk 2077 2.31 | CET 1.37.1; RED4ext 1.30.0; redscript 0.5.31; compatible 0-Engine | [#1215 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/53004712323) |
+| Cyberpunk 2077 2.5 | CET 1.38.1; RED4ext 1.31.0 or 1.31.1; redscript 0.5.32; compatible 0-Engine | [#99 GREEN](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/actions/runs/52953979053) |
 
 ## Downloads
 
-- **CP2.31:** [Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1213-a1.zip](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/download/v1.2.8/Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1213-a1.zip) — SHA-256: bb00f7fd8580d48f1184d09af931ee3e3c0bc1a1fb0dd28b0bdb139eeb216abc; 86,667,950 bytes.
-- **CP2.5:** [Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run85-a1.zip](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/download/v1.2.8/Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run85-a1.zip) — SHA-256: 43c3ce7ceef35d45a3b1a9cc6c84bcc1a45587f4b877ec87717a952aa937924d; 86,739,207 bytes.
+- **CP2.31:** [Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1215-a1.zip](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/download/v1.2.8/Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1215-a1.zip) — SHA-256: 3b08963283e3ab518b893b060f83add8a6d06c6dcda8a47ff9ca602987f3dc70; 86,677,991 bytes.
+- **CP2.5:** [Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run99-a1.zip](https://github.com/giorgioherma/Gs-Cyberpunk2077_Optimizations/releases/download/v1.2.8/Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run99-a1.zip) — SHA-256: 6417b7395959a0f8c45cf949c6e5d92a6f005a4a69c41a9af07966fd6f58ec41; 86,744,592 bytes.
 
 ## December 29 optimization refresh
 
 Both game targets include the approved Native Interactions Framework 1.1.5 and DigitalVixenCore 5.1.1 source optimizations. Native Interactions retains scene-ID cleanup, owner lookup and observer safety. DigitalVixenCore preserves pending input and layout editing while avoiding proven idle counter and unpinned figure work. The two game-target packages were built and validated independently.
+
+## December 31 integration refresh
+
+Updated UI and capture lifecycle qualification, independent restoration and live framework dependency checks. Both target-specific integration workflows passed. Gameplay validation remains outstanding.
 
 ## What GCO does
 

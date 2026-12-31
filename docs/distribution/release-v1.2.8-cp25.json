@@ -6,15 +6,15 @@
   "package": {
     "repository": "giorgioherma/Gs-Cyberpunk2077_Optimizations",
     "branch": "dev/cp25-compatibility",
-    "runId": 52635698993,
-    "runNumber": 85,
-    "sourceCommit": "168cf11a13be857d38a9b15c4aae779f1f25c7b8",
+    "runId": 52953979053,
+    "runNumber": 99,
+    "sourceCommit": "8743907a8c80db0c93ea44d37cb5a327563b432b",
     "workflow": ".github/workflows/cp25-integration.yml",
     "artifacts": [
       {
-        "id": 18193214428,
-        "name": "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run85-a1",
-        "sha256": "43c3ce7ceef35d45a3b1a9cc6c84bcc1a45587f4b877ec87717a952aa937924d"
+        "id": 18326555102,
+        "name": "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run99-a1",
+        "sha256": "6417b7395959a0f8c45cf949c6e5d92a6f005a4a69c41a9af07966fd6f58ec41"
       }
     ]
   },
@@ -80,7 +80,7 @@
       "dllSha256": "608abe63fc207021c49c9d727cf6e21145fa192d570982c11943e47d8bd58396"
     }
   },
-  "verificationScope": "Exact green CI artifact digest, independent ZIP inventory and owner manifest audit, plus released asset re-download SHA-256 verified by successful release workflow #12. No live gameplay, measured performance or independent security certification.",
+  "verificationScope": "Exact green CI artifact selected for owner-authorized publication; archive and published asset verification required by release workflow. Publication object identifies previous asset to replace. No live gameplay or independent security certification.",
   "publication": {
     "runId": 52699119979,
     "releaseId": 476138201,

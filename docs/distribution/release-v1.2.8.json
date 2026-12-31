@@ -5,15 +5,15 @@
   "packageRoot": "G's Cyberpunk 2077 Optimization for v2.31/",
   "package": {
     "repository": "giorgioherma/Gs-Cyberpunk2077_Optimizations",
-    "runId": 52631391019,
-    "runNumber": 1213,
-    "sourceCommit": "2c60a45b58f58414df4a8ae7b81ff87bf03af1e9",
+    "runId": 53004712323,
+    "runNumber": 1215,
+    "sourceCommit": "213c24b7c9e42da59c1b07159f831f16d261598f",
     "workflow": ".github/workflows/build-windows.yml",
     "artifacts": [
       {
-        "id": 18192511681,
-        "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1213-a1",
-        "sha256": "bb00f7fd8580d48f1184d09af931ee3e3c0bc1a1fb0dd28b0bdb139eeb216abc"
+        "id": 18347275342,
+        "name": "Gs-Cyberpunk2077_v2.31_Optimizer-v1.2.8-run1215-a1",
+        "sha256": "3b08963283e3ab518b893b060f83add8a6d06c6dcda8a47ff9ca602987f3dc70"
       }
     ],
     "branch": "dev/cp231-backport"
@@ -129,7 +129,7 @@
     "sdkCommit": "f9ad5334362a8a0815baf58f47615697485feb52",
     "runtimeValidated": false
   },
-  "verificationScope": "Exact green CI artifact digest, independent ZIP inventory and owner manifest audit, plus released asset re-download SHA-256 verified by successful release workflow #12. No live gameplay, measured performance or independent security certification.",
+  "verificationScope": "Exact green CI artifact selected for owner-authorized publication; archive and published asset verification required by release workflow. Publication object identifies previous asset to replace. No live gameplay or independent security certification.",
   "publication": {
     "runId": 52699119979,
     "releaseId": 476138201,

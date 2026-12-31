@@ -1,2 +1,3 @@
 release=v1.2.8
 2026-12-30 release-retry-exact-cp25-provenance
+2026-12-31 publish verified CP2.31 run1215 and CP2.5 run99
