@@ -6,6 +6,17 @@ if (args.Length > 0 && args[0] == "--mo2-cross-target-bridge")
     return;
 }
 
+if (args.Length > 0 && args[0] == "--verify-cp25-bundle")
+{
+    if (args.Length != 2)
+        throw new ArgumentException("Usage: --verify-cp25-bundle <packaged GCO directory>");
+    var result = ComponentBundleVerifier.Inspect(args[1]);
+    if (!result.Ready)
+        throw new InvalidDataException("CP2.5 bundle verification failed: " + result.Detail);
+    Console.WriteLine("PASS CP2.5 managed component bundle: " + result.Detail);
+    return;
+}
+
 // Focused MO2 Stage 1 source/profile contract (no native game or MO2 install claimed).
 if (args.Length > 0 && args[0] == "--mo2-profile-contract")
 {
