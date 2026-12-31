@@ -356,14 +356,31 @@ public sealed class UnifiedProfilerWorkflow
                 id.ValueKind != JsonValueKind.String ||
                 string.IsNullOrWhiteSpace(id.GetString()) ||
                 !data.TryGetProperty("stage", out var stage) ||
-                stage.ValueKind != JsonValueKind.String)
+                stage.ValueKind != JsonValueKind.String ||
+                stage.GetString() is not ("both-installed" or "capture-attempt"))
                 return false;
-            // v1.2.1 sessions used these same two durable stages after
-            // preflight and owner installations; both remain compatible.
-            return stage.GetString() is "both-installed" or "capture-attempt";
+
+            var bundle = ComponentBundleVerifier.Inspect(packageRoot);
+            if (!bundle.Ready) return false;
+            if (bundle.Target == FrameworkTarget.Cyberpunk25)
+            {
+                // A journal proves recovery ownership, not execution admission.
+                // Never inherit preflight from a replaced package or game image.
+                if (!data.TryGetProperty("targetGame", out var target) ||
+                    target.ValueKind != JsonValueKind.String ||
+                    target.GetString() != "2.5" ||
+                    !data.TryGetProperty("packageManifestSha256", out var manifest) ||
+                    manifest.ValueKind != JsonValueKind.String ||
+                    !string.Equals(manifest.GetString(), bundle.ManifestSha256,
+                        StringComparison.OrdinalIgnoreCase) ||
+                    !FrameworkPreflight.HasCp25ExecutableIdentity(game))
+                    return false;
+            }
+            // CP2.31's historical owner journals remain compatible.
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-            or JsonException or ArgumentException)
+            or JsonException or ArgumentException or InvalidDataException)
         {
             return false;
         }
@@ -414,9 +431,34 @@ public sealed class UnifiedProfilerWorkflow
         Directory.CreateDirectory(Path.GetDirectoryName(Journal)!);
         var temp = Journal + ".tmp";
         var id = newSessionId ?? JournalSessionId() ?? Guid.NewGuid().ToString("N");
+        string? targetGame = null;
+        string? packageManifestSha256 = null;
+        if (HasRecoveryJournal)
+        {
+            // Retain original session provenance across stage changes, including
+            // when the package was replaced while recovery was still pending.
+            using var previousDoc = JsonDocument.Parse(File.ReadAllText(Journal));
+            var previous = previousDoc.RootElement;
+            if (previous.TryGetProperty("targetGame", out var target) &&
+                target.ValueKind == JsonValueKind.String)
+                targetGame = target.GetString();
+            if (previous.TryGetProperty("packageManifestSha256", out var manifest) &&
+                manifest.ValueKind == JsonValueKind.String)
+                packageManifestSha256 = manifest.GetString();
+        }
+        else
+        {
+            var bundle = ComponentBundleVerifier.Inspect(packageRoot);
+            if (bundle.Ready && bundle.Target == FrameworkTarget.Cyberpunk25)
+            {
+                targetGame = "2.5";
+                packageManifestSha256 = bundle.ManifestSha256;
+            }
+        }
         File.WriteAllText(temp, JsonSerializer.Serialize(new
         {
             gameRoot = Normalize(game), stage, sessionId = id,
+            targetGame, packageManifestSha256,
             updatedUtc = DateTimeOffset.UtcNow
         }));
         File.Move(temp, Journal, overwrite: true);
