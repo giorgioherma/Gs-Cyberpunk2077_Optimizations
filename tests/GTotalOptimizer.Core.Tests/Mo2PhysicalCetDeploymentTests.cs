@@ -99,6 +99,13 @@ internal static class Mo2PhysicalCetDeploymentTests
                 "Drift refusal lost foreign bytes or recovery journal");
             Put(game, asi, instrumented); // fixture-only recovery of known bytes
             Mo2ProfilerOverlayBuilder.RecordTestLaunchPhase(drift, "prepared", "test-launch-pending");
+            var pendingBeforeShutdown = File.ReadAllText(drift.JournalFile);
+            Require(Mo2ProfilerOverlayBuilder.RestoreOutstandingSessions(local, () =>
+                throw new Exception("Shutdown tried to close MO2"), deferPending: true,
+                abandonPending: true) == 0 &&
+                File.ReadAllText(drift.JournalFile) == pendingBeforeShutdown &&
+                File.ReadAllText(Target(asi)) == instrumented,
+                "Shutdown must abandon an uncertain dispatch without changing ownership or files");
             Require(Mo2ProfilerOverlayBuilder.RestoreOutstandingSessions(local, () =>
                 throw new Exception("Pending RESTORE closed MO2"), deferPending: true) == 1 &&
                 File.ReadAllText(Target(asi)) == instrumented &&

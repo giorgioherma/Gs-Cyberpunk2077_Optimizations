@@ -64,11 +64,30 @@ public static class GcoPresentMonFrameEvidence
         return (double)mapped;
     }
 
+    // Callers have verified the sealed index. Only measurement parsing can
+    // degrade to the existing no-frame path. Path and hash failures propagate.
+    internal static GcoPresentMonChronology? Optional(string root, CollectedCaptureIndex index,
+        out string? warning)
+    {
+        warning = null;
+        if (index.FrameTimeEvidence is null) return null;
+        var folder = CollectedCaptureStore.SessionFolder(root, index.SessionId);
+        NativeCaptureWindow overlap;
+        try { overlap = PresentMonCaptureAlignment.RequireOverlap(root, index); }
+        catch (InvalidDataException ex) { warning = ex.Message; return null; }
+        return BuildCore(folder, index, overlap, true, out warning);
+    }
+
     public static GcoPresentMonChronology Build(
+        string sealedCaptureFolder, CollectedCaptureIndex index, NativeCaptureWindow verifiedOverlap) =>
+        BuildCore(sealedCaptureFolder, index, verifiedOverlap, false, out _)!;
+
+    private static GcoPresentMonChronology? BuildCore(
         string sealedCaptureFolder,
         CollectedCaptureIndex index,
-        NativeCaptureWindow verifiedOverlap)
+        NativeCaptureWindow verifiedOverlap, bool optional, out string? warning)
     {
+        warning = null;
         if (index.Cet is null || index.Redscript is null)
             throw new InvalidDataException("CET and GRSP F11 evidence is required.");
         if (index.FrameTimeEvidence is not CollectedFile expected)
@@ -105,6 +124,17 @@ public static class GcoPresentMonFrameEvidence
                 throw new InvalidDataException("PresentMon collected source hash/size does not match collection.json.");
         }
 
+        try { return Parse(csv, expected, index, verifiedOverlap, cetStart); }
+        catch (InvalidDataException ex) when (optional)
+        {
+            warning = ex.Message;
+            return null;
+        }
+    }
+
+    private static GcoPresentMonChronology Parse(string csv, CollectedFile expected,
+        CollectedCaptureIndex index, NativeCaptureWindow verifiedOverlap, long cetStart)
+    {
         using var reader = new StreamReader(csv, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var header = reader.ReadLine()?.TrimStart('\uFEFF');
         if (header is null) throw new InvalidDataException("PresentMon is missing its CSV header.");
@@ -147,7 +177,8 @@ public static class GcoPresentMonFrameEvidence
         {
             if (index < 0 || string.IsNullOrWhiteSpace(row[index].Trim('"')))
                 return null;
-            return Ms(row[index], field, positive: false);
+            try { return Ms(row[index], field, positive: false); }
+            catch (InvalidDataException) { return null; }
         }
 
         var frames = new List<GcoPresentMonFrame>();
@@ -235,6 +266,13 @@ public static class GcoPresentMonFrameEvidence
         NativeCaptureWindow verifiedOverlap,
         string stagedCetCaptureFolder)
     {
+        return WriteVerified(sealedCaptureFolder, Build(sealedCaptureFolder, index, verifiedOverlap),
+            stagedCetCaptureFolder);
+    }
+
+    internal static string WriteVerified(string sealedCaptureFolder,
+        GcoPresentMonChronology result, string stagedCetCaptureFolder)
+    {
         var source = Path.GetFullPath(sealedCaptureFolder).TrimEnd(Path.DirectorySeparatorChar);
         var destination = Path.GetFullPath(stagedCetCaptureFolder).TrimEnd(Path.DirectorySeparatorChar);
         // Path.GetRelativePath returns an ABSOLUTE destination for different
@@ -247,7 +285,6 @@ public static class GcoPresentMonFrameEvidence
             destination.StartsWith(source + Path.DirectorySeparatorChar,
                 StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Derived PresentMon chronology cannot be written inside sealed capture.");
-        var result = Build(source, index, verifiedOverlap);
         var destinationFolder = Path.Combine(destination, "PresentMon");
         Directory.CreateDirectory(destinationFolder);
         var output = Path.Combine(destinationFolder, ContractFile);

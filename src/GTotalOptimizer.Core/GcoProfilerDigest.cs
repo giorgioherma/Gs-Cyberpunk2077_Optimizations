@@ -18,7 +18,7 @@ internal sealed record GcoProfilerDigestOutput(
 
 internal static class GcoProfilerDigest
 {
-    private sealed record Row(string Name, double WorkPerSecond, double CallsPerSecond);
+    private sealed record Row(string Name, double? WorkPerSecond, double? CallsPerSecond);
     private sealed record PresentWindow(double TimeMs, double IntervalMs,
         double? CetMs, double? RedMs, double? CpuMs, double? GpuMs);
 
@@ -48,6 +48,9 @@ internal static class GcoProfilerDigest
         var cetFindings = Item(cet, "findings");
         var redFindings = Item(red, "findings");
         var redHealth = Item(red, "health");
+        var hotLoss = Number(redHealth, "droppedHotPaths");
+        var spikeLoss = Number(redHealth, "droppedSpikes");
+        var completeStreams = hotLoss == 0 && spikeLoss == 0;
 
         var validIntervals = presentIntervals.Where(x => double.IsFinite(x) && x > 0)
             .OrderBy(x => x).ToArray();
@@ -124,9 +127,10 @@ internal static class GcoProfilerDigest
         Metric(html, "Timeline coverage",
             presentFrames.ToString("N0", CultureInfo.InvariantCulture) + " PresentMon frames",
             cetWindows.ToString("N0", CultureInfo.InvariantCulture) + " CET windows · " + grspFrames.ToString("N0", CultureInfo.InvariantCulture) + " REDscript frames");
-        Metric(html, "REDscript capture health",
+        Metric(html, "REDscript frame quality",
             Text(redHealth, "frameQuality").Length == 0 ? "NOT_CAPTURED" : Text(redHealth, "frameQuality"),
-            True(redHealth, "shardMergeOk") ? "Shard merge completed" : "Shard merge status unavailable or incomplete");
+            !True(redHealth, "shardMergeOk") ? "Shard merge unverified" :
+                completeStreams ? "Shard merge completed" : "Merged · stream loss or counters unavailable");
         Metric(html, "Measurement trust", synchronized ? "SOURCE OWNED" : "SEPARATE SOURCES",
             "CET and REDscript scopes stay independent; their costs are not added.");
         html.AppendLine("</section>");
@@ -190,9 +194,11 @@ internal static class GcoProfilerDigest
         Fact(runtimeHtml, "p95 / p99 instrumented script work",
             F(Number(redCapture, "p95ScriptMsPerFrame"), 1) + " / " +
             F(Number(redCapture, "p99ScriptMsPerFrame"), 1) + " ms");
+        Fact(runtimeHtml, "Dropped hot paths / spikes",
+            F(Number(redHealth, "droppedHotPaths"), 0) + " / " + F(Number(redHealth, "droppedSpikes"), 0));
         Fact(runtimeHtml, "Profiler evidence quality",
             Text(redHealth, "frameQuality") == "GOOD" &&
-            True(redHealth, "shardMergeOk") ? "GOOD · shards merged" : "Review capture health");
+            True(redHealth, "shardMergeOk") && completeStreams ? "GOOD · shards merged" : "Review capture health");
         runtimeHtml.AppendLine("</dl><p class=\"muted small\">Instrumented VM work per script frame is not an on-screen frame interval. Concurrent/nested work and profiler semantics prevent direct FPS conversion.</p></section>");
         runtimeHtml.AppendLine("</div>");
 
@@ -240,6 +246,7 @@ internal static class GcoProfilerDigest
             cetLargestAllocatorCallback = largestAllocator.ValueKind == JsonValueKind.Object
                 ? new { owner = Text(largestAllocator, "Mod"), kind = Text(largestAllocator, "Kind"), target = Text(largestAllocator, "Target"), positiveMiB = Number(largestAllocator, "TotalPositiveBytes") / 1048576d, requests = Number(largestAllocator, "TotalOperations") }
                 : null,
+            droppedHotPaths = hotLoss, droppedSpikes = spikeLoss,
             synchronizationVerified = synchronized,
             redscriptFrameP99InstrumentedMs = Number(redCapture, "p99ScriptMsPerFrame"),
             relativeWorkloadDomainsNotAdditive = true,
@@ -318,8 +325,8 @@ internal static class GcoProfilerDigest
     {
         if (items.ValueKind != JsonValueKind.Array) return [];
         var rows = items.EnumerateArray()
-            .Select(x => new Row(Text(x, name), Number(x, work) ?? 0,
-                Number(x, calls) ?? 0)).Where(x => x.Name.Length > 0);
+            .Select(x => new Row(Text(x, name), Number(x, work),
+                Number(x, calls))).Where(x => x.Name.Length > 0);
         return (byFrequency ? rows.OrderByDescending(x => x.CallsPerSecond)
             : rows.OrderByDescending(x => x.WorkPerSecond)).Take(limit).ToArray();
     }
@@ -330,8 +337,8 @@ internal static class GcoProfilerDigest
         if (items.ValueKind != JsonValueKind.Array) return [];
         return items.EnumerateArray().Select(x => new Row(
             Text(x, "kind") + " · " + Text(x, "target"),
-            Number(x, "exclusiveMsPerSecond") ?? 0,
-            Number(x, "callsPerSecond") ?? 0))
+            Number(x, "exclusiveMsPerSecond"),
+            Number(x, "callsPerSecond")))
             .OrderByDescending(x => x.WorkPerSecond).Take(limit).ToArray();
     }
 
@@ -340,8 +347,8 @@ internal static class GcoProfilerDigest
         if (items.ValueKind != JsonValueKind.Array) return [];
         return items.EnumerateArray().Select(x => new Row(
             Text(x, "owner") + " · " + Text(x, "function"),
-            Number(x, "exclusiveMsPerSecond") ?? 0,
-            Number(x, "callsPerSecond") ?? 0))
+            Number(x, "exclusiveMsPerSecond"),
+            Number(x, "callsPerSecond")))
             .OrderByDescending(x => x.WorkPerSecond).Take(limit).ToArray();
     }
 

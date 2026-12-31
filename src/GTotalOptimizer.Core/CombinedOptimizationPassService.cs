@@ -38,6 +38,7 @@ public sealed record CombinedPassAvailability(
     int CetOptimizationTransforms, int RedscriptEdits,
     RedscriptGenerationPlan.SkippedRule[] RedscriptSkipped)
 {
+    public string? RedscriptUnavailable { get; init; }
     public bool NativeRuntimeReplacementAvailable { get; init; }
     // Support payloads (including G-Controller) accompany an admitted pass;
     // their installed state never independently creates optimization work.
@@ -128,6 +129,21 @@ public sealed class CombinedOptimizationPassService
     // Uses the SAME CET owner and REDscript one-pass source generator as
     // Generate, but stages only to an exclusive disposable directory. This
     // does not publish a ZIP or touch installed source or G-GC preferences.
+    private static async Task<RedscriptGenerationPlan.StageResult?> StageRedscriptAsync(
+        string package, string session, string game, string plan, string analysis,
+        string output, string? refusal, CancellationToken token)
+    {
+        if (refusal is not null) return null;
+        return await Task.Run(() =>
+        {
+            Program.AnalyzeCollected(session, game, analysis);
+            token.ThrowIfCancellationRequested();
+            string owner = Path.Combine(package, "components", "redruntime", "owner");
+            return RedscriptGenerationPlan.Stage(game, plan, analysis, output,
+                Directory.Exists(owner) ? owner : null);
+        }, token).ConfigureAwait(false);
+    }
+
     public async Task<CombinedPassAvailability> InspectAvailableAsync(
         string packageRoot, string gameRoot, string sessionId,
         CancellationToken token = default,
@@ -144,7 +160,8 @@ public sealed class CombinedOptimizationPassService
             throw new InvalidDataException("GCO_BOTH_COMPLETED_CAPTURE_DOMAINS_REQUIRED");
         string session = CollectedCaptureStore.SessionFolder(package, sessionId);
         string plan = Path.Combine(session, "REDscript_GenerationPlan.json");
-        if (!File.Exists(plan))
+        var refusal = Program.RedscriptRefusal(session);
+        if (refusal is null && !File.Exists(plan))
             throw new InvalidDataException("Analyze must create a valid REDscript source plan first.");
 
         string temp = Path.Combine(Path.GetTempPath(), "GCO-Availability-" +
@@ -161,28 +178,19 @@ public sealed class CombinedOptimizationPassService
             token.ThrowIfCancellationRequested();
             progress?.Report(new(3, 5, "ANALYZE / CET CHANGES VERIFIED"));
             string analysis = Path.Combine(temp, "redscript-analysis.json");
-            await Task.Run(() => Program.AnalyzeCollected(session, effectiveGame, analysis),
-                token).ConfigureAwait(false);
+            var red = await StageRedscriptAsync(package, session, effectiveGame, plan, analysis,
+                Path.Combine(temp, "redscript-stage"), refusal, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            string frameworkOwner = Path.Combine(package, "components",
-                "redruntime", "owner");
-            string? providedRuntime = Directory.Exists(frameworkOwner)
-                ? frameworkOwner : null;
-            var red = await Task.Run(() =>
-                RedscriptGenerationPlan.Stage(effectiveGame, plan, analysis,
-                    Path.Combine(temp, "redscript-stage"), providedRuntime),
-                token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            progress?.Report(new(4, 5, "ANALYZE / REDSCRIPT CHANGES VERIFIED"));
             mo2Source?.VerifyCurrent(token);
             return new(cetResult.OptimizationTransformCount,
-                red.AppliedEdits, red.Skipped)
+                red?.AppliedEdits ?? 0, red?.Skipped ?? [])
             {
                 NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null,
+                RedscriptUnavailable = refusal,
                 RedscriptOptimizationCount = CombinedPassAvailability
-                    .CountCompletedRedscriptOptimizations(red.Completed),
+                    .CountCompletedRedscriptOptimizations((red?.Completed ?? [])),
                 CetOptimizedModNames = cetResult.OptimizedModNames,
-                RedscriptSemanticRuleCount = red.Completed
+                RedscriptSemanticRuleCount = (red?.Completed ?? [])
                     .Where(item => item.Order > 10)
                     .Select(item => item.Id).Distinct(StringComparer.Ordinal).Count(),
                 RedscriptSourceModCount = DistinctRedscriptSourceModNames(
@@ -201,7 +209,7 @@ public sealed class CombinedOptimizationPassService
                                 "redscript-stage", "effective-preview", "r6", "scripts"),
                                 file))
                         : Array.Empty<string>()).Length,
-                RedscriptCallbackFamilyCount = ReadMeasuredRedscriptCallbackFamilies(analysis)
+                RedscriptCallbackFamilyCount = red is null ? null : ReadMeasuredRedscriptCallbackFamilies(analysis)
             };
         }
         finally
@@ -251,7 +259,7 @@ public sealed class CombinedOptimizationPassService
                 !row.TryGetProperty("callback_family", out var family) ||
                 family.ValueKind != JsonValueKind.String ||
                 string.IsNullOrWhiteSpace(family.GetString()))
-                throw new InvalidDataException("GCO_GRSP_CALLBACK_FAMILY_ROW_INVALID");
+                return null;
             families.Add(family.GetString()!);
         }
         return families.Count > 0 ? families.Count : null;
@@ -272,10 +280,14 @@ public sealed class CombinedOptimizationPassService
             throw new InvalidDataException("GCO_BOTH_COMPLETED_CAPTURE_DOMAINS_REQUIRED");
         string session = CollectedCaptureStore.SessionFolder(package, sessionId);
         string plan = Path.Combine(session, "REDscript_GenerationPlan.json");
-        if (!File.Exists(plan))
+        var refusal = Program.RedscriptRefusal(session);
+        if (refusal is null && !File.Exists(plan))
             throw new InvalidDataException(
                 "Run Analyze before Generate; a source-checked REDscript plan is required.");
 
+        // The CP2.5 framework still consumes installed source on a CET-only pass.
+        var supportSource = refusal is null ? null :
+            RedscriptGenerationPlan.FingerprintCurrentSources(effectiveGame);
         // Every intermediate is under a new exclusive path, never the game,
         // immutable capture, old pass, or a shared/previous partial folder.
         string temp = Path.Combine(Path.GetTempPath(), "GCO-Combined-Pass-" +
@@ -290,32 +302,17 @@ public sealed class CombinedOptimizationPassService
             token.ThrowIfCancellationRequested();
             progress?.Report(new(1, 6, "GENERATE / CET OPTIMIZATIONS READY"));
             string analysis = Path.Combine(temp, "redscript-analysis.json");
-            await Task.Run(() =>
-            {
-                Program.AnalyzeCollected(session, effectiveGame, analysis);
-            }, token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-
-            progress?.Report(new(2, 6, "GENERATE / REDSCRIPT ANALYSIS READY"));
             string planOutput = Path.Combine(temp, "redscript-stage");
-            string frameworkOwner = Path.Combine(package, "components",
-                "redruntime", "owner");
-            // The runtime is bundled into THIS pass after REDscript staging.
-            // Supply its verified declarations to semantic ABI admission now,
-            // without changing the original-source plan fingerprint.
-            string? providedFramework = Directory.Exists(frameworkOwner)
-                ? frameworkOwner : null;
-            var red = await Task.Run(() =>
-                RedscriptGenerationPlan.Stage(effectiveGame, plan, analysis, planOutput,
-                    providedFramework),
-                token).ConfigureAwait(false);
+            string frameworkOwner = Path.Combine(package, "components", "redruntime", "owner");
+            var red = await StageRedscriptAsync(package, session, effectiveGame, plan, analysis,
+                planOutput, refusal, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
 
             progress?.Report(new(3, 6, "GENERATE / REDSCRIPT OPTIMIZATIONS READY"));
             // G-GC delivery and prior-runtime migration are support-only.
             // Do not publish a ZIP when neither owner has real new work.
             var applicable = new CombinedPassAvailability(
-                cetResult.OptimizationTransformCount, red.AppliedEdits, red.Skipped)
+                cetResult.OptimizationTransformCount, red?.AppliedEdits ?? 0, red?.Skipped ?? [])
             {
                 NativeRuntimeReplacementAvailable = cetResult.NativeReplacement is not null
             };
@@ -431,7 +428,8 @@ public sealed class CombinedOptimizationPassService
                     File.WriteAllText(manifest, JsonSerializer.Serialize(new {
                         schemaVersion = "gco.combined-pass.v1",
                         captureSession = sessionId,
-                        redscriptSourceStackSha256 = red.SourceStackSha256,
+                        redscriptSourceStackSha256 = red?.SourceStackSha256 ?? supportSource,
+                        redscriptUnavailable = refusal,
                         cetFiles, redscriptFiles = redFiles,
                         cetTransforms = cetResult.OptimizationTransformCount,
                         cetOptimizedMods = cetResult.OptimizedModNames,
@@ -442,8 +440,8 @@ public sealed class CombinedOptimizationPassService
                             bundledSha256 = replacement.BundledDllSha256,
                             versionOrderingVerified = false
                         } : null,
-                        redscriptEdits = red.AppliedEdits,
-                        redscriptAppliedRules = red.Completed.Select(rule => new {
+                        redscriptEdits = red?.AppliedEdits ?? 0,
+                        redscriptAppliedRules = (red?.Completed ?? []).Select(rule => new {
                             order = rule.Order, id = rule.Id,
                             rewrittenExpressions = rule.RewrittenExpressions,
                             newFiles = rule.NewFiles,
@@ -460,12 +458,12 @@ public sealed class CombinedOptimizationPassService
                             owner = item.Owner, ruleId = item.RuleId,
                             file = item.File, reason = item.Reason
                         }).ToArray(),
-                        redscriptSkippedRules = red.Skipped.Select(item => new {
+                        redscriptSkippedRules = (red?.Skipped ?? []).Select(item => new {
                             order = item.Order, id = item.Id,
                             eligibleCandidates = item.EligibleCandidates,
                             reason = item.Reason
                         }).ToArray(),
-                        redscriptDeferredCollisions = red.DeferredCollisions,
+                        redscriptDeferredCollisions = red?.DeferredCollisions,
                         experimentalLocationGenerationIncluded = false,
                         officialScc031Passed = false,
                         officialScc031Validation = "CI_ONLY_NOT_RUN_IN_APP",
@@ -515,33 +513,33 @@ public sealed class CombinedOptimizationPassService
                 if (Directory.Exists(finalFolder) || File.Exists(finalFolder))
                     throw new IOException("An optimization pass already has this timestamp.");
                 cetResult.NativeReplacement?.VerifyCurrent(effectiveGame);
-                RedscriptGenerationPlan.RequireUnchangedSource(effectiveGame, red.SourceStackSha256);
+                RedscriptGenerationPlan.RequireUnchangedSource(effectiveGame, red?.SourceStackSha256 ?? supportSource!);
                 mo2Source?.VerifyCurrent(token);
                 Directory.Move(stagedFolder, finalFolder);
                 progress?.Report(new(6, 6, "GENERATE / ZIP PUBLISHED"));
                 return new(final, cetFiles, redFiles, indexed.Count,
-                    cetResult.OptimizationTransformCount, red.AppliedEdits)
+                    cetResult.OptimizationTransformCount, red?.AppliedEdits ?? 0)
                 {
                     DirectZipPath = directFinal,
                     NativeRuntimeReplacementIncluded = applicable.NativeRuntimeReplacementAvailable,
                     ControllerPayloadIncluded = controllerIncluded,
-                    AppliedRedscriptRules = red.Completed
+                    AppliedRedscriptRules = (red?.Completed ?? [])
                         .Select(item => item.Id).Distinct(StringComparer.Ordinal).Count(),
-                    GenericRedscriptRules = red.Completed
+                    GenericRedscriptRules = (red?.Completed ?? [])
                         .Where(item => item.Order <= 10)
                         .Select(item => item.Id).Distinct(StringComparer.Ordinal).Count(),
-                    SemanticRedscriptRules = red.Completed
+                    SemanticRedscriptRules = (red?.Completed ?? [])
                         .Where(item => item.Order > 10)
                         .Select(item => item.Id).Distinct(StringComparer.Ordinal).Count(),
-                    GenericRedscriptEdits = red.Completed
+                    GenericRedscriptEdits = (red?.Completed ?? [])
                         .Where(item => item.Order <= 10)
                         .Sum(item => item.RewrittenExpressions),
-                    SemanticRedscriptEdits = red.Completed
+                    SemanticRedscriptEdits = (red?.Completed ?? [])
                         .Where(item => item.Order > 10)
                         .Sum(item => item.RewrittenExpressions),
                     CetSkipped = cetResult.SkippedCount,
                     CetSkipDetails = cetResult.SkipDetails,
-                    RedscriptSkipped = red.Skipped,
+                    RedscriptSkipped = red?.Skipped ?? [],
                     HotscenesEnglishOnlyRequested = hotscenesEnglishOnly,
                     HotscenesEnglishOnlyEdits = cetResult.HotscenesEnglishOnlyEdits
                 };

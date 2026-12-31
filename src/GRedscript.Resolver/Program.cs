@@ -10,18 +10,85 @@ public static class Program
 {
     private const string Schema = "grsp.resolver.input.v1";
 
+    private static long? Loss(JsonElement health, string key) =>
+        health.ValueKind == JsonValueKind.Object && health.TryGetProperty(key, out var value) &&
+        value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var count) && count >= 0
+            ? count : null;
+
+    private static bool QualityReady(JsonElement health) =>
+        health.ValueKind == JsonValueKind.Object &&
+        health.TryGetProperty("frameQuality", out var quality) && quality.ValueKind == JsonValueKind.String &&
+        quality.GetString() == "GOOD" && health.TryGetProperty("shardMergeOk", out var merge) &&
+        merge.ValueKind == JsonValueKind.True;
+
+    // Only a scoped quality refusal is skippable. Verify both the collection
+    // and mandatory recording proof before returning that decision.
+    public static string? RedscriptRefusal(string captureRoot)
+    {
+        var nativeRoot = NativeRoot(captureRoot);
+        string reason;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(nativeRoot, "GRSP_Summary.json")));
+            if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("health", out var health) && QualityReady(health))
+                return null; // AnalyzeCollected checks the entire index before staging.
+            reason = "frame quality or shard merge unverified";
+        }
+        catch (JsonException) { reason = "unreadable profiler summary"; }
+
+        // Skipping the REDscript generator must never skip mandatory proof.
+        if (GcoCollectionIndex.Verify(captureRoot, nativeRoot) != "GCO_INDEXED_COLLECTED_BYTES_VERIFIED")
+            throw new InvalidDataException("Indexed REDscript capture required.");
+        RequireComplete(nativeRoot);
+        return "REDscript unavailable: " + reason + ".";
+    }
+
     // Invoke the existing verified CLI analyzer from GCO's one bundled
     // .NET 10 runtime. No second capture parser or global dotnet install.
     public static void AnalyzeCollected(string sessionFolder, string gameRoot,
         string outputFile)
     {
-        if (Main(["analyze", "--capture", sessionFolder, "--game", gameRoot,
-                  "--out", outputFile]) != 0 || !File.Exists(outputFile))
-            throw new InvalidDataException(
-                "REDscript Resolver rejected the indexed F11 capture or live source.");
+        using var errors = new StringWriter(CultureInfo.InvariantCulture);
+        if (Execute(["analyze", "--capture", sessionFolder, "--game", gameRoot,
+                  "--out", outputFile], errors) != 0 || !File.Exists(outputFile))
+            throw new InvalidDataException(string.IsNullOrWhiteSpace(errors.ToString())
+                ? "REDscript Resolver did not produce analysis output."
+                : errors.ToString().Trim());
     }
 
-    private static int Main(string[] args)
+    private static string NativeRoot(string captureRoot) =>
+        Directory.Exists(Path.Combine(captureRoot, "G-RED"))
+                ? Path.Combine(captureRoot, "G-RED")
+                : Directory.Exists(Path.Combine(captureRoot, "G-REDscript"))
+                    ? Path.Combine(captureRoot, "G-REDscript")
+                    : captureRoot;
+
+    private static void RequireComplete(string nativeRoot)
+    {
+        string metadata = Path.Combine(nativeRoot, "Data", "Metadata");
+        string completion = Path.Combine(metadata, "GCO-F11-Complete.flag");
+        if (!File.Exists(completion) ||
+            !string.Equals(File.ReadAllText(completion).Trim(), "F11_STOP",
+                StringComparison.Ordinal))
+            throw new InvalidDataException("GCO explicit F11 completion proof is absent");
+
+        string status = Path.Combine(metadata, "GRSP_Status.txt");
+        if (!File.Exists(status))
+            throw new InvalidDataException("GRSP status file missing");
+        var captureStates = File.ReadLines(status)
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("State:", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (captureStates.Length != 1 ||
+            !string.Equals(captureStates[0], "State: COMPLETE",
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("GRSP capture is not exactly COMPLETE");
+    }
+
+    private static int Main(string[] args) => Execute(args, Console.Error);
+
+    private static int Execute(string[] args, TextWriter error)
     {
         try
         {
@@ -183,45 +250,22 @@ public static class Program
                 throw new InvalidDataException(
                     "Refusing to write Resolver output into installed game or sealed capture");
 
-            // Current dated GCO capture sessions use G-RED. Older flat
-            // sessions and standalone GRSP captures retain their layouts.
-            string nativeRoot = Directory.Exists(Path.Combine(captureRoot, "G-RED"))
-                ? Path.Combine(captureRoot, "G-RED")
-                : Directory.Exists(Path.Combine(captureRoot, "G-REDscript"))
-                    ? Path.Combine(captureRoot, "G-REDscript")
-                    : captureRoot;
-            string metadata = Path.Combine(nativeRoot, "Data", "Metadata");
-            string completion = Path.Combine(metadata, "GCO-F11-Complete.flag");
-            if (!File.Exists(completion) ||
-                !string.Equals(File.ReadAllText(completion).Trim(), "F11_STOP",
-                    StringComparison.Ordinal))
-                throw new InvalidDataException("GCO explicit F11 completion proof is absent");
-
-            string status = Path.Combine(metadata, "GRSP_Status.txt");
-            if (!File.Exists(status))
-                throw new InvalidDataException("GRSP status file missing");
-            var captureStates = File.ReadLines(status)
-                .Select(line => line.Trim())
-                .Where(line => line.StartsWith("State:", StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            if (captureStates.Length != 1 ||
-                !string.Equals(captureStates[0], "State: COMPLETE",
-                    StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("GRSP capture is not exactly COMPLETE");
-
+            var nativeRoot = NativeRoot(captureRoot);
+            RequireComplete(nativeRoot);
             string summaryFile = Path.Combine(nativeRoot, "GRSP_Summary.json");
             using var summaryDoc = JsonDocument.Parse(File.ReadAllText(summaryFile));
             var summary = summaryDoc.RootElement;
-            var health = summary.GetProperty("health");
-            if (health.GetProperty("frameQuality").GetString() != "GOOD" ||
-                !health.GetProperty("shardMergeOk").GetBoolean() ||
-                health.GetProperty("droppedSpikes").GetInt64() != 0 ||
-                health.GetProperty("droppedHotPaths").GetInt64() != 0)
+            summary.TryGetProperty("health", out var health);
+            if (!QualityReady(health))
                 throw new InvalidDataException(
                     "GRSP capture quality is insufficient for Resolver source admission");
 
+            var droppedHotPaths = Loss(health, "droppedHotPaths");
+            var droppedSpikes = Loss(health, "droppedSpikes");
+            summary.TryGetProperty("capture", out var metadata);
             string collectionProvenance = GcoCollectionIndex.Verify(captureRoot, nativeRoot);
 
+            var unavailableTables = new List<string>();
             var tables = new SortedDictionary<string, CsvTable>(StringComparer.Ordinal);
             foreach (string bucket in new[] { "Developer", "Runtime" })
             {
@@ -230,19 +274,25 @@ public static class Program
                     throw new InvalidDataException("Missing native evidence directory: " + bucket);
                 foreach (string csv in Directory.EnumerateFiles(folder, "*.csv")
                              .OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
-                    tables.Add(bucket + "/" + Path.GetFileName(csv), CsvTable.Load(csv));
+                {
+                    var key = bucket + "/" + Path.GetFileName(csv);
+                    try { tables.Add(key, CsvTable.Load(csv)); }
+                    catch (Exception ex) when (ex is InvalidDataException or MalformedLineException &&
+                        key is "Developer/RSP_Cadence.csv" or "Developer/RSP_WorkMap.csv" or
+                            "Runtime/GRSP_ByFunction.csv" or "Runtime/GRSP_ByMod.csv" or
+                            "Runtime/GRSP_Frames.csv" or "Runtime/GRSP_Spikes.csv")
+                    {
+                        // These supplemental tables do not supply generator callsites.
+                        unavailableTables.Add(key);
+                    }
+                }
             }
             foreach (string required in new[] {
                 "Developer/RSP_FunctionMap.csv",
                 "Developer/RSP_CallSites.csv",
-                "Developer/RSP_Cadence.csv",
-                "Developer/RSP_WorkMap.csv",
                 "Developer/RSP_CallbackPressure.csv",
                 "Developer/RSP_CallbackTargets.csv",
-                "Runtime/GRSP_ByFunction.csv",
-                "Runtime/GRSP_Frames.csv",
                 "Runtime/GRSP_Markers.csv",
-                "Runtime/GRSP_ByMod.csv"
             })
                 if (!tables.ContainsKey(required) ||
                     (tables[required].Rows.Count == 0 &&
@@ -333,7 +383,11 @@ public static class Program
                     work, rate, edges, match.Status, resolution, caveat));
             }
 
-            object proxyAttribution = ProxyAttributionEvidence.Interpret(
+            // Proxy attribution depends on complete hot paths. Generic edits
+            // consume the separately validated callsite rows, never spike or hot-path counts.
+            object proxyAttribution = droppedHotPaths != 0
+                ? new { status = "INCOMPLETE_HOT_PATHS", generationAuthorized = false }
+                : ProxyAttributionEvidence.Interpret(
                 tables.TryGetValue("Developer/RSP_ProxyAttribution.csv",
                     out var proxyTable) ? proxyTable.Rows : null,
                 callsites,
@@ -357,9 +411,14 @@ public static class Program
                 generationAuthorized = false,
                 timeGeneratedUtc = DateTimeOffset.UtcNow,
                 capture = new {
-                    scenario = summary.GetProperty("capture").GetProperty("scenario").GetString(),
-                    durationSeconds = summary.GetProperty("capture")
-                        .GetProperty("durationSeconds").GetDouble(),
+                    scenario = metadata.ValueKind == JsonValueKind.Object &&
+                        metadata.TryGetProperty("scenario", out var scenario) &&
+                        scenario.ValueKind == JsonValueKind.String ? scenario.GetString() : null,
+                    durationSeconds = metadata.ValueKind == JsonValueKind.Object &&
+                        metadata.TryGetProperty("durationSeconds", out var duration) &&
+                        duration.ValueKind == JsonValueKind.Number && duration.TryGetDouble(out var seconds) &&
+                        double.IsFinite(seconds) && seconds > 0 ? (double?)seconds : null,
+                    droppedHotPaths, droppedSpikes,
                     frameQuality = health.GetProperty("frameQuality").GetString(),
                     explicitF11Complete = true,
                     nativeSourceOwner = "GRSP",
@@ -388,8 +447,9 @@ public static class Program
                 callbackReuse,
                 sourceObservations = observations,
                 rawTables = tables,
+                unavailableTables,
                 safety = new {
-                    allRawRowsPreserved = true,
+                    allRawRowsPreserved = unavailableTables.Count == 0,
                     cpuDomainsAdditive = false,
                     callbackEntryCountsKnown = false,
                     unchangedStateRatesKnown = false,
@@ -412,7 +472,7 @@ public static class Program
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine("GRSP Resolver refused: " + ex.Message);
+            error.WriteLine("GRSP Resolver refused: " + ex.Message);
             return 2;
         }
     }

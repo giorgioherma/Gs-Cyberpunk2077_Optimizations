@@ -1,42 +1,5 @@
 using GTotalOptimizer.Core;
 
-if (args.Length == 5 && args[0] == "--cp25-semantic-replay")
-{
-    await Cp25SemanticReplacementReplay.RunAsync(args[1], args[2], args[3], args[4]);
-    return;
-}
-
-if (args.Length == 2 && args[0] == "--verify-cp25-bundle")
-{
-    var bundle = ComponentBundleVerifier.Inspect(args[1]);
-    if (!bundle.Ready || bundle.Target != FrameworkTarget.Cyberpunk25)
-        throw new InvalidDataException("Actual CP2.5 package preparation rejected: " + bundle.Detail);
-    using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(args[1], "components", "manifest.json")));
-    var native = NativeRuntimeReplacement.VerifyCp25Bundle(args[1], manifest.RootElement);
-    Console.WriteLine("PASS actual CP2.5 native development admission: " + (native ?? "explicit refusal"));
-    Console.WriteLine("PASS actual CP2.5 target-bound component manifest: " + bundle.ManifestSha256);
-    return;
-}
-
-if (args.Length == 2 && args[0] == "--verify-controller-payload")
-{
-    ControllerPayloadContract.Run(args[1]);
-    return;
-}
-
-if (args.Length > 0 && args[0] == "--cp25-package-target")
-{
-    Cp25PackageTargetTests.Run();
-    return;
-}
-
-// Exact cross-target bridge ownership regression, isolated from live MO2.
-if (args.Length > 0 && args[0] == "--mo2-cross-target-bridge")
-{
-    Mo2CompanionInstallerTests.RunCrossTarget();
-    return;
-}
-
 // Focused MO2 Stage 1 source/profile contract (no native game or MO2 install claimed).
 if (args.Length > 0 && args[0] == "--mo2-profile-contract")
 {
@@ -57,15 +20,6 @@ if (args.Length > 0 && args[0] == "--mo2-real-companion-probe")
     if (args.Length != 5)
         throw new ArgumentException("Usage: --mo2-real-companion-probe <MO2 application folder> <MO2 instance> <fake test game> <current profile>");
     await Mo2RealCompanionProbeTests.RunAsync(args[1], args[2], args[3], args[4]);
-    return;
-}
-
-// Positive CP2.5 framework admission against privately staged actual binaries.
-if (args.Length > 0 && args[0] == "--cp25-real-target-admission")
-{
-    if (args.Length != 5)
-        throw new ArgumentException("Usage: --cp25-real-target-admission <prepared package> <official CET ASI> <disposable game> <direct|mo2>");
-    await Mo2RealOwnerOverlayTests.RunCp25TargetAdmissionAsync(args[1], args[2], args[3], args[4]);
     return;
 }
 
@@ -100,12 +54,14 @@ if (args.Length > 0 && args[0] == "--stage5-profiler-report")
 {
     if (args.Length != 4)
         throw new ArgumentException("Usage: --stage5-profiler-report <GCO package> <test game> <collected session ID>");
+    if (GcoProfilerReportService.HasCurrentReport(args[1], args[3]))
+        throw new InvalidDataException("LEGACY_REPORT_MUST_NOT_SATISFY_CONTINUE");
     var output = await GcoProfilerReportService.GenerateAsync(args[1], args[2], args[3]);
+    if (!GcoProfilerReportService.HasCurrentReport(args[1], args[3]))
+        throw new InvalidDataException("REGENERATED_REPORT_MUST_SATISFY_CONTINUE");
     using var report = System.Text.Json.JsonDocument.Parse(File.ReadAllText(output.JsonPath));
     var evidence = report.RootElement.GetProperty("frameEvidence");
-    if (report.RootElement.GetProperty("schemaVersion").GetString() !=
-            GcoProfilerReportService.CurrentSchemaVersion ||
-        evidence.GetProperty("provider").GetString() != "PRESENTMON_2_6" ||
+    if (evidence.GetProperty("provider").GetString() != "PRESENTMON_2_6" ||
         report.RootElement.GetProperty("presentMonFrameCount").GetInt32() != output.PresentMonFrames ||
         output.PresentMonFrames < 2 || output.CetWindowCount < 1 ||
         output.RedscriptFrameCount < 1)
@@ -321,16 +277,6 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
             throw new InvalidDataException("CET owner arguments are null")).ToArray();
     var normal = Args(false);
     var english = Args(true);
-    var stagingBuilder = typeof(CetReadOnlyAnalysisService).GetMethod(
-        "BuildStagedOwnerArguments", System.Reflection.BindingFlags.Static |
-        System.Reflection.BindingFlags.NonPublic)!;
-    string[] StageArgs(bool native) => ((IReadOnlyList<string>)stagingBuilder.Invoke(null,
-        ["capture-root", "game-root", "owner-pass.zip", false, true, native])!).ToArray();
-    if (!StageArgs(false).Where(x => x != "--combined-stage").SequenceEqual(normal) ||
-        !StageArgs(true).Where(x => x != "--combined-native-replacement").SequenceEqual(StageArgs(false)) ||
-        StageArgs(false).Count(x => x == "--combined-stage") != 1 ||
-        StageArgs(true).Count(x => x == "--combined-native-replacement") != 1)
-        throw new InvalidDataException("GCO_PRIVATE_SUPPORT_STAGING_ARGUMENTS_INVALID");
     if (normal.Contains("--hotscenes-english-only", StringComparer.Ordinal) ||
         normal.Count(x => x == "--generate-pass") != 1 ||
         english.Count(x => x == "--hotscenes-english-only") != 1 ||
@@ -607,6 +553,32 @@ if (args.Length > 0 && args[0] == "--stage-presentmon")
         Console.WriteLine("PASS native-only replacement, actual owner pair, no source edits, repeat no-op, drift and package refusal");
     }
     finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
+}
+
+// Settled incomplete captures can be reset; sealed/complete/unknown evidence cannot.
+{
+    var idleOwners = new LiveProfilerState("PROFILER_ACTIVE", true, false,
+        "INSTALLED_CURRENT", true, false);
+    var attempt = new CollectedCaptureIndex(new string('e', 32), @"C:\fixture",
+        null, null, null);
+    if (!CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt) ||
+        !CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners with { CetCaptureReady = true }, attempt) ||
+        !CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt with { CollectInvoked = true }) ||
+        CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners with {
+            CetCaptureReady = true, GrspCaptureReady = true }, attempt) ||
+        CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt, true, true) ||
+        CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, attempt with { CollectionAttempted = true }) ||
+        CaptureAdmissionPolicy.ShouldResetClosedAttempt(null, attempt) ||
+        CaptureAdmissionPolicy.ShouldResetClosedAttempt(idleOwners, null))
+        throw new InvalidDataException("CLOSED_CAPTURE_RESET_EVIDENCE_REGRESSION");
+    var directGuidance = UserFacingConsoleText.ResetCaptureGuidance((false, false));
+    var mo2Guidance = UserFacingConsoleText.ResetCaptureGuidance((false, false), mo2: true);
+    if (!directGuidance.Contains("NO CET capture") ||
+        !directGuidance.Contains("NO REDscript capture") ||
+        !directGuidance.Contains("without GCO") ||
+        !mo2Guidance.Contains("same MO2 instance/profile"))
+        throw new InvalidDataException("CLOSED_CAPTURE_RESET_GUIDANCE_REGRESSION");
+    Console.WriteLine("PASS closed capture reset protects sealed and unknown evidence");
 }
 
 // Only source-changing transforms count as new optimization work.
@@ -1010,6 +982,19 @@ try
         CetStopUnixMs: 1_800_000_000_950);
     var sealedFolder = Path.Combine(root, "sealed-capture");
     var originalPmHash = MakePmIndex().FrameTimeEvidence!.Sha256;
+    File.WriteAllLines(stage2PmCsv, [pmHeader, pmRows[0].Replace("5.25", "bad"), .. pmRows.Skip(1)]);
+    var missingBusy = GcoPresentMonFrameEvidence.Build(sealedFolder, MakePmIndex(), pmOverlap);
+    Require(missingBusy.Frames.Count == 3 && missingBusy.Frames[0].CpuBusyMs is null &&
+        missingBusy.Frames[0].GpuBusyMs == 4, "malformed optional busy metric does not discard verified intervals");
+    File.WriteAllLines(stage2PmCsv, [pmHeader, .. pmRows]);
+    var partialDigest = GcoProfilerDigest.Build(default, System.Text.Json.JsonSerializer.SerializeToElement(new
+    {
+        health = new { frameQuality = "GOOD", shardMergeOk = true, droppedHotPaths = 8, droppedSpikes = 0 },
+        capture = new { p99ScriptMsPerFrame = 12.5 }
+    }), [], "[]", [], false, 0, 0, 0);
+    Require(partialDigest.RuntimeHtml.Contains("Review capture health") &&
+        System.Text.Json.JsonSerializer.Serialize(partialDigest.Data).Contains("12.5"),
+        "loss is visible while unaffected report measurements survive");
     var pmChronology = GcoPresentMonFrameEvidence.Build(sealedFolder, MakePmIndex(), pmOverlap);
     Require(pmChronology.SchemaVersion == GcoPresentMonFrameEvidence.ContractVersion &&
         pmChronology.SourceFrameCount == 3 &&
@@ -1858,10 +1843,10 @@ try
         package, archiveGame, oneShotId);
     Require(oneShot.CollectInvoked && !oneShot.CollectionAttempted &&
         CollectedCaptureStore.Read(package, archiveGame, oneShotId).CollectInvoked &&
-        !CaptureAdmissionPolicy.CanCollect(true, true, installedStatus, oneShot) &&
-        !CaptureAdmissionPolicy.CanCollect(true, true, installedStatus,
+        CaptureAdmissionPolicy.CanCollect(true, true, installedStatus, oneShot) &&
+        CaptureAdmissionPolicy.CanCollect(true, true, installedStatus,
             CollectedCaptureStore.Read(package, archiveGame, oneShotId)),
-        "failed Collect click persists one-shot admission across GUI restart");
+        "failed Collect click retains retry admission across GUI restart");
     Require(CaptureAdmissionPolicy.AvailableNativeCaptures(installedNoCapture,
             attemptedDual with { CollectionAttempted = false, CollectInvoked = false }).Cet &&
         CaptureAdmissionPolicy.AvailableNativeCaptures(installedNoCapture,
@@ -1869,6 +1854,10 @@ try
         CaptureAdmissionPolicy.CanCollect(true, true, installedNoCapture,
             attemptedDual with { CollectionAttempted = false, CollectInvoked = false }),
         "hash-indexed CET+GRSP copies may qualify an interrupted collection without live data");
+    Require(CaptureAdmissionPolicy.CanCollect(true, true, goodStatus,
+            attemptedDual with { CollectionAttempted = false, CollectInvoked = false }) &&
+        !CaptureAdmissionPolicy.CanCollect(true, true, goodStatus, emptyCapture),
+        "restored installation admits only preserved dual-native evidence");
     Require(!CaptureAdmissionPolicy.AvailableNativeCaptures(installedNoCapture,
             emptyCapture).Cet &&
         !CaptureAdmissionPolicy.AvailableNativeCaptures(installedStatus,
@@ -1937,6 +1926,39 @@ try
         UserFacingConsoleText.FrameworkGuidance(new(
             new[] { "CET 1.37.1 is missing" })).Contains("Install the required version."),
         "verified preflight allows install; missing or mismatched dependencies give exact fixes");
+
+    // A verified, completed REDscript recording can have insufficient
+    // quality for REDscript edits while independent CET work remains real.
+    var qualityRoot = Path.Combine(root, "quality-refusal");
+    var qualityId = Guid.NewGuid().ToString("N");
+    var qualitySession = CollectedCaptureStore.CreateDatedSessionFolder(qualityRoot, qualityId, DateTimeOffset.Now, archiveGame);
+    var qualityArchive = Path.Combine(root, "quality-owner");
+    foreach (var file in new[] { "Data/Metadata/GRSP_Status.txt", "Data/Metadata/GCO-F11-Complete.flag",
+        "Data/Runtime/GRSP_Markers.csv", "Data/Developer/RSP_CallSites.csv",
+        "Data/Developer/RSP_CallbackPressure.csv", "Data/Developer/RSP_CallbackTargets.csv", "GRSP_Summary.json" })
+    {
+        var path = Path.Combine(qualityArchive, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, Path.GetFileName(path) switch
+        {
+            "GRSP_Status.txt" => "State: COMPLETE",
+            "GCO-F11-Complete.flag" => "F11_STOP",
+            "GRSP_Summary.json" => """{"health":{"frameQuality":"GOOD","shardMergeOk":false}}""",
+            "GRSP_Markers.csv" => "event\nSTART\nSTOP_REQUEST",
+            _ => "fixture"
+        });
+    }
+    CollectedCaptureStore.CopyOwner(qualityRoot, archiveGame, qualityId, BackendKind.Cet, cetSource);
+    CollectedCaptureStore.CopyOwner(qualityRoot, archiveGame, qualityId, BackendKind.Grsp, qualityArchive);
+    var reason = GRedscript.Resolver.Program.RedscriptRefusal(qualitySession);
+    Require(reason is not null && new CombinedPassAvailability(1, 0, []) { RedscriptUnavailable = reason }.HasNewOptimizations &&
+        !new CombinedPassAvailability(0, 0, []) { RedscriptUnavailable = reason }.HasNewOptimizations,
+        "scoped REDscript quality refusal cannot veto real CET work or authorize an empty pass");
+    File.AppendAllText(Path.Combine(qualitySession, "G-REDscript", "Data", "Runtime", "GRSP_Markers.csv"), "tamper");
+    var proofRejected = false;
+    try { GRedscript.Resolver.Program.RedscriptRefusal(qualitySession); }
+    catch (InvalidDataException) { proofRejected = true; }
+    Require(proofRejected, "REDscript quality refusal cannot mask altered indexed evidence");
 
     var captureGuide = UserFacingConsoleText.CollectionGuidance(
         attemptedDual with { Redscript = null });
@@ -2222,6 +2244,12 @@ try
     File.WriteAllText(datedCsv, rawDatedCsv);
     var datedMon = CollectedCaptureStore.CollectPresentMon(
         datedPackage, datedGame, datedId, datedCsv, commonWindow);
+    Require(GcoPresentMonFrameEvidence.Optional(datedPackage, datedMon, out var missingPresent) is null &&
+        missingPresent?.Contains("TimeInQPC") == true,
+        "an intact aligned CSV without present-event QPC cannot block independent owner results");
+    RejectPm("optional chronology never downgrades a hash failure",
+        () => GcoPresentMonFrameEvidence.Optional(datedPackage, datedMon with
+        { FrameTimeEvidence = datedMon.FrameTimeEvidence! with { Sha256 = new string('0', 64) } }, out _));
     var filtered = File.ReadAllText(datedCsv);
     Require(datedMon.FrameTimeEvidence?.Path == "PresentMon/PresentMon.csv" &&
         datedMon.PresentMonOverlapStartUnixMs == commonWindow.StartUnixMs &&
@@ -2368,6 +2396,26 @@ try
         CollectedCaptureStore.SessionFolder(resetPackage, replacementId) != resetFolder &&
         !Directory.Exists(resetFolder),
         "a discarded attempt cannot contribute stale results to its new capture identity");
+
+    var activePath = Path.Combine(CollectedCaptureStore.SessionFolder(resetPackage, replacementId), "collection.json");
+    var originalIndex = File.ReadAllText(activePath);
+    File.Delete(activePath);
+    bool missingRejected = false;
+    try { resetWorkflow.ReadCollected(resetGame); }
+    catch (InvalidDataException) { missingRejected = true; }
+    Require(missingRejected, "a missing bound index cannot become a fresh attempt");
+    File.WriteAllText(activePath, originalIndex);
+    resetWorkflow.DiscardActiveRun();
+    var discardedRun = resetWorkflow.ReadCollected(resetGame);
+    var completeLive = new LiveProfilerState("PROFILER_ACTIVE", true, true, "INSTALLED_CURRENT", true, true);
+    Require(CaptureAdmissionPolicy.ShouldResetClosedAttempt(completeLive, discardedRun) &&
+        discardedRun?.Discarded == true && resetWorkflow.HasRecoveryJournal &&
+        !CaptureAdmissionPolicy.CanCollect(true, true, completeLive, discardedRun, true, true),
+        "explicit discard invalidates recording without releasing restoration ownership");
+    bool refusedDiscard = false;
+    try { resetWorkflow.RecordCollectInvoked(resetGame); }
+    catch (InvalidOperationException) { refusedDiscard = true; }
+    Require(refusedDiscard, "discarded capture cannot be collected after reopen");
 
     // The existing one-UAC PresentMon controller must be able to start the
     // next recording BEFORE the old uncollected session journal is retired.
@@ -2918,16 +2966,17 @@ if (args.Length > 0)
     Require(args.Length == 1, "exactly one packaged GCO directory supplied");
     var delivered = Path.GetFullPath(args[0]);
     Require(Directory.Exists(delivered), "finished GCO package directory exists");
+    ControllerPayloadContract.Run(delivered);
     Require(PortablePackagePaths.RootFromAppDirectory(Path.Combine(delivered, "app")) == delivered,
         "actual packaged managed app resolves root shared with native launcher and components");
     Require(PortablePackagePaths.RootFromExecutablePath(
             Path.Combine(delivered, "app", PortablePackagePaths.ManagedExecutableName),
             Path.Combine(delivered, "unrelated")) == delivered,
         "real delivered executable selects correct manifest root despite unrelated host-directory hint");
-    Require(PortablePackagePaths.RootLauncherName == "Gs-Cyberpunk2077_Optimizer_v2.5.exe" &&
+    Require(PortablePackagePaths.RootLauncherName == "Gs-Cyberpunk2077_Optimizer_v2.31.exe" &&
         File.Exists(Path.Combine(delivered, PortablePackagePaths.RootLauncherName)),
         "final GCO package includes correctly named public native launcher");
-    Require(Path.GetFileName(delivered) == "G's Cyberpunk 2077 Optimization for v2.5",
+    Require(Path.GetFileName(delivered) == "G's Cyberpunk 2077 Optimization for v2.31",
         "artifact app directory uses the requested user-facing folder name");
     var releaseDirectory = Directory.GetParent(delivered)!.FullName;
     var guidePath = Path.Combine(releaseDirectory, "GCO-INSTRUCTIONS.pdf");

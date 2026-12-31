@@ -43,7 +43,7 @@ public static class GcoProfilerReportService
         public string RedscriptTopOwner { get; set; } = "";
         public int CetWindows { get; set; }
         public double RedscriptExclusiveMs { get; set; }
-        public long RedscriptCalls { get; set; }
+        public long? RedscriptCalls { get; set; } = 0;
         public int RedscriptFrames { get; set; }
     }
 
@@ -62,8 +62,8 @@ public static class GcoProfilerReportService
         Func<IReadOnlyDictionary<string, string>, RankEntry?> convert,
         CancellationToken token)
     {
-        var path = FindNamed(folder, filename) ??
-            throw new InvalidDataException("Source-owned ranking input missing: " + filename);
+        var path = FindNamed(folder, filename);
+        if (path is null) return new([], []);
         var entries = new List<RankEntry>();
         ReadCsv(path, row =>
         {
@@ -76,7 +76,7 @@ public static class GcoProfilerReportService
                 entries.Add(item);
         }, token);
         if (entries.Count == 0)
-            throw new InvalidDataException("Source-owned ranking input has no valid rows: " + filename);
+            return new([], []);
         // Independent top lists: high frequency is not the same as high cost.
         var byWork = entries.OrderByDescending(x => x.ExclusiveMsPerSec)
             .ThenByDescending(x => x.ExclusiveMs)
@@ -94,15 +94,13 @@ public static class GcoProfilerReportService
     private static Rankings ReadRankings(string cet, string red, CancellationToken token)
     {
         var duration = 0.0;
-        var summary = FindNamed(red, "GRSP_Summary.csv") ??
-            throw new InvalidDataException("GRSP duration evidence missing.");
-        ReadCsv(summary, row =>
-        {
-            var ms = Number(row, "duration_ms");
-            if (ms is > 0 && duration == 0) duration = ms.Value / 1000.0;
-        }, token);
-        if (duration <= 0)
-            throw new InvalidDataException("GRSP duration evidence is invalid.");
+        var summary = FindNamed(red, "GRSP_Summary.csv");
+        if (summary is not null)
+            ReadCsv(summary, row =>
+            {
+                var ms = Number(row, "duration_ms");
+                if (ms is > 0 && duration == 0) duration = ms.Value / 1000.0;
+            }, token);
 
         RankEntry? CetMod(IReadOnlyDictionary<string, string> row) =>
             new(row.GetValueOrDefault("Mod", ""),
@@ -144,7 +142,7 @@ public static class GcoProfilerReportService
                 Whole(row, "outgoing_calls"),
                 Number(row, "calls_per_sec") ?? -1,
                 measuredMs,
-                measuredMs < 0 ? -1 : measuredMs / duration,
+                duration <= 0 || measuredMs < 0 ? -1 : measuredMs / duration,
                 note);
         }
 
@@ -167,6 +165,7 @@ public static class GcoProfilerReportService
                 .Append("</th><th>")
                 .Append(frequency ? "Exclusive ms/s" : "Calls/s")
                 .Append("</th></tr></thead><tbody>");
+            if (rows.Length == 0) html.Append("<tr><td colspan='4'>Unavailable</td></tr>");
             for (var i = 0; i < rows.Length; i++)
             {
                 var row = rows[i];
@@ -223,6 +222,9 @@ public static class GcoProfilerReportService
             var html = ReportFile(packageRoot, sessionId);
             var json = Path.Combine(Path.GetDirectoryName(html)!, JsonFile);
             if (!File.Exists(html) || !File.Exists(json) ||
+                (File.GetAttributes(Path.GetDirectoryName(html)!) & FileAttributes.ReparsePoint) != 0 ||
+                (File.GetAttributes(html) & FileAttributes.ReparsePoint) != 0 ||
+                (File.GetAttributes(json) & FileAttributes.ReparsePoint) != 0 ||
                 new FileInfo(html).Length == 0) return false;
             using var document = JsonDocument.Parse(File.ReadAllText(json));
             var root = document.RootElement;
@@ -240,10 +242,40 @@ public static class GcoProfilerReportService
                 !root.TryGetProperty("timeline", out var timeline) ||
                 timeline.ValueKind != JsonValueKind.Array)
                 return false;
-            foreach (var name in new[] { "cetReport", "grspReport", "grspNativeSummary" })
-                if (Text(root, name).Length == 0) return false;
-            return root.TryGetProperty("presentMonFrameCount", out var frames) &&
-                frames.TryGetInt32(out var count) && count >= 0;
+            var directory = Path.GetDirectoryName(html)!;
+            bool Available(string path) => File.Exists(path) &&
+                (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0 &&
+                new FileInfo(path).Length > 0;
+            foreach (var (key, domain, name) in new[] {
+                ("cetReport", "CET", "CET_Report.html"),
+                ("grspReport", "REDscript", "GRSP_Report.html"),
+                ("grspNativeSummary", "REDscript", "GRSP_Summary.json") })
+            {
+                if (!root.TryGetProperty(key, out var link)) return false;
+                if (link.ValueKind == JsonValueKind.Null &&
+                    root.TryGetProperty("warnings", out var warnings) &&
+                    warnings.ValueKind == JsonValueKind.Array && warnings.EnumerateArray().Any(
+                        entry => entry.ValueKind == JsonValueKind.String &&
+                            entry.GetString() == name + " unavailable.")) continue;
+                var owner = CollectedCaptureStore.DomainFolder(packageRoot, sessionId, domain);
+                var relative = "../" + Path.GetFileName(owner) + "/" + name;
+                var value = Text(root, key);
+                if (value != name && value != relative ||
+                    !Available(Path.Combine(value == name ? directory : owner, name))) return false;
+            }
+            if (!root.TryGetProperty("presentMonFrameCount", out var frames) ||
+                !frames.TryGetInt32(out var count) || count < 0) return false;
+            if (Text(frame, "provider") == "NOT_CAPTURED")
+                return count == 0 && Text(frame, "chronologyFile").Length == 0 &&
+                    Text(frame, "chronologySha256").Length == 0;
+            var chronology = Path.Combine(directory, GcoPresentMonFrameEvidence.ContractFile);
+            if (count < 2 || !frame.TryGetProperty("retainedFrameCount", out var retained) ||
+                !retained.TryGetInt32(out var actual) || actual != count ||
+                Text(frame, "chronologyFile") != GcoPresentMonFrameEvidence.ContractFile ||
+                !Available(chronology)) return false;
+            using var stream = File.OpenRead(chronology);
+            return Convert.ToHexString(SHA256.HashData(stream)).Equals(
+                Text(frame, "chronologySha256"), StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
             JsonException or InvalidOperationException or ArgumentException)
@@ -283,12 +315,9 @@ public static class GcoProfilerReportService
         // Reporting consumes only sealed owner archives, not the current executable.
         CollectedCaptureStore.RequirePackageIdentity(packageRoot, saved, bundle, verifyGame: false);
 
-        GcoPresentMonChronology? mon = null;
-        if (saved.FrameTimeEvidence is not null)
-        {
-            var overlap = PresentMonCaptureAlignment.RequireOverlap(packageRoot, saved);
-            mon = GcoPresentMonFrameEvidence.Build(sealedFolder, saved, overlap);
-        }
+        var mon = GcoPresentMonFrameEvidence.Optional(packageRoot, saved, out var frameWarning);
+        var warnings = new List<string>();
+        if (frameWarning is not null) warnings.Add("PresentMon chronology unavailable: " + frameWarning);
 
         var work = Path.Combine(Path.GetTempPath(),
             "GCO-Profiler-Report-" + Guid.NewGuid().ToString("N"));
@@ -308,37 +337,42 @@ public static class GcoProfilerReportService
             // create a second QPC conversion or touch the sealed capture.
             string? stagedFrameHandoff = null;
             if (mon is not null)
-                stagedFrameHandoff = GcoPresentMonFrameEvidence.WriteToStagedCetCapture(
-                    sealedFolder, saved,
-                    PresentMonCaptureAlignment.RequireOverlap(packageRoot, saved), cet);
+                stagedFrameHandoff = GcoPresentMonFrameEvidence.WriteVerified(sealedFolder, mon, cet);
 
             progress?.Report(new(5, 10, "COLLECT / REPORT SOURCES READY"));
             // Run the ORIGINAL reporters on copies. Neither standalone owner
             // sees a made-up CapFrameX JSON or modifies the sealed capture.
-            await RunOwnerAsync(bundle.CetExecutable,
-                ["--report", "--capture", cet, "--json"],
-                packageRoot, cancellationToken).ConfigureAwait(false);
-            progress?.Report(new(6, 10, "COLLECT / CET REPORT READY"));
-            await RunOwnerAsync(bundle.GrspExecutable,
-                ["--report", "--capture", red, "--json"],
-                packageRoot, cancellationToken).ConfigureAwait(false);
-
-            progress?.Report(new(7, 10, "COLLECT / REDSCRIPT REPORT READY"));
-            var cetSummary = Path.Combine(cet, "CET_Summary.json");
-            var grspSummary = Path.Combine(red, "GRSP_Summary.json");
-            if (!File.Exists(cetSummary) ||
-                !File.Exists(Path.Combine(cet, "CET_Report.html")) ||
-                !File.Exists(grspSummary) ||
-                !File.Exists(Path.Combine(red, "GRSP_Report.html")))
-                throw new InvalidDataException("A direct CET or REDscript profiler report is missing.");
-
-            using var cetJson = JsonDocument.Parse(File.ReadAllText(cetSummary));
-            using var grspJson = JsonDocument.Parse(File.ReadAllText(grspSummary));
+            async Task<JsonDocument?> ReportOwner(string exe, string folder, string owner)
+            {
+                try
+                {
+                    await RunOwnerAsync(exe, ["--report", "--capture", folder, "--json"],
+                        packageRoot, cancellationToken).ConfigureAwait(false);
+                    var path = Path.Combine(folder, owner + "_Summary.json");
+                    if (!File.Exists(path)) throw new InvalidDataException("Missing summary.");
+                    var document = JsonDocument.Parse(File.ReadAllText(path));
+                    if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                        document.RootElement.EnumerateObject().Any()) return document;
+                    document.Dispose();
+                    throw new InvalidDataException("Empty summary.");
+                }
+                catch (Exception ex) when (ex is InvalidDataException or JsonException or TimeoutException)
+                {
+                    warnings.Add(owner + " summary unavailable: " + ex.Message);
+                    return null;
+                }
+            }
+            using var cetJson = await ReportOwner(bundle.CetExecutable, cet, "CET");
+            progress?.Report(new(6, 10, "COLLECT / CET REPORT CHECKED"));
+            using var grspJson = await ReportOwner(bundle.GrspExecutable, red, "GRSP");
+            progress?.Report(new(7, 10, "COLLECT / REDSCRIPT REPORT CHECKED"));
+            var cetData = cetJson?.RootElement ?? default;
+            var redData = grspJson?.RootElement ?? default;
             // Owner-summary frame fields are informational. GCO's timeline is
             // built from its sealed PresentMon chronology and direct owner data.
-            var cetFrame = cetJson.RootElement.TryGetProperty("frameTime", out var cf)
+            var cetFrame = cetData.ValueKind == JsonValueKind.Object && cetData.TryGetProperty("frameTime", out var cf)
                 ? cf : default;
-            var grspFrame = grspJson.RootElement.TryGetProperty("frameTime", out var gf)
+            var grspFrame = redData.ValueKind == JsonValueKind.Object && redData.TryGetProperty("frameTime", out var gf)
                 ? gf : default;
 
             var bins = new SortedDictionary<long, Window>();
@@ -371,7 +405,7 @@ public static class GcoProfilerReportService
                 {
                     var start = Number(row, "BucketStartMs");
                     var exclusive = Number(row, "ExclusiveMs");
-                    if (start is null || exclusive is null || exclusive < 0) return;
+                    if (start is null or < 0 || start >= long.MaxValue / 2 || exclusive is null || exclusive < 0) return;
                     var bucket = At(start.Value);
                     bucket.CetExclusiveMs += exclusive.Value;
                     var owner = row.TryGetValue("Mod", out var modName) ? modName : "";
@@ -402,7 +436,8 @@ public static class GcoProfilerReportService
                         return;
                     var b = At(relative);
                     b.RedscriptExclusiveMs += ms.Value;
-                    b.RedscriptCalls += Whole(row, "total_calls");
+                    var calls = Whole(row, "total_calls");
+                    b.RedscriptCalls = calls < 0 ? null : b.RedscriptCalls + calls;
                     b.RedscriptFrames++;
                     grspFrames++;
                 }, cancellationToken);
@@ -453,6 +488,8 @@ public static class GcoProfilerReportService
                         relative, "REDscript", owner, cost.Value));
                 }, cancellationToken);
 
+            if (cetJson is null && grspJson is null && bins.Count == 0)
+                throw new InvalidDataException("No usable profiler summaries or timeline measurements. Retry reporting.");
             var rows = bins.Select(pair => new
             {
                 timeMs = pair.Key * BucketMs,
@@ -480,7 +517,7 @@ public static class GcoProfilerReportService
             // feed the human digest. The original reports remain intact.
             var timelineJson = JsonSerializer.Serialize(rows, Json);
             var digest = GcoProfilerDigest.Build(
-                cetJson.RootElement, grspJson.RootElement,
+                cetData, redData,
                 mon is null ? Array.Empty<double>() :
                     mon.Frames.Select(frame => frame.IntervalMs).ToArray(),
                 timelineJson, redSpikeMarkers, mon is not null, mon?.Frames.Count ?? 0, cetWindows, grspFrames);
@@ -488,17 +525,7 @@ public static class GcoProfilerReportService
             // Preserve main's independently ordered cost/frequency rankings
             // when the original source-owned CSVs are present. The newer
             // digest still works for captures lacking those legacy exports.
-            string[] rankingInputs =
-            [
-                "CET_Runtime_Profile_ByMod.csv", "CET_Runtime_Profile_Detail.csv"
-            ];
-            string[] redRankingInputs =
-            [
-                "GRSP_Summary.csv", "GRSP_ByMod.csv", "GRSP_ByFunction.csv"
-            ];
-            Rankings? rankings = rankingInputs.All(name => FindNamed(cet, name) is not null) &&
-                redRankingInputs.All(name => FindNamed(red, name) is not null)
-                    ? ReadRankings(cet, red, cancellationToken) : null;
+            var rankings = ReadRankings(cet, red, cancellationToken);
 
             progress?.Report(new(8, 10, "COLLECT / TIMELINE DATA READY"));
             Directory.CreateDirectory(publishing);
@@ -509,9 +536,17 @@ public static class GcoProfilerReportService
             // Reporters still run on copies to obtain current correlated evidence.
             string cetOriginal = CollectedCaptureStore.DomainFolder(packageRoot, sessionId, "CET");
             string redOriginal = CollectedCaptureStore.DomainFolder(packageRoot, sessionId, "REDscript");
-            string cetReportLink = OwnerReportLink(cet, cetOriginal, publishing, "CET_Report.html", cancellationToken);
-            string redReportLink = OwnerReportLink(red, redOriginal, publishing, "GRSP_Report.html", cancellationToken);
-            string redSummaryLink = OwnerReportLink(red, redOriginal, publishing, "GRSP_Summary.json", cancellationToken);
+            string? Link(string folder, string original, string name, bool successful)
+            {
+                if (successful && File.Exists(Path.Combine(folder, name)) &&
+                    new FileInfo(Path.Combine(folder, name)).Length > 0)
+                    return OwnerReportLink(folder, original, publishing, name, cancellationToken);
+                warnings.Add(name + " unavailable.");
+                return null;
+            }
+            var cetReportLink = Link(cet, cetOriginal, "CET_Report.html", cetJson is not null);
+            var redReportLink = Link(red, redOriginal, "GRSP_Report.html", grspJson is not null);
+            var redSummaryLink = Link(red, redOriginal, "GRSP_Summary.json", grspJson is not null);
             string? chronologySha256 = null;
             if (stagedFrameHandoff is not null)
             {
@@ -522,6 +557,7 @@ public static class GcoProfilerReportService
             {
                 schemaVersion = CurrentSchemaVersion,
                 sessionId,
+                warnings,
                 generatedUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                 frameEvidence = new
                 {
@@ -565,9 +601,8 @@ public static class GcoProfilerReportService
             File.WriteAllText(Path.Combine(publishing, HtmlFile),
                 HtmlReport(report.frameEvidence.provider, mon?.Frames.Count ?? 0,
                     timelineJson, grspFrames, cetWindows,
-                    digest.Html, digest.RuntimeHtml, JsonSerializer.Serialize(digest.SpikeMarkers, Json),
-                    rankings is null ? "" :
-                        "<h2>Source-owned hotspot rankings</h2>" + RankingsHtml(rankings),
+                    string.Concat(warnings.Select(message => "<p>" + WebUtility.HtmlEncode(message) + "</p>")) + digest.Html, digest.RuntimeHtml, JsonSerializer.Serialize(digest.SpikeMarkers, Json),
+                    "<h2>Source-owned hotspot rankings</h2>" + RankingsHtml(rankings),
                     cetReportLink, redReportLink, OptionalPng("GcoProfilerReport.Logo.png"), OptionalPng("GcoProfilerReport.Art.png")),
                 new UTF8Encoding(false));
             progress?.Report(new(9, 10, "COLLECT / COMBINED REPORT WRITTEN"));
@@ -628,7 +663,7 @@ public static class GcoProfilerReportService
     private static long Whole(IReadOnlyDictionary<string, string> row, string name) =>
         row.TryGetValue(name, out var s) &&
         long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
-            ? n : 0;
+            ? n : -1;
 
     private static void ReadCsv(string path,
         Action<IReadOnlyDictionary<string, string>> consume, CancellationToken token)
@@ -727,7 +762,7 @@ public static class GcoProfilerReportService
     {
         string prefix = "../" + Path.GetFileName(originals.TrimEnd(Path.DirectorySeparatorChar)) + "/";
         string original = Path.Combine(originals, name);
-        if (File.Exists(original) &&
+        if (File.Exists(original) && new FileInfo(original).Length > 0 &&
             (File.GetAttributes(original) & FileAttributes.ReparsePoint) == 0)
             return prefix + name;
 
@@ -801,7 +836,8 @@ public static class GcoProfilerReportService
                     process.ExitCode + "). Original data remains unchanged.");
             }
             using var result = JsonDocument.Parse(outText);
-            if (result.RootElement.TryGetProperty("ok", out var ok) &&
+            if (result.RootElement.ValueKind != JsonValueKind.Object ||
+                result.RootElement.TryGetProperty("ok", out var ok) &&
                 ok.ValueKind != JsonValueKind.True)
                 throw new InvalidDataException("Profiler reporter returned an unsuccessful result.");
         }
@@ -831,7 +867,7 @@ public static class GcoProfilerReportService
     private static string HtmlReport(string provider, int monFrames,
         string timelineJson, int grspFrames, int cetWindows,
         string digestHtml, string runtimeHtml, string markersJson, string rankingHtml,
-        string cetReportLink, string redReportLink, string logoDataUri, string artDataUri)
+        string? cetReportLink, string? redReportLink, string logoDataUri, string artDataUri)
     {
         // Standalone/offline HTML: no CDN, network, external scripts or files.
         // Three independent y-axis ranges with ONE shared F11 time axis.
@@ -938,8 +974,8 @@ __DIGEST__
 __RUNTIME__
 __NATIVE_RANKINGS__
 <h2>Full source-owned profiler reports</h2>
-<nav><a href="__CET_REPORT_LINK__">Archived CET report (native/GC/allocations/callbacks)</a>
-<a href="__RED_REPORT_LINK__">Archived REDscript report (functions/frames/spikes)</a>
+<nav>__CET_REPORT_LINK__
+__RED_REPORT_LINK__
 <a href="GCO_Profiler_Report.json">Consolidated machine data</a></nav>
 <p class="muted">GCO owns this combined view. CET and GRSP own their measurements and report producers. Standalone profiler input support is unchanged.</p>
 </main>
@@ -947,7 +983,7 @@ __NATIVE_RANKINGS__
 (function(){
 const data=__TIMELINE__,spikes=__SPIKES__,canvas=document.getElementById('graph');
 const tip=document.getElementById('tip'),scaleNote=document.getElementById('scaleNote');
-if(!data.length){canvas.replaceWith(document.createTextNode("No synchronized timeline available. The native CET and REDscript reports remain available below."));return;}
+if(!data.length){canvas.replaceWith(document.createTextNode("No synchronized timeline available. See available measurements and report links below."));return;}
 let xmin=data[0].timeMs,xmax=data[data.length-1].timeMs+50,mode='combined';
 const fullMin=xmin,fullMax=xmax;
 let worst=data.find(p=>p.presentIntervalMaxMs!=null)||data[0];
@@ -972,7 +1008,7 @@ function draw(){
  ctx.clearRect(0,0,w,h);
  const view=visible(),span=Math.max(1,xmax-xmin),plotW=Math.max(20,w-wPad-rPad);
  const x=t=>wPad+(t-xmin)/span*plotW;
- const peaks=series.map(s=>{let peak=0;for(const row of view){const value=row[s.key];if(value!=null&&value>peak)peak=value;}return peak;});
+ const peaks=series.map(s=>{let peak=null;for(const row of view){const value=row[s.key];if(value!=null&&(peak==null||value>peak))peak=value;}return peak;});
  const panels=mode==='combined'?1:3,panelH=(h-top-bottom)/panels;
  for(let i=0;i<panels;i++){
   const y0=top+i*panelH,yt=y0+26,yb=y0+panelH-24,box=Math.max(1,yb-yt);
@@ -1038,7 +1074,7 @@ function draw(){
   ctx.fillText((t/1000).toFixed(1)+'s',Math.max(2,Math.min(w-52,xx-17)),h-8);
  }
  scaleNote.textContent=mode==='combined'
-  ? 'Visible peaks (raw): '+series.map((s,i)=>s.short+' '+peaks[i].toFixed(2)+' ms').join('  ·  ')+' — short dashed connectors indicate unobserved intervals, NOT measured values.'
+  ? 'Visible peaks (raw): '+series.map((s,i)=>s.short+' '+(peaks[i]==null?'unavailable':peaks[i].toFixed(2)+' ms')).join('  ·  ')+' — short dashed connectors indicate unobserved intervals, NOT measured values.'
   : 'Three independent millisecond axes. Short dashed color segments bridge UNOBSERVED measurement gaps (not zero); vertical dashed lines mark recorded spikes. Shared F11 origin.';
 }
 function resize(){
@@ -1128,7 +1164,7 @@ requestAnimationFrame(resize);
             .Replace("__RUNTIME__", runtimeHtml, StringComparison.Ordinal)
             .Replace("__NATIVE_RANKINGS__", rankingHtml, StringComparison.Ordinal)
             .Replace("__SPIKES__", markersJson, StringComparison.Ordinal)
-            .Replace("__CET_REPORT_LINK__", WebUtility.HtmlEncode(cetReportLink), StringComparison.Ordinal)
-            .Replace("__RED_REPORT_LINK__", WebUtility.HtmlEncode(redReportLink), StringComparison.Ordinal);
+            .Replace("__CET_REPORT_LINK__", cetReportLink is null ? "" : $"<a href='{WebUtility.HtmlEncode(cetReportLink)}'>Archived CET report (native/GC/allocations/callbacks)</a>", StringComparison.Ordinal)
+            .Replace("__RED_REPORT_LINK__", redReportLink is null ? "" : $"<a href='{WebUtility.HtmlEncode(redReportLink)}'>Archived REDscript report (functions/frames/spikes)</a>", StringComparison.Ordinal);
     }
 }

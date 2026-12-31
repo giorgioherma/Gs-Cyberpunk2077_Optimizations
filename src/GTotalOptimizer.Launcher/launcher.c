@@ -35,22 +35,6 @@ static wchar_t g_title[160];
 static NOTIFYICONDATAW g_icon;
 static UINT g_taskbar_created;
 
-static BOOL IsRunning(const wchar_t *name)
-{
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snap == INVALID_HANDLE_VALUE) return FALSE;
-    PROCESSENTRY32W entry = {0};
-    entry.dwSize = sizeof(entry);
-    BOOL found = FALSE;
-    if (Process32FirstW(snap, &entry)) {
-        do {
-            if (_wcsicmp(entry.szExeFile, name) == 0) { found = TRUE; break; }
-        } while (Process32NextW(snap, &entry));
-    }
-    CloseHandle(snap);
-    return found;
-}
-
 static BOOL GuiRunning(void)
 {
     if (!g_ui) return FALSE;
@@ -73,7 +57,7 @@ static BOOL CALLBACK FindGuiWindow(HWND hwnd, LPARAM raw)
     return TRUE;
 }
 
-static BOOL LaunchOrShowGui(void)
+static BOOL LaunchOrShowGui(BOOL confirmExit)
 {
     if (GuiRunning()) {
         GuiWindow data = { GetProcessId(g_ui), NULL };
@@ -84,8 +68,9 @@ static BOOL LaunchOrShowGui(void)
         }
         return TRUE;
     }
-    wchar_t command[MAX_PATH * 4 + 16];
-    if (swprintf_s(command, ARRAYSIZE(command), L"\"%ls\"", g_app) < 0) return FALSE;
+    wchar_t command[MAX_PATH * 4 + 32];
+    if (swprintf_s(command, ARRAYSIZE(command), L"\"%ls\"%ls", g_app,
+                   confirmExit ? L" --confirm-exit" : L"") < 0) return FALSE;
     STARTUPINFOW start = {0};
     PROCESS_INFORMATION child = {0};
     start.cb = sizeof(start);
@@ -95,41 +80,6 @@ static BOOL LaunchOrShowGui(void)
     g_ui = child.hProcess;
     return TRUE;
 }
-
-// The tracked CSV is an internal pointer created by GCO before capture.
-// Revalidate that it stays inside this exact package's RESULTS subtree;
-// the elevated managed stop helper independently checks all ownership.
-static BOOL TrackedCsv(wchar_t *out, size_t outSize)
-{
-    wchar_t pointer[MAX_PATH * 4] = {0};
-    if (swprintf_s(pointer, ARRAYSIZE(pointer), L"%ls\\RESULTS\\GCO-current-PresentMon.txt", g_root) < 0)
-        return FALSE;
-    HANDLE file = CreateFileW(pointer, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                              NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (file == INVALID_HANDLE_VALUE) return FALSE;
-    char utf8[MAX_PATH * 4] = {0};
-    DWORD count = 0;
-    BOOL ok = ReadFile(file, utf8, sizeof(utf8) - 1, &count, NULL);
-    CloseHandle(file);
-    if (!ok || count == 0 || count >= sizeof(utf8) - 1) return FALSE;
-    unsigned char *begin = (unsigned char *)utf8;
-    if (count >= 3 && begin[0] == 0xEF && begin[1] == 0xBB && begin[2] == 0xBF) {
-        memmove(utf8, utf8 + 3, count - 3);
-        count -= 3;
-    }
-    while (count > 0 && (utf8[count - 1] == '\r' || utf8[count - 1] == '\n' ||
-                         utf8[count - 1] == ' ')) --count;
-    if (count == 0) return FALSE;
-    int converted = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, (int)count,
-                                        out, (int)outSize - 1);
-    if (converted <= 0) return FALSE;
-    out[converted] = 0;
-    wchar_t prefix[MAX_PATH * 4] = {0};
-    if (swprintf_s(prefix, ARRAYSIZE(prefix), L"%ls\\RESULTS\\", g_root) < 0)
-        return FALSE;
-    return _wcsnicmp(out, prefix, wcslen(prefix)) == 0;
-}
-
 
 // The initial elevated GCO START launches this small, native observer with
 // the same privilege. It owns only the exact bundled PresentMon PID, never
@@ -569,6 +519,27 @@ static void TrayMenu(void)
     PostMessageW(g_window, WM_NULL, 0, 0);
 }
 
+static int RunManagedControl(const wchar_t *commandLine)
+{
+    wchar_t cmd[MAX_PATH * 4 + 16] = {0};
+    if (swprintf_s(cmd, ARRAYSIZE(cmd), L"\"%ls\" %ls", g_app, commandLine) < 0)
+        return 2;
+    STARTUPINFOW start = {0};
+    PROCESS_INFORMATION child = {0};
+    start.cb = sizeof(start);
+    if (!CreateProcessW(g_app, cmd, NULL, NULL, FALSE, 0, NULL, g_root, &start, &child))
+        return 3;
+    CloseHandle(child.hThread);
+    if (WaitForSingleObject(child.hProcess, 40000) != WAIT_OBJECT_0) {
+        CloseHandle(child.hProcess);
+        return 4;
+    }
+    DWORD exitCode = 0;
+    BOOL ok = GetExitCodeProcess(child.hProcess, &exitCode);
+    CloseHandle(child.hProcess);
+    return ok ? (int)exitCode : 5;
+}
+
 static LRESULT CALLBACK TrayProc(HWND window, UINT message, WPARAM wp, LPARAM lp)
 {
     if (message == g_taskbar_created) { AddTrayIcon(); return 0; }
@@ -585,7 +556,7 @@ static LRESULT CALLBACK TrayProc(HWND window, UINT message, WPARAM wp, LPARAM lp
         case TRAY_GAME_FINISHED:
             if (g_gameWatchThread && (DWORD)wp == g_gameWatchGeneration) {
                 CancelGameWatch();
-                if (!LaunchOrShowGui())
+                if (!LaunchOrShowGui(FALSE))
                     MessageBoxW(window, L"Could not reopen GCO after Cyberpunk ended.",
                                 L"GCO", MB_ICONERROR);
             }
@@ -593,21 +564,27 @@ static LRESULT CALLBACK TrayProc(HWND window, UINT message, WPARAM wp, LPARAM lp
         case TRAY_EVENT:
             if (lp == WM_LBUTTONUP || lp == WM_LBUTTONDBLCLK) {
                 CancelGameWatch();
-                if (!LaunchOrShowGui())
+                if (!LaunchOrShowGui(FALSE))
                     MessageBoxW(window, L"Could not reopen the GCO interface.", L"GCO", MB_ICONERROR);
             } else if (lp == WM_RBUTTONUP) TrayMenu();
             return 0;
         case WM_COMMAND:
             if (LOWORD(wp) == TRAY_OPEN) {
                 CancelGameWatch();
-                if (!LaunchOrShowGui())
+                if (!LaunchOrShowGui(FALSE))
                     MessageBoxW(window, L"Could not reopen the GCO interface.", L"GCO", MB_ICONERROR);
             } else if (LOWORD(wp) == TRAY_EXIT) {
-                wchar_t csv[MAX_PATH * 4];
-                if (TrackedCsv(csv, ARRAYSIZE(csv)) && IsRunning(L"PresentMon.exe")) {
-                    MessageBoxW(window, L"PresentMon is still recording. Reopen GCO to collect or restore first.",
-                                L"GCO capture active", MB_OK | MB_ICONINFORMATION);
-                } else DestroyWindow(window);
+                if (GuiRunning()) {
+                    // Let WPF apply its busy guard and distinguish quit from hibernation.
+                    GuiWindow data = { GetProcessId(g_ui), NULL };
+                    EnumWindows(FindGuiWindow, (LPARAM)&data);
+                    if (data.hwnd) PostMessageW(data.hwnd, WM_CLOSE, 0, 0);
+                } else {
+                    CancelGameWatch();
+                    // Reuse WPF close policy without running normal startup recovery.
+                    if (!LaunchOrShowGui(TRUE))
+                        MessageBoxW(window, L"Could not open the GCO exit prompt.", L"GCO", MB_ICONERROR);
+                }
             } else if (LOWORD(wp) == TRAY_UI_CLOSED) {
                 // User X closes the host, but never touches PresentMon/results.
                 DestroyWindow(window);
@@ -714,7 +691,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR commandLine, int show)
     if (commandLine && (wcscmp(commandLine, L"--tray-exit") == 0 ||
                         wcscmp(commandLine, L"--ui-closed") == 0)) {
         // Both native-only controls target the exact package-bound host.
-        // The existing tray menu retains its active-PresentMon exit guard.
         const BOOL userClosed = wcscmp(commandLine, L"--ui-closed") == 0;
         wchar_t name[80];
         swprintf_s(name, ARRAYSIZE(name),
@@ -726,23 +702,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR commandLine, int show)
     }
 
     if (commandLine && *commandLine) {
-        wchar_t cmd[MAX_PATH * 4 + 16] = {0};
-        if (swprintf_s(cmd, ARRAYSIZE(cmd), L"\"%ls\" %ls", g_app, commandLine) < 0)
-            return 2;
-        STARTUPINFOW start = {0};
-        PROCESS_INFORMATION child = {0};
-        start.cb = sizeof(start);
-        if (!CreateProcessW(g_app, cmd, NULL, NULL, FALSE, 0, NULL, g_root, &start, &child))
-            return 3;
-        CloseHandle(child.hThread);
-        if (WaitForSingleObject(child.hProcess, 40000) != WAIT_OBJECT_0) {
-            CloseHandle(child.hProcess);
-            return 4;
-        }
-        DWORD exitCode = 0;
-        BOOL ok = GetExitCodeProcess(child.hProcess, &exitCode);
-        CloseHandle(child.hProcess);
-        return ok ? (int)exitCode : 5;
+        return RunManagedControl(commandLine);
     }
 
     wchar_t mutexName[80];
@@ -771,7 +731,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR commandLine, int show)
                              0, 0, 0, 0, NULL, NULL, inst, NULL);
     if (!g_window) { CloseHandle(single); return 8; }
     AddTrayIcon();
-    if (!LaunchOrShowGui()) {
+    if (!LaunchOrShowGui(FALSE)) {
         DestroyWindow(g_window);
         CloseHandle(single);
         return 9;

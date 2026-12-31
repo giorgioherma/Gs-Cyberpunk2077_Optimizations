@@ -176,6 +176,38 @@ class GrspResolverContracts(unittest.TestCase):
         self.assertEqual(before, self.source.read_bytes())
         self.assertNotIn("Example.reds", self.output.read_text())
 
+    def test_stream_loss_keeps_verified_callsites_without_proxy_attribution(self):
+        summary_file = self.native / "GRSP_Summary.json"
+        summary = json.loads(summary_file.read_text(encoding="utf-8"))
+        summary["health"].update(droppedHotPaths=24445, droppedSpikes=3)
+        (self.native / "Data" / "Runtime" / "GRSP_Frames.csv").write_text("a,b\n1\n")
+        del summary["capture"]
+        summary_file.write_text(json.dumps(summary), encoding="utf-8")
+        (self.native / "Data" / "Runtime" / "GRSP_ByMod.csv").unlink()
+        self.write_gco_index()
+        result = self.run_cli()
+        self.assertEqual(0, result.returncode, result.stderr)
+        payload = json.loads(self.output.read_text())
+        self.assertIn("Runtime/GRSP_Frames.csv", payload["unavailableTables"])
+        self.assertFalse(payload["safety"]["allRawRowsPreserved"])
+        self.assertEqual(24445, payload["capture"]["droppedHotPaths"])
+        self.assertEqual(3, payload["capture"]["droppedSpikes"])
+        self.assertIsNone(payload["capture"]["durationSeconds"])
+        self.assertIsNone(payload["capture"]["scenario"])
+        self.assertEqual("INCOMPLETE_HOT_PATHS", payload["proxyAttribution"]["status"])
+        self.assertFalse(payload["proxyAttribution"]["generationAuthorized"])
+        self.assertGreater(payload["counts"]["rawCallsiteRows"], 0)
+
+    def test_failed_merge_still_refuses_source_admission(self):
+        summary_file = self.native / "GRSP_Summary.json"
+        summary = json.loads(summary_file.read_text(encoding="utf-8"))
+        summary["health"]["shardMergeOk"] = False
+        summary_file.write_text(json.dumps(summary), encoding="utf-8")
+        result = self.run_cli()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("GRSP capture quality is insufficient", result.stderr)
+        self.assertFalse(self.output.exists())
+
     def test_module_qualified_free_function_is_mapped_read_only(self):
         self.source.write_text(
             'module Example\n'
@@ -933,7 +965,7 @@ class GrspResolverContracts(unittest.TestCase):
         self.chronology.write_text(json.dumps(chronology))
         result = self.run_cli()
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("omits original game frames", result.stderr)
+        self.assertIn("omits an original game frame", result.stderr)
 
     def test_unknown_frame_evidence_is_not_fake_capframex(self):
         r = self.run_cli(with_frames=False)

@@ -355,6 +355,44 @@ internal static class Mo2RealOwnerOverlayTests
             Check(!directWritten.Any(File.Exists), "Direct collected owner output remains live");
             Console.WriteLine("PASS CP2.5 actual Direct owner composition, strict F11, collection, restore; public inert-game refusal");
 
+            // Simulate an already admitted recording below the inert-game identity gate.
+            var closePackage = Path.Combine(root, "close");
+            Microsoft.VisualBasic.FileIO.FileSystem.CopyDirectory(package, closePackage);
+            foreach (var complete in new[] { true, false })
+            {
+                await InstallOwners(game);
+                var closeId = Guid.NewGuid().ToString("N");
+                CollectedCaptureStore.CreateDatedSessionFolder(closePackage, closeId,
+                    DateTimeOffset.Now.AddMinutes(complete ? -1 : 0), game);
+                var closeJournal = Path.Combine(closePackage, "RESULTS", "GCO-active-profile-session.json");
+                File.WriteAllText(closeJournal, JsonSerializer.Serialize(new
+                {
+                    gameRoot = game, sessionId = closeId, stage = "capture-attempt",
+                    targetGame = "2.5", packageManifestSha256 = bundle.ManifestSha256
+                }));
+                if (complete)
+                {
+                    Mo2RealCollectionTests.ReplayRecordedNativeOutput(package, game, directRed);
+                    File.WriteAllText(Path.Combine(directRed, "GCO-F11-Complete.flag"), "F11_STOP");
+                }
+                var closing = new UnifiedProfilerWorkflow(closePackage, local);
+                var restored = await closing.PreserveAndRestoreOnCloseAsync(game);
+                Check(restored.Ok && Sha256(Path.Combine(game, asi)) == original &&
+                    !File.Exists(Path.Combine(game, redDll)), "shutdown restore: " + restored.Detail);
+                var reopened = new UnifiedProfilerWorkflow(closePackage, local);
+                if (complete)
+                {
+                    Check(reopened.ReadCollected(game, true) is { Cet: not null, Redscript: not null,
+                        CollectionAttempted: false }, "shutdown lost mandatory pair");
+                    reopened.RecordCollectInvoked(game);
+                    var collected = await reopened.CollectResultsAsync(game);
+                    Check(collected.Ok, "collection after shutdown: " + collected.Detail);
+                    reopened.RecordCollectionAttempt(game, true);
+                }
+                else Check(!(await reopened.CollectResultsAsync(game)).Ok, "empty recording admitted");
+            }
+            Console.WriteLine("PASS Direct shutdown with complete and empty recordings, reopen and collect");
+
             Put(instance, "ModOrganizer.ini", "[Settings]\nbase_directory=.\nselected_profile=Heavy\n");
             Put(instance, "profiles/Heavy/modlist.txt", "+Example\n");
             Put(instance, "mods/Example/bin/x64/plugins/cyber_engine_tweaks/mods/Example/init.lua",

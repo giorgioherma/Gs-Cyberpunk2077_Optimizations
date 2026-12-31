@@ -52,9 +52,22 @@ internal static class Mo2ContinueTests
         var db = Path.Combine(residue, "db.sqlite3");
         File.WriteAllText(log, "runtime log");
         File.WriteAllText(db, "runtime database");
+        // Simulate interruption after owner retirement and restored binding,
+        // before publication of the Analyze workspace pointer.
+        var pointer = Path.Combine(package, "RESULTS", "GCO-last-restored-session.json");
+        Directory.CreateDirectory(pointer);
+        var interrupted = await workflow.ContinueAsync(game, false, false, true, mo2Selection: selection);
+        if (interrupted.RestoreVerified || !workflow.HasRecoveryJournal ||
+            !CollectedCaptureStore.ReadRestored(package, game, id).Restored)
+            throw new InvalidDataException("MO2_CONTINUE_EARLY_JOURNAL_RELEASE");
+        Directory.Delete(pointer);
+        workflow = new UnifiedProfilerWorkflow(package, local);
+        if (workflow.ResumeMo2CaptureAttempt(selection) is null)
+            throw new InvalidDataException("MO2_CONTINUE_FINALIZATION_NOT_RESUMABLE");
         var completed = await workflow.ContinueAsync(game, false, false, true, mo2Selection: selection);
         var captured = CollectedCaptureStore.ReadRestored(package, game, id);
-        if (!completed.RestoreVerified || workflow.HasRecoveryJournal ||
+        if (CollectedCaptureStore.ReadLastRestored(package, game)?.SessionId != id ||
+            !completed.RestoreVerified || workflow.HasRecoveryJournal ||
             captured.Mo2Source?.Profile != selection.Profile ||
             captured.Mo2Source.InstanceDirectory != instance ||
             Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(prepared))
