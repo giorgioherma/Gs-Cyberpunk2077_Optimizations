@@ -39,7 +39,7 @@ The generated optimization ZIP does not contain profiler binaries or reports. It
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md) and [component contracts](docs/technical/COMPONENT-CONTRACTS.md)
-- [Validation](docs/VALIDATION.md) and [current task](CURRENT-TASK.md)
+- [Validation](docs/VALIDATION.md) and [historical task records](CURRENT-TASK.md)
 - [Build provenance and distribution](docs/distribution/BUILD-PROVENANCE.md)
 - [Licensing and third-party notices](docs/distribution/LICENSING.md)
 - [Runtime security](docs/distribution/RUNTIME-SECURITY.md)
@@ -53,4 +53,4 @@ The generated optimization ZIP does not contain profiler binaries or reports. It
 - [REDscript compilation checkpoints](.github/workflows/redscript-phase2-checkpoint.yml)
 - [Archive audit](.github/workflows/archive-audit.yml)
 
-Full builds run on deliberate checkpoints or manual dispatch. Compilation and integration results do not guarantee gameplay compatibility or performance gains on every mod collection.
+Development uses local builds and tests. Remote CI runs only with explicit owner authorization. Record assignment completion once in CURRENT-TASK.md; all other documentation is maintained separately on owner request. Compilation and integration results do not guarantee gameplay compatibility or performance gains on every mod collection.

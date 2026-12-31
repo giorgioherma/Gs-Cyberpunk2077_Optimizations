@@ -1,5 +1,7 @@
 # Product decisions and explicit delta to the October 16 design
 
+> **Owner policy (2026-12-31):** Historical administrative instructions below are superseded by AGENTS.md. Record completion once per assignment in CURRENT-TASK.md (10–15 lines maximum): assignment/status, changes, validation, deliverables and remaining blockers or unverified behavior. No intermediate checkpoints or duplicate logs. All other documentation updates require explicit owner authorization. Historical task, branch, CI dispatch and handoff instructions do not authorize execution. Preserve applicable technical and safety contracts.
+
 > **Detailed owner-decision history, not an agent task queue.** [CURRENT-TASK](../../CURRENT-TASK.md) is the only active assignment; [approved architecture](../ARCHITECTURE.md) consolidates the latest workflow and ownership. Preserve specific approved technical and visual requirements where applicable; dated branch restrictions, superseded designs, CI states and historical milestones below do not override current instructions. The original decision ledger is preserved byte-for-byte in [history](../history/2026-11-26-documentation-reset/CURRENT-DECISIONS.legacy.md).
 
 ## 2026-11-30 — Project B native mirrors existing Lua; preserve measured #119

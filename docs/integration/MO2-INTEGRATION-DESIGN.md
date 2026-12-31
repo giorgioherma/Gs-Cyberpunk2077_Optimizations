@@ -1,5 +1,7 @@
 # GCO — MO2 integration architecture (approved design, not implemented)
 
+> **Owner policy (2026-12-31):** Historical administrative instructions below are superseded by AGENTS.md. Record completion once per assignment in CURRENT-TASK.md (10–15 lines maximum): assignment/status, changes, validation, deliverables and remaining blockers or unverified behavior. No intermediate checkpoints or duplicate logs. All other documentation updates require explicit owner authorization. Historical task, branch, CI dispatch and handoff instructions do not authorize execution. Preserve applicable technical and safety contracts.
+
 **Decision date:** 2026-11-23  
 **Development branch:** `MO2_integration` (forked from GCO `main` at `598fe0ec7bd3da1844e2b0431740ef2e3aab92aa`).  
 **Authority:** User-approved GCO-specific MO2 design. Read [stage and evidence ledger](MO2-INTEGRATION-PROGRESS.md), [AGENTS.md](../../AGENTS.md), and [mandatory core handoff](../HANDOFF/CORE.md). Earlier "MO2 deferred" decisions describe the *shipped baseline*, not a prohibition on isolated work in this branch. No implementation or validation is claimed by this document.

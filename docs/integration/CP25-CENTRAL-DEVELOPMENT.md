@@ -1,5 +1,7 @@
 # Central CP2.5 development and source migration
 
+> **Owner policy (2026-12-31):** Historical administrative instructions below are superseded by AGENTS.md. Record completion once per assignment in CURRENT-TASK.md (10–15 lines maximum): assignment/status, changes, validation, deliverables and remaining blockers or unverified behavior. No intermediate checkpoints or duplicate logs. All other documentation updates require explicit owner authorization. Historical task, branch, CI dispatch and handoff instructions do not authorize execution. Preserve applicable technical and safety contracts.
+
 **Decision (2026-12-02):** GCO `dev/cp25-compatibility` is the single active source, CI, packaging, architecture and documentation branch for Cyberpunk 2.5. GCO 1.2.7 / Cyberpunk 2.31 and its production component counterparts are frozen: do not edit main, release tags, production refs, workflows, pins or published artifacts. No merges or promotions into the frozen line.
 
 Component ownership remains a code boundary, not a requirement to develop in separate repositories. Import the verified donor sources once into `components/cet` (including G-Engine under native-static-locations), `components/grsp` and `components/redruntime`. Keep source-owned managers, generators, existing API boundaries and tests. The GCO REDscript Resolver stays in its existing src directory. Do not fork a second generator/manager or create parallel implementations.

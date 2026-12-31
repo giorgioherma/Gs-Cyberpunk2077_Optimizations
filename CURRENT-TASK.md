@@ -1,10 +1,16 @@
-# Current task — rolling checkpoint
+# Assignment completion and historical reference
 
-**Updated 2026-12-30.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
+**Historical checkpoint dated 2026-12-30.** Repository: `giorgioherma/Gs-Cyberpunk2077_Optimizations`  
 **Active branch:** `dev/cp25-compatibility`  
 **Verified package source checkpoint:** `bddda0aefa2d6412a4160f8bcaec8c5adfd21a4b` (full CP2.5 v1.2.8 development snapshot #84 GREEN; CP2.31 branch untouched; no release or live-install changes).
 
-## Standing state
+This file preserves prior evidence and decisions. It is not an active assignment, mandatory startup read or rolling maintenance obligation. The current owner assignment controls execution. Do not resume historical next actions or dispatch CI without authorization. Record completion once per assignment in CURRENT-TASK.md (10–15 lines maximum): assignment/status, changes, validation, deliverables and remaining blockers or unverified behavior. No intermediate checkpoints or duplicate logs. All other documentation updates require explicit owner authorization.
+
+## Assignment completion records
+
+Add one concise record per completed assignment, newest first. Distinguish implementation, tests and unverified runtime behavior.
+
+## Historical standing state
 
 - CP2.51 compatibility and development remain **PAUSED** by owner decision (2026-12-08). Resume only on explicit owner direction; no scheduled checks or automatic retargeting.
 - CP2.5 CET 1.38.0 exact admission is verified in CI #51, but live game/runtime validation remains open. CI/package admission is not proof of native runtime compatibility.
@@ -24,7 +30,7 @@ Artifacts from #81:
 
 Report and Resolver continue to read profiler results independently; the report contains no Resolver handoff. No 2.31 files or branch were changed by this CP2.5 work. No release was published by this task.
 
-## Rolling task records (maximum 10; newest first)
+## Historical task records (newest first)
 
 1. **2026-12-30 — CP2.5 Native Interactions 1.1.5 / DigitalVixenCore 5.1.1 — SOURCE COMMITTED; CI PENDING**
    Owner requested a CP2.5-only transfer of the CP2.31 current-source rules. CP2.5 retains its integrated CET owner, current source-aware scene-ID cleanup, generic-aware replacement and existing empty-pin observer. The CET delta moves active-scene reconciliation ahead of unnecessary forward-vector acquisition, preserves the author's scene/resource callback sequencing, and rechecks direct pin-ID ownership; the CP2.5 author/legacy/partial/custom/repeat contract now asserts these properties. DigitalVixenCore transfers the proven dual HitIndicator/HitFigure BodyMap dormancy and pending-input-sensitive counter rendering from CP2.31, replacing the obsolete paired-layout optimization, and carries current/legacy/partial/custom regressions. Source archives supplied: Native Interactions 1.1.5 and DigitalVixenCore 5.1.1. No standalone owner repo, CP2.31 branch, native binary pin, live files or releases changed.
