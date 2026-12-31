@@ -1,5 +1,13 @@
 using GTotalOptimizer.Core;
 
+if (args.Length > 0 && args[0] == "--cp25-real-target-admission")
+{
+    if (args.Length != 5)
+        throw new ArgumentException("Usage: --cp25-real-target-admission <package> <official CET ASI> <game> <direct|mo2>");
+    Cp25RealTargetAdmissionTests.Run(args[1], args[2], args[3], args[4]);
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--cp25-package-target")
 {
     if (args.Length != 1)
