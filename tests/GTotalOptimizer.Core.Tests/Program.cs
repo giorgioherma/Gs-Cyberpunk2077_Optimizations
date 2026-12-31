@@ -1,5 +1,13 @@
 using GTotalOptimizer.Core;
 
+if (args.Length > 0 && args[0] == "--cp25-package-target")
+{
+    if (args.Length != 1)
+        throw new ArgumentException("Usage: --cp25-package-target");
+    Cp25PackageTargetTests.Run();
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--mo2-cross-target-bridge")
 {
     Mo2CompanionInstallerTests.RunCrossTarget();
