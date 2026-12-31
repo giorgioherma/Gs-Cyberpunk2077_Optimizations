@@ -623,6 +623,12 @@ public sealed class UnifiedProfilerWorkflow
             throw new InvalidDataException("MO2 capture source identity is unverified.");
         if (HasRecoveryJournal)
             throw new InvalidOperationException("A previous GCO capture requires recovery.");
+        var bundle = ComponentBundleVerifier.Inspect(packageRoot);
+        if (!bundle.Ready)
+            throw new InvalidDataException("GCO package identity changed: " + bundle.Detail);
+        if (bundle.Target == FrameworkTarget.Cyberpunk25 &&
+            FrameworkPreflight.InspectGameIdentityIssue(selection.GameDirectory, bundle.Target) is { } gameIssue)
+            throw new InvalidDataException(gameIssue);
         Mo2ProfilerOverlayBuilder.VerifyPrepared(prepared, selection.CandidateSource);
         using (var deployment = JsonDocument.Parse(File.ReadAllText(prepared.JournalFile)))
         {
