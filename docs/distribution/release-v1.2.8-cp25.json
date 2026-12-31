@@ -6,15 +6,15 @@
   "package": {
     "repository": "giorgioherma/Gs-Cyberpunk2077_Optimizations",
     "branch": "dev/cp25-compatibility",
-    "runId": 52953979053,
-    "runNumber": 99,
-    "sourceCommit": "8743907a8c80db0c93ea44d37cb5a327563b432b",
+    "runId": 53021250029,
+    "runNumber": 100,
+    "sourceCommit": "88694009a7e33290e9032b635803790671ad55e9",
     "workflow": ".github/workflows/cp25-integration.yml",
     "artifacts": [
       {
-        "id": 18326555102,
-        "name": "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run99-a1",
-        "sha256": "6417b7395959a0f8c45cf949c6e5d92a6f005a4a69c41a9af07966fd6f58ec41"
+        "id": 18352874894,
+        "name": "Gs-Cyberpunk2077_v2.5_Optimizer-v1.2.8-run100-a1",
+        "sha256": "d8cf260869959dd5e38806a0cd789abe638e4286ca2a3c5725d4194b76e57d1b"
       }
     ]
   },
@@ -80,7 +80,7 @@
       "dllSha256": "608abe63fc207021c49c9d727cf6e21145fa192d570982c11943e47d8bd58396"
     }
   },
-  "verificationScope": "Exact green CI artifact selected for owner-authorized publication; archive and published asset verification required by release workflow. Publication object identifies previous asset to replace. No live gameplay or independent security certification.",
+  "verificationScope": "Exact green CI artifact pinned; archive verification and antivirus investigation pending. Publication object identifies previous published asset.",
   "publication": {
     "runId": 52699119979,
     "releaseId": 476138201,
