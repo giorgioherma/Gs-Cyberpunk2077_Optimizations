@@ -40,17 +40,24 @@ public sealed record FrameworkPreflightResult(IReadOnlyList<string> Issues)
     // The source-owner installation journal keeps a previously verified
     // framework baseline while active profiler files temporarily replace the
     // stock loader. A pinned baseline is verified, not a fresh disk scan.
-    public static FrameworkPreflightResult FromVerifiedInstalledBaseline() =>
-        new(Array.Empty<string>())
+    public static FrameworkPreflightResult FromVerifiedInstalledBaseline(
+        FrameworkTarget target = FrameworkTarget.Cyberpunk231)
+    {
+        var profile = FrameworkPreflight.ProfileFor(target);
+        return new(Array.Empty<string>())
         {
+            Target = target,
             Gates = new FrameworkGateStatus[]
             {
-                new("CET", "1.37.1", true, "1.37.1", true),
+                new("CET", profile.Cet, true, profile.Cet, true),
                 new("0-Engine", "present", true, null, true),
-                new("RED4ext", "1.30.0", true, "1.30.0", true),
-                new("redscript", "0.5.31", true, "0.5.31", true)
+                new("RED4ext", profile.AlternateRed4 is null
+                    ? profile.Red4 : profile.Red4 + " or " + profile.AlternateRed4,
+                    true, profile.Red4, true),
+                new("redscript", profile.Scc, true, profile.Scc, true)
             }
         };
+    }
 }
 
 // This deliberately small list is for reporting known redscript scc.exe builds,
