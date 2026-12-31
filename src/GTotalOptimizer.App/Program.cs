@@ -63,7 +63,7 @@ internal static class Program
         {
             ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose
         };
-        app.Run(new MainWindow { ConfirmExitOnLoad = args is ["--confirm-exit"] });
+        app.Run(new MainWindow());
         return 0;
     }
 
