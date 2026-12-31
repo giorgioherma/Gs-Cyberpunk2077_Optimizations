@@ -2,7 +2,7 @@
 
 Owner authorized local corrective maintenance on `dev/cp231-backport` at baseline `7af45251`. Implementation and local validation are ready for review. Keep version, pins, protected installations and remote state unchanged. No push, Actions dispatch, release packaging or publication is authorized. See [local checks and remaining verification](docs/LATEST-WORK.md).
 
-Explicit START replaces the unsealed run. User quit discards recording eligibility. Automatic WPF hibernation keeps the recording alive. Keep sealed results and mandatory restoration ownership. Both native recordings remain mandatory.
+Explicit START replaces the unsealed run. Main-window Escape/X asks whether to restore profilers and exit. No leaves capture and installation untouched; Yes attempts evidence preservation and Direct owner restoration independently of capture validity, skipping while Cyberpunk runs. Existing owner command deadlines remain; no additional shutdown deadlines or retries. Tray hibernation is unchanged. Local Windows validation pending; MO2 shutdown restoration is deferred. Automatic WPF hibernation keeps the recording alive. Keep sealed results and mandatory restoration ownership. Both native recordings remain mandatory.
 
 ## Prior completed publication — v1.2.8
 

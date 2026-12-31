@@ -2,7 +2,7 @@
 
 Local checkout `dev/cp231-backport` at `7af452514f2196666ffe4f3e4f05bc98b8a14fbf`. No version, pin, remote, CI, game installation or release changes.
 
-- START replaces unsealed scratch. Explicit UI/tray exit invalidates the run while retaining restoration ownership. Hibernation and sealed results survive. Direct and MO2 share staged readiness. Continue writes restored binding and bookmark before retiring the journal. Failed finalization retains the journal for retry.
+- START replaces unsealed scratch. Main-window Escape/X now prompts for optional restoration without deliberate capture discard. Native tray behavior is unchanged. Hibernation and sealed results survive. Direct and MO2 share staged readiness. Continue writes restored binding and bookmark before retiring the journal. Failed finalization retains the journal for retry.
 - Reporting and CET share optional verified chronology. Partial reports identify unavailable sections, missing observations and record loss. Report reuse checks linked files and the chronology digest.
 - The resolver preserves verified callsite analysis under stream loss, withholds incomplete proxy attribution and records malformed supplemental tables. Preview and generation honor scoped REDscript quality refusal while preserving mandatory completion, integrity and source checks. CET owner support remains necessary for G-GC delivery even on REDscript-only passes.
 - Local .NET 10 core harness passed 348 contracts. The MO2 profile suite passed, including forced bookmark failure and retry across workflow instances. The Python resolver suite passed 55 tests. Its dropped-frame test now matches the existing singular refusal diagnostic and still checks nonzero exit.

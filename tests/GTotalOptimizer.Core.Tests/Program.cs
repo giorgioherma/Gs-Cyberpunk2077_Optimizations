@@ -1843,10 +1843,10 @@ try
         package, archiveGame, oneShotId);
     Require(oneShot.CollectInvoked && !oneShot.CollectionAttempted &&
         CollectedCaptureStore.Read(package, archiveGame, oneShotId).CollectInvoked &&
-        !CaptureAdmissionPolicy.CanCollect(true, true, installedStatus, oneShot) &&
-        !CaptureAdmissionPolicy.CanCollect(true, true, installedStatus,
+        CaptureAdmissionPolicy.CanCollect(true, true, installedStatus, oneShot) &&
+        CaptureAdmissionPolicy.CanCollect(true, true, installedStatus,
             CollectedCaptureStore.Read(package, archiveGame, oneShotId)),
-        "failed Collect click persists one-shot admission across GUI restart");
+        "failed Collect click retains retry admission across GUI restart");
     Require(CaptureAdmissionPolicy.AvailableNativeCaptures(installedNoCapture,
             attemptedDual with { CollectionAttempted = false, CollectInvoked = false }).Cet &&
         CaptureAdmissionPolicy.AvailableNativeCaptures(installedNoCapture,
@@ -1854,6 +1854,10 @@ try
         CaptureAdmissionPolicy.CanCollect(true, true, installedNoCapture,
             attemptedDual with { CollectionAttempted = false, CollectInvoked = false }),
         "hash-indexed CET+GRSP copies may qualify an interrupted collection without live data");
+    Require(CaptureAdmissionPolicy.CanCollect(true, true, goodStatus,
+            attemptedDual with { CollectionAttempted = false, CollectInvoked = false }) &&
+        !CaptureAdmissionPolicy.CanCollect(true, true, goodStatus, emptyCapture),
+        "restored installation admits only preserved dual-native evidence");
     Require(!CaptureAdmissionPolicy.AvailableNativeCaptures(installedNoCapture,
             emptyCapture).Cet &&
         !CaptureAdmissionPolicy.AvailableNativeCaptures(installedStatus,
@@ -2407,7 +2411,7 @@ try
     Require(CaptureAdmissionPolicy.ShouldResetClosedAttempt(completeLive, discardedRun) &&
         discardedRun?.Discarded == true && resetWorkflow.HasRecoveryJournal &&
         !CaptureAdmissionPolicy.CanCollect(true, true, completeLive, discardedRun, true, true),
-        "quit discards recording without releasing restoration ownership");
+        "explicit discard invalidates recording without releasing restoration ownership");
     bool refusedDiscard = false;
     try { resetWorkflow.RecordCollectInvoked(resetGame); }
     catch (InvalidOperationException) { refusedDiscard = true; }

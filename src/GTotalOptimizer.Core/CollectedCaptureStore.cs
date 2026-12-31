@@ -475,7 +475,7 @@ public static class CollectedCaptureStore
     public static CollectedCaptureIndex MarkCollectInvoked(string root, string game, string sessionId)
     {
         var state = Read(root, game, sessionId, verifyHashes: true);
-        if (state.Discarded || state.CollectInvoked || state.CollectionAttempted)
+        if (state.Discarded || state.CollectionAttempted)
             throw new InvalidOperationException("COLLECT was already used for this capture attempt.");
         state = state with { CollectInvoked = true };
         Write(root, state);

@@ -1437,24 +1437,60 @@ public partial class MainWindow : Window
         }));
     }
 
-    // Window X fully exits GCO; only the explicit capture-hibernation close
-    // keeps the native tray. Neither action mutates owned results or journals.
-    private void Window_Closing(object? sender,
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && !e.Handled && !WpfVerificationMode)
+        {
+            e.Handled = true;
+            if (!closingInProgress) Close();
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
+    // Explicit main-window exit is distinct from capture hibernation.
+    private async void Window_Closing(object? sender,
         System.ComponentModel.CancelEventArgs e)
     {
-        if (WpfVerificationMode || !initialized) return;
+        if (WpfVerificationMode || !initialized || closureCleanupVerified) return;
+        if (closingInProgress) { e.Cancel = true; return; }
         if (busy)
         {
             e.Cancel = true;
             PinStatus("Finish the active profiler operation before closing GCO.");
             return;
         }
-        if (!captureHibernationClose)
+        if (captureHibernationClose)
         {
-            try { Workflow.DiscardActiveRun(); }
-            catch (Exception ex) { Trace.TraceWarning("Capture discard failed: " + ex); }
+            closingInProgress = closureCleanupVerified = true;
+            return;
         }
-        closingInProgress = closureCleanupVerified = true;
+        e.Cancel = true;
+        closingInProgress = true;
+        try
+        {
+            // Yield before re-entering Close, even if restoration is skipped.
+            await Task.Yield();
+            var restore = System.Windows.MessageBox.Show(this,
+                "Restore profilers and exit?\n\nAvailable capture evidence will be retained where possible.",
+                "Exit GCO", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.Yes) == MessageBoxResult.Yes;
+            if (restore && !GameRunning())
+            {
+                var game = Workflow.ReadRecoveryGameRoot() ?? inspection.GameRoot;
+                if (game is not null && Workflow.RestoreActionAvailable(game))
+                {
+                    var result = await Workflow.PreserveAndRestoreOnCloseAsync(game);
+                    if (!result.RestoreVerified) Trace.TraceWarning(result.Detail);
+                }
+            }
+        }
+        catch (Exception ex) { Trace.TraceWarning("Shutdown restoration: " + ex); }
+        finally
+        {
+            closureCleanupVerified = true;
+            Close();
+        }
     }
 
     private void Window_Closed(object? sender, EventArgs e)
@@ -2632,9 +2668,7 @@ public partial class MainWindow : Window
                 : saved?.CollectionAttempted == true
                     ? (ContinueButton.IsEnabled ? UserFacingConsoleText.CollectionGuidance(saved)
                         : "Results saved. Check reporting status or click REFRESH to retry.")
-                    : captureStarted && saved?.CollectInvoked == true
-                        ? "Collect failed. START again or RESTORE."
-                    : captureStarted && state.BothInstalled
+                    : captureStarted && (state.BothInstalled || readyToCollect)
                         ? CaptureAdmissionPolicy.PendingCaptureGuidance(available)
                         : state.BothInstalled
                             ? (resetGuidance ?? "Profilers installed. Click START CYBERPUNK.\nIn-game: F11 start, F11 stop.")
@@ -3001,7 +3035,7 @@ public partial class MainWindow : Window
             Warn("Cannot verify collection state: " + ex.Message, "Collection");
             return;
         }
-        if (existing?.Discarded == true || existing?.CollectInvoked == true || existing?.CollectionAttempted == true)
+        if (existing?.Discarded == true || existing?.CollectionAttempted == true)
         {
             Warn("Collect already used. START again or RESTORE.", "Collection");
             return;
@@ -3024,14 +3058,12 @@ public partial class MainWindow : Window
         long collectActivity = BeginConsoleActivity("Collecting and verifying profiler results");
         long collectProgress = BeginWorkProgress(WorkPhase.Collect, "COLLECT / VERIFY CAPTURES");
         var sealedSuccess = false;
-        bool knownIncomplete = false;
         try
         {
             if (mo2Selection is not null)
                 mo2Selection = await InspectMo2SelectionAsync(requireProfilingAdmission: false);
             var (saved, native, frameWarning) = await ArchiveCurrentCaptureAsync(game, mo2Selection,
-                (step, label) => SetWorkProgress(collectProgress, WorkPhase.Collect, step, 10, label),
-                complete => knownIncomplete = !complete);
+                (step, label) => SetWorkProgress(collectProgress, WorkPhase.Collect, step, 10, label));
             savedCapture = saved;
             sealedSuccess = true;
             SetWorkProgress(collectProgress, WorkPhase.Collect, 4, 10, "COLLECT / CAPTURES VERIFIED");
@@ -3058,41 +3090,11 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (!sealedSuccess && knownIncomplete)
+            if (!sealedSuccess)
             {
-                // Only a positively incomplete attempt may be discarded. No
-                // file can be cleared while the owned PresentMon writer runs.
-                try
-                {
-                    var stopped = await PresentMonCaptureController.StopTrackedAsync(
-                        packageRoot, clearTracking: false);
-                    if (stopped.Stopped)
-                    {
-                        var reset = mo2Selection is null
-                            ? await Workflow.ResetNativeOutputAsync(game)
-                            : await Task.Run(() => Workflow.ResetNativeOutputAsync(game, mo2Selection: mo2Selection));
-                        if (reset.Ok)
-                        {
-                            if (mo2Selection is null) Workflow.AbandonCurrentUncollected(game);
-                            // MO2 retains the one-shot latch and temporary
-                            // index until START/RESTORE retires the layer.
-                            PresentMonCaptureController.ClearTrackedCsv(packageRoot);
-                        }
-                        else Trace.TraceWarning("Failed-Collect native cleanup: " + reset.Detail);
-                    }
-                    else Trace.TraceWarning("Failed-Collect PresentMon shutdown: " + stopped.Error);
-                }
-                catch (Exception ex) { Trace.TraceWarning("Failed-Collect scratch cleanup: " + ex); }
-                // Never convert a failed one-shot attempt into a saved capture.
-                // START will use the normal capture reset if cleanup is pending.
+                // Preserve all evidence. Explicit START/RESTORE owns disposal.
                 SetPortraitStage(PortraitStage.Black);
-                PinStatus("Collect failed. START again or RESTORE.");
-            }
-            else if (!sealedSuccess)
-            {
-                // A failed archive operation must not erase a verified pair
-                // or unknown evidence. A subsequent START explicitly discards this run.
-                PinStatus("Collection incomplete. START discards this run. RESTORE remains available.",
+                PinStatus("Collection incomplete. Capture evidence retained.",
                     StatusText.ToolTip?.ToString());
             }
             EndConsoleActivity(collectActivity);

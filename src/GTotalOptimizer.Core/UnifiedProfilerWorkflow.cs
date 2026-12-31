@@ -845,7 +845,7 @@ public sealed class UnifiedProfilerWorkflow
     }
 
     public async Task<ProfilerWorkflowResult> RestoreOwnedAsync(string game, CancellationToken token = default,
-        bool preserveIncompleteEvidence = false, bool pendingPresentMonStopped = true, bool continuing = false)
+        bool preserveIncompleteEvidence = false, bool pendingPresentMonStopped = true, bool continuing = false, bool preserveCapture = false)
     {
         if (HasMo2CaptureAttempt)
             return new(false, "Use the MO2 capture provider for this session. No files changed.");
@@ -865,7 +865,7 @@ public sealed class UnifiedProfilerWorkflow
             // whether either profiler can finish restoring original files.
             // Never delete a CSV while its elevated writer may still run.
             string? discardError = null;
-            if (pendingPresentMonStopped && HasSessionForGame(game) && HasCaptureAttempt(game))
+            if (!preserveCapture && pendingPresentMonStopped && HasSessionForGame(game) && HasCaptureAttempt(game))
             {
                 try { AbandonCurrentUncollected(game); }
                 catch (Exception ex) { discardError = ex.Message; }
@@ -898,6 +898,8 @@ public sealed class UnifiedProfilerWorkflow
                 // installation may report unmanaged/invalid during pre-status.
                 try
                 {
+                    if (preserveCapture && (token.IsCancellationRequested || GameRunning()))
+                        return new(false, "Shutdown restoration interrupted; journal preserved.");
                     var result = await Run(kind, "restore", game, token);
                     if (!result.Ok)
                         problems.Add(kind + ": " + result.Detail);
@@ -907,6 +909,8 @@ public sealed class UnifiedProfilerWorkflow
                     problems.Add(kind + ": " + ex.Message);
                 }
             }
+            if (preserveCapture && token.IsCancellationRequested)
+                return new(false, "Shutdown restoration timed out; journal preserved.");
             LiveProfilerState after;
             try { after = await InspectAsync(game, token); }
             catch (Exception ex)
@@ -929,7 +933,7 @@ public sealed class UnifiedProfilerWorkflow
                 return new(false,
                     "Original profiler files restored. Temporary capture cleanup needs retry: " +
                     discardError + ". Recovery journal preserved.");
-            if (!continuing) File.Delete(Journal);
+            if (!continuing && !preserveCapture) File.Delete(Journal);
             return new(true, "Both owners verified restoration of original game state." +
                 (evidenceFolder is null ? "" : " Diagnostics preserved at: " + evidenceFolder) +
                 (evidenceWarning is null ? "" : " WARNING: " + evidenceWarning),
@@ -942,9 +946,28 @@ public sealed class UnifiedProfilerWorkflow
         }
     }
 
+    // Shutdown is not explicit Collect or Restore: archive native evidence
+    // before restoration, without sealing or retiring the capture identity.
+    public async Task<ProfilerWorkflowResult> PreserveAndRestoreOnCloseAsync(string game)
+    {
+        if (GameRunning()) return new(false, "Shutdown restore skipped: Cyberpunk running.");
+        if (HasMo2CaptureAttempt) return new(false, "MO2 restoration deferred to explicit RESTORE.");
+        try
+        {
+            if (HasCaptureAttempt(game) && ReadCollected(game) is { CollectionAttempted: false, Discarded: false })
+            {
+                var result = await CollectResultsAsync(game, preserveOnly: true);
+                if (!result.Ok) Trace.TraceWarning(result.Detail);
+            }
+        }
+        catch (Exception ex) { Trace.TraceWarning("Shutdown capture preservation: " + ex); }
+        if (GameRunning()) return new(false, "Shutdown restore skipped: Cyberpunk running.");
+        return await RestoreOwnedAsync(game, preserveCapture: true);
+    }
+
     // Collection never restores; source-owner archives remain untouched.
     public async Task<ProfilerWorkflowResult> CollectResultsAsync(string game, CancellationToken token = default,
-        Mo2ProfileSelection? mo2Selection = null)
+        Mo2ProfileSelection? mo2Selection = null, bool preserveOnly = false)
     {
         if (HasMo2CaptureAttempt != (mo2Selection is not null))
             return new(false, "Use the matching capture provider for this session. No files changed.");
@@ -966,7 +989,7 @@ public sealed class UnifiedProfilerWorkflow
         var stagedRed = StagedArchive(id, BackendKind.Grsp);
         var ready = CaptureAdmissionPolicy.AvailableNativeCaptures(
             state, saved, stagedCet is not null, stagedRed is not null);
-        if (!ready.Cet || !ready.Redscript)
+        if (!preserveOnly && (!ready.Cet || !ready.Redscript))
             return new(false, "CET " + (ready.Cet ? "READY" : "MISSING") +
                 " | REDscript " + (ready.Redscript ? "READY" : "MISSING") +
                 ". Both completed F11 captures are required.");
@@ -1026,8 +1049,11 @@ public sealed class UnifiedProfilerWorkflow
             // Cleanup of failed attempts belongs to the one-shot GUI action.
             if (saved.Cet is null || saved.Redscript is null)
                 return new(false, "One owner archive is missing; native collection incomplete.");
-            var reset = await ResetNativeOutputAsync(game, token, mo2Selection);
-            if (!reset.Ok) throw new InvalidOperationException(reset.Detail);
+            if (!preserveOnly && state.BothInstalled)
+            {
+                var reset = await ResetNativeOutputAsync(game, token, mo2Selection);
+                if (!reset.Ok) throw new InvalidOperationException(reset.Detail);
+            }
         }
         catch (Exception ex)
         {

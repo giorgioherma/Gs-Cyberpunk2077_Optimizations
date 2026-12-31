@@ -9,12 +9,11 @@ public static class CaptureAdmissionPolicy
         LiveProfilerState? state, CollectedCaptureIndex? capture,
         bool cetStaged = false, bool redscriptStaged = false)
     {
-        if (state?.BothInstalled != true) return (false, false);
         return (
             capture?.Cet is not null ||
-                (capture?.CetReadyBeforeAttempt != true && (state.CetCaptureReady || cetStaged)),
+                (capture?.CetReadyBeforeAttempt != true && ((state?.BothInstalled == true && state.CetCaptureReady) || cetStaged)),
             capture?.Redscript is not null ||
-                (capture?.RedscriptReadyBeforeAttempt != true && (state.GrspCaptureReady || redscriptStaged)));
+                (capture?.RedscriptReadyBeforeAttempt != true && ((state?.BothInstalled == true && state.GrspCaptureReady) || redscriptStaged)));
     }
 
     // Refresh leaves a complete pair available until Collect, explicit START
@@ -36,7 +35,7 @@ public static class CaptureAdmissionPolicy
     {
         var ready = AvailableNativeCaptures(state, capture, cetStaged, redscriptStaged);
         return capture?.Discarded != true && hasOwnedSession && launchAttemptStarted && ready.Cet && ready.Redscript &&
-            capture?.CollectInvoked != true && capture?.CollectionAttempted != true;
+            capture?.CollectionAttempted != true;
     }
 
     public static string PendingCaptureGuidance((bool Cet, bool Redscript) ready)
