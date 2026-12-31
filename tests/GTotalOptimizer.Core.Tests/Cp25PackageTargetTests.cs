@@ -199,7 +199,8 @@ internal static class Cp25PackageTargetTests
             var installed = new LiveProfilerState("PROFILER_ACTIVE", true, false, "INSTALLED_CURRENT", true, false);
             Check(!workflow.HasInstalledFrameworkBaseline(game, installed), "Changed package inherited session");
             Check(workflow.RestoreActionAvailable(game) && workflow.ReadRecoveryGameRoot() == game, "Target refusal blocked recovery");
-            Check(!workflow.InspectFrameworks(game).Ready && workflow.InspectFrameworks(game).Target == FrameworkTarget.Cyberpunk25,
+            var missingGame = FrameworkPreflight.Inspect(game, FrameworkTarget.Cyberpunk25);
+            Check(!missingGame.Ready && missingGame.Target == FrameworkTarget.Cyberpunk25,
                 "Missing live game did not use CP2.5 target");
             File.Delete(Path.Combine(root, "RESULTS/GCO-active-profile-session.json"));
             string id = new string('b', 32);
