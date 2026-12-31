@@ -11,3 +11,4 @@ Full CP2.5 bundle-dispatch qualification 2026-12-31T10:01:40.1397008+01:00
 2026-12-31-cp25-hotscenes-row-layout-fix-83473dc
 2026-12-31-cp25-verified-red4ext-display-52e2123
 Qualify 7cccfe4 - live framework dependency revalidation and independent profiler restoration
+Qualify 91c4a0c - controller payload test dispatch repair
