@@ -41,7 +41,8 @@ public sealed record FrameworkPreflightResult(IReadOnlyList<string> Issues)
     // framework baseline while active profiler files temporarily replace the
     // stock loader. A pinned baseline is verified, not a fresh disk scan.
     public static FrameworkPreflightResult FromVerifiedInstalledBaseline(
-        FrameworkTarget target = FrameworkTarget.Cyberpunk231)
+        FrameworkTarget target = FrameworkTarget.Cyberpunk231,
+        string? installedRed4Version = null)
     {
         var profile = FrameworkPreflight.ProfileFor(target);
         return new(Array.Empty<string>())
@@ -51,9 +52,10 @@ public sealed record FrameworkPreflightResult(IReadOnlyList<string> Issues)
             {
                 new("CET", profile.Cet, true, profile.Cet, true),
                 new("0-Engine", "present", true, null, true),
-                new("RED4ext", profile.AlternateRed4 is null
-                    ? profile.Red4 : profile.Red4 + " or " + profile.AlternateRed4,
-                    true, profile.Red4, true),
+                new("RED4ext", installedRed4Version == profile.Red4 ||
+                    installedRed4Version == profile.AlternateRed4
+                    ? installedRed4Version : profile.Red4,
+                    true, installedRed4Version ?? profile.Red4, true),
                 new("redscript", profile.Scc, true, profile.Scc, true)
             }
         };
@@ -259,6 +261,21 @@ public static class FrameworkPreflight
             if (!productOnly && Parts(info.FileVersion) is not null) return info.FileVersion;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+        return null;
+    }
+
+    // Display the actual unchanged RED4ext binary after CET is temporarily
+    // replaced. The durable owner journal remains the authority for admission;
+    // this read does not re-open that decision or hash the game executable.
+    public static string? ReadApprovedRed4extVersion(string gameRoot, FrameworkTarget target)
+    {
+        var version = PeVersion(Path.Combine(gameRoot, "red4ext", "RED4ext.dll"));
+        var actual = Parts(version);
+        if (actual is null) return null;
+        var profile = ProfileFor(target);
+        if (Compare(actual, Parts(profile.Red4)!) == 0) return profile.Red4;
+        if (profile.AlternateRed4 is { } alternate &&
+            Compare(actual, Parts(alternate)!) == 0) return alternate;
         return null;
     }
 
