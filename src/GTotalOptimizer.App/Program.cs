@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
@@ -48,7 +49,23 @@ internal static class Program
             return VerifyWpfUi();
 
         if (args.Length == 2 && args[0] == "--verify-installer-ui")
+        {
+            // Hosted Windows runners do not reliably persist Set-Culture to
+            // subsequent pwsh/child processes. Establish the non-English
+            // culture in the disposable packaged WPF verification process.
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            {
+                var culture = CultureInfo.GetCultureInfo("de-DE");
+                CultureInfo.DefaultThreadCurrentCulture = culture;
+                CultureInfo.DefaultThreadCurrentUICulture = culture;
+                CultureInfo.CurrentCulture = culture;
+                CultureInfo.CurrentUICulture = culture;
+                if (CultureInfo.CurrentCulture.Name != "de-DE")
+                    throw new InvalidOperationException("Packaged WPF test locale is not de-DE.");
+                Console.WriteLine("PASS CP25_WPF_LOCALE de-DE (packaged process)");
+            }
             return MainWindow.VerifyInstallerUi(args[1]);
+        }
 
         if (args.Length == 1 && args[0] == "--verify-game-process-events")
             return VerifyGameProcessEvents();
