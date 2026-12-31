@@ -2585,7 +2585,7 @@ public partial class MainWindow : Window
             // No extra profiler version whitelist is needed.
             var pinnedFramework = Workflow.HasInstalledFrameworkBaseline(current.GameRoot!, state);
             var framework = pinnedFramework
-                ? FrameworkPreflightResult.FromVerifiedInstalledBaseline()
+                ? FrameworkPreflight.InspectInstalledDependencies(current.GameRoot!)
                 : FrameworkPreflight.Inspect(current.GameRoot!);
             SetFrameworkStatuses(framework);
             // A retained Direct installation journal is not a capture.
@@ -2647,7 +2647,7 @@ public partial class MainWindow : Window
             InstallButton.IsEnabled = restoreAvailable ||
                 (!foreignSession && framework.Ready && state.CleanForInstall && !running);
             // Pending collection is not a START gate. START uses a fresh identity.
-            LaunchButton.IsEnabled = pinnedFramework &&
+            LaunchButton.IsEnabled = pinnedFramework && framework.Ready &&
                 !running && !processLaunchPending;
             CollectButton.IsEnabled = !running && readyToCollect;
             ContinueButton.IsEnabled = !running && !profilerReportRunning &&
@@ -2815,6 +2815,12 @@ public partial class MainWindow : Window
                 "Verified, game-bound profiler installation is required. RESTORE PROFILERS remains available.");
         if (!ComponentBundleVerifier.Inspect(packageRoot).Ready)
             throw new InvalidOperationException("Bundled profiler provenance changed.");
+        if (mo2Selection is null)
+        {
+            var dependencies = FrameworkPreflight.InspectInstalledDependencies(game);
+            if (!dependencies.Ready)
+                throw new InvalidOperationException(dependencies.Detail);
+        }
         // Reset native owners while the game is closed. The old ETW writer is
         // separate and must be gracefully stopped by its existing controller.
         LiveProfilerState? clean = null;

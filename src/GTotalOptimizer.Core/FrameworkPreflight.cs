@@ -250,6 +250,18 @@ public static class FrameworkPreflight
                 Winner("engine/config/base/scripts.ini"))));
     }
 
+    // Only the owner-replaced CET loader uses the verified installation baseline.
+    // Recheck the other live dependencies before starting a new Direct capture.
+    public static FrameworkPreflightResult InspectInstalledDependencies(string gameRoot)
+    {
+        var red4 = Path.Combine(gameRoot, "red4ext", "RED4ext.dll");
+        return Evaluate(new(
+            new(true, "2.31"), new(true, "1.37.1"),
+            InspectZeroEngine(gameRoot),
+            new(File.Exists(red4), PeVersion(red4)),
+            InspectRedscript(gameRoot)));
+    }
+
     public static FrameworkPreflightResult Inspect(string gameRoot)
     {
         var exe = Path.Combine(gameRoot, "bin", "x64", "Cyberpunk2077.exe");

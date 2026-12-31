@@ -1668,6 +1668,11 @@ try
     Require(FrameworkPreflight.InspectRedscript(fakeRedscript) is
         { Present: true, StructureCompatible: false },
         "missing shared compiler library reports incomplete installation");
+    var damagedInstalledDependencies = FrameworkPreflight.InspectInstalledDependencies(fakeRedscript);
+    Require(!damagedInstalledDependencies.Ready &&
+        damagedInstalledDependencies.Gates.Single(g => g.Name == "CET").Ready &&
+        !damagedInstalledDependencies.Gates.Single(g => g.Name == "redscript").Ready,
+        "installed CET baseline cannot conceal missing live compiler dependencies");
 
     // CI supplies an unpacked, SHA-256-verified upstream v0.5.31 Windows
     // release as a physical fixture. This tests actual official binary

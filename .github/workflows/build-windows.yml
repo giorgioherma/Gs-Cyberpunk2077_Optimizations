@@ -1213,9 +1213,42 @@ jobs:
               Start-Sleep -Milliseconds 250
             }
             if (!$reopened) { throw 'Native tray did not reopen WPF' }
-            if (!$reopened.CloseMainWindow() -or !$reopened.WaitForExit(15000)) {
-              throw 'X did not close the managed WPF GUI'
+            # Explicit exit now asks the owner whether to restore. Exercise
+            # the real dialog and choose No on this disposable lifecycle fixture.
+            Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class GcoExitDialogProbe {
+              [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+              public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+              [DllImport("user32.dll")]
+              public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+              [DllImport("user32.dll")]
+              public static extern IntPtr GetDlgItem(IntPtr hwnd, int id);
+              [DllImport("user32.dll")]
+              public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
+              public static bool ChooseNo(uint expectedPid) {
+                  IntPtr hwnd = IntPtr.Zero;
+                  while ((hwnd = FindWindowEx(IntPtr.Zero, hwnd, "#32770", "Exit GCO")) != IntPtr.Zero) {
+                      uint pid;
+                      GetWindowThreadProcessId(hwnd, out pid);
+                      if (pid != expectedPid) continue;
+                      IntPtr button = GetDlgItem(hwnd, 7);
+                      return button != IntPtr.Zero && PostMessage(hwnd, 0x0111, new IntPtr(7), button);
+                  }
+                  return false;
+              }
+          }
+          '@
+            if (!$reopened.CloseMainWindow()) { throw 'X could not request managed WPF exit' }
+            $deadline.Restart()
+            $answered=$false
+            while ($deadline.Elapsed.TotalSeconds -lt 10 -and !$reopened.HasExited) {
+              if ([GcoExitDialogProbe]::ChooseNo([uint32]$reopened.Id)) { $answered=$true; break }
+              Start-Sleep -Milliseconds 100
             }
+            if (!$answered) { throw 'X did not present the expected restore-and-exit confirmation' }
+            if (!$reopened.WaitForExit(15000)) { throw 'X did not close the managed WPF GUI after No' }
             if (!$tray.WaitForExit(10000)) {
               throw 'X closed WPF but left the native tray running'
             }
