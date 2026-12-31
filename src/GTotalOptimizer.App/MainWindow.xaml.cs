@@ -2550,8 +2550,8 @@ public partial class MainWindow : Window
             // No extra profiler version whitelist is needed.
             var pinnedFramework = Workflow.HasInstalledFrameworkBaseline(current.GameRoot!, state);
             var framework = pinnedFramework
-                ? FrameworkPreflightResult.FromVerifiedInstalledBaseline()
-                : FrameworkPreflight.Inspect(current.GameRoot!);
+                ? FrameworkPreflightResult.FromVerifiedInstalledBaseline(bundle.Target)
+                : FrameworkPreflight.Inspect(current.GameRoot!, bundle.Target);
             SetFrameworkStatuses(framework);
             // A retained Direct installation journal is not a capture.
             var saved = session && Workflow.HasCaptureAttempt(current.GameRoot!)
@@ -2724,7 +2724,7 @@ public partial class MainWindow : Window
                 : !inspection.IsValidGame || inspection.GameRoot is null)) return;
         if (mo2Mode && GameRunning()) { Warn("Close Cyberpunk before continuing.", "Profiler installation"); return; }
         ClearStatusPin();
-        var frameworks = mo2Mode ? mo2Framework : FrameworkPreflight.Inspect(inspection.GameRoot!);
+        var frameworks = mo2Mode ? mo2Framework : FrameworkPreflight.Inspect(inspection.GameRoot!, ComponentBundleVerifier.Inspect(packageRoot).Target);
         if (frameworks is null) return;
         if (!frameworks.Ready)
         {
