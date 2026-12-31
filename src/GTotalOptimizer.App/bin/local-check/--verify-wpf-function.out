@@ -1,5 +1,0 @@
-PASS Analyze first-click single-flight
-PASS report admission, framework status, DONE eligibility and error preservation
-PASS packaged MO2 source selector, gated profiling and Direct mode return
-PASS START capture handoff unloads WPF before Cyberpunk is observed
-PASS packaged WPF functional contracts
