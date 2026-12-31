@@ -360,10 +360,15 @@ public sealed class UnifiedProfilerWorkflow
                 stage.GetString() is not ("both-installed" or "capture-attempt"))
                 return false;
 
-            var bundle = ComponentBundleVerifier.Inspect(packageRoot);
-            if (!bundle.Ready) return false;
-            if (bundle.Target == FrameworkTarget.Cyberpunk25)
+            // Historical CP2.31 owner-only fixtures have no integrated bundle;
+            // their existing owner journal admission must not change.
+            var manifestFile = Path.Combine(packageRoot, "components", "manifest.json");
+            if (File.Exists(manifestFile))
             {
+                var bundle = ComponentBundleVerifier.Inspect(packageRoot);
+                if (!bundle.Ready) return false;
+                if (bundle.Target == FrameworkTarget.Cyberpunk25)
+                {
                 // A journal proves recovery ownership, not execution admission.
                 // Never inherit preflight from a replaced package or game image.
                 if (!data.TryGetProperty("targetGame", out var target) ||
@@ -375,6 +380,7 @@ public sealed class UnifiedProfilerWorkflow
                         StringComparison.OrdinalIgnoreCase) ||
                     !FrameworkPreflight.HasCp25ExecutableIdentity(game))
                     return false;
+                }
             }
             // CP2.31's historical owner journals remain compatible.
             return true;
@@ -848,10 +854,12 @@ public sealed class UnifiedProfilerWorkflow
     public async Task<ProfilerWorkflowResult> InstallAsync(string game, CancellationToken token = default)
     {
         if (GameRunning()) return new(false, "Close Cyberpunk before installing profilers.");
-        var compatible = FrameworkPreflight.Inspect(game);
-        if (!compatible.Ready) return new(false, compatible.Detail);
         var bundle = ComponentBundleVerifier.Inspect(packageRoot);
         if (!bundle.Ready) return new(false, bundle.Detail);
+        // Package target owns admission: a CP2.5 build cannot silently run the
+        // legacy CP2.31 framework check before installing native profilers.
+        var compatible = FrameworkPreflight.Inspect(game, bundle.Target);
+        if (!compatible.Ready) return new(false, compatible.Detail);
         if (HasRecoveryJournal)
             return new(false, "A previous GCO profiler session requires collection/restoration before installing.");
         LiveProfilerState pre;
