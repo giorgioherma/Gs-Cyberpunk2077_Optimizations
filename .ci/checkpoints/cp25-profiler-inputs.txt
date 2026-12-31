@@ -5,3 +5,4 @@ Full CP2.5 compile repair qualification 2026-12-31T09:55:13.4884699+01:00
 Full CP2.5 bundle-dispatch qualification 2026-12-31T10:01:40.1397008+01:00
 2026-12-31-cp25-package-target-dispatch-repair
 2026-12-31-fresh-full-cp25-snapshot
+2026-12-31-cp25-session-package-baseline-regression-fix-883aad1
