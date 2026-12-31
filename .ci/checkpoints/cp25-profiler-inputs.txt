@@ -1,2 +1,2 @@
 snapshot
-2026-12-31-cp25-full-artifact-build
+2026-12-31-cp25-ui-preflight-test-repair-cdd525a7
