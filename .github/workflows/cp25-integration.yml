@@ -141,20 +141,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CET 1.38.0 Direct admission failed' }
           dotnet run --project tests/GTotalOptimizer.Core.Tests/GTotalOptimizer.Core.Tests.csproj -c Release -- --cp25-real-target-admission "$work/package-mo2-1380" $cet1380 "$work/game-mo2-1380" mo2
           if ($LASTEXITCODE -ne 0) { throw 'CET 1.38.0 MO2 admission failed' }
-      - name: Set a non-English Windows user locale for packaged WPF fallback validation
-        if: needs.route.outputs.snapshot == 'true'
-        shell: pwsh
-        run: |
-          Set-Culture -CultureInfo 'de-DE'
-          Write-Host 'Set Windows user culture to de-DE for the next process'
       - name: Verify frozen v1.2.7 installer behavior through actual CP2.5 WPF controls
         if: '!cancelled() && needs.route.outputs.snapshot == ''true'' && steps.admission_roots.outcome == ''success'''
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $actualCulture=(Get-Culture).Name
-          if ($actualCulture -ne 'de-DE') { throw "New WPF test process did not inherit de-DE user culture; observed $actualCulture" }
-          Write-Host "PASS Windows user culture inherited by new WPF test process: $actualCulture"
+          # The packaged verification entrypoint pins and validates de-DE
+          # in its own process; host-shell culture is not a stable CI contract.
           $work="$env:RUNNER_TEMP/cp25-owner"
           $root="$work/package-wpf"
           $game="$work/game-wpf"
