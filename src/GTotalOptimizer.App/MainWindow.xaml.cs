@@ -1478,7 +1478,13 @@ public partial class MainWindow : Window
             if (restore && !GameRunning())
             {
                 var game = Workflow.ReadRecoveryGameRoot() ?? inspection.GameRoot;
-                if (game is not null && Workflow.RestoreActionAvailable(game))
+                if (Workflow.HasMo2CaptureAttempt || (mo2Mode &&
+                    Mo2ProfilerOverlayBuilder.HasUnresolvedTestSession()))
+                {
+                    var result = await RestoreMo2DeploymentAsync(preserveCapture: true);
+                    if (!result.RestoreVerified) Trace.TraceWarning(result.Detail);
+                }
+                else if (game is not null && Workflow.RestoreActionAvailable(game))
                 {
                     var result = await Workflow.PreserveAndRestoreOnCloseAsync(game);
                     if (!result.RestoreVerified) Trace.TraceWarning(result.Detail);
@@ -2081,15 +2087,43 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<ProfilerWorkflowResult> RestoreMo2DeploymentAsync()
+    private async Task<ProfilerWorkflowResult> RestoreMo2DeploymentAsync(bool preserveCapture = false)
     {
-        var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot, clearTracking: false);
-        await Task.Run(() => Mo2ProfilerOverlayBuilder.RestoreOutstandingSessions());
+        if (preserveCapture && Workflow.HasMo2CaptureAttempt)
+        {
+            try
+            {
+                var identity = Workflow.ReadMo2CaptureIdentity()!;
+                if (Workflow.ReadCollected(identity.GameRoot) is { CollectionAttempted: false, Discarded: false })
+                {
+                    var stack = await Task.Run(() => Mo2SourceInspector.Resolve(identity.GameRoot,
+                        Mo2SourceInspector.Discover(identity.InstanceDirectory), identity.Profile));
+                    var selection = new Mo2ProfileSelection(true, "", identity.ApplicationDirectory ??
+                        identity.InstanceDirectory, identity.InstanceDirectory, identity.GameRoot,
+                        identity.Profile, [identity.Profile], stack);
+                    var result = await Task.Run(() => Workflow.CollectResultsAsync(identity.GameRoot,
+                        mo2Selection: selection, preserveOnly: true));
+                    if (!result.Ok) Trace.TraceWarning(result.Detail);
+                }
+            }
+            catch (Exception ex) { Trace.TraceWarning("MO2 shutdown capture preservation: " + ex); }
+        }
+        (string? Csv, bool Stopped, string? Error) stop;
+        try { stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot, clearTracking: false); }
+        catch (Exception ex) when (preserveCapture)
+        {
+            Trace.TraceWarning("MO2 shutdown frame stop: " + ex);
+            stop = (null, false, ex.Message);
+        }
+        await Task.Run(() => Mo2ProfilerOverlayBuilder.RestoreOutstandingSessions(abandonPending: preserveCapture));
         mo2Prepared = null;
         mo2LaunchAttempted = false;
         mo2RecoveryBlocked = false;
         mo2VerifyRequired = Mo2ProfilerOverlayBuilder.RequiresVerificationAfterRestore();
-        if (!mo2VerifyRequired && stop.Stopped) RetireMo2CaptureJournal();
+        if (!mo2VerifyRequired && stop.Stopped &&
+            (!preserveCapture || !Mo2ProfilerOverlayBuilder.HasUnresolvedTestSession()) &&
+            (!preserveCapture || !Workflow.HasPreservedMo2Pair(Workflow.ReadRecoveryGameRoot())))
+            RetireMo2CaptureJournal();
         if (mo2VerifyRequired)
         {
             mo2Connected = null;
@@ -2102,7 +2136,7 @@ public partial class MainWindow : Window
         return new ProfilerWorkflowResult(true,
             mo2VerifyRequired ? "Profilers reset. Click VERIFY." :
                 "Profilers restored. Original files unchanged.",
-            RestoreVerified: !mo2VerifyRequired);
+            RestoreVerified: !mo2VerifyRequired && !Mo2ProfilerOverlayBuilder.HasUnresolvedTestSession());
     }
 
     private void RetireMo2CaptureJournal()
@@ -2165,7 +2199,8 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("MO2 is not authorized for this GCO package.");
             if (Workflow.HasMo2CaptureAttempt &&
                 !Mo2ProfilerOverlayBuilder.HasUnresolvedTestSession() &&
-                !Mo2ProfilerOverlayBuilder.RequiresVerificationAfterRestore())
+                !Mo2ProfilerOverlayBuilder.RequiresVerificationAfterRestore() &&
+                !Workflow.HasPreservedMo2Pair(Workflow.ReadRecoveryGameRoot()))
             {
                 var stop = await PresentMonCaptureController.StopTrackedAsync(packageRoot, clearTracking: false);
                 if (!stop.Stopped) throw new InvalidOperationException(stop.Error);

@@ -492,8 +492,15 @@ public sealed class UnifiedProfilerWorkflow
             throw new InvalidDataException("MO2 capture index is unavailable or already restored.");
         return Mo2ProfilerOverlayBuilder.ReadLaunchedPreparation(identity,
             selection.CandidateSource, localAppData ?? mo2LocalAppData,
-            allowRetiredCollected: CaptureAdmissionPolicy.CanContinue(saved, presentMonStopped: true),
+            allowRetiredCollected: HasPreservedMo2Pair(identity.GameRoot),
             allowReset: allowReset);
+    }
+
+    public bool HasPreservedMo2Pair(string? game)
+    {
+        if (string.IsNullOrWhiteSpace(game) || !HasMo2CaptureAttempt) return false;
+        var saved = ReadCollected(game, verifyHashes: true);
+        return saved is { Discarded: false, Cet: not null, Redscript: not null };
     }
 
     // Direct mode retains its verified framework baseline during a native
@@ -536,7 +543,9 @@ public sealed class UnifiedProfilerWorkflow
         selection = selection with { CandidateSource = fresh };
         var prepared = ResumeMo2CaptureAttempt(selection, mo2LocalAppData) ??
             throw new InvalidOperationException("MO2 launch is not acknowledged.");
-        if (!Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(prepared))
+        var retired = Mo2ProfilerOverlayBuilder.CanRestartRetiredTest(prepared);
+        if (!Mo2ProfilerOverlayBuilder.CanRestartCompletedTest(prepared) &&
+            !(retired && HasPreservedMo2Pair(game)))
             throw new InvalidOperationException("Wait for Cyberpunk to close.");
         var journal = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(prepared.JournalFile))!.AsObject();
         var fixture = journal["fixtureRoot"]!.GetValue<string>();
@@ -552,7 +561,7 @@ public sealed class UnifiedProfilerWorkflow
             Mo2NativeOutputReset.IsNativeResult(pair.Key, patterns) &&
             pair.Value.FromMo2 && pair.Value.Owner != "(MO2 Overwrite)"))
             throw new InvalidDataException("Profiler results inside an enabled MO2 mod cannot be collected safely.");
-        if (project) Mo2NativeOutputReset.ProjectForCollection(journal, fixture);
+        if (project && !retired) Mo2NativeOutputReset.ProjectForCollection(journal, fixture);
         return (fixture, journal);
     }
 
@@ -1049,7 +1058,9 @@ public sealed class UnifiedProfilerWorkflow
             // Cleanup of failed attempts belongs to the one-shot GUI action.
             if (saved.Cet is null || saved.Redscript is null)
                 return new(false, "One owner archive is missing; native collection incomplete.");
-            if (!preserveOnly && state.BothInstalled)
+            if (!preserveOnly && state.BothInstalled &&
+                !(mo2Selection is not null && Mo2ProfilerOverlayBuilder.CanRestartRetiredTest(
+                    ResumeMo2CaptureAttempt(mo2Selection)!)))
             {
                 var reset = await ResetNativeOutputAsync(game, token, mo2Selection);
                 if (!reset.Ok) throw new InvalidOperationException(reset.Detail);

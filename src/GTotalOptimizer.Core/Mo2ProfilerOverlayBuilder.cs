@@ -260,13 +260,13 @@ public static partial class Mo2ProfilerOverlayBuilder
     // preparation, a successful launch, or a live bridge. Never delete stage,
     // fixture, journal or capture files. Pending mailbox commands can only
     // be quarantined after every MO2 process has exited.
-    public static int RestoreOutstandingSessions()
+    public static int RestoreOutstandingSessions(bool abandonPending = false)
     {
         RequireNoProcess("Cyberpunk2077", "Close Cyberpunk before restoring profilers.");
         return RestoreOutstandingSessions(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             () => RequireNoProcess("ModOrganizer", "MO2 is still running."),
-            deferPending: true);
+            deferPending: true, abandonPending: abandonPending);
     }
 
     // Called only by VERIFY's elevated setup helper, after graceful shutdown
@@ -282,7 +282,7 @@ public static partial class Mo2ProfilerOverlayBuilder
     }
 
     internal static int RestoreOutstandingSessions(string localAppData, Action requireMo2Closed,
-        bool deferPending = false, bool deferredOnly = false)
+        bool deferPending = false, bool deferredOnly = false, bool abandonPending = false)
     {
         var bridge = Path.Combine(Path.GetFullPath(localAppData), "GCO", "MO2Bridge");
         var folder = Path.Combine(bridge, "journals");
@@ -294,7 +294,8 @@ public static partial class Mo2ProfilerOverlayBuilder
             RequireRegularUnlinkedFile(file);
             var j = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
             string? phase = j["phase"]?.GetValue<string>();
-            if (IsRetiredPhase(phase) ||
+            if ((abandonPending && phase is ("test-launch-pending" or "retired-awaiting-verify")) ||
+                IsRetiredPhase(phase) ||
                 (deferredOnly && phase != "retired-awaiting-verify") ||
                 (deferPending && phase == "retired-awaiting-verify")) continue;
             string id = j["sessionId"]?.GetValue<string>() ?? "";

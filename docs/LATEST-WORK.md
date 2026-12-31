@@ -1,3 +1,10 @@
+# 2026-12-31 — MO2 shutdown parity follow-up
+
+- Direct shutdown changes committed and pushed at `17f2cde3`; owner approved best-effort capture preservation and restoration on Yes, untouched exit on No.
+- MO2 follow-up supplied as `GCO-CP231-MO2-shutdown.patch`: routes shutdown to MO2 restoration, preserves verified native pairs for later collection, skips uncertain pending launches and retains explicit Restore discard behavior.
+- Patch includes targeted pending-launch regression coverage. Patch application against supplied source was reported successful; local application, Windows build, regression execution and live MO2 verification remain pending.
+- Next: apply source and documentation patches locally, build and test shutdown/collection and restoration failure paths. No further remote changes authorized.
+
 # 2026-12-31 — CP2.31 local stabilization, awaiting owner review
 
 Local checkout `dev/cp231-backport` at `7af452514f2196666ffe4f3e4f05bc98b8a14fbf`. No version, pin, remote, CI, game installation or release changes.
